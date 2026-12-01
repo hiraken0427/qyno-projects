@@ -144,6 +144,7 @@ static void gen_entry_main(void);
 static void gen_arguments_runtime(void);
 static int write_label;
 static int print_int_label;
+static int presentation_label;
 static int complex_make_labels[2], complex_op_labels[2][4], complex_pow_labels[2], complex_print_labels[2];
 static int complex_sqrt_labels[2];
 static int complex_equal_label, complex_abs_label, complex_parse_labels[2], complex_real_label;
@@ -5756,10 +5757,13 @@ static void gen_expr_inner(Node *node)
 
 /* ---------- 文 ---------- */
 
+static void gen_presentation_value(Node *expr);
+
 /* 式の値を型に合わせて出力する */
 static void gen_print_value(Node *expr)
 {
     gen_expr(expr);
+    if(expr->presentation){gen_presentation_value(expr);return;}
     if (expr->format_base) {
         x64_mov_imm(RDI, expr->format_base); x64_mov_imm(RSI, 1); gen_format_integer(expr->ty);
         x64_call(print_str_label); return;
@@ -5877,9 +5881,12 @@ static void gen_print_parts(Node *list, int literal, int add_newline)
     }
 }
 
+#include "../features/text/presentation_codegen.inc"
+
 /* print 文：値を出力し、最後に end=（省略時は改行）を出力する */
 static void gen_print(Node *node)
 {
+    if(node->rhs||node->cond){gen_print_multiple(node);return;}
     gen_print_parts(node->lhs, node->val, !node->has_end);
     if (node->has_end) {
         gen_print_parts(node->end, node->end_literal, 0);
@@ -6378,6 +6385,7 @@ static void codegen_pass(Ast *ast, Program *out_prog, FILE *out_text, Target out
     }
     wide_call_label=new_label("wide.call");wide_engine_label=new_label("wide.engine");
     write_label = x64_new_label(".L.qy_write");
+    presentation_label=new_label("presentation.call");
     print_uint_label = x64_new_label(".L.qy_print_uint");
     integer_format_label = x64_new_label(".L.qy_integer_format");
     print_int_label = x64_new_label(".L.qy_print_int");
@@ -6516,6 +6524,7 @@ static void codegen_pass(Ast *ast, Program *out_prog, FILE *out_text, Target out
     gen_round_integer(BI_FLOOR, 0);
     gen_round_integer(BI_FLOOR, 1);
     gen_wide_runtime();
+    gen_presentation_runtime();
     gen_complex_runtime();
     gen_input_routines();
     gen_file_runtime();

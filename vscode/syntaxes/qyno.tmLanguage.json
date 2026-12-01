@@ -410,9 +410,12 @@
           ]
         },
         {
-          "match": ":\\s*(0[bodx])\\b",
+          "match": "(:)([^{}\\r\\n]*)(?=\\})",
           "captures": {
             "1": {
+              "name": "punctuation.separator.format.qyno"
+            },
+            "2": {
               "name": "constant.other.format.qyno"
             }
           }

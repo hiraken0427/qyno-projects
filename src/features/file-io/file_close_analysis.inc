@@ -498,7 +498,14 @@ static FcMap *fc_eval(FcContext *ctx, FcState *s, Node *n)
     }
     if (n->kind == ND_INT_PARSE || n->kind == ND_INT_FORMAT || n->kind == ND_FORMAT || n->kind == ND_PRINT) {
         for (p = n->lhs; p; p = p->next) fc_eval(ctx, s, p);
-        for (p = n->end; p; p = p->next) fc_eval(ctx, s, p);
+        for(p=n->rhs;p;p=p->next)fc_eval(ctx,s,p);
+        if(n->kind==ND_PRINT&&n->cond&&n->has_end&&!n->option_index){
+            for(p=n->end;p;p=p->next)fc_eval(ctx,s,p);
+            fc_eval(ctx,s,n->cond);
+        }else{
+            fc_eval(ctx,s,n->cond);
+            for(p=n->end;p;p=p->next)fc_eval(ctx,s,p);
+        }
     } else { fc_eval(ctx, s, n->lhs); fc_eval(ctx, s, n->rhs); }
     return fc_empty();
 }

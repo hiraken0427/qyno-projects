@@ -909,6 +909,13 @@ char qyno_message_0904[95] = "Function call expects %d arguments, got %d";
 char qyno_message_0905[67] = "Invalid or recursive function signature";
 char qyno_message_0906[49] = "Function values cannot be printed";
 char qyno_message_0907[53] = "lib.%.*s requires an array";
+char qyno_message_0908[29] = "Invalid format specification";
+char qyno_message_0909[69] = "Format width must be between 1 and 4096, precision between 0 and 128";
+char qyno_message_0910[49] = "This format is not supported for type %s";
+char qyno_message_0911[76] = "Formatting requires a single line without tabs";
+char qyno_message_0912[67] = "Duplicate or invalid print keyword argument";
+char qyno_message_0913[48] = "print sep must be a string";
+char qyno_message_0914[73] = "Output formatting is not available in input patterns";
 static const Message messages[] = {
     {qyno_message_0000, "\tInput | ", "\t入力 | "},
     {qyno_message_0001, "(Default is input name.exe for Windows, no extension for Linux) \n", "                       （既定は Windows 向けなら 入力名.exe、Linux 向けなら拡張子なし）\n"},
@@ -1818,6 +1825,13 @@ static const Message messages[] = {
     {qyno_message_0905, "Invalid or recursive function signature", "関数型が不正か、再帰的に未確定となっています"},
     {qyno_message_0906, "Function values cannot be printed", "関数値を表示することはできません"},
     {qyno_message_0907, "lib.%.*s requires an array", "lib.%.*s の第1引数は配列にしてください"},
+    {qyno_message_0908, "Invalid format specification", "書式指定が不正です"},
+    {qyno_message_0909, "Format width must be between 1 and 4096, precision between 0 and 128", "書式の幅は1〜4096、精度は0〜128にしてください"},
+    {qyno_message_0910, "This format is not supported for type %s", "%s 型にはこの書式を指定できません"},
+    {qyno_message_0911, "Formatting requires a single line without tabs", "幅指定には改行やタブを含まない値を使用してください"},
+    {qyno_message_0912, "Duplicate or invalid print keyword argument", "print のキーワード引数が重複しているか不正です"},
+    {qyno_message_0913, "print sep must be a string", "print の sep は文字列にしてください"},
+    {qyno_message_0914, "Output formatting is not available in input patterns", "input の読み込み先には出力用の書式を指定できません"},
 };
 void messages_select(int japanese)
 {

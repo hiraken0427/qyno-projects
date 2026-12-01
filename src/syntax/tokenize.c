@@ -167,13 +167,17 @@ static const char *lex_basic(const char *p, int line, const char *line_start, To
 
 const char *interpolation_close(const char *open, const char *end)
 {
-    const char *p; int depth = 1; char quote = 0;
-    for (p = open + 1; p < end; p++) {
-        if (*p == '\\' && p + 1 < end) { p++; continue; }
-        if (quote) { if (*p == quote) quote = 0; continue; }
-        if (*p == '\'' || *p == '"') { quote = *p; continue; }
-        if (*p == '{') depth++;
-        if (*p == '}' && --depth == 0) return p;
+    const char *p;int depth=1,round=0,square=0,format=0;char quote=0;
+    for(p=open+1;p<end;p++){
+        if(format){if(*p=='}')return p;continue;}
+        if(*p=='\\'&&p+1<end){p++;continue;}
+        if(quote){if(*p==quote)quote=0;continue;}
+        if(*p=='\''||*p=='"'){quote=*p;continue;}
+        if(*p=='(')round++;else if(*p==')')round--;
+        if(*p=='[')square++;else if(*p==']')square--;
+        if(*p==':'&&depth==1&&!round&&!square){format=1;continue;}
+        if(*p=='{')depth++;
+        if(*p=='}'&&--depth==0)return p;
     }
     return NULL;
 }
