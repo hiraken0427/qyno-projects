@@ -72,3 +72,17 @@ async-blob:
 async-file-blob: async-blob
 
 .PHONY: async-file-blob
+
+# Regenerate the freestanding numeric, Unicode and presentation engine.
+wide-blob:
+	@set -eu; widetmp=$$(mktemp -d); trap 'rm -rf "$$widetmp"' EXIT; \
+	for unit in numeric/wide_runtime text/grapheme_runtime; do \
+		$(CC) -std=c99 -O2 -fPIC -ffreestanding -fno-builtin -fno-stack-protector -fno-asynchronous-unwind-tables -fno-jump-tables -mno-red-zone -Wall -Wextra -c "src/features/$$unit.c" -o "$$widetmp/$${unit##*/}.o"; \
+	done; \
+	printf '%s\n' 'ENTRY(wide_execute)' 'SECTIONS { . = 0; .text : { *(.text .text.*) *(.rodata .rodata.*) } /DISCARD/ : { *(.eh_frame*) *(.comment) *(.note*) } }' > "$$widetmp/runtime.ld"; \
+	ld -T "$$widetmp/runtime.ld" --gc-sections -o "$$widetmp/runtime.elf" "$$widetmp/wide_runtime.o" "$$widetmp/grapheme_runtime.o" $$($(CC) -print-libgcc-file-name); \
+	test -z "$$(nm -u "$$widetmp/runtime.elf")"; \
+	objcopy -O binary --only-section=.text "$$widetmp/runtime.elf" "$$widetmp/runtime.bin"; \
+	python3 -c 'import pathlib,subprocess,sys; p=pathlib.Path(sys.argv[1]); sections=subprocess.check_output(["size",str(p/"runtime.elf")],text=True).splitlines()[-1].split(); assert sections[1:3]==["0","0"]; symbols=subprocess.check_output(["nm",str(p/"runtime.elf")],text=True).splitlines(); entry=next(int(s.split()[0],16) for s in symbols if s.endswith(" T wide_execute")); data=(p/"runtime.bin").read_bytes(); target=pathlib.Path("generated/wide_blob.h"); notice=target.read_text().split("#define WIDE_ENTRY_OFFSET",1)[0]; lines=[f"#define WIDE_ENTRY_OFFSET {entry}","static const unsigned char wide_blob[] = {"]; lines += ["    "+",".join(f"0x{b:02x}" for b in data[i:i+16])+"," for i in range(0,len(data),16)]; target.write_text(notice+"\n".join(lines+["};",""]))' "$$widetmp"
+
+.PHONY: wide-blob

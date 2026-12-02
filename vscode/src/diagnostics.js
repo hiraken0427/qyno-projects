@@ -30,7 +30,7 @@ function parseDiagnostics(stderr, files) {
         const row = Math.min(lines.length - 1, Math.max(0, Number(match[2]) - 1));
         const bom = row === 0 && lines[0].startsWith('\uFEFF') ? 1 : 0;
         const start = bom + utf16Column(lines[row].slice(bom), Math.max(0, Number(match[3]) - 1));
-        const word = /^[A-Za-z_][A-Za-z0-9_]*|^(?:==|!=|<=|>=|<<|>>|\+\+|--)|^./u.exec(lines[row].slice(start));
+        const word = /^:[^{}\r\n]*|^[A-Za-z_][A-Za-z0-9_]*|^(?:==|!=|<=|>=|<<|>>|\+\+|--)|^./u.exec(lines[row].slice(start));
         result.push({ uri: source.uri, line: row, start, end: start + (word?.[0].length || 0),
             severity: /^(警告|warning)$/.test(match[4]) ? 'warning' : 'error', message: match[5] });
     }
@@ -76,7 +76,7 @@ async function checkProject(command, project, signal) {
         let issue;
         if (execution.error && !diagnostics.some(d => d.severity === 'error')) {
             issue = execution.error.code === 'ENOENT'
-                ? 'qyc が見つかりません。QYNO 0.29.8 のコンパイラをインストールし、qyno.compilerPath に実行ファイルを指定してください。'
+                ? 'qyc が見つかりません。QYNO 0.29.9 のコンパイラをインストールし、qyno.compilerPath に実行ファイルを指定してください。'
                 : `qyc の検査を完了できません: ${execution.stderr.trim() || execution.error.message}`;
         }
         return { diagnostics, issue };

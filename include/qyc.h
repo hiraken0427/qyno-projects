@@ -8,10 +8,11 @@
 #include "../src/features/random/random_runtime.h"
 #include "../src/features/text/text_runtime.h"
 #include "../src/features/text/grapheme_runtime.h"
+#include "../src/features/text/presentation.h"
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.29.8"
+#define QYC_VERSION "0.29.9"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -353,7 +354,7 @@ typedef enum {
     ND_STORE,         /* lhs は添字の更新先、rhs は値。val=更新演算子 */
     ND_SAVED,         /* 複合添字更新の評価済みの値。val は rbp からの距離 */
     ND_VAR,     /* 変数の参照（var が NULL ならファイル先頭の const を型検査で探す） */
-    ND_FORMAT,  /* write の補間文字列（lhs は print と同じ部分列） */
+    ND_FORMAT,  /* output template or additional print argument */
     ND_FUNCTION_REF, ND_INVOKE,
     ND_CALL,    /* 関数呼び出し（func、引数は lhs から next でつながる） */
     ND_BUILTIN, /* 組み込み関数（val に Builtin、引数は lhs から next でつながる） */
@@ -375,7 +376,7 @@ typedef enum {
     ND_USING,   /* 関数の中の using（using_ref） */
     ND_BREAK,   /* break() */
     ND_CONTINUE,/* continue() */
-    ND_PRINT    /* print 文（lhs から next でつながる部分の並び。end で終わりに出すものを指定） */
+    ND_PRINT    /* lhs: first value, rhs: extra argument containers, cond: sep */
 } NodeKind;
 
 /* 比較の種類 */
@@ -432,9 +433,11 @@ struct Node {
     Var *in_line;       /* ND_INPUT：読んだ行（隠れたローカル変数） */
     Var *in_cur;        /* ND_INPUT：行の中の読んでいる位置 */
     Var *in_end;        /* ND_INPUT：行の終わり */
+    Presentation *presentation;
+    Token *format_tok;
     int format_base;    /* interpolation only: 0 = ordinary rendering */
     Token *arg_name;    /* conversion-only keyword argument */
-    int option_index;   /* int/str conversion argument slot, evaluated in source order */
+    int option_index;   /* conversion slot or print keyword ordering */
     int nargs;          /* ND_CALL の引数の数 */
     Node *end;          /* ND_PRINT の end= の部分の並び（has_end が 0 なら改行） */
     int has_end;        /* ND_PRINT で end= を指定したら 1 */

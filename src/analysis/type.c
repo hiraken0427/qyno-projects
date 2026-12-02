@@ -2104,7 +2104,9 @@ static int function_display(Type ty,Type *seen,int count)
     if(type_is_model(ty))for(f=type_model(ty)->fields;f;f=f->next)if(!f->is_private&&function_display(f->ty,seen,count))return 1;
     return 0;
 }
-/* print の部分の並び（固定部分以外は任意の型の式。void は不可） */
+#include "../features/text/presentation_type.inc"
+
+/* Print values and interpolation fragments. */
 static void check_print_parts(Node *list)
 {
     Node *part;
@@ -2116,6 +2118,7 @@ static void check_print_parts(Node *list)
         check_expr(part);
         {Type seen[MAX_PLACE_DEPTH];if(function_display(part->ty,seen,0))error_tok(part->tok,QMSG_0906);}
         if(part->ty==TY_GROUP || type_is_task(array_base(part->ty)))error_tok(part->tok,QMSG_0877);
+        check_presentation(part);
         if (part->format_base && !type_is_integer(part->ty)) error_tok(part->tok, QMSG_0598);
         if (part->ty == TY_FILE || (type_is_array(part->ty) && array_base(part->ty) == TY_FILE))
             error_tok(part->tok, QMSG_0180);
@@ -2127,6 +2130,11 @@ static void check_print(Node *node)
     if (node->name != NULL) resolve_module_name(node);
     check_print_parts(node->lhs);
     check_print_parts(node->end);
+    {Node *arg;for(arg=node->rhs;arg;arg=arg->next)check_print_parts(arg->lhs);}
+    if(node->cond){
+        check_print_parts(node->cond->lhs);
+        if(!node->cond->val&&node->cond->lhs->ty!=TY_STR)error_tok(node->cond->tok,QMSG_0913);
+    }
 }
 
 /* ---------- すべての道筋で return するか ---------- */
