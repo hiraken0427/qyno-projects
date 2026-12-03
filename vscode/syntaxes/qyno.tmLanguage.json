@@ -181,7 +181,7 @@
       "name": "keyword.control.import.qyno"
     },
     {
-      "match": "\\b(?:ref|val|const|implements|public|private|readonly)\\b",
+      "match": "\\b(?:ref|view|val|const|implements|public|private|readonly)\\b",
       "name": "storage.modifier.qyno"
     },
     {

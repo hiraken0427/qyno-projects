@@ -79,7 +79,7 @@ static const char *keywords[] = {
     "uint", "uint_8", "uint_16", "uint_32", "uint_64", "uint_128",
     "true", "false", "return", "print", "if", "elif", "else", "for", "while",
     "break", "continue", "and", "or", "xor", "bnot", "not", "enum", "match", "case", "try", "finally", "throw", "import", "using", "input",
-    "func", "async", "await", "with", "ref", "val", "none", "as", "interface", "implements", "model", "public", "private", "readonly",
+    "func", "async", "await", "with", "ref", "view", "val", "none", "as", "interface", "implements", "model", "public", "private", "readonly",
     NULL
 };
 
@@ -290,6 +290,14 @@ static ArrayDim *dimensions(Type *ty)
         *ty = array_type(*ty);
     }
     return head.next;
+}
+
+static void parameter_qualifiers(int *ref, int *readonly)
+{
+    *ref = *readonly = 0;
+    if (consume("view")) *ref = *readonly = 1;
+    else if (consume("ref")) { *ref = 1; *readonly = consume("readonly"); }
+    else consume("val");
 }
 
 #include "../features/functions/function_values_parse.inc"
@@ -624,9 +632,9 @@ static void call_args(Node *node)
                 else { error_tok(tok, QMSG_0241); slot = 0; }
                 tok = tok->next->next; arg = expr(); arg->option_index = slot;
                 arg->arg_name = mark; cur = cur->next = arg;
-            } else if (consume("ref")) {
-                /* ref 変数：変数の場所を渡す */
+            } else if (consume("ref") || consume("view")) {
                 Node *arg = new_node(ND_REFARG, mark);
+                arg->arg_view = equal(mark, "view");
                 arg->lhs = expr();
                 cur = cur->next = arg;
             } else if (consume("val")) {
@@ -1780,6 +1788,7 @@ static Node *stmt(void)
     if (tok->kind == TK_INDENT) {
         error_tok(tok, QMSG_0511);
     }
+    if (equal(tok, "view")) error_tok(tok, QMSG_0922);
     io_call = qualified_io_call(tok);
     if (io_call != NULL && equal(io_call, "print")) {
         char *name = name_path();
@@ -2007,12 +2016,7 @@ static Function *function_def(int is_readonly)
         for (;;) {
             int param_ref = 0, param_readonly = 0, param_infer, param_omitted;
             int task_param = consume("async");
-            if (consume("ref")) {
-                param_ref = 1;
-                param_readonly = consume("readonly");
-            } else {
-                consume("val");         /* val は既定（値渡し）なので、書いても書かなくてもよい */
-            }
+            parameter_qualifiers(&param_ref, &param_readonly);
             param_omitted = tok->kind == TK_IDENT && !is_keyword(tok) &&
                 (equal(tok->next, ",") || equal(tok->next, ")") || equal(tok->next, "["));
             param_infer = param_omitted || equal(tok, "auto");

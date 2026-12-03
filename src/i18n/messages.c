@@ -306,7 +306,7 @@ char qyno_message_0301[34] = "The end of match is required";
 char qyno_message_0302[31] = "match cannot be empty";
 char qyno_message_0303[31] = "Unable to expand match";
 char qyno_message_0304[34] = "no_error cannot be caught";
-char qyno_message_0305[14] = "target of not";
+char qyno_message_0305[14] = "target of !";
 char qyno_message_0306[38] = "prefix should be bool";
 char qyno_message_0307[84] = "Please write end=value in the second line of print (e.g. print(x, end=\"\"))";
 char qyno_message_0308[76] = "Use print as a statement (no return value)";
@@ -921,6 +921,9 @@ char qyno_message_0916[113] = "A closure cannot capture references, file, addr, 
 char qyno_message_0917[63] = "Anonymous functions require func(parameters) = expression";
 char qyno_message_0918[118] = "Multiple main functions in the entry file; keep exactly one main inside or outside a model";
 char qyno_message_0919[43] = "There is no if corresponding to elif";
+char qyno_message_0920[59] = "not requires bool or an integer";
+char qyno_message_0921[69] = "view arguments require a readonly reference parameter";
+char qyno_message_0922[84] = "view is only allowed in function parameters and call arguments";
 static const Message messages[] = {
     {qyno_message_0000, "\tInput | ", "\t入力 | "},
     {qyno_message_0001, "(Default is input name.exe for Windows, no extension for Linux) \n", "                       （既定は Windows 向けなら 入力名.exe、Linux 向けなら拡張子なし）\n"},
@@ -1227,7 +1230,7 @@ static const Message messages[] = {
     {qyno_message_0302, "match cannot be empty", "match は空にできません"},
     {qyno_message_0303, "Unable to expand match", "match を展開できません"},
     {qyno_message_0304, "no_error cannot be caught", "no_error は捕捉できません"},
-    {qyno_message_0305, "target of not", "not の対象"},
+    {qyno_message_0305, "target of !", "! の対象"},
     {qyno_message_0306, "prefix should be bool", "prefix は bool にしてください"},
     {qyno_message_0307, "Please write end=value in the second line of print (e.g. print(x, end=\"\"))", "print の2つ目には end=値 を書いてください（例：print(x, end=\"\")）"},
     {qyno_message_0308, "Use print as a statement (no return value)", "print は文として使ってください（戻り値はありません）"},
@@ -1842,6 +1845,9 @@ static const Message messages[] = {
     {qyno_message_0917, "Anonymous functions require func(parameters) = expression", "匿名関数は func(引数) = 式 と記述してください"},
     {qyno_message_0918, "Multiple main functions in the entry file; keep exactly one main inside or outside a model", "エントリファイルに main が複数あります。model 内または外に一つだけ定義してください"},
     {qyno_message_0919, "There is no if corresponding to elif", "elif に対応する if がありません"},
+    {qyno_message_0920, "not requires bool or an integer", "not の対象は bool または整数にしてください"},
+    {qyno_message_0921, "view arguments require a readonly reference parameter", "view 引数は読み取り専用の参照引数にだけ渡せます"},
+    {qyno_message_0922, "view is only allowed in function parameters and call arguments", "view は関数の引数宣言と呼び出し時の引数にだけ使用できます"},
 };
 void messages_select(int japanese)
 {

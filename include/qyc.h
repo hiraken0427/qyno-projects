@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.30.2"
+#define QYC_VERSION "0.30.3"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -424,6 +424,7 @@ struct Node {
     Node *for_amount;   /* ND_FOR：ループ変数の型へ変換した定数の増分 */
     Function *func;     /* ND_CALL の呼び出し先（型検査で決まる） */
     Using *using_ref;   /* ND_USING の宣言リスト */
+    int arg_view;       /* explicit readonly borrow at the call site */
     int arg_val;        /* 呼び出しの引数に val を付けたら 1 */
     int input_pattern;  /* ND_INPUT：{変数} を含む形に当てはめる形なら 1（結果は bool） */
     int input_stmt;     /* ND_INPUT：文として使う（失敗したら実行時エラーで止める）なら 1 */

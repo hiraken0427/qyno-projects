@@ -206,5 +206,12 @@
       "\t$0"
     ],
     "description": "追加の条件分岐"
+  },
+  "View parameter": {
+    "prefix": "view",
+    "body": [
+      "view ${1:int} ${2:values}"
+    ],
+    "description": "読み取り専用の参照引数"
   }
 }

@@ -5552,7 +5552,9 @@ static void gen_call(Node *node)
 static void gen_expr_inner(Node *node);
 static void gen_expr(Node *node)
 {
-    if(node->opt_cached&&node->opt_cached->owner==emitting_function){
+    /* Saved render values may retain optimizer metadata from their source. */
+    if(node->kind==ND_SAVED)gen_expr_inner(node);
+    else if(node->opt_cached&&node->opt_cached->owner==emitting_function){
         OptHoist *h=node->opt_cached;
         if(node->kind==ND_INDEX)collection_context(node->tok);
         x64_load(RAX,RBP,-h->slot);

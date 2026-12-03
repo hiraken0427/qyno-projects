@@ -819,6 +819,7 @@ static void check_ref_arg(Node *arg, Var *param, int index)
     int rank = 0;
     Node *saved_interface_use = allowed_interface_use;
     allowed_interface_use = arg->lhs;
+    if (arg->arg_view && !param->is_readonly) error_tok(arg->tok, QMSG_0921);
     check_expr(arg->lhs);
     v = param->is_readonly ? check_read_place(arg->lhs) : check_place(arg->lhs);
     root = arg->lhs;
@@ -901,6 +902,7 @@ static void check_call(Node *node)
     for (arg = node->lhs; arg != NULL; arg = next) {
         next = arg->next;
         arg->next = NULL;
+        if (arg->arg_view && (!param->is_ref || !param->is_readonly)) error_tok(arg->tok, QMSG_0921);
         if (param->is_ref) {
             if (arg->kind != ND_REFARG) {
                 error_tok(arg->tok, QMSG_0013, i);
@@ -1131,7 +1133,12 @@ static void check_expr(Node *node)
         return;
     case ND_NOT:
         check_expr(node->lhs);
-        require_bool(node->lhs, QMSG_0305);
+        if (node->tok->len == 3 && !memcmp(node->tok->loc,"not",3)) {
+            if (type_is_integer(node->lhs->ty)) {
+                node->kind = ND_BIT_NOT; node->ty = node->lhs->ty; return;
+            }
+            if (node->lhs->ty != TY_BOOL) error_tok(node->tok,QMSG_0920);
+        } else require_bool(node->lhs, QMSG_0305);
         node->ty = TY_BOOL;
         return;
     case ND_MOD:

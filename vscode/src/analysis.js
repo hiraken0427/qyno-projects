@@ -1,7 +1,7 @@
 'use strict';
 
 const TYPES = new Set(['complex', 'complex_64', 'complex_128', 'int', 'int_8', 'int_16', 'int_32', 'int_64', 'int_128', 'uint', 'uint_8', 'uint_16', 'uint_32', 'uint_64', 'uint_128', 'half', 'quadruple', 'unsigned', 'float', 'double', 'bool', 'str', 'char', 'file', 'void', 'Void', 'auto']);
-const KEYWORDS = new Set([...TYPES, 'async', 'await', 'with', 'func', 'const', 'ref', 'val', 'return', 'if', 'elif', 'else', 'for', 'while', 'break', 'continue', 'and', 'or', 'xor', 'bnot', 'not', 'true', 'false', 'none', 'import', 'using', 'as', 'print', 'input', 'enum', 'match', 'case', 'try', 'finally', 'throw', 'model', 'interface', 'implements', 'public', 'private', 'readonly']);
+const KEYWORDS = new Set([...TYPES, 'async', 'await', 'with', 'func', 'const', 'ref', 'view', 'val', 'return', 'if', 'elif', 'else', 'for', 'while', 'break', 'continue', 'and', 'or', 'xor', 'bnot', 'not', 'true', 'false', 'none', 'import', 'using', 'as', 'print', 'input', 'enum', 'match', 'case', 'try', 'finally', 'throw', 'model', 'interface', 'implements', 'public', 'private', 'readonly']);
 const identifierStart = c => /[A-Za-z_]/.test(c || '');
 const identifierPart = c => /[A-Za-z0-9_]/.test(c || '');
 
@@ -137,11 +137,19 @@ function headerTokens(tokens,binding=false) {
 }
 function rankOf(tokens) { return tokens.filter(t => t.value === '[').length; }
 function visibilityLabel(symbol) { return symbol.declaringModelId ? `${symbol.visibility || 'public'} ` : symbol.moduleVisibility ? `${symbol.moduleVisibility} ` : ''; }
-function typeLabel(symbol) { if(symbol.range)return symbol.name; return `${visibilityLabel(symbol)}${symbol.kind === 'constant' ? 'const ' : ''}${symbol.ref ? `ref ${symbol.readonly ? 'readonly ' : ''}` : ''}${symbol.type} ${symbol.name}${'[]'.repeat(symbol.rank || 0)}${symbol.kind === 'field' && symbol.readonly ? ' (readonly)' : ''}${symbol.defaultText !== undefined ? `=${symbol.defaultText}` : ''}`; }
+function typeLabel(symbol) { if(symbol.range)return symbol.name; return `${visibilityLabel(symbol)}${symbol.kind === 'constant' ? 'const ' : ''}${symbol.ref ? symbol.view ? 'view ' : `ref ${symbol.readonly ? 'readonly ' : ''}` : ''}${symbol.type} ${symbol.name}${'[]'.repeat(symbol.rank || 0)}${symbol.kind === 'field' && symbol.readonly ? ' (readonly)' : ''}${symbol.defaultText !== undefined ? `=${symbol.defaultText}` : ''}`; }
 function functionLabel(symbol, name = symbol.name) {
     return `${visibilityLabel(symbol)}${symbol.readonly ? 'readonly ' : ''}${symbol.async ? 'async ' : ''}${symbol.type} ${name}(${symbol.params.map(typeLabel).join(', ')})${'[]'.repeat(symbol.rank || 0)}`;
 }
 
+function parameterQualifier(tokens,start=0) {
+    let end=start;
+    const view=tokens[end]?.value==='view',ref=view||tokens[end]?.value==='ref';
+    if(view){end++;return{end,ref:true,readonly:true,view:true};}
+    if(['ref','val'].includes(tokens[end]?.value))end++;
+    const readonly=ref&&tokens[end]?.value==='readonly';if(readonly)end++;
+    return{end,ref,readonly,view:false};
+}
 function readCallableType(tokens, start = 0, level = 0) {
     if(level>32)return null;
     const read=(at,depth=0)=>{
@@ -151,16 +159,16 @@ function readCallableType(tokens, start = 0, level = 0) {
             const close=closing(tokens,result.end);if(close<0)return null;
             let parts=split(tokens.slice(result.end+1,close));if(parts.length===1&&(!parts[0].length||parts[0].length===1&&['void','Void'].includes(parts[0][0].value)))parts=[];
             const params=[];
-            for(const part of parts){let i=0;const ref=part[i]?.value==='ref';if(['ref','val'].includes(part[i]?.value))i++;const readonly=ref&&part[i]?.value==='readonly';if(readonly)i++;
+            for(const part of parts){const q=parameterQualifier(part);let i=q.end;const {ref,readonly,view}=q;
                 const value=readCallableTypePart(part,i,depth+1);if(!value)return null;
                 const name=part[value.end]?.kind==='id'?part[value.end].value:'arg'+(params.length+1),end=part[value.end]?.kind==='id'?value.end+1:value.end;
-                params.push({name,type:value.name,rank:rankOf(part.slice(end)),ref,readonly,callable:value.callable});}
+                params.push({name,type:value.name,rank:rankOf(part.slice(end)),ref,readonly,view,callable:value.callable});}
             let end=close+1,rank=0;while(tokens[end]?.value==='['){while(tokens[end]&&tokens[end].value!==']')end++;if(!tokens[end])return null;end++;rank++;}
             const callable={type:result.name,params,rank,kind:'function',name:'',callable:result.callable};
             return{name:'func '+result.name+'('+params.map(typeLabel).join(', ')+')'+'[]'.repeat(rank),end,callable};
         }
         let end=at;if(tokens[end]?.value==='unsigned')end++;
-        if(tokens[end]?.kind!=='id'||['auto','async','func','ref','readonly'].includes(tokens[end].value))return null;
+        if(tokens[end]?.kind!=='id'||['auto','async','func','ref','view','readonly'].includes(tokens[end].value))return null;
         while(tokens[end+1]?.value==='.'&&tokens[end+2]?.kind==='id')end+=2;
         return{name:tokens.slice(at,end+1).map(t=>t.value).join(tokens[at]?.value==='unsigned'?' ':''),end:end+1};
     };
@@ -282,16 +290,15 @@ function analyze(text, uri = '') {
                 const parameterTokens = ts.slice(index + 3, end < 0 ? ts.length : end);
                 const voidMarker = parameterTokens.length === 1 && ['void', 'Void'].includes(parameterTokens[0].value);
                 for (const part of split(voidMarker ? [] : parameterTokens)) {
-                    let p = 0; const ref = part[p]?.value === 'ref';
-                    if (['ref', 'val'].includes(part[p]?.value)) p++;
-                    const readonly = ref && part[p]?.value === 'readonly'; if (readonly) p++;
+                    const q=parameterQualifier(part);let p=q.end;
+                    const {ref,readonly,view}=q;
                     const omittedParameter = part[p]?.kind === 'id' && !KEYWORDS.has(part[p].value) &&
                         (!part[p + 1] || part[p + 1].value === '[');
                     const parameterType = omittedParameter ? { name: 'auto', end: p } : readType(part, p);
                     if (!parameterType) continue;
                     p = parameterType.end - 1;
                     const equal = part.findIndex((t, n) => n > p + 1 && t.value === '=');
-                    const parameter = declare(part[p + 1], { kind: 'parameter', type: parameterType.name, rank: rankOf(part.slice(p + 2, equal < 0 ? part.length : equal)), ref, readonly, scopeId: body.id, visibleAfter: part[p + 1]?.end || 0,
+                    const parameter = declare(part[p + 1], { kind: 'parameter', type: parameterType.name, rank: rankOf(part.slice(p + 2, equal < 0 ? part.length : equal)), ref, readonly, view, scopeId: body.id, visibleAfter: part[p + 1]?.end || 0,
                         ...(equal < 0 ? {} : { defaultText: lines[line].slice(part[equal].end, part.at(-1).end).trim() }) });
                     if (parameter) params.push(parameter);
                 }
@@ -391,14 +398,13 @@ function indexLambdas(model) {
             const query=/\b(?:filter|count|any|all)\s*\(\s*([A-Za-z_]\w*)\s*,\s*$/.exec(before);
             if(query)element=model.symbols.filter(s=>s.name===query[1]&&s.line<=line).at(-1);
             for(let n=0;n<parts.length;n++){
-                const part=parts[n];let p=0,ref=part[p]?.value==='ref',readonly=false;
-                if(['ref','val'].includes(part[p]?.value))p++;
-                if(ref&&part[p]?.value==='readonly'){readonly=true;p++;}
+                const part=parts[n],q=parameterQualifier(part);let p=q.end;
+                const {ref,readonly,view}=q;
                 const typed=readType(part,p),name=typed?part[typed.end]:part[p]?.value==='auto'?part[p+1]:part[p];
                 if(!name||name.kind!=='id')continue;
                 const inferred=expected?.params[n]||(parts.length===1&&element?{type:element.type,rank:Math.max(0,(element.rank||0)-1)}:undefined);
                 const parameter={name:name.value,type:typed?.name||inferred?.type||'auto',rank:typed?rankOf(part.slice(typed.end+1)):inferred?.rank||0,
-                    ref,readonly,kind:'parameter',scopeId:scope.id,line,start:name.start,end:name.end,visibleAfter:tokens[close+1].end,uri:model.uri};
+                    ref,readonly,view,kind:'parameter',scopeId:scope.id,line,start:name.start,end:name.end,visibleAfter:tokens[close+1].end,uri:model.uri};
                 params.push(parameter);model.symbols.push(parameter);
             }
             scope.params=params;

@@ -39,8 +39,8 @@ static Node *lambda_expr(void)
     tok=tok->next;expect("(");cur_fn=fn;async_group_depth=0;param_tail=&fn->params;
     if((equal(tok,"void")||equal(tok,"Void"))&&equal(tok->next,")"))tok=tok->next;
     while(!equal(tok,")")){
-        int ref=consume("ref"),ro=ref?consume("readonly"):0,infer,omitted;Type ty;Var *v,*p;
-        if(!ref)consume("val");
+        int ref,ro,infer,omitted;Type ty;Var *v,*p;
+        parameter_qualifiers(&ref,&ro);
         omitted=tok->kind==TK_IDENT&&!is_keyword(tok)&&(equal(tok->next,",")||equal(tok->next,")"));
         infer=omitted||equal(tok,"auto");ty=infer?TY_NONE:type_keyword(tok);
         if(!infer&&ty==TY_NONE)error_tok(tok,QMSG_0915);

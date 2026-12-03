@@ -13,7 +13,7 @@ static Type parse_function_type(Token *at,Token **end)
     if((equal(tok,"void")||equal(tok,"Void"))&&equal(tok->next,")"))tok=tok->next;
     while(!equal(tok,")")){
         Var *p=calloc(1,sizeof(*p));if(!p)fatal(QMSG_0437);p->tok=tok;
-        p->is_ref=consume("ref");if(p->is_ref)p->is_readonly=consume("readonly");else consume("val");
+        parameter_qualifiers(&p->is_ref, &p->is_readonly);
         p->ty=type_keyword(tok);if(p->ty==TY_NONE)error_tok(tok,QMSG_0897);skip_type();
         if(tok->kind==TK_IDENT&&!is_keyword(tok)){p->name=tok->loc;p->name_len=tok->len;tok=tok->next;}
         p->dims=dimensions(&p->ty);*tail=p;tail=&p->next;f.param_count++;
