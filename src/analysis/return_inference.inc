@@ -77,7 +77,7 @@ static void ensure_function(Function *fn, Token *site)
         }
         convert_inferred_returns(fn->body, fn);
     }
-    if (fn->ret != TY_VOID && (fn->model || !same_name(fn->name, fn->name_len, "main", 4)) && !stmts_return(fn->body))
+    if (fn->ret != TY_VOID && !fn->is_entry && (fn->model || !same_name(fn->name, fn->name_len, "main", 4)) && !stmts_return(fn->body))
         error_tok(fn->tok, QMSG_0778,
             fn->name_len, fn->name);
     fn->check_state = 2;

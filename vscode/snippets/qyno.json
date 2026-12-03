@@ -10,12 +10,20 @@
   },
   "Main with arguments": {
     "prefix": "mainargs",
-    "body": ["int main(str ${1:args}[]);", "\t$0", "\treturn 0"],
+    "body": [
+      "int main(str ${1:args}[]);",
+      "\t$0",
+      "\treturn 0"
+    ],
     "description": "実行ファイル名を含まないstr配列を受け取るエントリ関数"
   },
   "Main with explicit void": {
     "prefix": "mainvoid",
-    "body": ["int main(void);", "\t$0", "\treturn 0"],
+    "body": [
+      "int main(void);",
+      "\t$0",
+      "\treturn 0"
+    ],
     "description": "引数なしを明示するエントリ関数"
   },
   "Forward loop": {
@@ -180,5 +188,15 @@
       "\t${5:cleanup}"
     ],
     "description": "回復可能I/O、エラー処理と明示的な後処理"
+  },
+  "Model main": {
+    "prefix": "modelmain",
+    "body": [
+      "model ${1:Application};",
+      "\tint main();",
+      "\t\t$0",
+      "\t\treturn 0"
+    ],
+    "description": "model内のエントリ関数"
   }
 }

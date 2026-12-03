@@ -2398,6 +2398,8 @@ static void ensure_const(Var *v)
     allow_void = saved_allow;enum_initial_owner=saved_enum;
 }
 
+#include "../core/entry_type.inc"
+
 /* 名前の重なりと main を確かめる */
 static void check_names(Ast *ast)
 {
@@ -2405,12 +2407,10 @@ static void check_names(Ast *ast)
     Function *other;
     Var *v;
     Var *g;
-    Function *main_fn;
 
     check_enum_names(ast);
     validate_module_names(ast);
 
-    main_fn = NULL;
     for (fn = ast->funcs; fn != NULL; fn = fn->next) {
         for (other = ast->funcs; other != fn; other = other->next) {
             if (fn->model == other->model && fn->tok->source->module == other->tok->source->module &&
@@ -2438,21 +2438,8 @@ static void check_names(Ast *ast)
                          v->name_len, v->name, g->tok->line);
             }
         }
-        if (!fn->model && fn->tok->source->module == ast->entry && same_name(fn->name, fn->name_len, "main", 4)) {
-            main_fn = fn;
-        }
     }
-    if (main_fn == NULL) {
-        if(ast->check_only)return;
-        fatal(QMSG_0291);
-    }
-    if(main_fn->is_private)error_tok(main_fn->tok,QMSG_0293);
-    v=main_fn->params;
-    if (main_fn->infer_return || main_fn->ret != TY_INT || main_fn->is_generic ||
-        (main_fn->param_count!=0 && (main_fn->param_count!=1 || v->is_ref || v->is_readonly ||
-        v->ty!=array_type(TY_STR) || !v->dims || v->dims->bound || v->default_arg))) {
-        error_tok(main_fn->tok, QMSG_0292);
-    }
+    select_entry(ast);
 }
 
 #include "initialization_flow.inc"
@@ -2497,6 +2484,8 @@ void typecheck(Ast *ast, Target out_target)
       finish_builders(ast);
       for (m = ast->models; m; m = m->next) visit_default_dependencies(m);
     }
+
+    prepare_model_entry(ast);
 
     /* ファイル先頭の const（ほかの const から参照されたものは、その時点で計算済み） */
     check_stmts(ast->globals);

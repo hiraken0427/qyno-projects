@@ -6382,7 +6382,7 @@ static void codegen_pass(Ast *ast, Program *out_prog, FILE *out_text, Target out
         fn->label = x64_new_label(label_name);
         if(fn->value_taken)fn->value_label=new_label("function.value");
         if(fn->is_async)fn->async_label=new_label("async.invoke");
-        if (!fn->model && fn->tok->source->module==ast->entry && fn->name_len == 4 && strncmp(fn->name, "main", 4) == 0) {
+        if (fn == ast->entry_function) {
             main_label = fn->label;main_function=fn;
         }
     }

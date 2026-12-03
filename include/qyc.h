@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.29.10"
+#define QYC_VERSION "0.30.0"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -466,6 +466,7 @@ struct Node {
 struct Capture { Capture *next; Var *source, *local; };
 
 struct Function {
+    int is_entry;       /* selected source main, including a model method */
     int is_lambda;
     Function *lexical_parent;
     Capture *captures;
@@ -583,6 +584,7 @@ struct InputField {
 
 /* プログラム全体 */
 struct Ast {
+    Function *entry_function; /* checked startup function; private adapter for a model main */
     EnumDef *enums;
     Model *models;
     Interface *interfaces;

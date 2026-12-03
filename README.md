@@ -1,4 +1,4 @@
-# QYNO 0.29.10
+# QYNO 0.30.0
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -49,6 +49,23 @@ make clean
 modulesはモジュールの登録と名前解決、i18nは英日表示、utilsは共通処理である。共有ヘッダーはinclude、生成済みのコードとデータはgenerated、Visual Studio Code拡張機能はvscodeに置く。binとbuildはビルド時に作成する。
 
 ## 新機能
+
+0.30.0では、model内のmainを実行の入り口として使用できるようにした。model名は自由であり、起動時にそのmodelを一つ生成してmainを呼び出す。生成するインスタンスにソース上の名前は付けない。main内ではthisで参照する。
+
+```text
+model MyApp;
+	str message = "Hello, World!"
+
+	int main(str args[]);
+		io.print(this.message)
+		for(0 <= i < args.length, i++);
+			io.print(args[i])
+		return 0
+```
+
+model外のmainは従来どおり直接実行する。デフォルトのmodel名や予約されたmodel名は設けない。エントリファイル内にあるmainを対象とし、model内と外を合わせて複数ある場合はコンパイルエラーとする。import先のmodelメソッドは起動対象にしない。model内のmainも通常のメソッドとして呼び出せる。
+
+戻り値はintとし、引数なし、void指定、可変長str配列のいずれかを使用する。mainはprivateにできない。returnを省略した場合の終了コードは0となる。modelは通常の初期化規則に従う。initの引数に既定値があれば使用し、引数なしでは初期化できない場合はコンパイルエラーとする。初期化はmainの実行前に一度行う。初期化時のエラーやファイルのcloseも既存の規則に従う。asyncメソッドは従来どおり未対応であり、非同期mainはmodel外に定義する。
 
 0.29.10では、匿名関数と値を保持するクロージャを追加した。func(引数) = 式と記述し、本体は一つの式とする。引数型は受け取り先のfunc型から決める。型の文脈がない場合は引数型を明示する。
 
