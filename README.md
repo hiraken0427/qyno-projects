@@ -1,4 +1,4 @@
-# QYNO 0.30.4
+# QYNO 0.30.5
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -49,6 +49,20 @@ make clean
 modulesはモジュールの登録と名前解決、i18nは英日表示、utilsは共通処理である。共有ヘッダーはinclude、生成済みのコードとデータはgenerated、Visual Studio Code拡張機能はvscodeに置く。binとbuildはビルド時に作成する。
 
 ## 新機能
+
+0.30.5では、配列の次元を型名の後ろに記述できるようにした。一次元配列はint[] values、二次元配列はint[][] matrixを推奨する。要素はvalues[i]やmatrix[i][j]で参照する。
+
+```text
+int[] make_values() = [10, 20, 30]
+
+int main();
+	int[] values = make_values()
+	int[][] matrix = [[1, 2], [3, 4]]
+	io.print(values[0], matrix[1][0])
+	return 0
+```
+
+従来のint values[]も使用できる。両側に[]を書く場合は次元数をそろえる。int[] values[]は一次元配列であり、int[][] values[]はコンパイルエラーとなる。各次元の上限は従来どおりint[] values[3]のように名前側に記述する。引数、戻り値、modelのフィールドにも型側の[]を使用できる。
 
 0.30.4では、終了経路のない直接再帰を検出するようにした。自分自身の呼び出しより前に正常に戻る経路がない場合は、コンパイルエラーとする。mainだけを対象とする制限ではなく、通常の同期関数とメソッドにも適用する。
 

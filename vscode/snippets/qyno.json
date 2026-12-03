@@ -11,7 +11,7 @@
   "Main with arguments": {
     "prefix": "mainargs",
     "body": [
-      "int main(str ${1:args}[]);",
+      "int main(str[] ${1:args});",
       "\t$0",
       "\treturn 0"
     ],
@@ -121,7 +121,7 @@
   "Readonly reference function": {
     "prefix": "readonlyref",
     "body": [
-      "${1:int} ${2:total}(ref readonly ${3:int} ${4:items}[]);",
+      "${1:int} ${2:total}(ref readonly ${3:int}[] ${4:items});",
       "\t${0:return items.length}"
     ],
     "description": "配列をコピーせず読み取り専用で受け取る関数"

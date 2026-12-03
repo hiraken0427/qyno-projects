@@ -17,7 +17,7 @@
       }
     },
     {
-      "match": "\\b(func)\\s+((?:unsigned\\s+)?[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*)(?=\\s*\\()",
+      "match": "\\b(func)\\s+((?:unsigned\\s+)?[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*(?:\\s*\\[\\s*\\])*)(?=\\s*\\()",
       "captures": {
         "1": {
           "name": "storage.type.qyno"
@@ -85,7 +85,7 @@
       "include": "#embedded-strings"
     },
     {
-      "match": "^\\s*(?:(public|private)\\s+)?(async)\\s+((?:unsigned\\s+)?[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*)\\s+([A-Za-z_]\\w*)(?=\\s*\\()",
+      "match": "^\\s*(?:(public|private)\\s+)?(async)\\s+((?:unsigned\\s+)?[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*(?:\\s*\\[\\s*\\])*)\\s+([A-Za-z_]\\w*)(?=\\s*\\()",
       "captures": {
         "1": {
           "name": "storage.modifier.qyno"
@@ -120,7 +120,7 @@
       }
     },
     {
-      "match": "^\\s*(?:(implements|public|private)\\s+)?(?:(readonly)\\s+)?((?:unsigned\\s+)?[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*)\\s+([A-Za-z_]\\w*)(?=\\s*\\()",
+      "match": "^\\s*(?:(implements|public|private)\\s+)?(?:(readonly)\\s+)?((?:unsigned\\s+)?[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*(?:\\s*\\[\\s*\\])*)\\s+([A-Za-z_]\\w*)(?=\\s*\\()",
       "captures": {
         "1": {
           "name": "storage.modifier.qyno"
@@ -148,7 +148,7 @@
       }
     },
     {
-      "match": "\\b(const)\\s+((?:unsigned\\s+)?[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*)\\s+([A-Za-z_]\\w*)",
+      "match": "\\b(const)\\s+((?:unsigned\\s+)?[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*(?:\\s*\\[\\s*\\])*)\\s+([A-Za-z_]\\w*)",
       "captures": {
         "1": {
           "name": "storage.modifier.qyno"
@@ -162,7 +162,7 @@
       }
     },
     {
-      "match": "(\\b(?:(?:(?:unsigned\\s+)?int|uint)(?:_(?:8|16|32|64|128))?|half|float|double|quadruple|bool|str|char|file|void|Void|auto|complex(?:_(?:64|128))?)\\b)\\s+([A-Za-z_]\\w*)",
+      "match": "(\\b(?:(?:(?:unsigned\\s+)?int|uint)(?:_(?:8|16|32|64|128))?|half|float|double|quadruple|bool|str|char|file|void|Void|auto|complex(?:_(?:64|128))?)\\b(?:\\s*\\[\\s*\\])*)\\s+([A-Za-z_]\\w*)",
       "captures": {
         "1": {
           "name": "storage.type.qyno"
