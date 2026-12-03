@@ -106,7 +106,7 @@
       "name": "keyword.control.qyno"
     },
     {
-      "match": "^\\s*(?:(public|private)\\s+)?(?:(readonly)\\s+)?((?!(?:match|try|case|finally|throw|if|while|for|print|input|return|(?:unsigned\\s+)?int(?:_(?:8|16|32|64|128))?|half|float|double|quadruple|bool|str|char|file|void|Void|auto|complex(?:_(?:64|128))?)\\b)[A-Za-z_]\\w*)(?=\\s*\\([^\\n]*\\)\\s*(?:;|=))",
+      "match": "^\\s*(?:(public|private)\\s+)?(?:(readonly)\\s+)?((?!(?:match|try|case|finally|throw|if|elif|while|for|print|input|return|(?:(?:unsigned\\s+)?int|uint)(?:_(?:8|16|32|64|128))?|half|float|double|quadruple|bool|str|char|file|void|Void|auto|complex(?:_(?:64|128))?)\\b)[A-Za-z_]\\w*)(?=\\s*\\([^\\n]*\\)\\s*(?:;|=))",
       "captures": {
         "1": {
           "name": "storage.modifier.qyno"
@@ -162,7 +162,7 @@
       }
     },
     {
-      "match": "(\\b(?:(?:unsigned\\s+)?int(?:_(?:8|16|32|64|128))?|half|float|double|quadruple|bool|str|char|file|void|Void|auto|complex(?:_(?:64|128))?)\\b)\\s+([A-Za-z_]\\w*)",
+      "match": "(\\b(?:(?:(?:unsigned\\s+)?int|uint)(?:_(?:8|16|32|64|128))?|half|float|double|quadruple|bool|str|char|file|void|Void|auto|complex(?:_(?:64|128))?)\\b)\\s+([A-Za-z_]\\w*)",
       "captures": {
         "1": {
           "name": "storage.type.qyno"
@@ -173,7 +173,7 @@
       }
     },
     {
-      "match": "\\b(?:async|await|with|return|with|try|finally|throw|match|case|if|else|for|while|break|continue)\\b",
+      "match": "\\b(?:async|await|with|return|with|try|finally|throw|match|case|if|elif|else|for|while|break|continue)\\b",
       "name": "keyword.control.qyno"
     },
     {
@@ -247,7 +247,7 @@
     "types": {
       "patterns": [
         {
-          "match": "\\b(?:(?:unsigned\\s+)?int(?:_(?:8|16|32|64|128))?|half|float|double|quadruple|bool|str|char|file|void|Void|auto|func|complex(?:_(?:64|128))?)\\b",
+          "match": "\\b(?:(?:(?:unsigned\\s+)?int|uint)(?:_(?:8|16|32|64|128))?|half|float|double|quadruple|bool|str|char|file|void|Void|auto|func|complex(?:_(?:64|128))?)\\b",
           "name": "storage.type.qyno"
         }
       ]

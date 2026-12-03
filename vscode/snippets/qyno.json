@@ -198,5 +198,13 @@
       "\t\treturn 0"
     ],
     "description": "model内のエントリ関数"
+  },
+  "Else if": {
+    "prefix": "elif",
+    "body": [
+      "elif(${1:condition});",
+      "\t$0"
+    ],
+    "description": "追加の条件分岐"
   }
 }

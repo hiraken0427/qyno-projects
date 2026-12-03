@@ -76,8 +76,9 @@ static Node *stmt(void);
 /* 変数名などに使えない予約語 */
 static const char *keywords[] = {
     "complex", "complex_64", "complex_128", "int", "int_8", "int_16", "int_32", "int_64", "int_128", "half", "quadruple", "unsigned", "float", "double", "bool", "str", "char", "void", "Void", "file", "const", "auto",
-    "true", "false", "return", "print", "if", "else", "for", "while",
-    "break", "continue", "and", "or", "xor", "bnot", "not", "struct", "enum", "match", "case", "try", "finally", "throw", "import", "of", "using", "input",
+    "uint", "uint_8", "uint_16", "uint_32", "uint_64", "uint_128",
+    "true", "false", "return", "print", "if", "elif", "else", "for", "while",
+    "break", "continue", "and", "or", "xor", "bnot", "not", "enum", "match", "case", "try", "finally", "throw", "import", "using", "input",
     "func", "async", "await", "with", "ref", "val", "none", "as", "interface", "implements", "model", "public", "private", "readonly",
     NULL
 };
@@ -203,6 +204,11 @@ static Type type_keyword(Token *t)
         if (!type_is_integer(base) || integer_unsigned(base)) error_tok(t, QMSG_0356);
         return integer_type(integer_width(base), 1);
     }
+    if (equal(t, "uint_8")) return TY_U8;
+    if (equal(t, "uint_16")) return TY_U16;
+    if (equal(t, "uint") || equal(t, "uint_32")) return TY_U32;
+    if (equal(t, "uint_64")) return TY_U64;
+    if (equal(t, "uint_128")) return TY_U128;
     if (equal(t, "int_8")) return TY_I8;
     if (equal(t, "int_16")) return TY_I16;
     if (equal(t, "int_32")) return TY_I32;
@@ -1525,7 +1531,10 @@ static Node *if_stmt(Token *start)
     expect(";");
     node->then = block(QMSG_0205);
 
-    if (consume("else")) {
+    if (equal(tok, "elif")) {
+        else_if = tok; tok = tok->next;
+        node->els = if_stmt(else_if);
+    } else if (consume("else")) {
         if (equal(tok, "if")) {
             else_if = tok;
             tok = tok->next;
@@ -1814,6 +1823,7 @@ static Node *stmt(void)
     if (consume("continue")) {
         return loop_jump(ND_CONTINUE, start);
     }
+    if (equal(tok, "elif")) error_tok(tok, QMSG_0919);
     if (equal(tok, "else")) {
         error_tok(tok, QMSG_0136);
     }

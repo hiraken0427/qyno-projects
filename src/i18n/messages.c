@@ -920,6 +920,7 @@ char qyno_message_0915[100] = "Anonymous function parameters need explicit types
 char qyno_message_0916[113] = "A closure cannot capture references, file, addr, interface, tasks, or groups";
 char qyno_message_0917[63] = "Anonymous functions require func(parameters) = expression";
 char qyno_message_0918[118] = "Multiple main functions in the entry file; keep exactly one main inside or outside a model";
+char qyno_message_0919[43] = "There is no if corresponding to elif";
 static const Message messages[] = {
     {qyno_message_0000, "\tInput | ", "\t入力 | "},
     {qyno_message_0001, "(Default is input name.exe for Windows, no extension for Linux) \n", "                       （既定は Windows 向けなら 入力名.exe、Linux 向けなら拡張子なし）\n"},
@@ -1840,6 +1841,7 @@ static const Message messages[] = {
     {qyno_message_0916, "A closure cannot capture references, file, addr, interface, tasks, or groups", "クロージャには参照、file、アドレス、interface、タスク、グループを保持できません"},
     {qyno_message_0917, "Anonymous functions require func(parameters) = expression", "匿名関数は func(引数) = 式 と記述してください"},
     {qyno_message_0918, "Multiple main functions in the entry file; keep exactly one main inside or outside a model", "エントリファイルに main が複数あります。model 内または外に一つだけ定義してください"},
+    {qyno_message_0919, "There is no if corresponding to elif", "elif に対応する if がありません"},
 };
 void messages_select(int japanese)
 {

@@ -1,4 +1,4 @@
-# QYNO 0.30.0
+# QYNO 0.30.1
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -49,6 +49,24 @@ make clean
 modulesはモジュールの登録と名前解決、i18nは英日表示、utilsは共通処理である。共有ヘッダーはinclude、生成済みのコードとデータはgenerated、Visual Studio Code拡張機能はvscodeに置く。binとbuildはビルド時に作成する。
 
 ## 新機能
+
+0.30.1では、符号なし整数型にuint、uint_8、uint_16、uint_32、uint_64、uint_128の表記を追加した。uintとuint_32は32bitである。それぞれ従来のunsigned int系と同じ型であり、配列、ref引数、関数型、型変換にも使用できる。従来の表記も引き続き使用できる。
+
+```text
+int main();
+	uint score = 75
+	if(score >= 90);
+		io.print("A")
+	elif(score >= 70);
+		io.print("B")
+	else;
+		io.print("C")
+	uint_8 flags = uint_8("ff", base=16)
+	io.print(flags)
+	return 0
+```
+
+elifを追加した。else ifと同じ条件分岐であり、同じ分岐列で混在させることもできる。この版では条件を囲む括弧が必要である。未使用だった予約語structとofを解除し、変数名や関数名などに使用できるようにした。
 
 0.30.0では、model内のmainを実行の入り口として使用できるようにした。model名は自由であり、起動時にそのmodelを一つ生成してmainを呼び出す。生成するインスタンスにソース上の名前は付けない。main内ではthisで参照する。
 
