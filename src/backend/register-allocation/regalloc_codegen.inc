@@ -4,7 +4,8 @@ static const Reg machine_gprs[7]={RAX,RCX,RDX,RSI,RDI,R8,R9};
 static int machine_float(Type ty){return machine_is_float(ty);}
 static void machine_root(Var *v,Token *tok,Reg reg)
 {
-    if(v->is_ref){gen_ref_place(v,tok,reg);x64_load(reg,reg,0);}
+    if(v->is_capture){x64_load(reg,RBP,8);x64_load(reg,reg,16+8*v->capture_index);}
+    else if(v->is_ref){gen_ref_place(v,tok,reg);x64_load(reg,reg,0);}
     else x64_load(reg,RBP,-v->offset);
 }
 static void machine_load(Type ty,int reg,Reg base,int offset)
@@ -117,6 +118,7 @@ static int machine_emit(void *context,const MachineEvent *event)
             break;
         case MI_VARIABLE:
             if(p->root==machine_carry)x64_xmm_move(d,5);
+            else if(p->root->is_capture){x64_load(R10,RBP,8);machine_load(p->ty,d,R10,16+8*p->root->capture_index);}
             else if(p->root->is_ref){gen_ref_place(p->root,p->source->tok,R10);machine_load(p->ty,d,R10,0);}
             else machine_load(p->ty,d,RBP,-p->root->offset);
             break;

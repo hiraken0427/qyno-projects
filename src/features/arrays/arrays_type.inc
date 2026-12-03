@@ -69,6 +69,7 @@ static void check_array_literal(Node *node, Type expected)
 
 static void check_expected(Node *node, Type expected)
 {
+    if(node->kind==ND_LAMBDA){check_lambda(node,expected);return;}
     if(type_is_function(expected)){
         if(node->kind==ND_NONE){node->ty=expected;return;}
         if(node->kind==ND_VAR&&!node->var)resolve_module_name(node);
@@ -251,7 +252,7 @@ static void check_store(Node *node)
         saved->kind = ND_SAVED;
         saved->ty = node->lhs->ty;
         saved->tok = node->lhs->tok;
-        operation->kind = node->val == UPDATE_ADD || node->val == UPDATE_INC ? ND_ADD : ND_SUB;
+        operation->kind = node->val==UPDATE_MUL?ND_MUL:node->val==UPDATE_DIV?ND_DIV:node->val==UPDATE_MOD?ND_MOD:node->val == UPDATE_ADD || node->val == UPDATE_INC ? ND_ADD : ND_SUB;
         operation->lhs = saved;
         operation->rhs = node->rhs;
         operation->tok = node->tok;

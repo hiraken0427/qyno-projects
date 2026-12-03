@@ -86,6 +86,7 @@ static void gen_fail(Token *tok, const char *text, int code);
 static void gen_store_var(Var *v, Token *tok);
 static void gen_var_addr(Var *v, Token *tok, int check);
 static void gen_load_var(Var *v, Token *tok);
+static void gen_lambda(Node *node);
 static void gen_print_value(Node *expr);
 
 /* 実行時エラーの終了コード（sysexits.h の取り決め） */
@@ -5365,6 +5366,7 @@ static void gen_ref_place(Var *v, Token *tok, Reg r)
 /* 変数の値を rax に読む（ref の変数は、使う場所を通して読む） */
 static void gen_load_var(Var *v, Token *tok)
 {
+    if(v->is_capture){x64_load(RAX,RBP,8);x64_load(RAX,RAX,16+8*v->capture_index);return;}
     if (v->is_ref) {
         gen_ref_place(v, tok, RAX);
         x64_load(RAX, RAX, 0);
@@ -5396,6 +5398,7 @@ static void gen_store_var(Var *v, Token *tok)
 /* 変数の場所を rax に入れる（ref の変数は、使っている場所。check が 1 なら何も指していないとき実行時エラー） */
 static void gen_var_addr(Var *v, Token *tok, int check)
 {
+    if(v->is_capture){x64_load(RAX,RBP,8);x64_lea(RAX,RAX,16+8*v->capture_index);return;}
     if (v->is_ref) {
         if (check) {
             gen_ref_place(v, tok, RAX);
@@ -5436,8 +5439,12 @@ static void gen_invoke(Node *node)
         int valid=rt_label("function.set");
         x64_load(R10,RSP,node->nargs*8+(int)node->val);x64_test(R10,R10);x64_jcc(CC_NZ,valid);
         gen_fail(node->tok,QMSG_0900,EX_SOFTWARE);x64_bind(valid);
+        {int plain=rt_label("function.static"),decoded=rt_label("function.decoded");
+         x64_load(RAX,R10,0);x64_shr_imm(RAX,32);x64_test(RAX,RAX);x64_jcc(CC_Z,plain);
+         x64_mov(R11,R10);x64_load(R10,R10,8);x64_jmp(decoded);
+         x64_bind(plain);x64_load(R11,R10,8);x64_bind(decoded);}
         x64_load(RAX,R10,0);x64_shl_imm(RAX,32);x64_mov_imm(RCX,32);x64_sar_cl(RAX);
-        x64_load(R11,R10,8);x64_lea(R10,R10,4);x64_add(R10,RAX);x64_call_register(R10);return;
+        x64_lea(R10,R10,4);x64_add(R10,RAX);x64_call_register(R10);return;
     }
     if(node->func->is_async){gen_async_call(node->func,node->nargs);return;}
     if (!plan || plan->owner != emitting_function) { x64_call(node->func->label); return; }
@@ -5631,6 +5638,7 @@ static void gen_expr_inner(Node *node)
         } else gen_text_operation(node);
         return;
     case ND_TEXT_METHOD:gen_text_method(node);return;
+    case ND_LAMBDA:gen_lambda(node);return;
     case ND_FUNCTION_REF:x64_lea_label(RAX,node->func->value_label);return;
     case ND_INVOKE:
     case ND_CALL:
@@ -5754,6 +5762,8 @@ static void gen_expr_inner(Node *node)
         fatal(QMSG_0567);
     }
 }
+
+#include "../features/functions/lambda_codegen.inc"
 
 /* ---------- 文 ---------- */
 
@@ -6239,6 +6249,7 @@ static void gen_function(Function *fn)
     return_label = x64_new_label(label_name);
 
     x64_bind(fn->label);
+    if(fn->is_lambda)x64_push(R11);
 
     if(async_enabled)gen_async_stack_check(fn);
     /* プロローグ：ローカル変数の領域を確保する */
@@ -6266,6 +6277,7 @@ static void gen_function(Function *fn)
     x64_bind(return_label);
     x64_mov(RSP, RBP);
     x64_pop(RBP);
+    if(fn->is_lambda)x64_add_imm(RSP,8);
     x64_ret();
 }
 
