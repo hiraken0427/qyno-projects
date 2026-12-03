@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.29.8. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.29.10. No runtime dependency on a compiler installation.
 const callable = (path, type, params, documentation) => ({
     kind: 'function', name: path.split('.').at(-1), path, type, rank: 0,
     params: params.map(p => typeof p === 'string' ? { name: p, type: 'value', rank: 0 } : { rank: 0, ...p }),
@@ -90,7 +90,7 @@ const STANDARD = [
     ...['half', 'float', 'double', 'quadruple'].map(type => callable(type, type, ['value'], `数値を ${type} に変換します。halfはbinary16、quadrupleはbinary128。half / quadrupleは10進文字列からも変換できます。`)),
     callable('char', 'char', [{ name: 'text', type: 'str / char' }], 'Unicode拡張書記素クラスタを1個含む文字列へ変換します。'),
     callable('str','str',[{name:'value',type:'integer / half / quadruple / str / char'},{name:'base',type:'int',optional:true,defaultText:'10'},{name:'prefix',type:'bool',optional:true,defaultText:'false'}], '整数を2/8/10/16進に文字列化します。prefix=trueで接頭辞を付けます。base/prefixはintの変換にだけ使えます。half / quadrupleは10進表示で文字列化できます。str/charの従来の変換も利用できます。'),
-    callable('io.print', 'void', [{ name: 'value', type: 'value', optional: true, placeholder: '"text"' }], '値を表示します。既定の終端は改行。文字列リテラルの {式} と end= を使用できます。'),
+    callable('io.print', 'void', [{ name: 'values', type: 'value...', optional: true, placeholder: '"text"' }, { name: 'sep', type: 'str', optional: true, default: '" "' }, { name: 'end', type: 'value', optional: true, default: '"\\n"' }], '値を表示する。複数引数、sep、endと、{式:書式}による桁数・精度・寄せ方向を指定できる。'),
     callable('io.input', 'context / bool', [{ name: 'target', type: 'value', optional: true }], 'input(target) は直接入力。値を返す形式は input() / input(prompt=message)。入力先を指定した形式は bool を返します。'),
     callable('lib.size', 'int_64', ['value'], '値のビット数。型の論理幅またはUTF-8本体・全要素の合計を返します。実メモリ確保量・予約容量・管理情報は含みません。'),
     callable('lib.length', 'int_64', ['value'], '文字列は書記素数、配列は外側の要素数、数値は符号を除いた整数部分の10進桁数。0は1桁。'),

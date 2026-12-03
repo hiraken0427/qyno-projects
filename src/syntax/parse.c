@@ -11,7 +11,7 @@
  * dimensions = ("[" expr? "]")*
  * block    = NEWLINE INDENT stmt+ DEDENT
  * stmt     = "return" expr? NEWLINE
- *          | "print" "(" print_arg? ("," "end" "=" print_arg)? ")" NEWLINE
+ *          | "print" "(" print_arg? ("," print_arg)* ("," keyword "=" print_arg)* ")" NEWLINE
  *          | ident "(" args? ")" NEWLINE      （関数呼び出しの文）
  *          | input NEWLINE                    （形に当てはめる input は、失敗すると実行時エラー）
  *          | "if" "(" expr ")" ";" block ("else" "if" "(" expr ")" ";" block)* ("else" ";" block)?
@@ -65,6 +65,8 @@ static int async_group_depth;
 static int block_depth;     /* 今いるブロックの深さ（関数の本体が 1） */
 static Model *parsing_model;
 static Interface *parsing_interface;
+static Function *lambda_functions;
+static unsigned lambda_sequence;
 static Using *local_usings; /* 関数の中で今見えている using */
 
 static Node *expr(void);
@@ -191,7 +193,7 @@ static int parsing_signature;
 /* 型名なら型を、そうでなければ TY_NONE を返す */
 static Type type_keyword(Token *t)
 {
-    if(equal(t,"func"))return parse_function_type(t,NULL);
+    if(equal(t,"func"))return equal(t->next,"(")?TY_NONE:parse_function_type(t,NULL);
     if (equal(t, "complex") || equal(t, "complex_64")) return TY_C64;
     if (equal(t, "complex_128")) return TY_C128;
     if (equal(t, "unsigned")) {
@@ -513,6 +515,7 @@ static Node *input_expr(Token *start)
             if (cur == NULL) {
                 fatal(QMSG_0437);
             }
+            if(part->presentation)error_tok(part->format_tok,QMSG_0914);
             cur->var = part; cur->base = part->format_base;
             ty = part->var != NULL ? part->var->ty : TY_INT;
             cur->temp = hidden_var(ty, part->tok);
@@ -649,6 +652,8 @@ static int is_member(Token *t)
 }
 
 /* primary = num | fnum | "true" | "false" | str | ident "(" args? ")" | ident | "(" expr ")" */
+#include "../features/functions/lambda_parse.inc"
+
 static Node *primary(void)
 {
     Node *node;
@@ -694,6 +699,7 @@ static Node *primary(void)
         node->lhs = head.next;
         return node;
     }
+    if(equal(tok,"func")&&equal(tok->next,"("))return lambda_expr();
     if (tok->kind == TK_IMAG) {
         node = new_node(ND_COMPLEX, tok); node->imag = tok->fval; node->ty = TY_C128;
         tok = tok->next; return node;
@@ -762,6 +768,7 @@ static Node *primary(void)
     if (tok->kind == TK_IDENT && (!is_keyword(tok) || (equal(tok, "file") && equal(tok->next, ".")))) {
         start = tok;
         v = find_var(start);
+        if(v&&cur_fn&&cur_fn->is_lambda)v=lambda_capture(cur_fn,v);
         if (v != NULL && !equal(start->next, "(")) {
             node = new_node(ND_VAR, start);
             node->var = v;
@@ -1147,6 +1154,8 @@ static char escape_char(Token *t, const char *p)
 }
 
 /* {式} の中身を式として解析する */
+#include "../features/text/presentation_parse.inc"
+
 static Node *embedded_expr(Token *t, const char *open, const char *close)
 {
     Token *saved;
@@ -1162,13 +1171,16 @@ static Node *embedded_expr(Token *t, const char *open, const char *close)
         else if (*p == ')' || *p == ']' || *p == '}') depth--;
         else if (*p == ':' && !depth) { colon = p; break; }
     }
+    Presentation *presentation=NULL;Token *format_tok=NULL;
     if (colon) {
-        const char *end = close; p = colon + 1;
-        while (p < end && (*p == ' ' || *p == '\t')) p++;
-        while (end > p && (end[-1] == ' ' || end[-1] == '\t')) end--;
-        if (end - p != 2 || p[0] != '0' || !(p[1] == 'b' || p[1] == 'o' || p[1] == 'd' || p[1] == 'x'))
-            error_at(t->line, col_in(t, colon), QMSG_0699);
-        base = integer_prefix(p[1]);
+        const char *finish=close;
+        p=colon+1;
+        while(p<finish&&(*p==' '||*p=='\t'))p++;
+        while(finish>p&&(finish[-1]==' '||finish[-1]=='\t'))finish--;
+        format_tok=calloc(1,sizeof(*format_tok));if(!format_tok)fatal(QMSG_0450);
+        *format_tok=*t;format_tok->loc=colon;format_tok->col=col_in(t,colon);format_tok->len=(int)(finish-colon);
+        if(finish-p==2&&p[0]=='0'&&strchr("bodx",p[1]))base=integer_prefix(p[1]);
+        else presentation=parse_presentation(p,finish,format_tok);
     }
     line_start = t->loc - (t->col - 1);
     saved = tok;
@@ -1181,7 +1193,7 @@ static Node *embedded_expr(Token *t, const char *open, const char *close)
         error_tok(tok, QMSG_0594);
     }
     tok = saved;
-    node->format_base = base;
+    node->format_base = base;node->presentation=presentation;node->format_tok=format_tok;
     return node;
 }
 
@@ -1229,61 +1241,43 @@ static Node *string_literal(Token *t)
     return head.next;
 }
 
-static int is_end_arg(Token *t)
-{
-    return t->kind == TK_IDENT && equal(t, "end") && equal(t->next, "=");
-}
-
-/*
- * print の引数1つ分：文字列リテラルだけなら {式} の埋め込みを解析し、*literal を 1 にする。
- * それ以外は任意の型の式。
- */
+static int print_keyword(Token *t)
+{return t->kind==TK_IDENT&&equal(t->next,"=");}
 static Node *print_arg(int *literal)
 {
-    Node *node;
-
-    if (tok->kind == TK_STR && (equal(tok->next, ")") || equal(tok->next, ","))) {
-        node = string_literal(tok);
-        *literal = 1;
-        tok = tok->next;
-        return node;
+    if(tok->kind==TK_STR&&(equal(tok->next,")")||equal(tok->next,","))){
+        Node *parts=string_literal(tok);*literal=1;tok=tok->next;return parts;
     }
-    *literal = 0;
-    return expr();
+    *literal=0;return expr();
 }
-
-/*
- * print(値?, end=値?)
- * 値は文字列リテラル（{式} の埋め込み可）か任意の型の式。省略すると何も出さない。
- * end= を省略すると改行（end="\n" と同じ）。
- */
+/* Keep the single-value AST unchanged; extra values and sep use ordinary
+ * child nodes so all existing dataflow and cloning walks see their effects. */
 static Node *print_stmt(Token *start)
 {
-    Node *node;
-    int literal;
-
-    node = new_node(ND_PRINT, start);
-    node->name = "print";
-    expect("(");
-    if (!equal(tok, ")") && !is_end_arg(tok)) {
-        node->lhs = print_arg(&literal);
-        node->val = literal;
-        if (!equal(tok, ")")) {
-            expect(",");
-            if (!is_end_arg(tok)) {
-                error_tok(tok, QMSG_0307);
-            }
+    Node *node=new_node(ND_PRINT,start),**tail=&node->rhs;int keyword=0;
+    node->name="print";expect("(");
+    while(!equal(tok,")")){
+        int literal=0;
+        if(print_keyword(tok)){
+            Token *name=tok;keyword=1;tok=tok->next->next;
+            if(equal(name,"end")){
+                if(node->has_end)error_tok(name,QMSG_0912);
+                node->has_end=1;node->end=print_arg(&literal);node->end_literal=literal;
+                node->option_index=node->cond?1:0;
+            }else if(equal(name,"sep")){
+                Node *sep=new_node(ND_FORMAT,name);
+                if(node->cond)error_tok(name,QMSG_0912);
+                sep->lhs=print_arg(&literal);sep->val=literal;node->cond=sep;
+            }else error_tok(name,QMSG_0912);
+        }else{
+            if(keyword)error_tok(tok,QMSG_0912);
+            if(!node->nargs){node->lhs=print_arg(&literal);node->val=literal;}
+            else{Node *arg=new_node(ND_FORMAT,tok);arg->lhs=print_arg(&literal);arg->val=literal;*tail=arg;tail=&arg->next;}
+            node->nargs++;
         }
+        if(!consume(","))break;
     }
-    if (is_end_arg(tok)) {
-        tok = tok->next->next;
-        node->has_end = 1;
-        node->end = print_arg(&literal);
-        node->end_literal = literal;
-    }
-    expect(")");
-    expect_kind(TK_NEWLINE, QMSG_0668);
-    return node;
+    expect(")");expect_kind(TK_NEWLINE,QMSG_0668);return node;
 }
 
 /* type ident ("=" expr)? NEWLINE（is_const なら "const" の後。初期値は必須） */
@@ -1347,7 +1341,7 @@ static Node *declaration_ref(Token *start, int is_const, int is_ref)
 
 static int is_update_op(Token *t)
 {
-    return equal(t, "=") || equal(t, "+=") || equal(t, "-=") || equal(t, "++") || equal(t, "--");
+    return equal(t,"*=")||equal(t,"/=")||equal(t,"%=")||equal(t, "=") || equal(t, "+=") || equal(t, "-=") || equal(t, "++") || equal(t, "--");
 }
 
 /*
@@ -1398,6 +1392,9 @@ static Node *update(Token *name, Node **inc, int *inc_sign)
         amount = expr();
         sign = -1;
         node->lhs = new_binary(ND_SUB, read, amount, op);
+    } else if(equal(tok,"*=")||equal(tok,"/=")||equal(tok,"%=")){
+        NodeKind kind=equal(tok,"*=")?ND_MUL:equal(tok,"/=")?ND_DIV:ND_MOD;
+        tok=tok->next;amount=expr();node->lhs=new_binary(kind,read,amount,op);
     } else {
         error_tok(tok, QMSG_0082);
     }
@@ -1888,6 +1885,9 @@ static Node *stmt(void)
             if (consume("=")) node->val = UPDATE_SET;
             else if (consume("+=")) node->val = UPDATE_ADD;
             else if (consume("-=")) node->val = UPDATE_SUB;
+            else if(consume("*="))node->val=UPDATE_MUL;
+            else if(consume("/="))node->val=UPDATE_DIV;
+            else if(consume("%="))node->val=UPDATE_MOD;
             else if (consume("++")) node->val = UPDATE_INC;
             else { expect("--"); node->val = UPDATE_DEC; }
             node->rhs = node->val == UPDATE_INC || node->val == UPDATE_DEC ? new_num(1, node->tok) : expr();
@@ -2298,6 +2298,7 @@ Ast *parse(Token *t)
         fcur->is_private=is_private;
     }
     ast->globals = head.next;
+    fcur->next=lambda_functions;lambda_functions=NULL;
     ast->funcs = fhead.next;
     ast->usings = uhead.next;
     return ast;

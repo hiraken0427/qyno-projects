@@ -38,6 +38,7 @@ unsigned optimizer_local_effects(const Node *n)
 {
     if (!n) return 0;
     switch (n->kind) {
+    case ND_LAMBDA: return OPT_READ|OPT_ALLOCATE|OPT_TRAP|OPT_CONTEXT;
     case ND_AWAIT: return OPT_ALL;
     case ND_TASK_DONE: case ND_TASK_STATE: return OPT_READ;
     case ND_NUM: case ND_FNUM: case ND_BOOL: case ND_STRLIT:
@@ -97,7 +98,7 @@ unsigned optimizer_local_effects(const Node *n)
     case ND_ADDR_ASSIGN: return OPT_ESCAPE | OPT_WRITE | OPT_TRAP;
     case ND_REFARG: return OPT_BORROW | OPT_ESCAPE | OPT_TRAP | OPT_CONTEXT;
     case ND_INPUT: return OPT_EXTERNAL | OPT_WRITE | OPT_ALLOCATE | OPT_TRAP;
-    case ND_PRINT: return OPT_EXTERNAL | OPT_CONTEXT;
+    case ND_PRINT: return OPT_EXTERNAL | OPT_CONTEXT | OPT_ALLOCATE | OPT_TRAP;
     case ND_FORMAT: return OPT_ALLOCATE | OPT_TRAP | OPT_CONTEXT;
     case ND_TEXT_METHOD: return OPT_READ | OPT_ALLOCATE | OPT_TRAP | OPT_CONTEXT;
     case ND_BUILTIN:

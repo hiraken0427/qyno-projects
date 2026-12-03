@@ -324,7 +324,7 @@ static void rewrite_block(Graph *g,Block *b)
     }
     if(n->kind==ND_MATCH){rewrite(g,n->lhs,b->in);for(arm=n->then;arm;arm=arm->next)optimize_region(g,arm->then);return;}
     if(n->kind==ND_DECL||n->kind==ND_ASSIGN)rewrite(g,n->lhs,b->in);
-    else if(n->kind==ND_PRINT){rewrite_list(g,n->lhs,b->in);rewrite_list(g,n->end,b->in);}
+    else if(n->kind==ND_PRINT){rewrite_list(g,n->lhs,b->in);rewrite_list(g,n->rhs,b->in);rewrite_list(g,n->cond,b->in);rewrite_list(g,n->end,b->in);}
     else rewrite(g,n,b->in);
 }
 static void optimize_region(Graph *context,Node *list)

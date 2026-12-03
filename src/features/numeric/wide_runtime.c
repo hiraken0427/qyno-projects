@@ -226,6 +226,8 @@ static int real_format(WideRequest *r) {
     }
     r->buffer[pos]=0;r->out=parts((unsigned)pos);return 0;
 }
+#include "../text/presentation_runtime.inc"
+
 static Q square_root(Q x) {
     Quad q; Big a,root,rem,test;U m,out=0;int e,i,n;
     q.q=x;if((q.u>>112&32767)==32767){if(x<0){q.u=((U)32767<<112)|((U)1<<111);return q.q;}return x+x;}
@@ -317,6 +319,7 @@ static void decimal_digits(WideRequest *r)
 void wide_execute(WideRequest *r) {
     U a=0,b=0,v=0,n;Q x=0,y=0,z=0;int op=r->op,ty=r->ty,st=0,neg=0;int64_t e;
     r->status=0;r->out=parts(0);r->used=0;
+    if(op==W_PRESENT){presentation_execute(r);return;}
     if(op==W_DIGITS){decimal_digits(r);return;}
     if(op==W_PATH){path_execute(r);return;}
     if(op==W_RANDOM){random_execute((RandomRequest *)r->input);r->status=((RandomRequest *)r->input)->status;return;}
