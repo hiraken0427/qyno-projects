@@ -924,6 +924,7 @@ char qyno_message_0919[43] = "There is no if corresponding to elif";
 char qyno_message_0920[59] = "not requires bool or an integer";
 char qyno_message_0921[69] = "view arguments require a readonly reference parameter";
 char qyno_message_0922[84] = "view is only allowed in function parameters and call arguments";
+char qyno_message_0923[81] = "Unconditional recursion in %.*s: no normal return path before the recursive call";
 static const Message messages[] = {
     {qyno_message_0000, "\tInput | ", "\t入力 | "},
     {qyno_message_0001, "(Default is input name.exe for Windows, no extension for Linux) \n", "                       （既定は Windows 向けなら 入力名.exe、Linux 向けなら拡張子なし）\n"},
@@ -1848,6 +1849,7 @@ static const Message messages[] = {
     {qyno_message_0920, "not requires bool or an integer", "not の対象は bool または整数にしてください"},
     {qyno_message_0921, "view arguments require a readonly reference parameter", "view 引数は読み取り専用の参照引数にだけ渡せます"},
     {qyno_message_0922, "view is only allowed in function parameters and call arguments", "view は関数の引数宣言と呼び出し時の引数にだけ使用できます"},
+    {qyno_message_0923, "Unconditional recursion in %.*s: no normal return path before the recursive call", "%.*s は、再帰呼び出しの前に正常終了する経路がありません"},
 };
 void messages_select(int japanese)
 {

@@ -884,9 +884,6 @@ static void check_call(Node *node)
         return;
     }
     fn = node->func;
-    if (!fn->model && !fn->contract && same_name(fn->name, fn->name_len, "main", 4)) {
-        error_tok(node->tok, QMSG_0290);
-    }
     if (node->nargs != fn->param_count) {
         error_tok(node->tok, QMSG_0779,
                  fn->name_len, fn->name, fn->param_count, node->nargs);
@@ -2454,6 +2451,7 @@ static void check_names(Ast *ast)
 #include "../features/file-io/file_close_analysis.inc"
 #include "../features/interfaces/interfaces_specialize.inc"
 #include "inference_warnings.inc"
+#include "recursion_exit.inc"
 
 void typecheck(Ast *ast, Target out_target)
 {
@@ -2514,6 +2512,7 @@ void typecheck(Ast *ast, Target out_target)
     specialize_interfaces(ast);
     check_async_program(ast);
     check_io_effects(ast);
+    check_recursion_exits(ast);
     check_file_closes(ast);
     warn_unused_inferred_locals(ast);
     cur_func = NULL;
