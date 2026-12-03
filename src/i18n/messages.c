@@ -931,6 +931,8 @@ char qyno_message_0926[123] = "%s: Cannot convert %s to %s. Write `async %s name
 char qyno_message_0927[122] = "Cannot await a task array. Use await jobs[i] or await task.all(jobs).";
 char qyno_message_0928[111] = "Cannot await a multidimensional task array. Select a task by indexing the array.";
 char qyno_message_0929[88] = "Task array initializer has too few tasks for the declared size";
+char qyno_message_0930[67] = "Specify the size of each array dimension only once";
+char qyno_message_0931[89] = "Use empty brackets for the result dimensions in a task declaration";
 static const Message messages[] = {
     {qyno_message_0000, "\tInput | ", "\t入力 | "},
     {qyno_message_0001, "(Default is input name.exe for Windows, no extension for Linux) \n", "                       （既定は Windows 向けなら 入力名.exe、Linux 向けなら拡張子なし）\n"},
@@ -1862,6 +1864,8 @@ static const Message messages[] = {
     {qyno_message_0927, "Cannot await a task array. Use await jobs[i] or await task.all(jobs).", "タスク配列を直接 await できません。await jobs[i] または await task.all(jobs) を使用してください"},
     {qyno_message_0928, "Cannot await a multidimensional task array. Select a task by indexing the array.", "多次元のタスク配列を直接 await できません。添字でタスクを1件指定してください"},
     {qyno_message_0929, "Task array initializer has too few tasks for the declared size", "タスク配列の初期値に、指定したサイズ分のタスクがありません"},
+    {qyno_message_0930, "Specify the size of each array dimension only once", "同じ配列の次元にサイズを二重に指定できません"},
+    {qyno_message_0931, "Use empty brackets for the result dimensions in a task declaration", "タスク変数や引数の完了値の次元には空の [] を使用してください"},
 };
 void messages_select(int japanese)
 {

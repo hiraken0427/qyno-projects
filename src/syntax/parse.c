@@ -193,9 +193,18 @@ static Type parse_function_type(Token *at,Token **end);
 static int parsing_signature;
 int legacy_task_types;
 
-static Token *after_empty_dimensions(Token *t)
+/* Look ahead without evaluating a bound or changing the current scope. */
+static Token *after_dimensions(Token *t)
 {
-    while (equal(t, "[") && equal(t->next, "]")) t = t->next->next;
+    while (equal(t, "[")) {
+        int depth = 0;
+        do {
+            if (t->kind == TK_EOF || t->kind == TK_NEWLINE) return t;
+            if (equal(t, "[")) depth++;
+            else if (equal(t, "]")) depth--;
+            t = t->next;
+        } while (depth);
+    }
     return t;
 }
 /* 型名なら型を、そうでなければ TY_NONE を返す */
@@ -248,7 +257,7 @@ static Type type_keyword(Token *t)
         char *path;
         size_t length;
         while (equal(end->next, ".") && end->next->next->kind == TK_IDENT) end = end->next->next;
-        if (!parsing_signature && after_empty_dimensions(end->next)->kind != TK_IDENT) return TY_NONE;
+        if (!parsing_signature && after_dimensions(end->next)->kind != TK_IDENT) return TY_NONE;
         length = (size_t)(end->loc + end->len - t->loc);
         path = calloc(length + 1, 1);
         if (!path) fatal(QMSG_0592);
@@ -272,64 +281,79 @@ static void skip_type(void)
     while (equal(tok, ".") && tok->next->kind == TK_IDENT) tok = tok->next->next;
 }
 
-/* 型の直後には大きさを持たない [] だけを書ける。 */
-static int type_rank(void)
+static ArrayDim *read_dimensions(void)
 {
-    Token *start = tok;
+    ArrayDim head = {0}, *tail = &head;
     int rank = 0;
-    while (consume("[")) {
-        expect("]");
-        if (++rank > MAX_ARRAY_RANK) error_tok(start, QMSG_0760, MAX_ARRAY_RANK);
-    }
-    return rank;
-}
-
-/* 型側の次元数と宣言子側の上限を、一つの配列型にまとめる。 */
-static ArrayDim *dimensions(Type *ty, int declared_rank)
-{
-    ArrayDim head = {0};
-    ArrayDim *tail = &head;
-    Token *start = tok;
-    int rank = 0;
-    int has_suffix = equal(tok, "[");
-    while (has_suffix ? equal(tok, "[") : rank < declared_rank) {
-        ArrayDim *dim = calloc(1, sizeof(*dim));
-        if (dim == NULL) {
-            fatal(QMSG_0758);
-        }
+    while (equal(tok, "[")) {
+        ArrayDim *dim;
+        if (++rank > MAX_ARRAY_RANK) error_tok(tok, QMSG_0760, MAX_ARRAY_RANK);
+        dim = calloc(1, sizeof(*dim));
+        if (!dim) fatal(QMSG_0758);
         dim->tok = tok;
         dim->limit = -1;
-        if (has_suffix) {
-            tok = tok->next;
-            if (!equal(tok, "]")) dim->bound = expr();
-            expect("]");
-        }
+        tok = tok->next;
+        if (!equal(tok, "]")) dim->bound = expr();
+        expect("]");
         tail = tail->next = dim;
-        if (++rank > MAX_ARRAY_RANK) {
-            error_tok(dim->tok, QMSG_0760, MAX_ARRAY_RANK);
-        }
-        *ty = array_type(*ty);
-    }
-    if (declared_rank && rank != declared_rank) {
-        error_tok(start, QMSG_0924, declared_rank, rank);
     }
     return head.next;
 }
 
+static int dimension_count(const ArrayDim *dim)
+{
+    int count = 0;
+    for (; dim; dim = dim->next) count++;
+    return count;
+}
+
+/* Declarators share the parsed type, but have independent checked bounds. */
+static ArrayDim *dimensions(Type *ty, const ArrayDim *prefix)
+{
+    Token *suffix_start = tok;
+    ArrayDim *shape = read_dimensions();
+    ArrayDim *dim;
+    if (!shape) {
+        ArrayDim **tail = &shape;
+        for (; prefix; prefix = prefix->next) {
+            dim = malloc(sizeof(*dim));
+            if (!dim) fatal(QMSG_0758);
+            *dim = *prefix;
+            dim->next = NULL;
+            *tail = dim;
+            tail = &dim->next;
+        }
+    } else if (prefix) {
+        int left = dimension_count(prefix), right = dimension_count(shape);
+        if (left != right) error_tok(suffix_start, QMSG_0924, left, right);
+        for (dim = shape; dim; dim = dim->next, prefix = prefix->next) {
+            if (!prefix->bound) continue;
+            if (dim->bound) error_tok(dim->tok, QMSG_0930);
+            dim->bound = prefix->bound;
+            dim->tok = prefix->tok;
+        }
+    }
+    for (dim = shape; dim; dim = dim->next) *ty = array_type(*ty);
+    return shape;
+}
+
 /* Unlike a regular array, the dimensions on a task's type and name apply
  * to different objects. Keep the old wrapping order only in legacy mode. */
-static ArrayDim *task_dimensions(Type *type, int result_rank)
+static ArrayDim *task_dimensions(Type *type, const ArrayDim *result)
 {
-    if (legacy_task_types && !result_rank && equal(tok, "[")) {
+    if (legacy_task_types && !result && equal(tok, "[")) {
         Token *suffix = tok;
-        ArrayDim *dims = dimensions(type, 0);
+        ArrayDim *dims = dimensions(type, NULL);
         warning_tok(suffix, QMSG_0925, type_name(*type));
         *type = task_type(*type);
         return dims;
     }
-    for (int rank = 0; rank < result_rank; rank++) *type = array_type(*type);
+    for (; result; result = result->next) {
+        if (result->bound) error_tok(result->tok, QMSG_0931);
+        *type = array_type(*type);
+    }
     *type = task_type(*type);
-    return dimensions(type, 0);
+    return dimensions(type, NULL);
 }
 
 static void parameter_qualifiers(int *ref, int *readonly)
@@ -1348,7 +1372,7 @@ static Node *declaration_ref(Token *start, int is_const, int is_ref)
     Node head = {0}, *tail = &head;
     Type base;
     int task_decl = consume("async");
-    int declared_rank = 0;
+    ArrayDim *type_dims = NULL;
     int short_const = is_const && tok->kind == TK_IDENT && !is_keyword(tok) && equal(tok->next, "=");
     int infer = short_const || equal(tok, "auto");
 
@@ -1356,7 +1380,7 @@ static Node *declaration_ref(Token *start, int is_const, int is_ref)
     if (infer && is_ref) error_tok(tok, QMSG_0100);
     if (!infer && base == TY_NONE) error_tok(tok, QMSG_0593);
     if (!short_const) skip_type();
-    if (!infer) declared_rank = type_rank();
+    if (!infer) type_dims = read_dimensions();
     do {
         Node *node;
         Token *name = tok;
@@ -1368,9 +1392,9 @@ static Node *declaration_ref(Token *start, int is_const, int is_ref)
         if (infer && equal(tok, "[")) error_tok(tok, QMSG_0099);
         if (task_decl) {
             if (infer || is_ref || is_const) error_tok(start, QMSG_0858);
-            dims = task_dimensions(&ty, declared_rank);
+            dims = task_dimensions(&ty, type_dims);
         } else {
-            dims = infer ? NULL : dimensions(&ty, declared_rank);
+            dims = infer ? NULL : dimensions(&ty, type_dims);
         }
         node = new_node(ND_DECL, tail == &head ? start : name);
         if (consume("=")) node->lhs = expr();
@@ -2003,7 +2027,7 @@ static Function *function_def(int is_readonly)
     int i;
     int count;
     int async_fn = consume("async");
-    int return_rank = 0;
+    ArrayDim *return_shape = NULL;
     int omitted = tok->kind == TK_IDENT && !is_keyword(tok) && equal(tok->next, "(");
 
     fn = calloc(1, sizeof(Function));
@@ -2020,7 +2044,7 @@ static Function *function_def(int is_readonly)
         error_tok(tok, QMSG_0413);
     }
     if (!omitted) skip_type();
-    if (!fn->infer_return) return_rank = type_rank();
+    if (!fn->infer_return) return_shape = read_dimensions();
     if (tok->kind != TK_IDENT || is_keyword(tok)) {
         error_tok(tok, QMSG_0790);
     }
@@ -2061,11 +2085,11 @@ static Function *function_def(int is_readonly)
         for (;;) {
             int param_ref = 0, param_readonly = 0, param_infer, param_omitted;
             int task_param = consume("async");
-            int param_rank = 0;
+            ArrayDim *param_shape = NULL;
             parameter_qualifiers(&param_ref, &param_readonly);
             param_omitted = tok->kind == TK_IDENT && !is_keyword(tok) &&
                 (equal(tok->next, ",") || equal(tok->next, ")") ||
-                 (equal(tok->next, "[") && after_empty_dimensions(tok->next)->kind != TK_IDENT));
+                 (equal(tok->next, "[") && after_dimensions(tok->next)->kind != TK_IDENT));
             param_infer = param_omitted || equal(tok, "auto");
             if (param_infer && (parsing_interface || fn->is_initializer))
                 error_tok(tok, QMSG_0251);
@@ -2074,7 +2098,7 @@ static Function *function_def(int is_readonly)
                 error_tok(tok, QMSG_0630);
             }
             if (!param_omitted) skip_type();
-            if (!param_infer) param_rank = type_rank();
+            if (!param_infer) param_shape = read_dimensions();
             if (tok->kind != TK_IDENT) {
                 error_tok(tok, QMSG_0629);
             }
@@ -2096,9 +2120,9 @@ static Function *function_def(int is_readonly)
                 error_tok(tok, QMSG_0646);
             if (task_param) {
                 if (param_infer || param_ref) error_tok(v->tok, QMSG_0860);
-                v->dims = task_dimensions(&v->ty, param_rank);
+                v->dims = task_dimensions(&v->ty, param_shape);
             } else {
-                v->dims = dimensions(&v->ty, param_rank);
+                v->dims = dimensions(&v->ty, param_shape);
             }
             if (consume("=")) {
                 if (!fn->is_initializer) error_tok(v->tok, QMSG_0693);
@@ -2114,7 +2138,7 @@ static Function *function_def(int is_readonly)
     fn->params = head.next;
     if (fn->infer_return && equal(tok, "["))
         error_tok(tok, QMSG_0638);
-    fn->return_dims = dimensions(&fn->ret, return_rank);
+    fn->return_dims = dimensions(&fn->ret, return_shape);
     if (fn->is_initializer && fn->return_dims) error_tok(name, QMSG_0222);
     i = 0;
     for (v = fn->params; v != NULL; v = v->next) {
@@ -2217,7 +2241,7 @@ static Model *model_def(Function **tail)
     parsing_model = m;
     while (tok->kind != TK_DEDENT && tok->kind != TK_EOF) {
         Type ty; Token *name; int is_private = 0, is_readonly, inferred;
-        int declared_rank = 0;
+        Token *shape_start = NULL;
         if (equal(tok, "public") || equal(tok, "private")) {
             is_private = equal(tok, "private"); tok = tok->next;
             if (equal(tok, "public") || equal(tok, "private"))
@@ -2231,7 +2255,8 @@ static Model *model_def(Function **tail)
         if (!inferred) {
             if (ty == TY_NONE) error_tok(tok, QMSG_0448);
             skip_type();
-            declared_rank = type_rank();
+            shape_start = tok;
+            tok = after_dimensions(tok);
             if (tok->kind != TK_IDENT || is_keyword(tok)) error_tok(tok, QMSG_0438);
         } else if (equal(tok, "auto") && !(tok->next->kind == TK_IDENT && equal(tok->next->next, "("))) {
             error_tok(tok, QMSG_0449);
@@ -2247,7 +2272,11 @@ static Model *model_def(Function **tail)
             }
         } else {
             Type base = ty;
+            ArrayDim *type_dims;
             if (is_readonly) error_tok(name, QMSG_0320);
+            tok = shape_start;
+            cur_fn = NULL; visible = NULL; local_usings = NULL;
+            type_dims = read_dimensions();
             do {
                 ModelField *f = calloc(1, sizeof(*f));
                 if (!f) fatal(QMSG_0429);
@@ -2259,7 +2288,7 @@ static Model *model_def(Function **tail)
                 f->tok = tok; f->name = calloc((size_t)tok->len + 1, 1);
                 if (!f->name) fatal(QMSG_0431);
                 memcpy(f->name, tok->loc, (size_t)tok->len); f->ty = base; f->index = m->field_count++;
-                tok = tok->next; f->dims = dimensions(&f->ty, declared_rank);
+                tok = tok->next; f->dims = dimensions(&f->ty, type_dims);
                 cur_fn = NULL; visible = NULL; local_usings = NULL;
                 if (consume("=")) f->initial = expr();
                 *fields = f; fields = &f->next;
