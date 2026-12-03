@@ -1,4 +1,4 @@
-# QYNO 0.30.5
+# QYNO 0.30.6
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -49,6 +49,23 @@ make clean
 modulesはモジュールの登録と名前解決、i18nは英日表示、utilsは共通処理である。共有ヘッダーはinclude、生成済みのコードとデータはgenerated、Visual Studio Code拡張機能はvscodeに置く。binとbuildはビルド時に作成する。
 
 ## 新機能
+
+0.30.6では、タスク型の完了値の次元を型名の後ろに記述する。async int jobはintを、async int[] jobはint配列を返すタスクである。名前の後ろに次元を書くとタスクを格納する配列になる。async int jobs[3]はintを返すタスク3件の配列であり、async int[] jobs[3]はint配列を返すタスク3件の配列である。引数にも同じ表記を使う。
+
+```text
+async int[] load(int start) = [start, start + 1]
+
+async int main();
+	async int[] jobs[2] = [load(10), load(20)]
+	int[] values = await jobs[0]
+	int[][] all_values = await task.all(jobs)
+	io.print(values[1], all_values[1][0])
+	return 0
+```
+
+タスク配列には初期値が必要である。空の配列はasync int jobs[] = []で作成できる。サイズを指定したときに要素が不足しても、既定値でタスクを補うことはない。
+
+旧版のasync int job[]を配列を返す1件のタスクとして使っている場合は、変数と引数をasync int[] jobへ書き換える。移行中はqyc --legacy-task-typesで旧版の解釈を選べる。指定はimport先にも適用し、旧表記を使った箇所に警告を表示する。型の直後に[]を書いた宣言は両モードで同じ意味になる。関数の定義はasync int[] load()と従来のasync int load()[]を使用できる。
 
 0.30.5では、配列の次元を型名の後ろに記述できるようにした。一次元配列はint[] values、二次元配列はint[][] matrixを推奨する。要素はvalues[i]やmatrix[i][j]で参照する。
 
@@ -377,7 +394,7 @@ task.with_timeoutは秒数を指定し、元の完了型を維持したタスク
 
 async mainは引数なし、void指定、str配列の引数に対応する。async voidも待機でき、結果は()である。task.yield()とtime.sleep_async(0)は少なくとも一度イベントループへ制御を譲る。job.doneとjob.stateで状態を確認できる。同じタスクを複数回awaitでき、配列とmodelの結果は取得ごとにコピーする。
 
-タスクの配列にはautoを使用する。配列を返すタスクを明示する場合はasync int job[]と記述する。タスクを式文で捨てられるのは、明示的なグループの本文内に限る。
+タスクの配列にはautoを使用できる。タスクを式文で捨てられるのは、明示的なグループの本文内に限る。
 
 実行は1本のイベントループで行い、キャンセルはawaitなどの確認点で通知する。同期の計算ループやtime.sleepはイベントループを待たせる。長い計算で制御を譲る場合はawait task.yield()を記述する。case()はキャンセルを捕捉せず、case(task.ErrorCode.cancelled)を明示する。
 

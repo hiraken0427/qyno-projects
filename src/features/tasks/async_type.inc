@@ -77,9 +77,12 @@ static void check_async_program(Ast *ast)
                 if(v->is_ref || async_unsafe(v->ty,path,0,0))error_tok(v->tok,QMSG_0873);
             /* Conservatively forbid persistent raw places in a resumable body.
              * Temporary ref arguments to synchronous calls remain supported. */
-            for(v=fn->locals;v;v=v->next)
-                if(v->name_len && (v->is_ref || v->ty==TY_ADDR || type_is_interface(v->ty)))
-                    error_tok(v->tok,QMSG_0874);
+            for (v = fn->locals; v; v = v->next) {
+                if (v->name_len && (v->is_ref || v->ty == TY_ADDR || type_is_interface(v->ty)))
+                    error_tok(v->tok, QMSG_0874);
+                if (type_is_task(array_base(v->ty)) && async_unsafe(v->ty, path, 0, 0))
+                    error_tok(v->tok, QMSG_0872);
+            }
             async_finalizers(fn->body);
         }else{
             for(v=fn->params;v;v=v->next)if(type_is_task(array_base(v->ty)))error_tok(v->tok,QMSG_0875);

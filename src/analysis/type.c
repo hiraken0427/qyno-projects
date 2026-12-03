@@ -326,6 +326,11 @@ static Node *coerce(Node *expr, Type to, Token *where, const char *what)
         if (expr->ty == TY_DOUBLE && to == TY_FLOAT) {
             error_tok(where, QMSG_0064, what);
         }
+        if (!legacy_task_types && type_is_array(to) && type_is_task(array_base(to)) && type_is_task(expr->ty)) {
+            Type completed = task_result(expr->ty);
+            if (array_rank(completed) == array_rank(to) && array_base(completed) == task_result(array_base(to)))
+                error_tok(where, QMSG_0926, what, type_name(expr->ty), type_name(to), type_name(completed));
+        }
         error_tok(where, QMSG_0063, what, type_name(expr->ty), type_name(to));
     }
     return result;
@@ -962,7 +967,11 @@ static void check_expr(Node *node)
     case ND_AWAIT:
         if (!cur_func || !cur_func->is_async) error_tok(node->tok,QMSG_0863);
         check_expr(node->lhs);
-        if (!type_is_task(node->lhs->ty)) error_tok(node->tok,QMSG_0864);
+        if (!type_is_task(node->lhs->ty)) {
+            if (type_is_task(array_base(node->lhs->ty)))
+                error_tok(node->tok, array_rank(node->lhs->ty) == 1 ? QMSG_0927 : QMSG_0928);
+            error_tok(node->tok,QMSG_0864);
+        }
         node->ty=task_result(node->lhs->ty); return;
     case ND_ENUM_CONVERT:check_enum_conversion(node);return;
     case ND_UNIT: node->ty=TY_VOID;return;
@@ -2219,7 +2228,7 @@ static void check_stmt(Node *node)
     case ND_THROW:return;
     case ND_MATCH:check_match(node);return;
     case ND_DECL:
-        if (type_is_task(node->var->ty) && !node->lhs) error_tok(node->tok,QMSG_0867);
+        if (type_is_task(array_base(node->var->ty)) && !node->lhs) error_tok(node->tok,QMSG_0867);
         if (node->var->is_const) {
             if (node->var->const_state == 2) return;
             if (node->var->const_state == 1)

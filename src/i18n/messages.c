@@ -926,6 +926,11 @@ char qyno_message_0921[69] = "view arguments require a readonly reference parame
 char qyno_message_0922[84] = "view is only allowed in function parameters and call arguments";
 char qyno_message_0923[81] = "Unconditional recursion in %.*s: no normal return path before the recursive call";
 char qyno_message_0924[89] = "Array rank mismatch: the type declares %d dimensions but the suffix declares %d";
+char qyno_message_0925[117] = "Legacy task declaration. Write `async %s name` for a single task with this result type.";
+char qyno_message_0926[123] = "%s: Cannot convert %s to %s. Write `async %s name` for a single task returning an array.";
+char qyno_message_0927[122] = "Cannot await a task array. Use await jobs[i] or await task.all(jobs).";
+char qyno_message_0928[111] = "Cannot await a multidimensional task array. Select a task by indexing the array.";
+char qyno_message_0929[88] = "Task array initializer has too few tasks for the declared size";
 static const Message messages[] = {
     {qyno_message_0000, "\tInput | ", "\t入力 | "},
     {qyno_message_0001, "(Default is input name.exe for Windows, no extension for Linux) \n", "                       （既定は Windows 向けなら 入力名.exe、Linux 向けなら拡張子なし）\n"},
@@ -1852,6 +1857,11 @@ static const Message messages[] = {
     {qyno_message_0922, "view is only allowed in function parameters and call arguments", "view は関数の引数宣言と呼び出し時の引数にだけ使用できます"},
     {qyno_message_0923, "Unconditional recursion in %.*s: no normal return path before the recursive call", "%.*s は、再帰呼び出しの前に正常終了する経路がありません"},
     {qyno_message_0924, "Array rank mismatch: the type declares %d dimensions but the suffix declares %d", "配列の次元数が一致しません。型側は%d次元、名前側は%d次元です"},
+    {qyno_message_0925, "Legacy task declaration. Write `async %s name` for a single task with this result type.", "旧式のタスク宣言です。この完了型のタスク1件には `async %s 名前` と記述してください"},
+    {qyno_message_0926, "%s: Cannot convert %s to %s. Write `async %s name` for a single task returning an array.", "%s：%s を %s に変換できません。配列を返すタスク1件には `async %s 名前` と記述してください"},
+    {qyno_message_0927, "Cannot await a task array. Use await jobs[i] or await task.all(jobs).", "タスク配列を直接 await できません。await jobs[i] または await task.all(jobs) を使用してください"},
+    {qyno_message_0928, "Cannot await a multidimensional task array. Select a task by indexing the array.", "多次元のタスク配列を直接 await できません。添字でタスクを1件指定してください"},
+    {qyno_message_0929, "Task array initializer has too few tasks for the declared size", "タスク配列の初期値に、指定したサイズ分のタスクがありません"},
 };
 void messages_select(int japanese)
 {

@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.30.5"
+#define QYC_VERSION "0.30.6"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -671,6 +671,7 @@ char *integer_format(long long value, int base, int prefix, int *length);
 Token *tokenize_fragment(const char *start, const char *end, int line, const char *line_start);
 
 /* parse.c */
+extern int legacy_task_types;
 Ast *parse(Token *tok);
 
 /* type.c：工程4 型検査（式の型を決め、必要な型変換を挿入する） */

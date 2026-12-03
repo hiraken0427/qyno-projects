@@ -87,7 +87,9 @@ static void gen_array_access_runtime(void)
     collection_fail(QMSG_0762);
 }
 
-/* rax=コピー元(0は初期配列)、rdi=代入先shape、rsi=不足分を埋めるか。 */
+enum { ARRAY_NO_PAD, ARRAY_PAD, ARRAY_PAD_TASKS };
+
+/* rax=コピー元(0は初期配列)、rdi=代入先shape、rsi=補完方法。 */
 static void gen_array_copy_runtime(Type array_ty,int entry)
 {
     Type element=array_ty?array_element(array_ty):TY_NONE;
@@ -109,7 +111,11 @@ static void gen_array_copy_runtime(Type array_ty,int entry)
     x64_xor(RCX, RCX);
     x64_test(RAX, RAX);
     x64_jcc(CC_NZ, source);
-    rt_set(8, 1); /* 初期値なしの配列 */
+    /* Preserve the task padding rule when creating a missing nested row. */
+    { int padding = rt_label("copy.pad.new");
+      x64_test(RSI, RSI); x64_jcc(CC_NZ, padding);
+      rt_set(8, ARRAY_PAD);
+      x64_bind(padding); }
     x64_jmp(limit);
     x64_bind(source);
     x64_load(RCX, RAX, 0);
@@ -125,6 +131,16 @@ static void gen_array_copy_runtime(Type array_ty,int entry)
     rt_load(RSI, 8);
     x64_test(RSI, RSI);
     x64_jcc(CC_Z, unbounded);
+    if (!array_ty || type_is_task(element)) {
+        int can_pad = rt_label("copy.pad.allowed");
+        rt_cmp(RSI, ARRAY_PAD_TASKS); x64_jcc(CC_NZ, can_pad);
+        if (!array_ty) {
+            x64_load(RAX, RDI, 0); rt_cmp(RAX, 1); x64_jcc(CC_NZ, can_pad);
+        }
+        x64_cmp(RCX, RDX); x64_jcc(CC_Z, can_pad);
+        collection_fail(QMSG_0929);
+        x64_bind(can_pad);
+    }
     x64_mov(RCX, RDX);
     x64_bind(unbounded);
     rt_cmp(RCX, 0x0FFFFFFFFFFFFFF7LL);

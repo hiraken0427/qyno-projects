@@ -191,6 +191,7 @@ static int is_keyword(Token *t)
 
 static Type parse_function_type(Token *at,Token **end);
 static int parsing_signature;
+int legacy_task_types;
 
 static Token *after_empty_dimensions(Token *t)
 {
@@ -313,6 +314,22 @@ static ArrayDim *dimensions(Type *ty, int declared_rank)
         error_tok(start, QMSG_0924, declared_rank, rank);
     }
     return head.next;
+}
+
+/* Unlike a regular array, the dimensions on a task's type and name apply
+ * to different objects. Keep the old wrapping order only in legacy mode. */
+static ArrayDim *task_dimensions(Type *type, int result_rank)
+{
+    if (legacy_task_types && !result_rank && equal(tok, "[")) {
+        Token *suffix = tok;
+        ArrayDim *dims = dimensions(type, 0);
+        warning_tok(suffix, QMSG_0925, type_name(*type));
+        *type = task_type(*type);
+        return dims;
+    }
+    for (int rank = 0; rank < result_rank; rank++) *type = array_type(*type);
+    *type = task_type(*type);
+    return dimensions(type, 0);
 }
 
 static void parameter_qualifiers(int *ref, int *readonly)
@@ -1339,7 +1356,7 @@ static Node *declaration_ref(Token *start, int is_const, int is_ref)
     if (infer && is_ref) error_tok(tok, QMSG_0100);
     if (!infer && base == TY_NONE) error_tok(tok, QMSG_0593);
     if (!short_const) skip_type();
-    if (!infer && !task_decl) declared_rank = type_rank();
+    if (!infer) declared_rank = type_rank();
     do {
         Node *node;
         Token *name = tok;
@@ -1349,10 +1366,11 @@ static Node *declaration_ref(Token *start, int is_const, int is_ref)
             error_tok(tok, QMSG_0059, is_const ? QMSG_0615 : QMSG_0610);
         tok = tok->next;
         if (infer && equal(tok, "[")) error_tok(tok, QMSG_0099);
-        dims = infer ? NULL : dimensions(&ty, declared_rank);
         if (task_decl) {
             if (infer || is_ref || is_const) error_tok(start, QMSG_0858);
-            ty = task_type(ty);
+            dims = task_dimensions(&ty, declared_rank);
+        } else {
+            dims = infer ? NULL : dimensions(&ty, declared_rank);
         }
         node = new_node(ND_DECL, tail == &head ? start : name);
         if (consume("=")) node->lhs = expr();
@@ -2056,7 +2074,7 @@ static Function *function_def(int is_readonly)
                 error_tok(tok, QMSG_0630);
             }
             if (!param_omitted) skip_type();
-            if (!param_infer && !task_param) param_rank = type_rank();
+            if (!param_infer) param_rank = type_rank();
             if (tok->kind != TK_IDENT) {
                 error_tok(tok, QMSG_0629);
             }
@@ -2076,10 +2094,11 @@ static Function *function_def(int is_readonly)
             tok = tok->next;
             if (param_infer && equal(tok, "["))
                 error_tok(tok, QMSG_0646);
-            v->dims = dimensions(&v->ty, param_rank);
             if (task_param) {
                 if (param_infer || param_ref) error_tok(v->tok, QMSG_0860);
-                v->ty = task_type(v->ty);
+                v->dims = task_dimensions(&v->ty, param_rank);
+            } else {
+                v->dims = dimensions(&v->ty, param_rank);
             }
             if (consume("=")) {
                 if (!fn->is_initializer) error_tok(v->tok, QMSG_0693);

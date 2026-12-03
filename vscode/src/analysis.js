@@ -151,6 +151,10 @@ function arrayDimensions(tokens, start = 0, typeOnly = false) {
 }
 function rankOf(tokens) { return arrayDimensions(tokens).rank; }
 function displayedArrayType(symbol) {
+    if (symbol.type?.startsWith('async ')) {
+        const resultRank = symbol.resultRank ?? (symbol.taskArray ? 0 : symbol.rank || 0);
+        return {type: symbol.type + '[]'.repeat(resultRank), suffix: '[]'.repeat(symbol.taskArray || 0)};
+    }
     const brackets = '[]'.repeat(symbol.rank || 0);
     return {type: symbol.type + (symbol.typeRank ? brackets : ''), suffix: symbol.typeRank ? '' : brackets};
 }
@@ -222,7 +226,15 @@ function readType(tokens, start) {
     return {...type, name: (task ? 'async ' : '') + type.name, task};
 }
 
-function analyze(text, uri = '') {
+function analyze(text, uri = '', legacyTaskTypes = false) {
+    const declarationShape = (type, suffix) => {
+        const suffixRank = rankOf(suffix);
+        if (!type.task) return {rank: type.typeRank || suffixRank, typeRank: type.typeRank};
+        const useLegacy = legacyTaskTypes && !type.typeRank;
+        const resultRank = useLegacy ? suffixRank : type.typeRank || 0;
+        const taskArray = useLegacy ? 0 : suffixRank;
+        return {rank: taskArray || resultRank, resultRank, taskArray};
+    };
     const lines = text.split(/\r?\n/);
     const tokens = lines.map(lexLine);
     const scopes = [{ id: 0, parent: null, depth: 0, startLine: 0, endLine: lines.length - 1, kind: 'module' }];
@@ -236,7 +248,7 @@ function analyze(text, uri = '') {
         const symbol = { name: token.value, uri, line: token.line, start: token.start, end: token.end, visibleAfter: lines[token.line].length + 1, rank: 0, ref: false, ...properties };
         symbols.push(symbol); return symbol;
     };
-    const declareList = (parts, properties, scope) => {
+    const declareList = (parts, properties, scope, type = {}) => {
         for(const part of split(parts)){
             const name=part[0];if(!name)continue;
             let depth=0,equal=-1;
@@ -246,8 +258,7 @@ function analyze(text, uri = '') {
                 if([')',']','}'].includes(part[i].value))depth--;
             }
             const suffix=part.slice(1,equal<0?part.length:equal);
-            const rank = properties.typeRank || rankOf(suffix);
-            const variable=declare(name,{...properties,rank,visibleAfter:part.at(-1).end+1,
+            const variable=declare(name,{...properties,...declarationShape(type, suffix),visibleAfter:part.at(-1).end+1,
                 ...(equal<0?{}:{initializerText:lines[name.line].slice(part[equal].end,part.at(-1).end).trim(),initializerStart:part[equal+1]?.start,initializerEnd:part.at(-1).end})});
             if(scope.kind==='model'&&variable)scope.owner?.members.push(variable);
         }
@@ -326,7 +337,7 @@ function analyze(text, uri = '') {
                     if (!parameterType) continue;
                     p = parameterType.end - 1;
                     const equal = part.findIndex((t, n) => n > p + 1 && t.value === '=');
-                    const parameter = declare(part[p + 1], { kind: 'parameter', type: parameterType.name, typeRank: parameterType.typeRank, rank: parameterType.typeRank || rankOf(part.slice(p + 2, equal < 0 ? part.length : equal)), ref, readonly, view, scopeId: body.id, visibleAfter: part[p + 1]?.end || 0,
+                    const parameter = declare(part[p + 1], { kind: 'parameter', type: parameterType.name, ...declarationShape(parameterType, part.slice(p + 2, equal < 0 ? part.length : equal)), ref, readonly, view, scopeId: body.id, visibleAfter: part[p + 1]?.end || 0,
                         ...(equal < 0 ? {} : { defaultText: lines[line].slice(part[equal].end, part.at(-1).end).trim() }) });
                     if (parameter) params.push(parameter);
                 }
@@ -344,7 +355,7 @@ function analyze(text, uri = '') {
                 else body.endLine = line;
                 continue;
             }
-            declareList(ts.slice(index+1), { ...member, kind: scope.kind === 'model' ? 'field' : constant ? 'constant' : 'variable', type, typeRank: declaredType.typeRank, ref: modifier === 'ref', readonly: constant, scopeId: scope.id }, scope);
+            declareList(ts.slice(index+1), { ...member, kind: scope.kind === 'model' ? 'field' : constant ? 'constant' : 'variable', type, ref: modifier === 'ref', readonly: constant, scopeId: scope.id }, scope, declaredType);
         }
         if (!declaredType && ts[0]?.kind === 'id' && !KEYWORDS.has(ts[0].value) && ts[1]?.value === '=' &&
             stack.some(s => s.kind === 'function')) {

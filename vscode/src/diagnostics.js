@@ -67,7 +67,7 @@ async function checkProject(command, project, signal) {
         const rootArgs = roots.flatMap(root => ['-I', snapshotPath(root)]);
         // Semantic checking accepts library modules without main and produces no output.
         const execution = await new Promise(resolve => {
-            execFile(command, [entry, '--check', ...rootArgs],
+            execFile(command, [entry, '--check', ...(project.legacyTaskTypes ? ['--legacy-task-types'] : []), ...rootArgs],
                 { env: { ...process.env, QYNO_DIAGNOSTICS: 'plain', QYNO_QUIET: '1', NO_COLOR: '1' }, cwd: directory, encoding: 'utf8', windowsHide: true, timeout: 10000, maxBuffer: 1024 * 1024, signal },
                 (error, stdout, stderr) => resolve({ error, stderr }));
         });
@@ -76,7 +76,7 @@ async function checkProject(command, project, signal) {
         let issue;
         if (execution.error && !diagnostics.some(d => d.severity === 'error')) {
             issue = execution.error.code === 'ENOENT'
-                ? 'qyc が見つかりません。QYNO 0.30.5 のコンパイラをインストールし、qyno.compilerPath に実行ファイルを指定してください。'
+                ? 'qyc が見つかりません。QYNO 0.30.6 のコンパイラをインストールし、qyno.compilerPath に実行ファイルを指定してください。'
                 : `qyc の検査を完了できません: ${execution.stderr.trim() || execution.error.message}`;
         }
         return { diagnostics, issue };

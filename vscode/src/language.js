@@ -111,7 +111,7 @@ function environment(project, line, character) {
 
 function snippetCall(symbol, name = symbol.name) {
     if (symbol.builtin && /^complex(?:_(?:64|128))?$/.test(symbol.path)) return `${name}(real=\${1:0.0}, imag=\${2:0.0})`;
-    // QYNO declarations put dimensions after names, but call arguments use names alone.
+    // Call snippets use the argument names alone, without declaration dimensions.
     const params=symbol.builtin && /^(?:(?:(?:unsigned )?int|uint)(?:_(?:8|16|32|64|128))?|str|complex(?:_(?:64|128))?)$/.test(symbol.path) ? symbol.params.filter(p=>!p.optional) : symbol.params;
     return `${name}(${params.map((p, i) => `${p.ref ? p.view ? 'view ' : 'ref ' : ''}\${${i + 1}:${p.placeholder || p.default || p.name}}`).join(', ')})`;
 }
@@ -125,9 +125,10 @@ function receiverSymbol(env, text, includePrivate = false) {
     text=text.trim();
     if(text.startsWith('await ')) {
         const value=receiverSymbol(env,text.slice(6),includePrivate);
-        return value?.type?.startsWith('async ') ? {...value,type:value.type.slice(6),kind:'variable'} : undefined;
+        if (!value?.type?.startsWith('async ') || value.taskArray) return undefined;
+        const rank = value.resultRank ?? value.rank ?? 0;
+        return {...value,type:value.type.slice(6),kind:'variable',rank,typeRank:rank,resultRank:undefined};
     }
-    if(text.startsWith('(') && text.endsWith(')'))return receiverSymbol(env,text.slice(1,-1),includePrivate);
     const tokens=lexLine(text.replace(/\.\s*$/, ''));
     const valueOf = symbol => ({...symbol,kind:'variable',readonly:false,type:symbol.async?'async '+symbol.type:symbol.type,async:false});
     const memberOf = (symbol,name) => {
@@ -154,17 +155,25 @@ function receiverSymbol(env, text, includePrivate = false) {
     for(let start=0;start<tokens.length;start++){
         if(start && tokens[start-1].value==='.')continue;
         let i=start,symbol;
-        if(tokens[i].kind==='string')symbol={kind:'variable',type:'str',rank:0};
-        else if(tokens[i].kind==='id')symbol=env.names.get(tokens[i].value);
-        else continue;
-        i++;
+        if (tokens[i].value === '(') {
+            const end = closing(tokens, i);
+            if (end < 0) continue;
+            symbol = receiverSymbol(env, text.slice(tokens[i].end, tokens[end].start), includePrivate);
+            i = end + 1;
+        } else if (tokens[i].kind === 'string') {
+            symbol = {kind:'variable',type:'str',rank:0};
+            i++;
+        } else if (tokens[i].kind === 'id') {
+            symbol = env.names.get(tokens[i].value);
+            i++;
+        } else continue;
         while(symbol && i<tokens.length){
             const token=tokens[i];
             if(token.value==='.' && tokens[i+1]?.kind==='id'){
                 symbol=memberOf(symbol,tokens[i+1].value);i+=2;
             }else if(token.value==='['){
                 let end=-1,depth=0;for(let k=i;k<tokens.length;k++){if(tokens[k].value==='[')depth++;if(tokens[k].value===']' && --depth===0){end=k;break;}}
-                if(end<0 || !symbol.rank && !['str','char'].includes(symbol.type))break;
+                if(end<0 || symbol.type?.startsWith('async ') && !symbol.taskArray || !symbol.rank && !['str','char'].includes(symbol.type))break;
                 symbol=symbol.taskArray?{...valueOf(symbol),taskArray:symbol.taskArray-1,rank:symbol.taskArray===1?symbol.resultRank:Math.max(0,symbol.rank-1)}:{...valueOf(symbol),readonly:symbol.readonly,rank:Math.max(0,(symbol.rank||0)-1),type:symbol.rank?symbol.type:'char'};i=end+1;
             }else if(token.value==='('){
                 const end=closing(tokens,i);if(end<0 || !['function','model','enum'].includes(symbol.kind)&&!callableOf(symbol))break;
@@ -176,7 +185,10 @@ function receiverSymbol(env, text, includePrivate = false) {
                 } else if(symbol.builtin && ['task.all','task.with_timeout'].includes(symbol.path)) {
                     const argumentsText=text.slice(tokens[i].end,tokens[end].start),argTokens=split(lexLine(argumentsText))[0];
                     const first=argTokens?.length && receiverSymbol(env,argumentsText.slice(argTokens[0].start,argTokens.at(-1).end),includePrivate);
-                    symbol=first?.type?.startsWith('async ')?{...first,kind:'variable',readonly:false,taskArray:0,rank:symbol.path==='task.all'?(first.taskArray?first.resultRank||0:first.rank||0)+1:first.rank||0}:valueOf(symbol);
+                    if (first?.type?.startsWith('async ') && (first.taskArray || 0) <= (symbol.path === 'task.all' ? 1 : 0)) {
+                        const resultRank = (first.resultRank ?? first.rank ?? 0) + Number(symbol.path === 'task.all');
+                        symbol = {...first,kind:'variable',readonly:false,taskArray:0,rank:resultRank,resultRank};
+                    } else symbol = valueOf(symbol);
                 } else symbol=valueOf(symbol);
                 i=end+1;
             }else break;
@@ -265,7 +277,7 @@ function complete(project, line, character) {
         const enumeration=enumContext(project,env,line,character,text);
         if(enumeration)for(const member of enumeration.members)if(!env.names.has(member.name))items.push(completion(member));
         for(const symbol of STANDARD) if(symbol.path.includes('.') && env.names.get(symbol.name)?.path!==symbol.path) items.push(completion(symbol,symbol.path));
-        for (const keyword of KEYWORD_COMPLETIONS) if (!env.names.has(keyword)) items.push({ label: keyword, kind: TYPES.has(keyword) ? 'type' : 'keyword', insertText: keyword, detail: 'QYNO 0.30.5' });
+        for (const keyword of KEYWORD_COMPLETIONS) if (!env.names.has(keyword)) items.push({ label: keyword, kind: TYPES.has(keyword) ? 'type' : 'keyword', insertText: keyword, detail: 'QYNO 0.30.6' });
     }
     // A completion immediately before '(' must not insert a second argument list.
     const next = project.model.lines[line].slice(character).match(/^\s*\(/);
