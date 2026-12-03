@@ -65,6 +65,8 @@ static int async_group_depth;
 static int block_depth;     /* 今いるブロックの深さ（関数の本体が 1） */
 static Model *parsing_model;
 static Interface *parsing_interface;
+static Function *lambda_functions;
+static unsigned lambda_sequence;
 static Using *local_usings; /* 関数の中で今見えている using */
 
 static Node *expr(void);
@@ -191,7 +193,7 @@ static int parsing_signature;
 /* 型名なら型を、そうでなければ TY_NONE を返す */
 static Type type_keyword(Token *t)
 {
-    if(equal(t,"func"))return parse_function_type(t,NULL);
+    if(equal(t,"func"))return equal(t->next,"(")?TY_NONE:parse_function_type(t,NULL);
     if (equal(t, "complex") || equal(t, "complex_64")) return TY_C64;
     if (equal(t, "complex_128")) return TY_C128;
     if (equal(t, "unsigned")) {
@@ -650,6 +652,8 @@ static int is_member(Token *t)
 }
 
 /* primary = num | fnum | "true" | "false" | str | ident "(" args? ")" | ident | "(" expr ")" */
+#include "../features/functions/lambda_parse.inc"
+
 static Node *primary(void)
 {
     Node *node;
@@ -695,6 +699,7 @@ static Node *primary(void)
         node->lhs = head.next;
         return node;
     }
+    if(equal(tok,"func")&&equal(tok->next,"("))return lambda_expr();
     if (tok->kind == TK_IMAG) {
         node = new_node(ND_COMPLEX, tok); node->imag = tok->fval; node->ty = TY_C128;
         tok = tok->next; return node;
@@ -763,6 +768,7 @@ static Node *primary(void)
     if (tok->kind == TK_IDENT && (!is_keyword(tok) || (equal(tok, "file") && equal(tok->next, ".")))) {
         start = tok;
         v = find_var(start);
+        if(v&&cur_fn&&cur_fn->is_lambda)v=lambda_capture(cur_fn,v);
         if (v != NULL && !equal(start->next, "(")) {
             node = new_node(ND_VAR, start);
             node->var = v;
@@ -1335,7 +1341,7 @@ static Node *declaration_ref(Token *start, int is_const, int is_ref)
 
 static int is_update_op(Token *t)
 {
-    return equal(t, "=") || equal(t, "+=") || equal(t, "-=") || equal(t, "++") || equal(t, "--");
+    return equal(t,"*=")||equal(t,"/=")||equal(t,"%=")||equal(t, "=") || equal(t, "+=") || equal(t, "-=") || equal(t, "++") || equal(t, "--");
 }
 
 /*
@@ -1386,6 +1392,9 @@ static Node *update(Token *name, Node **inc, int *inc_sign)
         amount = expr();
         sign = -1;
         node->lhs = new_binary(ND_SUB, read, amount, op);
+    } else if(equal(tok,"*=")||equal(tok,"/=")||equal(tok,"%=")){
+        NodeKind kind=equal(tok,"*=")?ND_MUL:equal(tok,"/=")?ND_DIV:ND_MOD;
+        tok=tok->next;amount=expr();node->lhs=new_binary(kind,read,amount,op);
     } else {
         error_tok(tok, QMSG_0082);
     }
@@ -1876,6 +1885,9 @@ static Node *stmt(void)
             if (consume("=")) node->val = UPDATE_SET;
             else if (consume("+=")) node->val = UPDATE_ADD;
             else if (consume("-=")) node->val = UPDATE_SUB;
+            else if(consume("*="))node->val=UPDATE_MUL;
+            else if(consume("/="))node->val=UPDATE_DIV;
+            else if(consume("%="))node->val=UPDATE_MOD;
             else if (consume("++")) node->val = UPDATE_INC;
             else { expect("--"); node->val = UPDATE_DEC; }
             node->rhs = node->val == UPDATE_INC || node->val == UPDATE_DEC ? new_num(1, node->tok) : expr();
@@ -2286,6 +2298,7 @@ Ast *parse(Token *t)
         fcur->is_private=is_private;
     }
     ast->globals = head.next;
+    fcur->next=lambda_functions;lambda_functions=NULL;
     ast->funcs = fhead.next;
     ast->usings = uhead.next;
     return ast;

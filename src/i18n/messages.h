@@ -1831,4 +1831,10 @@ extern char qyno_message_0913[48];
 #define QMSG_0913 qyno_message_0913
 extern char qyno_message_0914[73];
 #define QMSG_0914 qyno_message_0914
+extern char qyno_message_0915[100];
+#define QMSG_0915 qyno_message_0915
+extern char qyno_message_0916[113];
+#define QMSG_0916 qyno_message_0916
+extern char qyno_message_0917[63];
+#define QMSG_0917 qyno_message_0917
 #endif

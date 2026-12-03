@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.29.9"
+#define QYC_VERSION "0.29.10"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -179,6 +179,7 @@ typedef struct ArrayDim ArrayDim;
 /* ---------- 構文解析（AST） ---------- */
 
 typedef struct Var Var;
+typedef struct Capture Capture;
 typedef struct Node Node;
 typedef struct Function Function;
 typedef struct InputField InputField;
@@ -281,6 +282,7 @@ struct Using {
     int state;         /* 0:未解決、1:解決中、2:解決済み */
 };
 struct Var {
+    int is_capture, capture_index;
     int task_scope, task_origin;
     EnumMember *enum_member;
     Var *next;          /* 関数内の全変数の並び */
@@ -355,7 +357,7 @@ typedef enum {
     ND_SAVED,         /* 複合添字更新の評価済みの値。val は rbp からの距離 */
     ND_VAR,     /* 変数の参照（var が NULL ならファイル先頭の const を型検査で探す） */
     ND_FORMAT,  /* output template or additional print argument */
-    ND_FUNCTION_REF, ND_INVOKE,
+    ND_FUNCTION_REF, ND_INVOKE, ND_LAMBDA,
     ND_CALL,    /* 関数呼び出し（func、引数は lhs から next でつながる） */
     ND_BUILTIN, /* 組み込み関数（val に Builtin、引数は lhs から next でつながる） */
     ND_ABS,     /* |x|（lhs） */
@@ -390,7 +392,7 @@ typedef enum {
 } CmpKind;
 
 typedef enum { AM_APPEND, AM_REMOVE_AT, AM_CLEAR } ArrayMethod;
-typedef enum { UPDATE_SET, UPDATE_ADD, UPDATE_SUB, UPDATE_INC, UPDATE_DEC } UpdateKind;
+typedef enum { UPDATE_SET, UPDATE_ADD, UPDATE_SUB, UPDATE_INC, UPDATE_DEC, UPDATE_MUL, UPDATE_DIV, UPDATE_MOD } UpdateKind;
 
 struct Node {
     int async_scope;
@@ -461,7 +463,12 @@ struct Node {
     Using *usings;      /* 式の位置のブロック内 using */
 };
 
+struct Capture { Capture *next; Var *source, *local; };
+
 struct Function {
+    int is_lambda;
+    Function *lexical_parent;
+    Capture *captures;
     int is_async;
     int value_taken, value_label;
     int async_label;

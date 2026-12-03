@@ -38,6 +38,7 @@ unsigned optimizer_local_effects(const Node *n)
 {
     if (!n) return 0;
     switch (n->kind) {
+    case ND_LAMBDA: return OPT_READ|OPT_ALLOCATE|OPT_TRAP|OPT_CONTEXT;
     case ND_AWAIT: return OPT_ALL;
     case ND_TASK_DONE: case ND_TASK_STATE: return OPT_READ;
     case ND_NUM: case ND_FNUM: case ND_BOOL: case ND_STRLIT:

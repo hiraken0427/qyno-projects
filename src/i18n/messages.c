@@ -916,6 +916,9 @@ char qyno_message_0911[76] = "Formatting requires a single line without tabs";
 char qyno_message_0912[67] = "Duplicate or invalid print keyword argument";
 char qyno_message_0913[48] = "print sep must be a string";
 char qyno_message_0914[73] = "Output formatting is not available in input patterns";
+char qyno_message_0915[100] = "Anonymous function parameters need explicit types or a func context";
+char qyno_message_0916[113] = "A closure cannot capture references, file, addr, interface, tasks, or groups";
+char qyno_message_0917[63] = "Anonymous functions require func(parameters) = expression";
 static const Message messages[] = {
     {qyno_message_0000, "\tInput | ", "\t入力 | "},
     {qyno_message_0001, "(Default is input name.exe for Windows, no extension for Linux) \n", "                       （既定は Windows 向けなら 入力名.exe、Linux 向けなら拡張子なし）\n"},
@@ -1832,6 +1835,9 @@ static const Message messages[] = {
     {qyno_message_0912, "Duplicate or invalid print keyword argument", "print のキーワード引数が重複しているか不正です"},
     {qyno_message_0913, "print sep must be a string", "print の sep は文字列にしてください"},
     {qyno_message_0914, "Output formatting is not available in input patterns", "input の読み込み先には出力用の書式を指定できません"},
+    {qyno_message_0915, "Anonymous function parameters need explicit types or a func context", "匿名関数の引数型を明示するか、受け取り先の func 型を指定してください"},
+    {qyno_message_0916, "A closure cannot capture references, file, addr, interface, tasks, or groups", "クロージャには参照、file、アドレス、interface、タスク、グループを保持できません"},
+    {qyno_message_0917, "Anonymous functions require func(parameters) = expression", "匿名関数は func(引数) = 式 と記述してください"},
 };
 void messages_select(int japanese)
 {

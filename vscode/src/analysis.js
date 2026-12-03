@@ -80,7 +80,7 @@ function lexLine(text, line = 0) {
             }
             add('number', start, i);
         } else {
-            i += ['==', '!=', '<=', '>=', '++', '--', '+=', '-=', '<<', '>>'].includes(text.slice(i, i + 2)) ? 2 : 1;
+            i += ['==', '!=', '<=', '>=', '++', '--', '+=', '-=', '*=', '/=', '%=', '<<', '>>'].includes(text.slice(i, i + 2)) ? 2 : 1;
             add('punct', start, i);
         }
     }
@@ -334,12 +334,71 @@ function analyze(text, uri = '') {
             stack.push(newScope(line, indent + 1, ts[0].value, scope));
         }
     }
-    return { uri, text, lines, tokens, scopes, symbols, imports, usings };
+    const result={ uri, text, lines, tokens, scopes, symbols, imports, usings };
+    indexLambdas(result);return result;
+}
+
+function indexLambdas(model) {
+    for(let line=0;line<model.tokens.length;line++) {
+        const tokens=model.tokens[line];
+        for(let i=0;i<tokens.length;i++) {
+            if(tokens[i].value!=='func'||tokens[i+1]?.value!=='(')continue;
+            const close=closing(tokens,i+1);
+            if(close<0||tokens[close+1]?.value!=='=')continue;
+            let end=close+2,depth=0;
+            for(;end<tokens.length;end++){
+                const value=tokens[end].value;
+                if(!depth&&[',',')',']','}'].includes(value))break;
+                if(['(','[','{'].includes(value))depth++;
+                if([')',']','}'].includes(value))depth--;
+            }
+            const startCharacter=tokens[i].start,endCharacter=tokens[end]?.start??model.lines[line].length;
+            const parents=model.scopes.filter(s=>line>=s.startLine&&line<=s.endLine&&
+                (s.kind!=='lambda'||startCharacter>s.startCharacter&&endCharacter<=s.endCharacter));
+            const parent=parents.sort((a,b)=>b.depth-a.depth||b.id-a.id)[0]||model.scopes[0];
+            const scope={id:model.scopes.length,parent:parent.id,kind:'lambda',depth:parent.depth+1,
+                startLine:line,endLine:line,startCharacter,endCharacter};
+            model.scopes.push(scope);
+            const target=parent.kind==='lambda'?undefined:model.symbols.find(s=>s.line===line&&s.initializerText?.startsWith('func(')&&s.start<startCharacter);
+            const expected=target&&callableOf(target),params=[];
+            const parts=split(tokens.slice(i+2,close));
+            if(parts.length===1&&parts[0].length===1&&['void','Void'].includes(parts[0][0].value))parts.length=0;
+            let element;
+            const before=model.lines[line].slice(0,startCharacter);
+            const query=/\b(?:filter|count|any|all)\s*\(\s*([A-Za-z_]\w*)\s*,\s*$/.exec(before);
+            if(query)element=model.symbols.filter(s=>s.name===query[1]&&s.line<=line).at(-1);
+            for(let n=0;n<parts.length;n++){
+                const part=parts[n];let p=0,ref=part[p]?.value==='ref',readonly=false;
+                if(['ref','val'].includes(part[p]?.value))p++;
+                if(ref&&part[p]?.value==='readonly'){readonly=true;p++;}
+                const typed=readType(part,p),name=typed?part[typed.end]:part[p]?.value==='auto'?part[p+1]:part[p];
+                if(!name||name.kind!=='id')continue;
+                const inferred=expected?.params[n]||(parts.length===1&&element?{type:element.type,rank:Math.max(0,(element.rank||0)-1)}:undefined);
+                const parameter={name:name.value,type:typed?.name||inferred?.type||'auto',rank:typed?rankOf(part.slice(typed.end+1)):inferred?.rank||0,
+                    ref,readonly,kind:'parameter',scopeId:scope.id,line,start:name.start,end:name.end,visibleAfter:tokens[close+1].end,uri:model.uri};
+                params.push(parameter);model.symbols.push(parameter);
+            }
+            scope.params=params;
+            if(target){
+                const body=tokens.slice(close+2,end),first=body[0];let type=expected?.type||'auto',rank=expected?.rank||0;
+                if(!expected){
+                    if(body.some(t=>['==','!=','<','<=','>','>=','and','or','xor','not'].includes(t.value)))type='bool';
+                    else if(first?.kind==='string')type='str';
+                    else if(first?.kind==='number')type=/[.eE]/.test(first.value)?'double':'int';
+                    else if(first?.value==='true'||first?.value==='false')type='bool';
+                    else if(first?.kind==='id')type=params.find(p=>p.name===first.value)?.type||model.symbols.find(s=>s.name===first.value&&s.line<=line)?.type||'auto';
+                }
+                target.callable={kind:'function',name:target.name,type,rank,params};
+                if(target.type==='auto')target.type='func '+type+'('+params.map(typeLabel).join(', ')+')'+'[]'.repeat(rank);
+            }
+        }
+    }
 }
 
 function scopeContains(model, scopeId, line, character) {
     const scope = model.scopes[scopeId];
     if (!scope || line < scope.startLine || line > scope.endLine) return false;
+    if(scope.kind==='lambda'&&(character<scope.startCharacter||character>scope.endCharacter))return false;
     if (scope.depth && !model.lines[line]?.trim() && character < scope.depth) return false;
     return scope.parent === null || scopeContains(model, scope.parent, line, character);
 }
