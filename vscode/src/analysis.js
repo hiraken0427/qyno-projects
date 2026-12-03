@@ -125,6 +125,16 @@ function closing(tokens, begin) {
     }
     return -1;
 }
+// Header wrappers are optional; grouping inside expressions is preserved.
+function ungroup(tokens) {
+    while(tokens[0]?.value==='(' && closing(tokens,0)===tokens.length-1)tokens=tokens.slice(1,-1);
+    return tokens;
+}
+function headerTokens(tokens,binding=false) {
+    let end=tokens.findIndex(t=>t.value===';');if(end<0)end=tokens.length;
+    if(binding){const as=tokens.findIndex(t=>t.value==='as');if(as>=0)end=Math.min(end,as);}
+    return ungroup(tokens.slice(1,end));
+}
 function rankOf(tokens) { return tokens.filter(t => t.value === '[').length; }
 function visibilityLabel(symbol) { return symbol.declaringModelId ? `${symbol.visibility || 'public'} ` : symbol.moduleVisibility ? `${symbol.moduleVisibility} ` : ''; }
 function typeLabel(symbol) { if(symbol.range)return symbol.name; return `${visibilityLabel(symbol)}${symbol.kind === 'constant' ? 'const ' : ''}${symbol.ref ? `ref ${symbol.readonly ? 'readonly ' : ''}` : ''}${symbol.type} ${symbol.name}${'[]'.repeat(symbol.rank || 0)}${symbol.kind === 'field' && symbol.readonly ? ' (readonly)' : ''}${symbol.defaultText !== undefined ? `=${symbol.defaultText}` : ''}`; }
@@ -189,6 +199,22 @@ function analyze(text, uri = '') {
         const symbol = { name: token.value, uri, line: token.line, start: token.start, end: token.end, visibleAfter: lines[token.line].length + 1, rank: 0, ref: false, ...properties };
         symbols.push(symbol); return symbol;
     };
+    const declareList = (parts, properties, scope) => {
+        for(const part of split(parts)){
+            const name=part[0];if(!name)continue;
+            let depth=0,equal=-1;
+            for(let i=1;i<part.length;i++){
+                if(!depth&&part[i].value==='='){equal=i;break;}
+                if(['(','[','{'].includes(part[i].value))depth++;
+                if([')',']','}'].includes(part[i].value))depth--;
+            }
+            const suffix=part.slice(1,equal<0?part.length:equal);
+            let rank=0,square=0;for(const t of suffix){if(t.value==='['){if(!square)rank++;square++;}else if(t.value===']')square--;}
+            const variable=declare(name,{...properties,rank,visibleAfter:part.at(-1).end+1,
+                ...(equal<0?{}:{initializerText:lines[name.line].slice(part[equal].end,part.at(-1).end).trim(),initializerStart:part[equal+1]?.start,initializerEnd:part.at(-1).end})});
+            if(scope.kind==='model'&&variable)scope.owner?.members.push(variable);
+        }
+    };
     for (let line = 0; line < lines.length; line++) {
         const ts = tokens[line].filter(t => t.kind !== 'comment');
         if (!ts.length) continue;
@@ -239,7 +265,7 @@ function analyze(text, uri = '') {
         const modifier = ['ref', 'val'].includes(ts[index]?.value) ? ts[index++].value : null;
         if (constant && !['model', 'interface'].includes(scope.kind) && ts[index]?.kind === 'id' &&
             !KEYWORDS.has(ts[index].value) && ts[index + 1]?.value === '=') {
-            declare(ts[index], { ...member, kind: 'constant', type: 'auto', readonly: true, scopeId: scope.id, initializerText: lines[line].slice(ts[index+1].end).trim() });
+            declareList(ts.slice(index), { ...member, kind: 'constant', type: 'auto', readonly: true, scopeId: scope.id }, scope);
             continue;
         }
         const omittedReturn = (indent === 0 || ['model', 'interface'].includes(scope.kind)) &&
@@ -283,10 +309,7 @@ function analyze(text, uri = '') {
                 else body.endLine = line;
                 continue;
             }
-            const end = ts.findIndex((t, n) => n > index + 1 && t.value === '=');
-            const variable = declare(name, { ...member, kind: scope.kind === 'model' ? 'field' : constant ? 'constant' : 'variable', type, rank: rankOf(ts.slice(index + 2, end < 0 ? ts.length : end)), ref: modifier === 'ref', readonly: constant, scopeId: scope.id });
-            if(variable && end>=0)variable.initializerText=lines[line].slice(ts[end].end).trim();
-            if (scope.kind === 'model' && variable) scope.owner?.members.push(variable);
+            declareList(ts.slice(index+1), { ...member, kind: scope.kind === 'model' ? 'field' : constant ? 'constant' : 'variable', type, ref: modifier === 'ref', readonly: constant, scopeId: scope.id }, scope);
         }
         if (!declaredType && ts[0]?.kind === 'id' && !KEYWORDS.has(ts[0].value) && ts[1]?.value === '=' &&
             stack.some(s => s.kind === 'function')) {
@@ -295,37 +318,37 @@ function analyze(text, uri = '') {
                 ['variable', 'constant', 'parameter', 'function', 'model', 'interface', 'enum'].includes(s.kind));
             const namespace = ['io', 'math', 'lib', 'time', 'task', ...imports.map(i => i.path.split('.')[0]),
                 ...usings.filter(u => ancestors.has(u.scopeId)).map(u => u.alias)].includes(name);
-            if (!bound && !namespace) declare(ts[0], { kind: 'variable', type: 'auto', implicit: true, scopeId: scope.id, initializerText: lines[line].slice(ts[1].end).trim() });
+            if (!bound && !namespace) declare(ts[0], { kind: 'variable', type: 'auto', implicit: true, scopeId: scope.id, initializerText: lines[line].slice(ts[1].end).trim(), initializerStart:ts[2]?.start,initializerEnd:ts.at(-1)?.end });
         }
         if (ts[0].value === 'for') {
-            let depth = 0, counter = -1;
-            for (let i = 1; i < ts.length; i++) {
-                if (ts[i].value === '(') depth++;
-                if (ts[i].value === ')') depth--;
-                if (depth === 1 && ['<', '<=', '>', '>='].includes(ts[i].value)) { counter = i + 1; break; }
+            const header=headerTokens(ts);
+            let depth=0,counter=-1;
+            for(let i=0;i<header.length;i++){
+                if(header[i].value==='(')depth++;
+                if(header[i].value===')')depth--;
+                if(depth===0&&['<','<=','>','>='].includes(header[i].value)){counter=i+1;break;}
             }
-            const body = newScope(line, indent + 1, 'for', scope, true);
-            if (counter >= 0) {
-                const typed = TYPES.has(ts[counter]?.value) ? readType(ts, counter) : null;
-                const token = ts[typed ? typed.end : counter];
-                declare(token, { kind: 'variable', type: typed ? typed.name : 'auto', loop: true, scopeId: body.id, visibleAfter: token?.end || 0 });
+            const body=newScope(line,indent+1,'for',scope,true);
+            if(counter>=0){
+                const typed=TYPES.has(header[counter]?.value)?readType(header,counter):null;
+                const token=header[typed?typed.end:counter];
+                declare(token,{kind:'variable',type:typed?typed.name:'auto',loop:true,scopeId:body.id,visibleAfter:token?.end||0});
             }
             stack.push(body);
         } else if(ts[0].value==='match'){
-            const body=newScope(line,indent+1,'match',scope);body.targetText=ts.slice(2,ts.findLastIndex(t=>t.value===')')).map(t=>t.value).join('');stack.push(body);
+            const body=newScope(line,indent+1,'match',scope);body.targetText=headerTokens(ts).map(t=>t.value).join('');stack.push(body);
         } else if(ts[0].value==='try'){
             const as=ts.findIndex(t=>t.value==='as');
             tryHeaders.set(`${scope.id}:${indent}`,{binding:as<0?null:ts[as+1],patterns:[]});
             if(ts.some(t=>t.value===';'))stack.push(newScope(line,indent+1,'try',scope));
-        } else if(ts[0].value==='case'&&ts[1]?.value==='('&&ts.some(t=>t.value===';')){
+        } else if(ts[0].value==='case'&&ts.some(t=>t.value===';')){
             const body=newScope(line,indent+1,'case',scope),header=tryHeaders.get(`${scope.id}:${indent}`);
-            const end=ts.findLastIndex(t=>t.value===')');
-            const patterns=ts.slice(2,end).map(t=>t.value).join('').split(',').filter(Boolean);
+            const patterns=split(headerTokens(ts,true)).map(p=>ungroup(p).map(t=>t.value).join('')).filter(Boolean);
             if(header){
                 header.patterns.push(...patterns);
                 if(header.binding)declare(header.binding,{kind:'variable',type:'io.Error',errorPatterns:header.patterns,legacyErrorBinding:true,readonly:true,scopeId:body.id,visibleAfter:0});
             }
-            const as=ts.findIndex((t,i)=>i>end&&t.value==='as');
+            const as=ts.findIndex(t=>t.value==='as');
             if(as>=0)declare(ts[as+1],{kind:'variable',type:'lib.Error',errorPatterns:patterns,readonly:true,scopeId:body.id,visibleAfter:0});
             stack.push(body);
         } else if(ts[0].value==='finally'&&ts.some(t=>t.value===';')){
@@ -359,7 +382,7 @@ function indexLambdas(model) {
             const scope={id:model.scopes.length,parent:parent.id,kind:'lambda',depth:parent.depth+1,
                 startLine:line,endLine:line,startCharacter,endCharacter};
             model.scopes.push(scope);
-            const target=parent.kind==='lambda'?undefined:model.symbols.find(s=>s.line===line&&s.initializerText?.startsWith('func(')&&s.start<startCharacter);
+            const target=parent.kind==='lambda'?undefined:model.symbols.find(s=>s.line===line&&s.initializerStart===startCharacter);
             const expected=target&&callableOf(target),params=[];
             const parts=split(tokens.slice(i+2,close));
             if(parts.length===1&&parts[0].length===1&&['void','Void'].includes(parts[0][0].value))parts.length=0;

@@ -1297,52 +1297,42 @@ static Node *declaration(Token *start, int is_const)
 /* ref 型 名前 (= 場所)?：別の変数の場所を使う変数（初期値を省くと何も指さない） */
 static Node *declaration_ref(Token *start, int is_const, int is_ref)
 {
-    Node *node;
-    Token *name;
-    Type ty;
-    ArrayDim *dims;
+    Node head = {0}, *tail = &head;
+    Type base;
     int task_decl = consume("async");
     int short_const = is_const && tok->kind == TK_IDENT && !is_keyword(tok) && equal(tok->next, "=");
     int infer = short_const || equal(tok, "auto");
 
-    ty = infer ? TY_NONE : type_keyword(tok);
-    if (infer && is_ref) {
-        error_tok(tok, QMSG_0100);
-    }
-    if (!infer && ty == TY_NONE) {
-        error_tok(tok, QMSG_0593);
-    }
+    base = infer ? TY_NONE : type_keyword(tok);
+    if (infer && is_ref) error_tok(tok, QMSG_0100);
+    if (!infer && base == TY_NONE) error_tok(tok, QMSG_0593);
     if (!short_const) skip_type();
-    if (tok->kind != TK_IDENT) {
-        error_tok(tok, QMSG_0059, is_const ? QMSG_0615 : QMSG_0610);
-    }
-    name = tok;
-    tok = tok->next;
-
-    if (infer && equal(tok, "[")) {
-        error_tok(tok, QMSG_0099);
-    }
-    dims = infer ? NULL : dimensions(&ty);
-    if (task_decl) {
-        if (infer || is_ref || is_const) error_tok(start, QMSG_0858);
-        ty = task_type(ty);
-    }
-    node = new_node(ND_DECL, start);
-    if (consume("=")) {
-        node->lhs = expr();
-    } else if (infer) {
-        error_tok(tok, QMSG_0097);
-    } else if (is_const) {
-        error_tok(tok, QMSG_0125);
-    }
-    /* 初期値の式の後で登録する（int a = a のような自己参照を防ぐ） */
-    node->var = declare_var(name, ty, is_const);
-    node->var->dims = dims;
-    node->var->decl = node;
-    node->var->is_ref = is_ref;
-    node->var->is_inferred = infer;
+    do {
+        Node *node;
+        Token *name = tok;
+        Type ty = base;
+        ArrayDim *dims;
+        if (tok->kind != TK_IDENT || is_keyword(tok))
+            error_tok(tok, QMSG_0059, is_const ? QMSG_0615 : QMSG_0610);
+        tok = tok->next;
+        if (infer && equal(tok, "[")) error_tok(tok, QMSG_0099);
+        dims = infer ? NULL : dimensions(&ty);
+        if (task_decl) {
+            if (infer || is_ref || is_const) error_tok(start, QMSG_0858);
+            ty = task_type(ty);
+        }
+        node = new_node(ND_DECL, tail == &head ? start : name);
+        if (consume("=")) node->lhs = expr();
+        else if (infer) error_tok(tok, QMSG_0097);
+        else if (is_const) error_tok(tok, QMSG_0125);
+        /* Publish each binding after its initializer, before the next item. */
+        node->var = declare_var(name, ty, is_const);
+        node->var->dims = dims; node->var->decl = node;
+        node->var->is_ref = is_ref; node->var->is_inferred = infer;
+        tail = tail->next = node;
+    } while (consume(","));
     expect_kind(TK_NEWLINE, QMSG_0668);
-    return node;
+    return head.next;
 }
 
 static int is_update_op(Token *t)
@@ -1509,7 +1499,8 @@ static Node *block(const char *indent_msg)
     memset(&head, 0, sizeof(head));
     cur = &head;
     while (tok->kind != TK_DEDENT && tok->kind != TK_EOF) {
-        cur = cur->next = stmt();
+        cur->next = stmt();
+        while (cur->next) cur = cur->next;
     }
     expect_kind(TK_DEDENT, QMSG_0390);
     block_depth--;
@@ -1518,16 +1509,29 @@ static Node *block(const char *indent_msg)
     return head.next;
 }
 
-/* "if" "(" expr ")" ";" block ("else" "if" ...)* ("else" ";" block)? */
+/* A full header wrapper closes immediately before its terminator/binding.
+ * Parenthesized bounds and operands followed by operators remain expressions. */
+static int header_wrapped(int binding)
+{
+    Token *t = tok;
+    int depth = 0;
+    if (!equal(t, "(")) return 0;
+    for (; t->kind != TK_EOF && t->kind != TK_NEWLINE; t = t->next) {
+        if (equal(t, "(")) depth++;
+        else if (equal(t, ")") && --depth == 0)
+            return equal(t->next, ";") || (binding && equal(t->next, "as"));
+    }
+    return 0;
+}
+
+/* "if" expr ";" block ("else" "if" ...)* ("else" ";" block)? */
 static Node *if_stmt(Token *start)
 {
     Node *node;
     Token *else_if;
 
     node = new_node(ND_IF, start);
-    expect("(");
     node->cond = expr();
-    expect(")");
     expect(";");
     node->then = block(QMSG_0205);
 
@@ -1553,9 +1557,7 @@ static Node *while_stmt(Token *start)
     Node *node;
 
     node = new_node(ND_WHILE, start);
-    expect("(");
     node->cond = expr();
-    expect(")");
     expect(";");
     loop_depth++;
     node->then = block(QMSG_0367);
@@ -1587,9 +1589,10 @@ static Node *for_stmt(Token *start)
     Type ty;
     int increasing;
     int explicit_type;
+    int wrapped = header_wrapped(0);
 
     node = new_node(ND_FOR, start);
-    expect("(");
+    if (wrapped) expect("(");
     start_value = shift();
 
     /* 開始側の比較 */
@@ -1657,7 +1660,7 @@ static Node *for_stmt(Token *start)
     }
     tok = tok->next;
     node->step = update(name, &node->inc, &node->inc_sign);
-    expect(")");
+    if (wrapped) expect(")");
     expect(";");
 
     node->init = decl;
@@ -1690,14 +1693,17 @@ static Node *loop_jump(NodeKind kind, Token *start)
 static Node *match_stmt(Token *start)
 {
     Node *node=new_node(ND_MATCH,start),**end=&node->then;Var *saved=visible;Using *saved_using=local_usings;
-    expect("(");node->cond=expr();expect(")");expect(";");
+    node->cond=expr();expect(";");
     expect_kind(TK_NEWLINE,QMSG_0295);expect_kind(TK_INDENT,QMSG_0296);
     node->var=hidden_var(TY_NONE,start);
     while(tok->kind!=TK_DEDENT&&tok->kind!=TK_EOF){
         Token *site=tok;
         if(consume("case")){
             Node *arm=new_node(ND_CASE,site),**patterns=&arm->lhs;
+            int wrapped = header_wrapped(0);
+            if (wrapped) expect("(");
             do{*patterns=expr();patterns=&(*patterns)->next;}while(consume(","));
+            if (wrapped) expect(")");
             expect(";");arm->then=block(QMSG_0108);*end=arm;end=&arm->next;
         }else if(consume("else")){
             expect(";");node->els=block(QMSG_0137);
@@ -1714,7 +1720,9 @@ static Node *try_stmt(Token *start)
 {
     Node *n=new_node(ND_TRY,start), **tail=&n->els;
     Var *saved, *binding=NULL;
-    if(consume("(")) {
+    int wrapped = header_wrapped(1);
+    if (wrapped) expect("(");
+    if (!equal(tok,";") && !equal(tok,"as")) {
         Node *value;
         if(tok->kind==TK_IDENT && is_update_op(tok->next)) {
             Token *name=tok; tok=tok->next; n->lhs=update(name,NULL,NULL);
@@ -1723,7 +1731,7 @@ static Node *try_stmt(Token *start)
             if(consume("=")) { n->lhs=new_node(ND_STORE,value->tok);n->lhs->lhs=value;n->lhs->rhs=expr();n->lhs->val=UPDATE_SET; }
             else n->lhs=new_unary(ND_EXPR_STMT,value,start);
         }
-        expect(")");
+        if (wrapped) expect(")");
     }
     if(consume("as")) {
         Token *name=tok; if(is_keyword(tok))error_tok(tok,QMSG_0396);expect_kind(TK_IDENT,QMSG_0395);
@@ -1735,11 +1743,12 @@ static Node *try_stmt(Token *start)
     expect(";");n->then=block(QMSG_0350);
     while(consume("case")) {
         Node *arm=new_node(ND_CASE,start), **values=&arm->lhs;
-        arm->tok=tok;expect("(");
-        if(!consume(")")) {
+        arm->tok=tok;
+        wrapped = header_wrapped(1);
+        if (wrapped) expect("(");
+        if (!(wrapped && equal(tok,")")) && !equal(tok,";") && !equal(tok,"as"))
             do {*values=expr();values=&(*values)->next;}while(consume(","));
-            expect(")");
-        }
+        if (wrapped) expect(")");
         if(consume("as")){
             Token *name=tok;
             if(is_keyword(tok))error_tok(tok,QMSG_0396);
@@ -2182,21 +2191,25 @@ static Model *model_def(Function **tail)
                 m->initializer = *tail;
             }
         } else {
-            ModelField *f = calloc(1, sizeof(*f));
+            Type base = ty;
             if (is_readonly) error_tok(name, QMSG_0320);
-            if (!f) fatal(QMSG_0429);
-            if (equal(tok, "init")) error_tok(tok, QMSG_0229);
-            if (equal(tok, "this") || equal(tok, "addr") || equal(tok, "value") || equal(tok, "length"))
-                error_tok(tok, QMSG_0335);
-            f->model = m; f->is_private = is_private;
-            f->tok = tok; f->name = calloc((size_t)tok->len + 1, 1);
-            if (!f->name) fatal(QMSG_0431);
-            memcpy(f->name, tok->loc, (size_t)tok->len); f->ty = ty; f->index = m->field_count++;
-            tok = tok->next; f->dims = dimensions(&f->ty);
-            cur_fn = NULL; visible = NULL; local_usings = NULL;
-            if (consume("=")) f->initial = expr();
+            do {
+                ModelField *f = calloc(1, sizeof(*f));
+                if (!f) fatal(QMSG_0429);
+                if (tok->kind != TK_IDENT || is_keyword(tok)) error_tok(tok, QMSG_0438);
+                if (equal(tok, "init")) error_tok(tok, QMSG_0229);
+                if (equal(tok, "this") || equal(tok, "addr") || equal(tok, "value") || equal(tok, "length"))
+                    error_tok(tok, QMSG_0335);
+                f->model = m; f->is_private = is_private;
+                f->tok = tok; f->name = calloc((size_t)tok->len + 1, 1);
+                if (!f->name) fatal(QMSG_0431);
+                memcpy(f->name, tok->loc, (size_t)tok->len); f->ty = base; f->index = m->field_count++;
+                tok = tok->next; f->dims = dimensions(&f->ty);
+                cur_fn = NULL; visible = NULL; local_usings = NULL;
+                if (consume("=")) f->initial = expr();
+                *fields = f; fields = &f->next;
+            } while (consume(","));
             expect_kind(TK_NEWLINE, QMSG_0432);
-            *fields = f; fields = &f->next;
         }
     }
     expect_kind(TK_DEDENT, QMSG_0467);
@@ -2291,8 +2304,11 @@ Ast *parse(Token *t)
         if (equal(tok, "const")) {
             start = tok;
             tok = tok->next;
-            cur = cur->next = declaration(start, 1);
-            cur->var->is_private=is_private;
+            cur->next = declaration(start, 1);
+            while (cur->next) {
+                cur = cur->next;
+                cur->var->is_private = is_private;
+            }
             continue;
         }
         if (equal(tok, "using")) {

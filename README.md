@@ -1,4 +1,4 @@
-# QYNO 0.30.1
+# QYNO 0.30.2
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -49,6 +49,31 @@ make clean
 modulesはモジュールの登録と名前解決、i18nは英日表示、utilsは共通処理である。共有ヘッダーはinclude、生成済みのコードとデータはgenerated、Visual Studio Code拡張機能はvscodeに置く。binとbuildはビルド時に作成する。
 
 ## 新機能
+
+0.30.2では、if、elif、while、for、match、case、tryのヘッダーを囲む括弧を省略できるようにした。従来の括弧付きの記述も使用できる。ヘッダー末尾のセミコロンと、関数定義・呼び出しの括弧は引き続き必要である。
+
+```text
+model MyApp;
+	int total, count = 4
+
+	int main();
+		int a = 1, b = a + 1, values[2] = [a, b]
+		for 0 <= i < this.count, i++;
+			this.total += int(i)
+		if this.total > 0;
+			io.print(values, this.total)
+		elif this.total == 0;
+			io.print("zero")
+		else;
+			io.print("negative")
+		return 0
+```
+
+カンマで複数の変数やmodelのフィールドを宣言できる。型と修飾は共有し、初期値と配列の次元は各変数に指定する。int a, b = 5ではaが0、bが5となる。int a[2], b[2][3], cではcは配列にならない。ローカル変数は左から順に初期化し、前の変数を次の初期値で使用できる。各初期化式の評価は一度だけ行う。
+
+auto a = 3, b = "text"の型はそれぞれ独立して推論する。autoとconstでは全変数に初期値が必要である。refの初期化や寿命、modelの初期化、fileのcloseは既存の規則に従う。関数引数の型指定は従来どおりであり、int f(int a, b)のbにaの型を引き継がせない。複数代入やカンマ演算子、末尾カンマによる行継続は追加していない。
+
+try source = io.file.open("data.txt", "r");のsourceは事前に宣言する。tryのヘッダーで新規宣言は行えない。エラー処理ではcase io.ErrorCode.not_found as error;と記述できる。その他のエラーにはcase;または従来のcase();を使用する。matchのその他の分岐にはelse;を使用し、列挙値の網羅性やエラーの捕捉規則は従来どおりとする。
 
 0.30.1では、符号なし整数型にuint、uint_8、uint_16、uint_32、uint_64、uint_128の表記を追加した。uintとuint_32は32bitである。それぞれ従来のunsigned int系と同じ型であり、配列、ref引数、関数型、型変換にも使用できる。従来の表記も引き続き使用できる。
 
