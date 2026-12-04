@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.30.12"
+#define QYC_VERSION "0.30.13"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -687,22 +687,20 @@ Ast *parse(Token *tok);
 
 /* type.c：工程4 型検査（式の型を決め、必要な型変換を挿入する） */
 const char *type_name(Type ty);
+const char *dynamic_type_name(Type ty);
 int type_is_text(Type ty);
 int type_is_function(Type ty);
 Function *function_signature(Type ty);
 Type function_type(Function *signature);
-const char *function_type_name(Type ty);
 void check_function_shape(Function *signature);
 int type_is_task(Type ty);
 Type task_type(Type result);
 Type task_result(Type ty);
-const char *task_type_name(Type ty);
 int type_is_array(Type ty);
 Type array_type(Type element);
 Type array_element(Type array);
 Type array_base(Type array);
 int array_rank(Type array);
-const char *array_type_name(Type array);
 void typecheck(Ast *ast, Target target);
 int value_bit_width(Type ty);
 int type_is_enum(Type ty);

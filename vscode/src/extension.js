@@ -121,9 +121,14 @@ function activate(context) {
             const project = await index.project(document, false, token);
             const found = language.signature(project, position.line, position.character);
             if (!found) return undefined;
-            const help = new vscode.SignatureHelp(), signature = new vscode.SignatureInformation(found.label, found.symbol.documentation);
-            signature.parameters = found.symbol.params.map(p => new vscode.ParameterInformation(typeLabel(p)));
-            help.signatures = [signature]; help.activeSignature = 0; help.activeParameter = found.activeParameter;
+            const help = new vscode.SignatureHelp();
+            help.signatures = (found.signatures || [found]).map(entry => {
+                const signature = new vscode.SignatureInformation(entry.label, entry.symbol.documentation);
+                signature.parameters = entry.symbol.params.map(p => new vscode.ParameterInformation(p.label || typeLabel(p)));
+                return signature;
+            });
+            help.activeSignature = found.activeSignature ?? 0;
+            help.activeParameter = found.activeParameter;
             return help;
         }
     }, '(', ',', '='));

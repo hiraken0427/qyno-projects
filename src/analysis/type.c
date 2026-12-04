@@ -33,26 +33,8 @@
 
 const char *type_name(Type ty)
 {
-    if(type_is_function(ty))return function_type_name(ty);
     if(ty==TY_GROUP)return "task.Group";
-    if (type_is_task(ty)) return task_type_name(ty);
-    if (type_is_array(ty)) return array_type_name(ty);
-    if (type_is_enum(ty)) {
-        if(error_common_code(ty))return "lib.ErrorCode";
-        if(error_code_domain(ty)==ERROR_DOMAIN_IO)return "io.ErrorCode";
-        if(error_code_domain(ty)==ERROR_DOMAIN_TASK)return "task.ErrorCode";
-        return type_enum(ty)->name;
-    }
-    if (type_is_model(ty)) {
-        Model *model=type_model(ty);Module *owner=model->tok->source->module;
-        if(owner->builtin&&!strcmp(model->name,"Error")){
-            if(!strcmp(owner->name,"lib"))return "lib.Error";
-            if(!strcmp(owner->name,"io"))return "io.Error";
-            if(!strcmp(owner->name,"task"))return "task.Error";
-        }
-        return model->name;
-    }
-    if (type_is_interface(ty)) return type_interface(ty)->name;
+    if ((int)ty >= TY_ARRAY) return dynamic_type_name(ty);
     switch (ty) {
     case TY_I128: return "int_128";
     case TY_U128: return "uint_128";

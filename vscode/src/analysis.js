@@ -117,11 +117,11 @@ function split(tokens, separator = ',') {
     }
     parts.push(part); return parts;
 }
-function closing(tokens, begin) {
+function closing(tokens, begin, open = '(', close = ')') {
     let depth = 0;
     for (let i = begin; i < tokens.length; i++) {
-        if (tokens[i].value === '(') depth++;
-        if (tokens[i].value === ')' && --depth === 0) return i;
+        if (tokens[i].value === open) depth++;
+        if (tokens[i].value === close && --depth === 0) return i;
     }
     return -1;
 }

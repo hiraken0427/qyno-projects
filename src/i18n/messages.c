@@ -326,7 +326,7 @@ char qyno_message_0321[38] = "Cannot seek on readonly file";
 char qyno_message_0322[50] = "ref variable %.*s points to nothing";
 char qyno_message_0323[107] = "The destination of the ref argument %.*s cannot be changed (it is fixed to the caller's variable)";
 char qyno_message_0324[54] = "Unable to check close due to ref cycle";
-char qyno_message_0325[73] = "ref can only be written as an argument of a function defined by yourself";
+char qyno_message_0325[77] = "ref or view requires a call that accepts references";
 char qyno_message_0326[70] = "The upper bound of the ref array does not meet the declared condition";
 char qyno_message_0327[66] = "Upper bound of ref array does not meet declared condition\n";
 char qyno_message_0328[71] = "return requires a value (return type of function %.*s is %s)";
@@ -379,7 +379,7 @@ char qyno_message_0374[81] = "There is no } corresponding to { ({ itself is writ
 char qyno_message_0375[79] = "A delimiter is required between {} and {} (e.g. {a}, {b})";
 char qyno_message_0376[82] = "Please write the formula inside {} ({ itself is written as \\{)";
 char qyno_message_0377[65] = "{field=value} requires model type context";
-char qyno_message_0378[65] = "Embedding {expression} is currently only allowed in print";
+char qyno_message_0378[91] = "String interpolation is available in output calls and input templates";
 char qyno_message_0379[74] = "|| has been deprecated. Please use or for logical sum";
 char qyno_message_0380[61] = "The value entered in \"%s\" exceeds the range of %s";
 char qyno_message_0381[42] = "There is no value to put in \"%s\"";
@@ -943,6 +943,9 @@ char qyno_message_0938[53] = "The source of for in must be an array";
 char qyno_message_0939[72] = "The address of a for ref binding cannot be taken or reassigned";
 char qyno_message_0940[77] = "A declaration in a try header requires an initializer";
 char qyno_message_0941[59] = "Declare only one variable in a try header";
+char qyno_message_0942[94] = "Use prompt=message to name the prompt for io.input";
+char qyno_message_0943[100] = "Use io.input(target) to read directly into a variable or array element";
+char qyno_message_0944[79] = "Use a message without interpolation for prompt= in io.input";
 static const Message messages[] = {
     {qyno_message_0000, "\tInput | ", "\t入力 | "},
     {qyno_message_0001, "(Default is input name.exe for Windows, no extension for Linux) \n", "                       （既定は Windows 向けなら 入力名.exe、Linux 向けなら拡張子なし）\n"},
@@ -1269,7 +1272,7 @@ static const Message messages[] = {
     {qyno_message_0322, "ref variable %.*s points to nothing", "ref の変数 %.*s が何も指していません"},
     {qyno_message_0323, "The destination of the ref argument %.*s cannot be changed (it is fixed to the caller's variable)", "ref の引数 %.*s の指す先は変えられません（呼び出し側の変数に固定されます）"},
     {qyno_message_0324, "Unable to check close due to ref cycle", "ref の循環により close を確認できません"},
-    {qyno_message_0325, "ref can only be written as an argument of a function defined by yourself", "ref は、自分で定義した関数の引数にだけ書けます"},
+    {qyno_message_0325, "ref or view requires a call that accepts references", "ref や view は参照を受け取る呼び出しで使用してください"},
     {qyno_message_0326, "The upper bound of the ref array does not meet the declared condition", "ref 配列の上限が宣言された条件を満たしません"},
     {qyno_message_0327, "Upper bound of ref array does not meet declared condition\n", "ref 配列の上限が宣言された条件を満たしません\n"},
     {qyno_message_0328, "return requires a value (return type of function %.*s is %s)", "return に値が必要です（関数 %.*s の戻り値の型は %s）"},
@@ -1322,7 +1325,7 @@ static const Message messages[] = {
     {qyno_message_0375, "A delimiter is required between {} and {} (e.g. {a}, {b})", "{} と {} の間には、区切りの文字が必要です（例：{a}, {b}）"},
     {qyno_message_0376, "Please write the formula inside {} ({ itself is written as \\{)", "{} の中に式を書いてください（{ そのものは \\{ と書きます）"},
     {qyno_message_0377, "{field=value} requires model type context", "{フィールド=値} にはモデル型の文脈が必要です"},
-    {qyno_message_0378, "Embedding {expression} is currently only allowed in print", "{式} の埋め込みは現在 print の中でのみ使えます"},
+    {qyno_message_0378, "String interpolation is available in output calls and input templates", "文字列の補間は出力の呼び出しや入力テンプレートで使用できます"},
     {qyno_message_0379, "|| has been deprecated. Please use or for logical sum", "|| は廃止されました。論理和には or を使ってください"},
     {qyno_message_0380, "The value entered in \"%s\" exceeds the range of %s", "「%s」に入れる値が %s の範囲を超えています"},
     {qyno_message_0381, "There is no value to put in \"%s\"", "「%s」に入れる値がありません"},
@@ -1886,6 +1889,9 @@ static const Message messages[] = {
     {qyno_message_0939, "The address of a for ref binding cannot be taken or reassigned", "for ref の変数ではアドレスの取得や変更ができません"},
     {qyno_message_0940, "A declaration in a try header requires an initializer", "try のヘッダーで変数を宣言する場合は初期値が必要です"},
     {qyno_message_0941, "Declare only one variable in a try header", "try のヘッダーで宣言できる変数は一つです"},
+    {qyno_message_0942, "Use prompt=message to name the prompt for io.input", "io.input のプロンプトを名前で渡す場合は prompt=値 と記述してください"},
+    {qyno_message_0943, "Use io.input(target) to read directly into a variable or array element", "変数や配列要素に直接読み込む場合は io.input(入力先) と記述してください"},
+    {qyno_message_0944, "Use a message without interpolation for prompt= in io.input", "io.input の prompt= には補間を含まない値を指定してください"},
 };
 void messages_select(int japanese)
 {

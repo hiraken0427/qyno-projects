@@ -117,14 +117,7 @@ function environment(project, line, character, headerEnvironments = new Map()) {
         }
         const initializer=(symbol.initializerText||'').trim();
         const initializerEnv = symbol.headerInitializer ? headerEnvironment(symbol.line) : env;
-        if(initializer.startsWith('[') && initializer.endsWith(']')) {
-            const body=initializer.slice(1,-1),part=split(lexLine(body))[0];
-            const item=part?.length && receiverSymbol(initializerEnv,body.slice(part[0].start,part.at(-1).end));
-            if(item?.kind==='function'){names.set(name,{...symbol,type:'func '+functionLabel({...item,name:'',moduleVisibility:undefined,declaringModelId:undefined}),rank:1});continue;}
-            if(item?.type?.startsWith('async '))names.set(name,{...symbol,type:item.type,rank:item.taskArray?(item.rank||0)+1:1,taskArray:(item.taskArray||0)+1,resultRank:item.taskArray?item.resultRank:item.rank||0});
-            continue;
-        }
-        if(!/\.(?:contains|starts_with|ends_with|find|trim|split|replace)\s*\(|^\s*(?:await\s+)?[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*\s*\(|^\s*await\b|^\s*[A-Za-z_]\w*(?:\[[^\]]+\])*\s*$/.test(initializer))continue;
+        if(!initializer.startsWith('[') && !/\.(?:contains|starts_with|ends_with|find|trim|split|replace)\s*\(|^\s*(?:await\s+)?[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*\s*\(|^\s*await\b|^\s*[A-Za-z_]\w*(?:\[[^\]]+\])*\s*$/.test(initializer))continue;
         const inferred=receiverSymbol(initializerEnv,symbol.initializerText);
         if(inferred?.kind==='function' && /^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*$/.test(initializer)){names.set(name,{...symbol,type:'func '+functionLabel({...inferred,name:'',moduleVisibility:undefined,declaringModelId:undefined}),rank:0,callable:inferred});continue;}
         if(inferred?.type && inferred.type!=='auto')names.set(name,{...symbol,type:inferred.type,rank:inferred.rank||0,callable:inferred.callable,taskArray:inferred.taskArray,resultRank:inferred.resultRank});
@@ -144,6 +137,101 @@ function completion(symbol, label = symbol.name) {
         insertText: symbol.kind === 'function' ? snippetCall(symbol, label) : label,
         snippet: symbol.kind === 'function', symbol };
 }
+
+function literalType(tokens) {
+    const signed = tokens.length === 2 && ['+', '-'].includes(tokens[0].value);
+    const token = signed ? tokens[1] : tokens[0];
+    if (!token || tokens.length > (signed ? 2 : 1)) return undefined;
+    const raw = token.value;
+    if (!signed && ['true', 'false'].includes(raw)) return 'bool';
+    if (token.kind !== 'number') return undefined;
+    const basePrefix = /^0[bodx]/i.test(raw);
+    if (!basePrefix && (raw.startsWith('i') || raw.endsWith('i'))) return 'complex_128';
+    if (!basePrefix && /[.eE]/.test(raw)) {
+        const value = Number(raw);
+        return !Number.isFinite(value) || (Math.abs(value) < 2 ** -1022 && /[1-9]/.test(raw.split(/[eE]/)[0])) ? 'quadruple' : 'double';
+    }
+    if (raw.length > 130) return undefined;
+    try {
+        const integer = BigInt(raw.replace(/^0d/i, ''));
+        if (integer >= (1n << 128n)) return undefined;
+        const decimal = !basePrefix || /^0d/i.test(raw);
+        if (integer > 0xffffffffffffffffn)
+            return decimal && integer >= (1n << 127n) ? 'uint_128' : 'int_128';
+        if (integer >= (1n << 63n) && decimal) {
+            if (signed && tokens[0].value === '-' && integer === (1n << 63n)) return 'int_64';
+            return 'uint_64';
+        }
+        const minLiteral = signed && tokens[0].value === '-' && integer === 2147483648n;
+        return integer <= 2147483647n || minLiteral ? 'int' : 'int_64';
+    } catch {
+        return undefined;
+    }
+}
+
+function integerShape(type) {
+    const match = /^(u?int|unsigned int)(?:_(8|16|32|64|128))?$/.exec(type);
+    return match && {unsigned:match[1] !== 'int', width:Number(match[2] || 32)};
+}
+
+function commonElementType(left, right) {
+    if (left === right) return left;
+    if (['str', 'char'].includes(left) && ['str', 'char'].includes(right)) return 'str';
+    const reals = ['half', 'float', 'double', 'quadruple'];
+    const complex = ['complex', 'complex_64', 'complex_128'];
+    const a = integerShape(left), b = integerShape(right);
+    if ((!a && !reals.includes(left) && !complex.includes(left)) ||
+        (!b && !reals.includes(right) && !complex.includes(right))) return undefined;
+    if (complex.includes(left) || complex.includes(right))
+        return [left, right].some(t => t === 'complex_128' || t === 'double') ? 'complex_128' : 'complex';
+    if (!a || !b) return reals[Math.max(reals.indexOf(left), reals.indexOf(right))];
+    let width = Math.max(a.width, b.width);
+    if (a.unsigned !== b.unsigned && (a.unsigned ? a.width >= b.width : b.width >= a.width)) width *= 2;
+    if (width > 128) return undefined;
+    return (a.unsigned && b.unsigned ? 'uint' : 'int') + (width === 32 ? '' : '_' + width);
+}
+
+function callableShape(symbol) {
+    return functionLabel({...symbol, moduleVisibility:undefined, declaringModelId:undefined,
+        params:symbol.params.map(p => ({...p, name:''}))}, '');
+}
+
+function arrayLiteralSymbol(env, text, tokens, includePrivate) {
+    let element, hasNone = false;
+    for (const part of split(tokens)) {
+        if (!part.length) return undefined;
+        if (part.length === 1 && part[0].value === 'none') {
+            hasNone = true;
+            continue;
+        }
+        const literal = literalType(part);
+        const item = literal ? {type:literal, rank:0} :
+            receiverSymbol(env, text.slice(part[0].start, part.at(-1).end), includePrivate);
+        if (!item?.type || item.type === 'auto' || item.kind === 'namespace' ||
+            ['enum','model','interface'].includes(item.kind)) return undefined;
+        const callable = item.callable || callableOf(item);
+        const type = item.kind === 'function' ?
+            'func ' + functionLabel({...item, name:'', moduleVisibility:undefined, declaringModelId:undefined}) : item.type;
+        const shape = {type, rank:item.rank || 0, taskArray:item.taskArray || 0, resultRank:item.resultRank, callable};
+        if (!element) element = shape;
+        else {
+            if (element.rank !== shape.rank || element.taskArray !== shape.taskArray ||
+                element.resultRank !== shape.resultRank) return undefined;
+            if (element.type !== type) {
+                if (element.callable && callable && callableShape(element.callable) === callableShape(callable)) continue;
+                const common = !element.rank && !element.callable && !callable && commonElementType(element.type, type);
+                if (!common) return undefined;
+                element.type = common;
+            }
+        }
+    }
+    if (!element || hasNone && !element.callable) return undefined;
+    if (element.type.startsWith('async '))
+        return {...element, kind:'variable', taskArray:element.taskArray + 1,
+            rank:element.taskArray ? element.rank + 1 : 1, resultRank:element.resultRank ?? element.rank};
+    return {...element, kind:'variable', rank:element.rank + 1};
+}
+
 function receiverSymbol(env, text, includePrivate = false) {
     text=text.trim();
     if(text.startsWith('await ')) {
@@ -185,6 +273,13 @@ function receiverSymbol(env, text, includePrivate = false) {
             if (end < 0) continue;
             symbol = receiverSymbol(env, text.slice(tokens[i].end, tokens[end].start), includePrivate);
             i = end + 1;
+        } else if (tokens[i].value === '[') {
+            if (i && (['id','number','string'].includes(tokens[i-1].kind) || [')',']'].includes(tokens[i-1].value))) continue;
+            const end = closing(tokens, i, '[', ']');
+            if (end < 0) continue;
+            symbol = arrayLiteralSymbol(env, text, tokens.slice(i + 1, end), includePrivate);
+            if (!symbol) return undefined;
+            i = end + 1;
         } else if (tokens[i].kind === 'string') {
             symbol = {kind:'variable',type:'str',rank:0};
             i++;
@@ -197,7 +292,7 @@ function receiverSymbol(env, text, includePrivate = false) {
             if(token.value==='.' && tokens[i+1]?.kind==='id'){
                 symbol=memberOf(symbol,tokens[i+1].value);i+=2;
             }else if(token.value==='['){
-                let end=-1,depth=0;for(let k=i;k<tokens.length;k++){if(tokens[k].value==='[')depth++;if(tokens[k].value===']' && --depth===0){end=k;break;}}
+                const end=closing(tokens,i,'[',']');
                 if(end<0 || symbol.type?.startsWith('async ') && !symbol.taskArray || !symbol.rank && !['str','char'].includes(symbol.type))break;
                 symbol=symbol.taskArray?{...valueOf(symbol),taskArray:symbol.taskArray-1,rank:symbol.taskArray===1?symbol.resultRank:Math.max(0,symbol.rank-1)}:{...valueOf(symbol),readonly:symbol.readonly,rank:Math.max(0,(symbol.rank||0)-1),type:symbol.rank?symbol.type:'char'};i=end+1;
             }else if(token.value==='('){
@@ -242,7 +337,12 @@ function receiverMembers(project, env, text) {
     }
     if (rank || ['str', 'char'].includes(symbol.type)) result.push(properties.length);
     if (!rank && ['str','char'].includes(symbol.type)) result.push(...TEXT_METHODS);
-    if (rank && !symbol.readonly) result.push(properties.append, properties.remove_at, properties.clear);
+    if (rank && !symbol.readonly) {
+        const elementRank = symbol.taskArray === 1 ? symbol.resultRank || 0 : rank - 1;
+        const append = {...properties.append, params:[{...properties.append.params[0],
+            type:symbol.type, rank:elementRank, optional:!symbol.taskArray}]};
+        result.push(append, properties.remove_at, properties.clear);
+    }
     return result;
 }
 function enumContext(project,env,line,character,text){
@@ -302,7 +402,7 @@ function complete(project, line, character) {
         const enumeration=enumContext(project,env,line,character,text);
         if(enumeration)for(const member of enumeration.members)if(!env.names.has(member.name))items.push(completion(member));
         for(const symbol of STANDARD) if(symbol.path.includes('.') && env.names.get(symbol.name)?.path!==symbol.path) items.push(completion(symbol,symbol.path));
-        for (const keyword of KEYWORD_COMPLETIONS) if (!env.names.has(keyword)) items.push({ label: keyword, kind: TYPES.has(keyword) ? 'type' : 'keyword', insertText: keyword, detail: 'QYNO 0.30.12' });
+        for (const keyword of KEYWORD_COMPLETIONS) if (!env.names.has(keyword)) items.push({ label: keyword, kind: TYPES.has(keyword) ? 'type' : 'keyword', insertText: keyword, detail: 'QYNO 0.30.13' });
         if (/^\s*for\s*\(?\s*(?:[A-Za-z_]\w*\s*,\s*)?(?:ref\s+)?[A-Za-z_]\w*\s+$/.test(before))
             items.unshift({label:'in',kind:'keyword',insertText:'in ',detail:'配列を走査'});
     }
@@ -312,11 +412,13 @@ function complete(project, line, character) {
     const call = callAt(project.model, line, character);
     const callSignature = signature(project, line, character, call);
     const symbol = callSignature?.symbol;
-    if (symbol?.namedOptions && /^\s*\w*$/.test(project.model.lines[line].slice(call.argStart, character))) {
+    if ((symbol?.namedOptions || symbol?.inputForms) && /^\s*\w*$/.test(project.model.lines[line].slice(call.argStart, character))) {
         const positional = call.argument - call.namedArgs.size;
-        const required = symbol.params.filter(p => !p.optional).length;
         const equal = /^\s*=/.test(project.model.lines[line].slice(character));
-        if (positional >= required) {
+        if (symbol.inputForms) {
+            if (call.argument === 0) items.unshift({label:'prompt', kind:'property',
+                insertText:equal ? 'prompt' : 'prompt=', detail:'入力を促すメッセージ'});
+        } else if (positional >= symbol.params.filter(p => !p.optional).length) {
             const options = symbol.params.slice(positional).filter(p => !call.namedArgs.has(p.name)).map(p => ({
                 label: p.name, kind: 'property', insertText: p.name + (equal ? '' : '='),
                 detail: typeLabel({ ...p, defaultText: p.defaultText ?? p.default })
@@ -390,12 +492,22 @@ function signature(project, line, character, call = callAt(project.model, line, 
     let symbol = env.resolve(call.path) || env.names.get(call.path) || receiverSymbol(env, call.path);
     if (!symbol && call.path.includes('.')) {
         const last = call.path.split('.').at(-1);
-        const candidate = properties[last];
-        if (candidate?.kind === 'function' && receiverMembers(project, env, call.path.slice(0, -last.length)).some(s => s.name === last)) symbol = candidate;
+        if (properties[last]?.kind === 'function')
+            symbol = receiverMembers(project, env, call.path.slice(0, -last.length)).find(s => s.name === last);
     }
     if(symbol?.kind!=='function'&&callableOf(symbol))symbol={...callableOf(symbol),expression:symbol.expression,name:symbol.name};
     if(symbol?.kind==='enum')return {symbol,label:call.path+(symbol.path==='lib.ErrorCode'?'(value: io.ErrorCode / task.ErrorCode / lib.ErrorCode)':'(value: integer / str / '+symbol.name+')'),activeParameter:0};
     if(symbol?.path==='io.print')return {symbol,label:functionLabel(symbol,call.path),activeParameter:call.argName==='sep'?1:call.argName==='end'?2:0};
+    if (symbol?.inputForms) {
+        const signatures = symbol.inputForms.map(form => ({
+            symbol:{...symbol, ...form},
+            label:form.params.some(p => p.label) ?
+                `${form.type} ${call.path}(${form.params.map(p => p.label).join(', ')})` :
+                functionLabel({...symbol, ...form}, call.path)
+        }));
+        const activeSignature = call.argName === 'prompt' ? 1 : 0;
+        return {...signatures[activeSignature], signatures, activeSignature, activeParameter:0};
+    }
     const named = symbol?.namedOptions || symbol?.builtin &&
         /^(?:(?:(?:unsigned )?int|uint)(?:_(?:8|16|32|64|128))?|str|complex(?:_(?:64|128))?)$/.test(symbol.path);
     const index = named && call.argName ? symbol.params.findIndex(p => p.name === call.argName) : call.argument;

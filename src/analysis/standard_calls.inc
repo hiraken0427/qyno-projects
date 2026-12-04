@@ -121,12 +121,14 @@ static void lower_input_call(Node *node)
     if (!cur_func) error_tok(node->tok, QMSG_0239);
     if (node->nargs > 1) error_tok(arg->next->tok, QMSG_0238);
     if (arg && arg->arg_name && !argument_name(arg->arg_name, "prompt"))
-        error_tok(arg->arg_name, QMSG_0238);
+        error_tok(arg->arg_name, QMSG_0942);
+    if (arg && arg->kind == ND_REFARG) error_tok(arg->tok, QMSG_0943);
     node->kind = ND_INPUT;
     node->input_stmt = node->call_stmt;
     if (arg && arg->kind == ND_FORMAT) {
         InputField *last = NULL, **tail = &node->fields;
-        if (arg->arg_name || !arg->arg_literal) error_tok(arg->tok, QMSG_0378);
+        if (arg->arg_name) error_tok(arg->tok, QMSG_0944);
+        if (!arg->arg_literal) error_tok(arg->tok, QMSG_0378);
         for (Node *part = arg->lhs, *next; part; part = next) {
             next = part->next;
             if (part->kind == ND_STR) {

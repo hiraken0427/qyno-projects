@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.30.12. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.30.13. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -100,7 +100,14 @@ const STANDARD = [
     callable('char', 'char', [{ name: 'text', type: 'str / char' }], 'Unicode拡張書記素クラスタを1個含む文字列へ変換します。'),
     callable('str','str',[{name:'value',type:'integer / half / quadruple / str / char'},{name:'base',type:'int',optional:true,defaultText:'10'},{name:'prefix',type:'bool',optional:true,defaultText:'false'}], '整数を2/8/10/16進に文字列化します。prefix=trueで接頭辞を付けます。base/prefixはintの変換にだけ使えます。half / quadrupleは10進表示で文字列化できます。str/charの従来の変換も利用できます。'),
     callable('io.print', 'void', [{ name: 'values', type: 'value...', optional: true, placeholder: '"text"' }, { name: 'sep', type: 'str', optional: true, default: '" "' }, { name: 'end', type: 'value', optional: true, default: '"\\n"' }], '値を表示する。複数引数、sep、endと、{式:書式}による桁数・精度・寄せ方向を指定できる。'),
-    callable('io.input', 'context / bool', [{ name: 'target', type: 'value', optional: true }], 'input(target) は直接入力。値を返す形式は input() / input(prompt=message)。入力先を指定した形式は bool を返します。'),
+    {...callable('io.input', 'context / bool', [{ name: 'target', type: 'value', optional: true }], 'input(target) は直接入力。値を返す形式は input() / input(prompt=message)。入力先を指定した形式は bool を返します。'),
+        inputForms: [
+            {type:'bool', params:[{name:'target', type:'value'}],
+                documentation:'変数や配列要素に直接読み込みます。入力テンプレートの {変数} も入力先を表します。'},
+            {type:'context', params:[{name:'prompt',type:'value',label:'prompt=message'}],
+                documentation:'プロンプトを表示し、入力値を返します。プロンプトには補間を含まない値を指定します。'},
+            {type:'context', params:[], documentation:'プロンプトを表示せず、入力値を返します。'}
+        ]},
     callable('lib.size', 'int_64', ['value'], '値のビット数。型の論理幅またはUTF-8本体・全要素の合計を返します。実メモリ確保量・予約容量・管理情報は含みません。'),
     callable('lib.length', 'int_64', ['value'], '文字列は書記素数、配列は外側の要素数、数値は符号を除いた整数部分の10進桁数。0は1桁。'),
     ...['join','basename','dirname','extension','stem','is_absolute','is_relative','normalize','with_extension'].map(name=>callable('io.path.'+name, ['is_absolute','is_relative'].includes(name)?'bool':'str',
