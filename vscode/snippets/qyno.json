@@ -205,6 +205,16 @@
     ],
     "description": "回復可能I/O、エラー処理と明示的な後処理"
   },
+  "Try declaration": {
+    "prefix": "tryvalue",
+    "body": [
+      "try ${1:auto} ${2:value} = ${3:expression};",
+      "\t$0",
+      "case;",
+      "\tthrow;"
+    ],
+    "description": "tryの本文で使う変数を宣言"
+  },
   "Model main": {
     "prefix": "modelmain",
     "body": [

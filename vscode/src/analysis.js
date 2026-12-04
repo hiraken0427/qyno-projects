@@ -418,7 +418,16 @@ function analyze(text, uri = '', legacyTaskTypes = false) {
         } else if(ts[0].value==='try'){
             const as=ts.findIndex(t=>t.value==='as');
             tryHeaders.set(`${scope.id}:${indent}`,{binding:as<0?null:ts[as+1],patterns:[]});
-            if(ts.some(t=>t.value===';'))stack.push(newScope(line,indent+1,'try',scope));
+            if (ts.some(t => t.value === ';')) {
+                const body = newScope(line, indent + 1, 'try', scope);
+                const header = headerTokens(ts, true);
+                const type = readType(header, 0);
+                if (type && header[arrayDimensions(header, type.end + 1).end]?.value === '=') {
+                    declareList(header.slice(type.end), {kind:'variable', type:type.name,
+                        scopeId:body.id, headerInitializer:true}, body, type);
+                }
+                stack.push(body);
+            }
         } else if(ts[0].value==='case'&&ts.some(t=>t.value===';')){
             const body=newScope(line,indent+1,'case',scope),header=tryHeaders.get(`${scope.id}:${indent}`);
             const patterns=split(headerTokens(ts,true)).map(p=>ungroup(p).map(t=>t.value).join('')).filter(Boolean);

@@ -1203,15 +1203,15 @@ static Node *string_literal(Token *t)
 }
 
 /* type ident ("=" expr)? NEWLINE（is_const なら "const" の後。初期値は必須） */
-static Node *declaration_ref(Token *start, int is_const, int is_ref);
+static Node *declaration_ref(Token *start, int is_const, int is_ref, int try_header);
 
 static Node *declaration(Token *start, int is_const)
 {
-    return declaration_ref(start, is_const, 0);
+    return declaration_ref(start, is_const, 0, 0);
 }
 
 /* ref 型 名前 (= 場所)?：別の変数の場所を使う変数（初期値を省くと何も指さない） */
-static Node *declaration_ref(Token *start, int is_const, int is_ref)
+static Node *declaration_ref(Token *start, int is_const, int is_ref, int try_header)
 {
     Node head = {0}, *tail = &head;
     Type base;
@@ -1242,6 +1242,7 @@ static Node *declaration_ref(Token *start, int is_const, int is_ref)
         }
         node = new_node(ND_DECL, tail == &head ? start : name);
         if (consume("=")) node->lhs = expr();
+        else if (try_header) error_tok(tok, QMSG_0940);
         else if (infer) error_tok(tok, QMSG_0097);
         else if (is_const) error_tok(tok, QMSG_0125);
         /* Publish each binding after its initializer, before the next item. */
@@ -1249,8 +1250,12 @@ static Node *declaration_ref(Token *start, int is_const, int is_ref)
         node->var->dims = dims; node->var->decl = node;
         node->var->is_ref = is_ref; node->var->is_inferred = infer;
         tail = tail->next = node;
-    } while (consume(","));
-    expect_kind(TK_NEWLINE, QMSG_0668);
+    } while (!try_header && consume(","));
+    if (try_header) {
+        if (equal(tok, ",")) error_tok(tok, QMSG_0941);
+    } else {
+        expect_kind(TK_NEWLINE, QMSG_0668);
+    }
     return head.next;
 }
 
@@ -1692,15 +1697,21 @@ static Node *match_stmt(Token *start)
 static Node *try_stmt(Token *start)
 {
     Node *n=new_node(ND_TRY,start), **tail=&n->els;
-    Var *saved, *binding=NULL;
+    Var *entry=visible, *saved, *binding=NULL;
     int wrapped = header_wrapped(1);
     if (wrapped) expect("(");
     if (!equal(tok,";") && !equal(tok,"as")) {
-        Node *value;
-        if(tok->kind==TK_IDENT && is_update_op(tok->next)) {
+        Token *type_start = equal(tok, "async") ? tok->next : tok;
+        if (equal(tok, "auto") || declaration_type(type_start) != TY_NONE) {
+            /* The declaration belongs to the success body. Its initializer
+             * is parsed before the new name is published. */
+            block_depth++;
+            n->lhs=declaration_ref(tok,0,0,1);
+            block_depth--;
+        } else if(tok->kind==TK_IDENT && is_update_op(tok->next)) {
             Token *name=tok; tok=tok->next; n->lhs=update(name,NULL,NULL);
         } else {
-            value=expr();
+            Node *value=expr();
             if(consume("=")) { n->lhs=new_node(ND_STORE,value->tok);n->lhs->lhs=value;n->lhs->rhs=expr();n->lhs->val=UPDATE_SET; }
             else n->lhs=new_unary(ND_EXPR_STMT,value,start);
         }
@@ -1714,6 +1725,7 @@ static Node *try_stmt(Token *start)
     n->var=binding?binding:hidden_var(named_type(start,"io.Error",local_usings),start);
     n->ref_temp=hidden_var(TY_ADDR,start);
     expect(";");n->then=block(QMSG_0350);
+    visible=entry;
     while(consume("case")) {
         Node *arm=new_node(ND_CASE,start), **values=&arm->lhs;
         arm->tok=tok;
@@ -1819,7 +1831,7 @@ static Node *stmt(void)
     }
     if (equal(tok, "ref") && (equal(tok->next, "auto") || declaration_type(tok->next) != TY_NONE)) {
         tok = tok->next;
-        return declaration_ref(start, 0, 1);
+        return declaration_ref(start, 0, 1, 0);
     }
     if (is_member(tok) && equal(tok->next->next, "addr") && equal(tok->next->next->next, "=")) {
         /* p.addr = 場所：ref の変数の指す先を変える */

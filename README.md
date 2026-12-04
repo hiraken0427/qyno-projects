@@ -1,4 +1,4 @@
-# QYNO 0.30.11
+# QYNO 0.30.12
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -49,6 +49,21 @@ make clean
 modulesはモジュールの登録と名前解決、i18nは英日表示、utilsは共通処理である。共有ヘッダーはinclude、生成済みのコードとデータはgenerated、Visual Studio Code拡張機能はvscodeに置く。binとbuildはビルド時に作成する。
 
 ## 新機能
+
+0.30.12では、tryのヘッダーで変数を一つ宣言できる。型を明示するかautoを用い、初期値を指定する。
+
+```text
+int main();
+	try str text = io.file.read_text("settings.txt");
+		io.print(text)
+	case io.ErrorCode.not_found;
+		io.print("設定ファイルがありません")
+	return 0
+```
+
+初期化は一度だけ行い、変数は成功した場合の本文で使用できる。caseやfinallyと共有する変数はtryの前で宣言し、try text = 式で代入する。非同期関数では初期値にawaitを使用できる。
+
+fileを宣言した場合も明示的なcloseが必要である。ファイルを使用する処理は本文内のtryで囲み、そのfinallyで閉じることができる。
 
 0.30.11では、整数のforで刻みを省略できる。不等号が昇順なら1ずつ増やし、降順なら1ずつ減らす。小数や1以外の刻みは従来どおり指定する。
 
@@ -246,7 +261,7 @@ model MyApp;
 
 auto a = 3, b = "text"の型はそれぞれ独立して推論する。autoとconstでは全変数に初期値が必要である。refの初期化や寿命、modelの初期化、fileのcloseは既存の規則に従う。関数引数の型指定は従来どおりであり、int f(int a, b)のbにaの型を引き継がせない。複数代入やカンマ演算子、末尾カンマによる行継続は追加していない。
 
-try source = io.file.open("data.txt", "r");のsourceは事前に宣言する。tryのヘッダーで新規宣言は行えない。エラー処理ではcase io.ErrorCode.not_found as error;と記述できる。その他のエラーにはcase;または従来のcase();を使用する。matchのその他の分岐にはelse;を使用し、列挙値の網羅性やエラーの捕捉規則は従来どおりとする。
+try source = io.file.open("data.txt", "r");は事前に宣言したsourceへ代入する。エラー処理ではcase io.ErrorCode.not_found as error;と記述できる。その他のエラーにはcase;または従来のcase();を使用する。matchのその他の分岐にはelse;を使用し、列挙値の網羅性やエラーの捕捉規則は従来どおりとする。
 
 0.30.1では、符号なし整数型にuint、uint_8、uint_16、uint_32、uint_64、uint_128の表記を追加した。uintとuint_32は32bitである。それぞれ従来のunsigned int系と同じ型であり、配列、ref引数、関数型、型変換にも使用できる。従来の表記も引き続き使用できる。
 

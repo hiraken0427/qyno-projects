@@ -941,6 +941,8 @@ char qyno_message_0936[79] = "Write all required positional arguments before nam
 char qyno_message_0937[126] = "An omitted for step requires an integer counter. Specify the step for real numbers.";
 char qyno_message_0938[53] = "The source of for in must be an array";
 char qyno_message_0939[72] = "The address of a for ref binding cannot be taken or reassigned";
+char qyno_message_0940[77] = "A declaration in a try header requires an initializer";
+char qyno_message_0941[59] = "Declare only one variable in a try header";
 static const Message messages[] = {
     {qyno_message_0000, "\tInput | ", "\t入力 | "},
     {qyno_message_0001, "(Default is input name.exe for Windows, no extension for Linux) \n", "                       （既定は Windows 向けなら 入力名.exe、Linux 向けなら拡張子なし）\n"},
@@ -1882,6 +1884,8 @@ static const Message messages[] = {
     {qyno_message_0937, "An omitted for step requires an integer counter. Specify the step for real numbers.", "刻みを省略する for では整数型を使用してください。小数の走査では刻みを指定してください"},
     {qyno_message_0938, "The source of for in must be an array", "for in の走査対象は配列にしてください"},
     {qyno_message_0939, "The address of a for ref binding cannot be taken or reassigned", "for ref の変数ではアドレスの取得や変更ができません"},
+    {qyno_message_0940, "A declaration in a try header requires an initializer", "try のヘッダーで変数を宣言する場合は初期値が必要です"},
+    {qyno_message_0941, "Declare only one variable in a try header", "try のヘッダーで宣言できる変数は一つです"},
 };
 void messages_select(int japanese)
 {

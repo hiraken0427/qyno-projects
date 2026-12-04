@@ -7,7 +7,7 @@ function canonicalRandomOperation(name) {
     return name.replace(/^unsigned_int(?=_(?:8|16|32|64|128)$|$)/, 'uint');
 }
 
-function environment(project, line, character, iterationHeaders = new Map()) {
+function environment(project, line, character, headerEnvironments = new Map()) {
     const model = project.model;
     const imports = model.imports.map(i => i.path);
     const usings = visibleUsings(model, line, character);
@@ -94,6 +94,11 @@ function environment(project, line, character, iterationHeaders = new Map()) {
         names.set(name,{...symbol,type:symbol.legacyErrorBinding?(domains.some(type=>type==='task.ErrorCode'||type==='lib.ErrorCode')?'lib.Error':'io.Error'):io?'io.Error':task?'task.Error':'lib.Error'});
     }
     const env={ names, resolve, members, modelType, canAccess };
+    const headerEnvironment = (line) => {
+        if (!headerEnvironments.has(line))
+            headerEnvironments.set(line, environment(project, line, model.lines[line].length, headerEnvironments));
+        return headerEnvironments.get(line);
+    };
     // Infer known call results and text chains for subsequent completion without
     // executing user functions or requiring a compiler during indexing.
     const lambda=project.model.scopes.filter(s=>s.kind==='lambda'&&scopeContains(project.model,s.id,line,character)).at(-1);
@@ -101,9 +106,7 @@ function environment(project, line, character, iterationHeaders = new Map()) {
     for(let pass=0;pass<4;pass++)for(const [name,symbol] of names){
         if(symbol.type!=='auto')continue;
         if (symbol.iterationSource) {
-            if (!iterationHeaders.has(symbol.line))
-                iterationHeaders.set(symbol.line, environment(project, symbol.line, model.lines[symbol.line].length, iterationHeaders));
-            const header = iterationHeaders.get(symbol.line);
+            const header = headerEnvironment(symbol.line);
             const source = receiverSymbol(header, symbol.iterationSource);
             if (source?.rank && (!source.type.startsWith('async ') || source.taskArray)) {
                 const item = receiverSymbol(header, '(' + symbol.iterationSource + ')[0]');
@@ -113,15 +116,16 @@ function environment(project, line, character, iterationHeaders = new Map()) {
             continue;
         }
         const initializer=(symbol.initializerText||'').trim();
+        const initializerEnv = symbol.headerInitializer ? headerEnvironment(symbol.line) : env;
         if(initializer.startsWith('[') && initializer.endsWith(']')) {
             const body=initializer.slice(1,-1),part=split(lexLine(body))[0];
-            const item=part?.length && receiverSymbol(env,body.slice(part[0].start,part.at(-1).end));
+            const item=part?.length && receiverSymbol(initializerEnv,body.slice(part[0].start,part.at(-1).end));
             if(item?.kind==='function'){names.set(name,{...symbol,type:'func '+functionLabel({...item,name:'',moduleVisibility:undefined,declaringModelId:undefined}),rank:1});continue;}
             if(item?.type?.startsWith('async '))names.set(name,{...symbol,type:item.type,rank:item.taskArray?(item.rank||0)+1:1,taskArray:(item.taskArray||0)+1,resultRank:item.taskArray?item.resultRank:item.rank||0});
             continue;
         }
         if(!/\.(?:contains|starts_with|ends_with|find|trim|split|replace)\s*\(|^\s*(?:await\s+)?[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*\s*\(|^\s*await\b|^\s*[A-Za-z_]\w*(?:\[[^\]]+\])*\s*$/.test(initializer))continue;
-        const inferred=receiverSymbol(env,symbol.initializerText);
+        const inferred=receiverSymbol(initializerEnv,symbol.initializerText);
         if(inferred?.kind==='function' && /^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*$/.test(initializer)){names.set(name,{...symbol,type:'func '+functionLabel({...inferred,name:'',moduleVisibility:undefined,declaringModelId:undefined}),rank:0,callable:inferred});continue;}
         if(inferred?.type && inferred.type!=='auto')names.set(name,{...symbol,type:inferred.type,rank:inferred.rank||0,callable:inferred.callable,taskArray:inferred.taskArray,resultRank:inferred.resultRank});
     }
@@ -298,7 +302,7 @@ function complete(project, line, character) {
         const enumeration=enumContext(project,env,line,character,text);
         if(enumeration)for(const member of enumeration.members)if(!env.names.has(member.name))items.push(completion(member));
         for(const symbol of STANDARD) if(symbol.path.includes('.') && env.names.get(symbol.name)?.path!==symbol.path) items.push(completion(symbol,symbol.path));
-        for (const keyword of KEYWORD_COMPLETIONS) if (!env.names.has(keyword)) items.push({ label: keyword, kind: TYPES.has(keyword) ? 'type' : 'keyword', insertText: keyword, detail: 'QYNO 0.30.11' });
+        for (const keyword of KEYWORD_COMPLETIONS) if (!env.names.has(keyword)) items.push({ label: keyword, kind: TYPES.has(keyword) ? 'type' : 'keyword', insertText: keyword, detail: 'QYNO 0.30.12' });
         if (/^\s*for\s*\(?\s*(?:[A-Za-z_]\w*\s*,\s*)?(?:ref\s+)?[A-Za-z_]\w*\s+$/.test(before))
             items.unshift({label:'in',kind:'keyword',insertText:'in ',detail:'配列を走査'});
     }
