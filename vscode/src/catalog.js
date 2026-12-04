@@ -1,8 +1,17 @@
 'use strict';
-// Reference: QYNO 0.30.9. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.30.10. No runtime dependency on a compiler installation.
+const NAMED_OPTION_CALLS = new Set([
+    'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
+    'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
+    'io.file.open', 'io.file.try_open', 'io.file.seek', 'io.dir.list', 'io.path.info',
+    'math.round', 'math.ceil', 'math.floor',
+    'time.to_datetime', 'time.iso_format', 'time.format', 'time.format_duration',
+    'lib.random.char', 'lib.random.str'
+]);
 const callable = (path, type, params, documentation) => ({
     kind: 'function', name: path.split('.').at(-1), path, type, rank: 0,
     params: params.map(p => typeof p === 'string' ? { name: p, type: 'value', rank: 0 } : { rank: 0, ...p }),
+    namedOptions: NAMED_OPTION_CALLS.has(path),
     documentation, builtin: true
 });
 const INTEGER_TYPES = ['uint', 'uint_8', 'uint_16', 'uint_32', 'uint_64', 'uint_128', 'int_8', 'int_16', 'int_32', 'int_64', 'int_128', 'unsigned int', 'unsigned int_8', 'unsigned int_16', 'unsigned int_32', 'unsigned int_64', 'unsigned int_128'];

@@ -13,6 +13,7 @@ static void reject_named_arguments(Node *args)
 
 static void check_builtin_arguments(Node *node, Builtin builtin)
 {
+    if (bind_builtin_options(node, builtin)) return;
     for (Node *arg = node->lhs; arg; arg = arg->next) {
         Token *name = arg->arg_name;
         if (!name) continue;

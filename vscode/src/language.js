@@ -286,12 +286,26 @@ function complete(project, line, character) {
         const enumeration=enumContext(project,env,line,character,text);
         if(enumeration)for(const member of enumeration.members)if(!env.names.has(member.name))items.push(completion(member));
         for(const symbol of STANDARD) if(symbol.path.includes('.') && env.names.get(symbol.name)?.path!==symbol.path) items.push(completion(symbol,symbol.path));
-        for (const keyword of KEYWORD_COMPLETIONS) if (!env.names.has(keyword)) items.push({ label: keyword, kind: TYPES.has(keyword) ? 'type' : 'keyword', insertText: keyword, detail: 'QYNO 0.30.9' });
+        for (const keyword of KEYWORD_COMPLETIONS) if (!env.names.has(keyword)) items.push({ label: keyword, kind: TYPES.has(keyword) ? 'type' : 'keyword', insertText: keyword, detail: 'QYNO 0.30.10' });
     }
     // A completion immediately before '(' must not insert a second argument list.
     const next = project.model.lines[line].slice(character).match(/^\s*\(/);
     const assignment=/^\s*(?:const\s+)?func\b.*=\s*(?:[A-Za-z_]\w*\.)*$/.test(before);
-    const callSignature=signature(project,line,character);
+    const call = callAt(project.model, line, character);
+    const callSignature = signature(project, line, character, call);
+    const symbol = callSignature?.symbol;
+    if (symbol?.namedOptions && /^\s*\w*$/.test(project.model.lines[line].slice(call.argStart, character))) {
+        const positional = call.argument - call.namedArgs.size;
+        const required = symbol.params.filter(p => !p.optional).length;
+        const equal = /^\s*=/.test(project.model.lines[line].slice(character));
+        if (positional >= required) {
+            const options = symbol.params.slice(positional).filter(p => !call.namedArgs.has(p.name)).map(p => ({
+                label: p.name, kind: 'property', insertText: p.name + (equal ? '' : '='),
+                detail: typeLabel({ ...p, defaultText: p.defaultText ?? p.default })
+            }));
+            items.unshift(...options);
+        }
+    }
     const expectsFunction=assignment||callSignature?.symbol.params?.[callSignature.activeParameter]?.type?.startsWith('func ');
     if(expectsFunction)items=items.map(item=>item.kind==='function'?{...item,insertText:item.label,snippet:false}:item);
     return items.filter(item => item.label.startsWith(word)).map(item => ({ ...item, range, insertText: next && item.kind === 'function' ? item.label : item.insertText, snippet: next ? false : item.snippet }));
@@ -330,22 +344,30 @@ function callAt(model, line, character) {
             const prefix = model.lines[line].slice(context.start, ts[i].start);
             const simple=/((?:unsigned\s+)?[A-Za-z_]\w*(?:(?:\[[^\]\n]*\])|(?:\.[A-Za-z_]\w*))*)$/.exec(prefix)?.[1] || path;
             path=prefix.slice(0,prefix.length-simple.length).trimEnd().endsWith('.')?prefix.trim():simple;
-            stack.push({ kind: '(', path, argument: 0 });
+            stack.push({ kind: '(', path, argument: 0, argStart: ts[i].end, namedArgs: new Set() });
         } else if (value === '[' || value === '{') stack.push({ kind: value });
         else if (value === ')' || value === ']' || value === '}') stack.pop();
-        else if (value === ',' && stack.at(-1)?.kind === '(') { stack.at(-1).argument++; stack.at(-1).argName=undefined; }
-        else if (value === '=' && stack.at(-1)?.kind === '(' && ts[i-1]?.kind==='id') stack.at(-1).argName=ts[i-1].value;
+        else if (value === ',' && stack.at(-1)?.kind === '(') {
+            const call = stack.at(-1);
+            if (call.argName) call.namedArgs.add(call.argName);
+            call.argument++;
+            call.argName = undefined;
+            call.argStart = ts[i].end;
+        } else if (value === '=' && stack.at(-1)?.kind === '(' && ts[i-1]?.kind === 'id') {
+            const call = stack.at(-1);
+            const prefix = model.lines[line].slice(call.argStart, ts[i-1].start);
+            if (/^\s*$/.test(prefix)) call.argName = ts[i-1].value;
+        }
     }
     return [...stack].reverse().find(s => s.kind === '(' && s.path);
 }
-function signature(project, line, character) {
+function signature(project, line, character, call = callAt(project.model, line, character)) {
     const env = environment(project, line, character);
     const init = initializationContext(project, env, line, character, receiverSymbol);
     if (init?.model?.initializer) {
         const symbol = init.model.initializer;
         return { symbol, label: functionLabel(symbol, `${init.model.name}.init`), activeParameter: Math.max(0, symbol.params.findIndex(p => p.name === init.key?.value)) };
     }
-    const call = callAt(project.model, line, character);
     if (!call) return undefined;
     let symbol = env.resolve(call.path) || env.names.get(call.path) || receiverSymbol(env, call.path);
     if (!symbol && call.path.includes('.')) {
@@ -356,7 +378,9 @@ function signature(project, line, character) {
     if(symbol?.kind!=='function'&&callableOf(symbol))symbol={...callableOf(symbol),expression:symbol.expression,name:symbol.name};
     if(symbol?.kind==='enum')return {symbol,label:call.path+(symbol.path==='lib.ErrorCode'?'(value: io.ErrorCode / task.ErrorCode / lib.ErrorCode)':'(value: integer / str / '+symbol.name+')'),activeParameter:0};
     if(symbol?.path==='io.print')return {symbol,label:functionLabel(symbol,call.path),activeParameter:call.argName==='sep'?1:call.argName==='end'?2:0};
-    const index=symbol?.builtin && /^(?:(?:(?:unsigned )?int|uint)(?:_(?:8|16|32|64|128))?|str|complex(?:_(?:64|128))?)$/.test(symbol.path) && call.argName ? symbol.params.findIndex(p=>p.name===call.argName) : call.argument;
+    const named = symbol?.namedOptions || symbol?.builtin &&
+        /^(?:(?:(?:unsigned )?int|uint)(?:_(?:8|16|32|64|128))?|str|complex(?:_(?:64|128))?)$/.test(symbol.path);
+    const index = named && call.argName ? symbol.params.findIndex(p => p.name === call.argName) : call.argument;
     return symbol?.kind === 'function' ? { symbol, label: functionLabel(symbol, symbol.expression || call.path), activeParameter: Math.min(Math.max(0,index), Math.max(0, symbol.params.length - 1)) } : undefined;
 }
 module.exports = { environment, complete, symbolAt, callAt, signature, completion, snippetCall };

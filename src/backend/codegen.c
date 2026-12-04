@@ -5462,6 +5462,20 @@ static void gen_invoke(Node *node)
     return_label = saved_return; io_scope = saved_scope; io_catch = saved_catch;
 }
 
+static void gen_push_arguments(Node *node)
+{
+    for (Node *arg = node->lhs; arg; arg = arg->next) {
+        gen_expr(arg);
+        push();
+    }
+    if (node->reversed_options) {
+        x64_load(RAX, RSP, 0);
+        x64_load(RCX, RSP, 8);
+        x64_store(RSP, 8, RAX);
+        x64_store(RSP, 0, RCX);
+    }
+}
+
 /* 関数呼び出し：引数を左から順に積み、呼び出した後に取り除く */
 static void gen_call(Node *node)
 {
@@ -5479,10 +5493,7 @@ static void gen_call(Node *node)
         if (arg->kind == ND_REFARG)
             for (part = arg->lhs; part->kind == ND_INDEX; part = part->lhs) owners++;
     if (owners == 0) {
-        for (arg = node->lhs; arg != NULL; arg = arg->next) {
-            gen_expr(arg);
-            push();
-        }
+        gen_push_arguments(node);
         if (node->kind == ND_BUILTIN && (node->val >= BI_FILE_OPEN||builtin_is_random((int)node->val)||builtin_is_directory((int)node->val)||builtin_is_time((int)node->val))) gen_file_context(node);
         if(node->kind==ND_CALL&&node->func->model&&node->func->tok->source->module->builtin&&!strcmp(node->func->tok->source->module->name,"time")&&!node->tok->source->module->builtin){
             char operation[128];snprintf(operation,sizeof(operation),"Stopwatch.%.*s",node->func->name_len,node->func->name);gen_os_context(node->tok,"time",operation);

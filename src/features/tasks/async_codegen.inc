@@ -78,8 +78,7 @@ static void gen_async_await(Node *node)
 static void gen_async_builtin(Node *node)
 {
     if(builtin_is_file_async((int)node->val)){
-        Node *a;
-        for(a=node->lhs;a;a=a->next){gen_expr(a);push();}
+        gen_push_arguments(node);
         gen_os_context(node->tok,"io.file",builtin_name((Builtin)node->val));
         x64_load(RAX,RSP,(node->nargs-1)*8);x64_call(file_validate_label);
         {int loop=rt_label("async.file.path.nul"),valid=rt_label("async.file.path.valid"),next=rt_label("async.file.path.next");

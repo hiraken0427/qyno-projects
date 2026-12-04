@@ -1,16 +1,11 @@
 /* Directory mutation and enumeration use the same target path policy. */
-static Node *directory_default(Node *node,long long value)
-{
-    Node *arg=calloc(1,sizeof(*arg));if(!arg)fatal(QMSG_0817);
-    arg->kind=ND_NUM;arg->ty=TY_I64;arg->val=value;arg->tok=node->tok;return arg;
-}
 static void check_directory_management_builtin(Node *node)
 {
     Node **slot=&node->lhs,*arg;int i=0,b=(int)node->val,max=b==BI_DIR_LIST?3:1;
     if(node->nargs<1||node->nargs>max)error_tok(node->tok,QMSG_0845,builtin_name((Builtin)b),max);
     while(node->nargs<max){
         Node **tail=&node->lhs;while(*tail)tail=&(*tail)->next;
-        *tail=directory_default(node,node->nargs==1?1048576:67108864);node->nargs++;
+        *tail=builtin_option_default(node,builtin_options(BI_DIR_LIST),node->nargs-1);node->nargs++;
     }
     for(;*slot;slot=&(*slot)->next,i++){
         arg=*slot;

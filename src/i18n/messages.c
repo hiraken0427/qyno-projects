@@ -935,6 +935,9 @@ char qyno_message_0930[67] = "Specify the size of each array dimension only once
 char qyno_message_0931[89] = "Use empty brackets for the result dimensions in a task declaration";
 char qyno_message_0932[70] = "A user-defined type cannot use a standard type name";
 char qyno_message_0933[67] = "This call does not support named arguments";
+char qyno_message_0934[64] = "Unknown named option '%.*s'";
+char qyno_message_0935[58] = "Option '%.*s' is already specified";
+char qyno_message_0936[79] = "Write all required positional arguments before named options";
 static const Message messages[] = {
     {qyno_message_0000, "\tInput | ", "\t入力 | "},
     {qyno_message_0001, "(Default is input name.exe for Windows, no extension for Linux) \n", "                       （既定は Windows 向けなら 入力名.exe、Linux 向けなら拡張子なし）\n"},
@@ -1870,6 +1873,9 @@ static const Message messages[] = {
     {qyno_message_0931, "Use empty brackets for the result dimensions in a task declaration", "タスク変数や引数の完了値の次元には空の [] を使用してください"},
     {qyno_message_0932, "A user-defined type cannot use a standard type name", "標準型の名前をユーザー定義の型に使用できません"},
     {qyno_message_0933, "This call does not support named arguments", "この呼び出しでは名前付き引数を使用できません"},
+    {qyno_message_0934, "Unknown named option '%.*s'", "名前付きオプション %.*s は定義されていません"},
+    {qyno_message_0935, "Option '%.*s' is already specified", "オプション %.*s はすでに指定されています"},
+    {qyno_message_0936, "Write all required positional arguments before named options", "必須引数は名前付きオプションより先に指定してください"},
 };
 void messages_select(int japanese)
 {

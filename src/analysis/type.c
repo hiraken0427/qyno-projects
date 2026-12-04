@@ -491,6 +491,7 @@ static int check_random_method(Node *node);
 static long long round_integer(Node *node, long long x, long long digits, Builtin mode);
 static void check_pow_domain(Node *node);
 
+#include "builtin_options.inc"
 #include "../features/file-io/file_bulk_type.inc"
 #include "../features/file-io/file_mutation_type.inc"
 #include "../features/filesystem/path_info_type.inc"
@@ -627,6 +628,7 @@ static void check_builtin(Node *node)
         Node probe=*node;
         if(!cur_func||!cur_func->is_async)error_tok(node->tok,QMSG_0861);
         check_file_bulk_builtin(&probe);node->lhs=probe.lhs;node->nargs=probe.nargs;
+        restore_builtin_option_order(node);
         node->ty=task_type(probe.ty);return;
     }
     if(b==BI_TASK_GROUP){
@@ -678,10 +680,10 @@ static void check_builtin(Node *node)
         }
     }
     if(builtin_is_random(b)){check_random_builtin(node);return;}
-    if(builtin_is_directory(b)){check_directory_builtin(node);return;}
+    if(builtin_is_directory(b)){check_directory_builtin(node);restore_builtin_option_order(node);return;}
     if(builtin_is_time(b)){check_time_builtin(node);return;}
     if (b>=BI_LIB_SIZE && b<BI_FILE_OPEN) { check_library_builtin(node); return; }
-    if (b >= BI_FILE_OPEN) { check_file_builtin(node); return; }
+    if (b >= BI_FILE_OPEN) { check_file_builtin(node); restore_builtin_option_order(node); return; }
     if (b == BI_COMPLEX) { check_complex_constructor(node); return; }
     if ((b==BI_HALF || b==BI_QUAD) && node->lhs) check_expected(node->lhs,b==BI_HALF?TY_HALF:TY_QUAD);
     if (b == BI_INT && node->lhs && integer_unsigned(node->cmp_ty)) check_expected(node->lhs, node->cmp_ty);

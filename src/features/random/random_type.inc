@@ -91,5 +91,6 @@ static int check_random_method(Node *node)
     check_ref_arg(self,&param,1);
     if(readonly_place(receiver))error_tok(node->tok,QMSG_0123);
     node->kind=ND_BUILTIN;node->val=b;node->lhs=node->rhs;node->rhs=self;
+    if (!bind_builtin_options(node, (Builtin)b)) reject_named_arguments(node->lhs);
     check_random_builtin(node);return 1;
 }

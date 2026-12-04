@@ -1,4 +1,4 @@
-# QYNO 0.30.9
+# QYNO 0.30.10
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -49,6 +49,32 @@ make clean
 modulesはモジュールの登録と名前解決、i18nは英日表示、utilsは共通処理である。共有ヘッダーはinclude、生成済みのコードとデータはgenerated、Visual Studio Code拡張機能はvscodeに置く。binとbuildはビルド時に作成する。
 
 ## 新機能
+
+0.30.10では、標準関数の省略可能な引数を名前で指定できるようにした。必須引数と位置で渡す引数を先に書き、その後に名前=値を記述する。途中のオプションを省略すると既定値が入る。
+
+```text
+using io.file as fs
+
+int main();
+	str[] lines = fs.read_lines("input.txt", max_lines=100)
+	fs.write_lines("output.txt", lines, final_newline=false)
+	io.print(math.round(3.14159, digits=2))
+	return 0
+```
+
+名前で指定するオプションの順序は自由である。引数の式は書いた順に一度ずつ評価する。同じ引数を位置と名前の両方で指定した場合や、同じ名前を繰り返した場合はコンパイルエラーとなる。
+
+| 関数 | 名前で指定できる引数 |
+| --- | --- |
+| io.file.read_text、read_text_async、read_bytes_async | max_bytes |
+| io.file.read_lines、read_lines_async | max_bytes、max_lines |
+| io.file.write_lines、write_lines_async | newline、final_newline |
+| io.file.open、try_open、seek | openとtry_openはmode、seekはorigin |
+| io.dir.list | max_entries、max_name_bytes |
+| io.path.info | follow_links |
+| math.round、ceil、floor、time.format_duration | digits |
+| time.to_datetime、iso_format、format | offset_minutes |
+| lib.random.char、strとRandomの対応メソッド | candidates |
 
 0.30.9では、符号なし整数の乱数APIを型名にそろえた。lib.randomの関数とRandomのメソッドにuint、uint_8、uint_16、uint_32、uint_64、uint_128を使用できる。従来のunsigned_int系も同じ乱数を生成する。診断と補完ではuint系を使用する。
 
