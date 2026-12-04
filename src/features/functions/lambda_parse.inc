@@ -39,16 +39,18 @@ static Node *lambda_expr(void)
     tok=tok->next;expect("(");cur_fn=fn;async_group_depth=0;param_tail=&fn->params;
     if((equal(tok,"void")||equal(tok,"Void"))&&equal(tok->next,")"))tok=tok->next;
     while(!equal(tok,")")){
-        int ref=consume("ref"),ro=ref?consume("readonly"):0,infer,omitted;Type ty;Var *v,*p;
-        if(!ref)consume("val");
+        int ref,ro,infer,omitted;Type ty;Var *v,*p;
+        ArrayDim *type_dims = NULL;
+        parameter_qualifiers(&ref,&ro);
         omitted=tok->kind==TK_IDENT&&!is_keyword(tok)&&(equal(tok->next,",")||equal(tok->next,")"));
         infer=omitted||equal(tok,"auto");ty=infer?TY_NONE:type_keyword(tok);
         if(!infer&&ty==TY_NONE)error_tok(tok,QMSG_0915);
         if(!omitted)skip_type();
+        if (!infer) type_dims = read_dimensions();
         if(tok->kind!=TK_IDENT||is_keyword(tok))error_tok(tok,QMSG_0629);
         for(p=fn->params;p;p=p->next)if(same_name(p,tok))error_tok(tok,QMSG_0627,tok->len,tok->loc);
         v=new_var(tok,ty);tok=tok->next;v->is_param=1;v->is_ref=ref;v->is_readonly=ro;v->is_inferred=infer;
-        v->dims=dimensions(&v->ty);*param_tail=v;param_tail=&v->next;fn->param_count++;
+        v->dims=dimensions(&v->ty, type_dims);*param_tail=v;param_tail=&v->next;fn->param_count++;
         v->vnext=visible;visible=v;
         if(!consume(","))break;
     }

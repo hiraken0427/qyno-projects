@@ -5552,7 +5552,9 @@ static void gen_call(Node *node)
 static void gen_expr_inner(Node *node);
 static void gen_expr(Node *node)
 {
-    if(node->opt_cached&&node->opt_cached->owner==emitting_function){
+    /* Saved render values may retain optimizer metadata from their source. */
+    if(node->kind==ND_SAVED)gen_expr_inner(node);
+    else if(node->opt_cached&&node->opt_cached->owner==emitting_function){
         OptHoist *h=node->opt_cached;
         if(node->kind==ND_INDEX)collection_context(node->tok);
         x64_load(RAX,RBP,-h->slot);
@@ -5591,7 +5593,9 @@ static void gen_expr_inner(Node *node)
         else gen_expr(node->lhs);
         collection_context(node->tok);
         collection_shape(node->ty, node->dims, RDI);
-        x64_mov_imm(RSI, node->kind == ND_ARRAY_NEW ? 1 : node->val);
+        x64_mov_imm(RSI, node->kind == ND_ARRAY_NEW || node->val
+            ? (type_is_task(array_base(node->ty)) ? ARRAY_PAD_TASKS : ARRAY_PAD)
+            : ARRAY_NO_PAD);
         x64_call(array_runtime_label(node->ty,AR_COPY));gen_copy_check(node->ty);
         return;
     case ND_METHOD:
@@ -6382,7 +6386,7 @@ static void codegen_pass(Ast *ast, Program *out_prog, FILE *out_text, Target out
         fn->label = x64_new_label(label_name);
         if(fn->value_taken)fn->value_label=new_label("function.value");
         if(fn->is_async)fn->async_label=new_label("async.invoke");
-        if (!fn->model && fn->tok->source->module==ast->entry && fn->name_len == 4 && strncmp(fn->name, "main", 4) == 0) {
+        if (fn == ast->entry_function) {
             main_label = fn->label;main_function=fn;
         }
     }

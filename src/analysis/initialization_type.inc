@@ -31,6 +31,7 @@ static int defaultable(Type ty, ArrayDim *dims)
         if (!dims || dims->limit <= 0) return 1;
         return defaultable(array_element(ty), dims->next);
     }
+    if (type_is_task(ty)) return 0;
     if (!type_is_model(ty)) return 1;
     m = type_model(ty);
     if (m->initializer) {
@@ -62,6 +63,15 @@ static void check_padding(Node *source, Type ty, ArrayDim *dims)
     while (source && source->kind == ND_ARRAY_COPY) source = source->lhs;
     if (source && source->kind == ND_ARRAY_LITERAL) length = source->nargs;
     desired = dims ? dims->limit : -1;
+    if (type_is_task(array_base(ty))) {
+        /* Unknown lengths are checked when the array is copied. */
+        if (length >= 0 && length < desired && !defaultable(array_element(ty), dims->next))
+            error_tok(source->tok, QMSG_0929);
+        if (type_is_array(array_element(ty)) && length >= 0)
+            for (item = source->lhs; item; item = item->next)
+                check_padding(item, array_element(ty), dims ? dims->next : NULL);
+        return;
+    }
     if (desired > 0 && (length < 0 || length < desired) && !defaultable(array_element(ty), dims->next))
         error_tok(source->tok, QMSG_0221);
     if (type_is_array(array_element(ty))) {

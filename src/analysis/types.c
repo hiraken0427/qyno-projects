@@ -44,12 +44,12 @@ Type array_type(Type element)
     memset(&types[count], 0, sizeof(types[count]));
     name = type_name(element);
     n = strlen(name);
-    types[count].name = malloc(n + 3);
+    types[count].name = malloc(n + (type_is_task(element) ? 5 : 3));
     if (types[count].name == NULL) {
         fatal(QMSG_0772);
     }
-    memcpy(types[count].name, name, n);
-    memcpy(types[count].name + n, "[]", 3);
+    if (type_is_task(element)) snprintf(types[count].name, n + 5, "(%s)[]", name);
+    else snprintf(types[count].name, n + 3, "%s[]", name);
     types[count].element = element;
     types[count].rank = array_rank(element) + 1;
     return (Type)(TY_ARRAY + count++);

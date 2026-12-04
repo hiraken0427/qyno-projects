@@ -1,4 +1,4 @@
-# QYNO 0.29.10
+# QYNO 0.30.7
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -49,6 +49,159 @@ make clean
 modulesはモジュールの登録と名前解決、i18nは英日表示、utilsは共通処理である。共有ヘッダーはinclude、生成済みのコードとデータはgenerated、Visual Studio Code拡張機能はvscodeに置く。binとbuildはビルド時に作成する。
 
 ## 新機能
+
+0.30.7では、配列のサイズを型の直後にも記述できるようにした。int[3] valuesはint values[3]と同じであり、初期値を省くと0が3個入る。int[2][3] matrixは2行3列の配列である。サイズには非負の整数定数式を使用する。
+
+```text
+model Main;
+	int[] data1
+	int[3] data2
+
+	int main(void);
+		io.print(this.data1)
+		io.print(this.data2)
+		return 0
+```
+
+型と名前の両側に次元を書く場合は次元数をそろえる。int[3] values[]やint[2][] matrix[][3]と記述できる。同じ次元のサイズを両側に指定するとコンパイルエラーとなる。
+
+0.30.6では、タスク型の完了値の次元を型名の後ろに記述する。async int jobはintを、async int[] jobはint配列を返すタスクである。名前の後ろに次元を書くとタスクを格納する配列になる。async int jobs[3]はintを返すタスク3件の配列であり、async int[] jobs[3]はint配列を返すタスク3件の配列である。引数にも同じ表記を使う。
+
+```text
+async int[] load(int start) = [start, start + 1]
+
+async int main();
+	async int[] jobs[2] = [load(10), load(20)]
+	int[] values = await jobs[0]
+	int[][] all_values = await task.all(jobs)
+	io.print(values[1], all_values[1][0])
+	return 0
+```
+
+タスク配列には初期値が必要である。空の配列はasync int jobs[] = []で作成できる。サイズを指定したときに要素が不足しても、既定値でタスクを補うことはない。
+
+旧版のasync int job[]を配列を返す1件のタスクとして使っている場合は、変数と引数をasync int[] jobへ書き換える。移行中はqyc --legacy-task-typesで旧版の解釈を選べる。指定はimport先にも適用し、旧表記を使った箇所に警告を表示する。型の直後に[]を書いた宣言は両モードで同じ意味になる。関数の定義はasync int[] load()と従来のasync int load()[]を使用できる。
+
+0.30.5では、配列の次元を型名の後ろに記述できるようにした。一次元配列はint[] values、二次元配列はint[][] matrixを推奨する。要素はvalues[i]やmatrix[i][j]で参照する。
+
+```text
+int[] make_values() = [10, 20, 30]
+
+int main();
+	int[] values = make_values()
+	int[][] matrix = [[1, 2], [3, 4]]
+	io.print(values[0], matrix[1][0])
+	return 0
+```
+
+従来のint values[]も使用できる。両側に[]を書く場合は次元数をそろえる。int[] values[]は一次元配列であり、int[][] values[]はコンパイルエラーとなる。この版では、各次元の上限をint[] values[3]のように名前側へ記述する。引数、戻り値、modelのフィールドにも型側の[]を使用できる。
+
+0.30.4では、終了経路のない直接再帰を検出するようにした。自分自身の呼び出しより前に正常に戻る経路がない場合は、コンパイルエラーとする。mainだけを対象とする制限ではなく、通常の同期関数とメソッドにも適用する。
+
+```text
+model MyApp;
+	int count
+
+	int main();
+		if this.count >= 3;
+			return 0
+		this.count++
+		return this.main()
+```
+
+終了経路のある再帰は使用できる。model外のmainも通常の関数として呼び出せるようにした。無条件の再帰呼び出しの後にreturnを記述しても、そのreturnは終了経路にならない。
+
+この検査は終了を保証するものではない。複数の関数を経由する再帰、ループや例外処理を含む経路、非同期処理の終了判定は対象外である。条件付きの再帰でも、条件や引数の更新によっては実行が終わらない場合がある。
+
+0.30.3では、整数に対するnotを追加した。boolは従来どおり論理否定、int系とuint系は各型のビット幅で全ビットを反転する。結果の型は変わらない。小数、複素数、enum、配列全体には使用できない。代入先の型から反転する幅を決めることはしない。
+
+```text
+int sum(view int values[]);
+	int total = 0
+	for 0 <= i < values.length, i++;
+		total += values[i]
+	return total
+
+int main();
+	uint_8 flags = 0b00001010
+	uint_8 inverted = not flags
+	io.print("{inverted:0b}")
+	int values[] = [1, 2, 3]
+	io.print(sum(view values))
+	return 0
+```
+
+notの優先順位は従来どおりであり、比較や算術演算を先に評価する。not flags == 0はnot (flags == 0)と同じである。反転後に比較する場合は(not flags) == 0と記述する。bnotは従来の高い優先順位のまま維持する。!はbool専用とし、整数からboolへの暗黙変換は追加しない。
+
+viewを予約語に追加した。view int values[]は読み取り専用の参照引数であり、従来のref readonly int values[]と同じ型である。呼び出し側はview valuesと記述する。従来のref valuesによる呼び出しも使用できる。viewを付けた引数を、値渡しや書き込み可能なref引数へ渡すことはできない。
+
+viewからは代入、要素の変更、配列の追加・削除、変更するメソッドの呼び出し、変更可能な参照の取り出しを禁止する。通常の変数、配列、modelやその要素・フィールドを参照できる。constも既存の読み取り専用参照の規則で渡せる。計算結果や関数の戻り値を直接参照せず、必要なら一度変数へ保存する。参照する型と配列の制約は既存の規則に従う。
+
+viewは元の値を固定したり、生成時点のコピーを保持したりする機能ではない。通常の値としてコピーした配列やmodelは独立した値として変更できる。fileなどの資源には既存の移譲・close制限を適用する。viewを渡しても所有権は移らない。
+
+viewは通常の関数、メソッド、匿名関数の引数と関数型に使用できる。既存の型や引数の制限は維持する。ローカルのview変数、viewを返す関数、参照の保存、クロージャへの保持は追加しない。async関数自身のview引数は許可せず、async関数から同期関数へ一時的にviewを渡すことは許可する。readonlyメソッドやref readonly、valは引き続き使用できる。
+
+複数引数や書式付きの出力、一部のファイル出力で、保存した値の表示時に式が再評価される場合がある不具合を修正した。
+
+0.30.2では、if、elif、while、for、match、case、tryのヘッダーを囲む括弧を省略できるようにした。従来の括弧付きの記述も使用できる。ヘッダー末尾のセミコロンと、関数定義・呼び出しの括弧は引き続き必要である。
+
+```text
+model MyApp;
+	int total, count = 4
+
+	int main();
+		int a = 1, b = a + 1, values[2] = [a, b]
+		for 0 <= i < this.count, i++;
+			this.total += int(i)
+		if this.total > 0;
+			io.print(values, this.total)
+		elif this.total == 0;
+			io.print("zero")
+		else;
+			io.print("negative")
+		return 0
+```
+
+カンマで複数の変数やmodelのフィールドを宣言できる。型と修飾は共有し、初期値と配列の次元は各変数に指定する。int a, b = 5ではaが0、bが5となる。int a[2], b[2][3], cではcは配列にならない。ローカル変数は左から順に初期化し、前の変数を次の初期値で使用できる。各初期化式の評価は一度だけ行う。
+
+auto a = 3, b = "text"の型はそれぞれ独立して推論する。autoとconstでは全変数に初期値が必要である。refの初期化や寿命、modelの初期化、fileのcloseは既存の規則に従う。関数引数の型指定は従来どおりであり、int f(int a, b)のbにaの型を引き継がせない。複数代入やカンマ演算子、末尾カンマによる行継続は追加していない。
+
+try source = io.file.open("data.txt", "r");のsourceは事前に宣言する。tryのヘッダーで新規宣言は行えない。エラー処理ではcase io.ErrorCode.not_found as error;と記述できる。その他のエラーにはcase;または従来のcase();を使用する。matchのその他の分岐にはelse;を使用し、列挙値の網羅性やエラーの捕捉規則は従来どおりとする。
+
+0.30.1では、符号なし整数型にuint、uint_8、uint_16、uint_32、uint_64、uint_128の表記を追加した。uintとuint_32は32bitである。それぞれ従来のunsigned int系と同じ型であり、配列、ref引数、関数型、型変換にも使用できる。従来の表記も引き続き使用できる。
+
+```text
+int main();
+	uint score = 75
+	if(score >= 90);
+		io.print("A")
+	elif(score >= 70);
+		io.print("B")
+	else;
+		io.print("C")
+	uint_8 flags = uint_8("ff", base=16)
+	io.print(flags)
+	return 0
+```
+
+elifを追加した。else ifと同じ条件分岐であり、同じ分岐列で混在させることもできる。この版では条件を囲む括弧が必要である。未使用だった予約語structとofを解除し、変数名や関数名などに使用できるようにした。
+
+0.30.0では、model内のmainを実行の入り口として使用できるようにした。model名は自由であり、起動時にそのmodelを一つ生成してmainを呼び出す。生成するインスタンスにソース上の名前は付けない。main内ではthisで参照する。
+
+```text
+model MyApp;
+	str message = "Hello, World!"
+
+	int main(str args[]);
+		io.print(this.message)
+		for(0 <= i < args.length, i++);
+			io.print(args[i])
+		return 0
+```
+
+model外のmainは従来どおり直接実行する。デフォルトのmodel名や予約されたmodel名は設けない。エントリファイル内にあるmainを対象とし、model内と外を合わせて複数ある場合はコンパイルエラーとする。import先のmodelメソッドは起動対象にしない。model内のmainも通常のメソッドとして呼び出せる。
+
+戻り値はintとし、引数なし、void指定、可変長str配列のいずれかを使用する。mainはprivateにできない。returnを省略した場合の終了コードは0となる。modelは通常の初期化規則に従う。initの引数に既定値があれば使用し、引数なしでは初期化できない場合はコンパイルエラーとする。初期化はmainの実行前に一度行う。初期化時のエラーやファイルのcloseも既存の規則に従う。asyncメソッドは従来どおり未対応であり、非同期mainはmodel外に定義する。
 
 0.29.10では、匿名関数と値を保持するクロージャを追加した。func(引数) = 式と記述し、本体は一つの式とする。引数型は受け取り先のfunc型から決める。型の文脈がない場合は引数型を明示する。
 
@@ -256,7 +409,7 @@ task.with_timeoutは秒数を指定し、元の完了型を維持したタスク
 
 async mainは引数なし、void指定、str配列の引数に対応する。async voidも待機でき、結果は()である。task.yield()とtime.sleep_async(0)は少なくとも一度イベントループへ制御を譲る。job.doneとjob.stateで状態を確認できる。同じタスクを複数回awaitでき、配列とmodelの結果は取得ごとにコピーする。
 
-タスクの配列にはautoを使用する。配列を返すタスクを明示する場合はasync int job[]と記述する。タスクを式文で捨てられるのは、明示的なグループの本文内に限る。
+タスクの配列にはautoを使用できる。タスクを式文で捨てられるのは、明示的なグループの本文内に限る。
 
 実行は1本のイベントループで行い、キャンセルはawaitなどの確認点で通知する。同期の計算ループやtime.sleepはイベントループを待たせる。長い計算で制御を譲る場合はawait task.yield()を記述する。case()はキャンセルを捕捉せず、case(task.ErrorCode.cancelled)を明示する。
 

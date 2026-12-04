@@ -13,12 +13,16 @@ class Index {
             : vscode.workspace.workspaceFolders?.[0]?.uri || vscode.Uri.file(os.tmpdir());
     }
     base(document) { return vscode.workspace.getWorkspaceFolder(document.uri)?.uri || this.directory(document); }
-    async model(uri) {
-        const open = vscode.workspace.textDocuments.find(d => d.uri.toString() === uri.toString());
-        if (open) return analyze(open.getText(), uri.toString());
+    legacyTaskTypes(uri) { return vscode.workspace.getConfiguration('qyno', uri).get('legacyTaskTypes', false); }
+    async model(uri, legacyTaskTypes = this.legacyTaskTypes(uri)) {
         const key = uri.toString();
-        if (!this.cache.has(key)) this.cache.set(key, analyze(new TextDecoder().decode(await vscode.workspace.fs.readFile(uri)), key));
-        return this.cache.get(key);
+        const open = vscode.workspace.textDocuments.find(d => d.uri.toString() === key);
+        if (open) return analyze(open.getText(), key, legacyTaskTypes);
+        const cached = this.cache.get(key);
+        if (cached?.legacyTaskTypes === legacyTaskTypes) return cached.model;
+        const model = analyze(new TextDecoder().decode(await vscode.workspace.fs.readFile(uri)), key, legacyTaskTypes);
+        this.cache.set(key, {model, legacyTaskTypes});
+        return model;
     }
     roots(document) {
         const config = vscode.workspace.getConfiguration('qyno', document.uri);
@@ -30,7 +34,8 @@ class Index {
         return roots.filter((root, i) => roots.findIndex(other => other.toString() === root.toString()) === i);
     }
     async project(document, discover, token) {
-        const model = analyze(document.getText(), document.uri.toString());
+        const legacyTaskTypes = this.legacyTaskTypes(document.uri);
+        const model = analyze(document.getText(), document.uri.toString(), legacyTaskTypes);
         const roots = this.roots(document), modules = new Map(), moduleNames = [];
         const visited = new Set();
         const loadImports = async source => {
@@ -40,7 +45,7 @@ class Index {
                 visited.add(item.path);
                 for (const root of roots) {
                     try {
-                        const imported = await this.model(vscode.Uri.joinPath(root, ...item.path.split('.').slice(0, -1), item.path.split('.').at(-1) + '.qy'));
+                        const imported = await this.model(vscode.Uri.joinPath(root, ...item.path.split('.').slice(0, -1), item.path.split('.').at(-1) + '.qy'), legacyTaskTypes);
                         modules.set(item.path, imported);
                         await loadImports(imported); break;
                     } catch { /* Unfinished or missing modules are normal while editing. */ }
@@ -63,7 +68,7 @@ class Index {
             };
             for (const root of roots) await walk(root);
         }
-        return { model, modules, moduleNames, roots: roots.map(root => root.fsPath) };
+        return { model, modules, moduleNames, roots: roots.map(root => root.fsPath), legacyTaskTypes };
     }
 }
 const kinds = { enum: vscode.CompletionItemKind.Enum, enumMember: vscode.CompletionItemKind.EnumMember, interface: vscode.CompletionItemKind.Interface, model: vscode.CompletionItemKind.Class, field: vscode.CompletionItemKind.Field, function: vscode.CompletionItemKind.Function, variable: vscode.CompletionItemKind.Variable, parameter: vscode.CompletionItemKind.Variable, constant: vscode.CompletionItemKind.Constant, namespace: vscode.CompletionItemKind.Module, property: vscode.CompletionItemKind.Property, type: vscode.CompletionItemKind.TypeParameter, keyword: vscode.CompletionItemKind.Keyword };
@@ -124,7 +129,7 @@ function activate(context) {
     }, '(', ',', '='));
     context.subscriptions.push(vscode.languages.registerDocumentSymbolProvider(selector, {
         provideDocumentSymbols(document) {
-            const model = analyze(document.getText(), document.uri.toString());
+            const model = analyze(document.getText(), document.uri.toString(), index.legacyTaskTypes(document.uri));
             const outline = s => {
                 const selection = new vscode.Range(s.line, s.start, s.line, s.end);
                 const end = s.bodyScopeId ? model.scopes[s.bodyScopeId].endLine : s.line;

@@ -17,7 +17,7 @@
       }
     },
     {
-      "match": "\\b(func)\\s+((?:unsigned\\s+)?[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*)(?=\\s*\\()",
+      "match": "\\b(func)\\s+((?:unsigned\\s+)?[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*(?:\\s*\\[[^\\[\\]\\r\\n]*\\])*)(?=\\s*\\()",
       "captures": {
         "1": {
           "name": "storage.type.qyno"
@@ -85,7 +85,7 @@
       "include": "#embedded-strings"
     },
     {
-      "match": "^\\s*(?:(public|private)\\s+)?(async)\\s+((?:unsigned\\s+)?[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*)\\s+([A-Za-z_]\\w*)(?=\\s*\\()",
+      "match": "^\\s*(?:(public|private)\\s+)?(async)\\s+((?:unsigned\\s+)?[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*(?:\\s*\\[[^\\[\\]\\r\\n]*\\])*)\\s+([A-Za-z_]\\w*)(?=\\s*\\()",
       "captures": {
         "1": {
           "name": "storage.modifier.qyno"
@@ -106,7 +106,7 @@
       "name": "keyword.control.qyno"
     },
     {
-      "match": "^\\s*(?:(public|private)\\s+)?(?:(readonly)\\s+)?((?!(?:match|try|case|finally|throw|if|while|for|print|input|return|(?:unsigned\\s+)?int(?:_(?:8|16|32|64|128))?|half|float|double|quadruple|bool|str|char|file|void|Void|auto|complex(?:_(?:64|128))?)\\b)[A-Za-z_]\\w*)(?=\\s*\\([^\\n]*\\)\\s*(?:;|=))",
+      "match": "^\\s*(?:(public|private)\\s+)?(?:(readonly)\\s+)?((?!(?:match|try|case|finally|throw|if|elif|while|for|print|input|return|(?:(?:unsigned\\s+)?int|uint)(?:_(?:8|16|32|64|128))?|half|float|double|quadruple|bool|str|char|file|void|Void|auto|complex(?:_(?:64|128))?)\\b)[A-Za-z_]\\w*)(?=\\s*\\([^\\n]*\\)\\s*(?:;|=))",
       "captures": {
         "1": {
           "name": "storage.modifier.qyno"
@@ -120,7 +120,7 @@
       }
     },
     {
-      "match": "^\\s*(?:(implements|public|private)\\s+)?(?:(readonly)\\s+)?((?:unsigned\\s+)?[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*)\\s+([A-Za-z_]\\w*)(?=\\s*\\()",
+      "match": "^\\s*(?:(implements|public|private)\\s+)?(?:(readonly)\\s+)?((?:unsigned\\s+)?[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*(?:\\s*\\[[^\\[\\]\\r\\n]*\\])*)\\s+([A-Za-z_]\\w*)(?=\\s*\\()",
       "captures": {
         "1": {
           "name": "storage.modifier.qyno"
@@ -148,7 +148,7 @@
       }
     },
     {
-      "match": "\\b(const)\\s+((?:unsigned\\s+)?[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*)\\s+([A-Za-z_]\\w*)",
+      "match": "\\b(const)\\s+((?:unsigned\\s+)?[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*(?:\\s*\\[[^\\[\\]\\r\\n]*\\])*)\\s+([A-Za-z_]\\w*)",
       "captures": {
         "1": {
           "name": "storage.modifier.qyno"
@@ -162,7 +162,7 @@
       }
     },
     {
-      "match": "(\\b(?:(?:unsigned\\s+)?int(?:_(?:8|16|32|64|128))?|half|float|double|quadruple|bool|str|char|file|void|Void|auto|complex(?:_(?:64|128))?)\\b)\\s+([A-Za-z_]\\w*)",
+      "match": "(\\b(?:(?:(?:unsigned\\s+)?int|uint)(?:_(?:8|16|32|64|128))?|half|float|double|quadruple|bool|str|char|file|void|Void|auto|complex(?:_(?:64|128))?)\\b(?:\\s*\\[[^\\[\\]\\r\\n]*\\])*)\\s+([A-Za-z_]\\w*)",
       "captures": {
         "1": {
           "name": "storage.type.qyno"
@@ -173,7 +173,7 @@
       }
     },
     {
-      "match": "\\b(?:async|await|with|return|with|try|finally|throw|match|case|if|else|for|while|break|continue)\\b",
+      "match": "\\b(?:async|await|with|return|with|try|finally|throw|match|case|if|elif|else|for|while|break|continue)\\b",
       "name": "keyword.control.qyno"
     },
     {
@@ -181,7 +181,7 @@
       "name": "keyword.control.import.qyno"
     },
     {
-      "match": "\\b(?:ref|val|const|implements|public|private|readonly)\\b",
+      "match": "\\b(?:ref|view|val|const|implements|public|private|readonly)\\b",
       "name": "storage.modifier.qyno"
     },
     {
@@ -247,7 +247,7 @@
     "types": {
       "patterns": [
         {
-          "match": "\\b(?:(?:unsigned\\s+)?int(?:_(?:8|16|32|64|128))?|half|float|double|quadruple|bool|str|char|file|void|Void|auto|func|complex(?:_(?:64|128))?)\\b",
+          "match": "\\b(?:(?:(?:unsigned\\s+)?int|uint)(?:_(?:8|16|32|64|128))?|half|float|double|quadruple|bool|str|char|file|void|Void|auto|func|complex(?:_(?:64|128))?)\\b",
           "name": "storage.type.qyno"
         }
       ]

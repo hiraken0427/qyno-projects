@@ -306,7 +306,7 @@ char qyno_message_0301[34] = "The end of match is required";
 char qyno_message_0302[31] = "match cannot be empty";
 char qyno_message_0303[31] = "Unable to expand match";
 char qyno_message_0304[34] = "no_error cannot be caught";
-char qyno_message_0305[14] = "target of not";
+char qyno_message_0305[14] = "target of !";
 char qyno_message_0306[38] = "prefix should be bool";
 char qyno_message_0307[84] = "Please write end=value in the second line of print (e.g. print(x, end=\"\"))";
 char qyno_message_0308[76] = "Use print as a statement (no return value)";
@@ -919,6 +919,20 @@ char qyno_message_0914[73] = "Output formatting is not available in input patter
 char qyno_message_0915[100] = "Anonymous function parameters need explicit types or a func context";
 char qyno_message_0916[113] = "A closure cannot capture references, file, addr, interface, tasks, or groups";
 char qyno_message_0917[63] = "Anonymous functions require func(parameters) = expression";
+char qyno_message_0918[118] = "Multiple main functions in the entry file; keep exactly one main inside or outside a model";
+char qyno_message_0919[43] = "There is no if corresponding to elif";
+char qyno_message_0920[59] = "not requires bool or an integer";
+char qyno_message_0921[69] = "view arguments require a readonly reference parameter";
+char qyno_message_0922[84] = "view is only allowed in function parameters and call arguments";
+char qyno_message_0923[81] = "Unconditional recursion in %.*s: no normal return path before the recursive call";
+char qyno_message_0924[89] = "Array rank mismatch: the type declares %d dimensions but the suffix declares %d";
+char qyno_message_0925[117] = "Legacy task declaration. Write `async %s name` for a single task with this result type.";
+char qyno_message_0926[123] = "%s: Cannot convert %s to %s. Write `async %s name` for a single task returning an array.";
+char qyno_message_0927[122] = "Cannot await a task array. Use await jobs[i] or await task.all(jobs).";
+char qyno_message_0928[111] = "Cannot await a multidimensional task array. Select a task by indexing the array.";
+char qyno_message_0929[88] = "Task array initializer has too few tasks for the declared size";
+char qyno_message_0930[67] = "Specify the size of each array dimension only once";
+char qyno_message_0931[89] = "Use empty brackets for the result dimensions in a task declaration";
 static const Message messages[] = {
     {qyno_message_0000, "\tInput | ", "\t入力 | "},
     {qyno_message_0001, "(Default is input name.exe for Windows, no extension for Linux) \n", "                       （既定は Windows 向けなら 入力名.exe、Linux 向けなら拡張子なし）\n"},
@@ -1225,7 +1239,7 @@ static const Message messages[] = {
     {qyno_message_0302, "match cannot be empty", "match は空にできません"},
     {qyno_message_0303, "Unable to expand match", "match を展開できません"},
     {qyno_message_0304, "no_error cannot be caught", "no_error は捕捉できません"},
-    {qyno_message_0305, "target of not", "not の対象"},
+    {qyno_message_0305, "target of !", "! の対象"},
     {qyno_message_0306, "prefix should be bool", "prefix は bool にしてください"},
     {qyno_message_0307, "Please write end=value in the second line of print (e.g. print(x, end=\"\"))", "print の2つ目には end=値 を書いてください（例：print(x, end=\"\")）"},
     {qyno_message_0308, "Use print as a statement (no return value)", "print は文として使ってください（戻り値はありません）"},
@@ -1838,6 +1852,20 @@ static const Message messages[] = {
     {qyno_message_0915, "Anonymous function parameters need explicit types or a func context", "匿名関数の引数型を明示するか、受け取り先の func 型を指定してください"},
     {qyno_message_0916, "A closure cannot capture references, file, addr, interface, tasks, or groups", "クロージャには参照、file、アドレス、interface、タスク、グループを保持できません"},
     {qyno_message_0917, "Anonymous functions require func(parameters) = expression", "匿名関数は func(引数) = 式 と記述してください"},
+    {qyno_message_0918, "Multiple main functions in the entry file; keep exactly one main inside or outside a model", "エントリファイルに main が複数あります。model 内または外に一つだけ定義してください"},
+    {qyno_message_0919, "There is no if corresponding to elif", "elif に対応する if がありません"},
+    {qyno_message_0920, "not requires bool or an integer", "not の対象は bool または整数にしてください"},
+    {qyno_message_0921, "view arguments require a readonly reference parameter", "view 引数は読み取り専用の参照引数にだけ渡せます"},
+    {qyno_message_0922, "view is only allowed in function parameters and call arguments", "view は関数の引数宣言と呼び出し時の引数にだけ使用できます"},
+    {qyno_message_0923, "Unconditional recursion in %.*s: no normal return path before the recursive call", "%.*s は、再帰呼び出しの前に正常終了する経路がありません"},
+    {qyno_message_0924, "Array rank mismatch: the type declares %d dimensions but the suffix declares %d", "配列の次元数が一致しません。型側は%d次元、名前側は%d次元です"},
+    {qyno_message_0925, "Legacy task declaration. Write `async %s name` for a single task with this result type.", "旧式のタスク宣言です。この完了型のタスク1件には `async %s 名前` と記述してください"},
+    {qyno_message_0926, "%s: Cannot convert %s to %s. Write `async %s name` for a single task returning an array.", "%s：%s を %s に変換できません。配列を返すタスク1件には `async %s 名前` と記述してください"},
+    {qyno_message_0927, "Cannot await a task array. Use await jobs[i] or await task.all(jobs).", "タスク配列を直接 await できません。await jobs[i] または await task.all(jobs) を使用してください"},
+    {qyno_message_0928, "Cannot await a multidimensional task array. Select a task by indexing the array.", "多次元のタスク配列を直接 await できません。添字でタスクを1件指定してください"},
+    {qyno_message_0929, "Task array initializer has too few tasks for the declared size", "タスク配列の初期値に、指定したサイズ分のタスクがありません"},
+    {qyno_message_0930, "Specify the size of each array dimension only once", "同じ配列の次元にサイズを二重に指定できません"},
+    {qyno_message_0931, "Use empty brackets for the result dimensions in a task declaration", "タスク変数や引数の完了値の次元には空の [] を使用してください"},
 };
 void messages_select(int japanese)
 {

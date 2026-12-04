@@ -326,6 +326,11 @@ static Node *coerce(Node *expr, Type to, Token *where, const char *what)
         if (expr->ty == TY_DOUBLE && to == TY_FLOAT) {
             error_tok(where, QMSG_0064, what);
         }
+        if (!legacy_task_types && type_is_array(to) && type_is_task(array_base(to)) && type_is_task(expr->ty)) {
+            Type completed = task_result(expr->ty);
+            if (array_rank(completed) == array_rank(to) && array_base(completed) == task_result(array_base(to)))
+                error_tok(where, QMSG_0926, what, type_name(expr->ty), type_name(to), type_name(completed));
+        }
         error_tok(where, QMSG_0063, what, type_name(expr->ty), type_name(to));
     }
     return result;
@@ -819,6 +824,7 @@ static void check_ref_arg(Node *arg, Var *param, int index)
     int rank = 0;
     Node *saved_interface_use = allowed_interface_use;
     allowed_interface_use = arg->lhs;
+    if (arg->arg_view && !param->is_readonly) error_tok(arg->tok, QMSG_0921);
     check_expr(arg->lhs);
     v = param->is_readonly ? check_read_place(arg->lhs) : check_place(arg->lhs);
     root = arg->lhs;
@@ -883,9 +889,6 @@ static void check_call(Node *node)
         return;
     }
     fn = node->func;
-    if (!fn->model && !fn->contract && same_name(fn->name, fn->name_len, "main", 4)) {
-        error_tok(node->tok, QMSG_0290);
-    }
     if (node->nargs != fn->param_count) {
         error_tok(node->tok, QMSG_0779,
                  fn->name_len, fn->name, fn->param_count, node->nargs);
@@ -901,6 +904,7 @@ static void check_call(Node *node)
     for (arg = node->lhs; arg != NULL; arg = next) {
         next = arg->next;
         arg->next = NULL;
+        if (arg->arg_view && (!param->is_ref || !param->is_readonly)) error_tok(arg->tok, QMSG_0921);
         if (param->is_ref) {
             if (arg->kind != ND_REFARG) {
                 error_tok(arg->tok, QMSG_0013, i);
@@ -963,7 +967,11 @@ static void check_expr(Node *node)
     case ND_AWAIT:
         if (!cur_func || !cur_func->is_async) error_tok(node->tok,QMSG_0863);
         check_expr(node->lhs);
-        if (!type_is_task(node->lhs->ty)) error_tok(node->tok,QMSG_0864);
+        if (!type_is_task(node->lhs->ty)) {
+            if (type_is_task(array_base(node->lhs->ty)))
+                error_tok(node->tok, array_rank(node->lhs->ty) == 1 ? QMSG_0927 : QMSG_0928);
+            error_tok(node->tok,QMSG_0864);
+        }
         node->ty=task_result(node->lhs->ty); return;
     case ND_ENUM_CONVERT:check_enum_conversion(node);return;
     case ND_UNIT: node->ty=TY_VOID;return;
@@ -1131,7 +1139,12 @@ static void check_expr(Node *node)
         return;
     case ND_NOT:
         check_expr(node->lhs);
-        require_bool(node->lhs, QMSG_0305);
+        if (node->tok->len == 3 && !memcmp(node->tok->loc,"not",3)) {
+            if (type_is_integer(node->lhs->ty)) {
+                node->kind = ND_BIT_NOT; node->ty = node->lhs->ty; return;
+            }
+            if (node->lhs->ty != TY_BOOL) error_tok(node->tok,QMSG_0920);
+        } else require_bool(node->lhs, QMSG_0305);
         node->ty = TY_BOOL;
         return;
     case ND_MOD:
@@ -2215,7 +2228,7 @@ static void check_stmt(Node *node)
     case ND_THROW:return;
     case ND_MATCH:check_match(node);return;
     case ND_DECL:
-        if (type_is_task(node->var->ty) && !node->lhs) error_tok(node->tok,QMSG_0867);
+        if (type_is_task(array_base(node->var->ty)) && !node->lhs) error_tok(node->tok,QMSG_0867);
         if (node->var->is_const) {
             if (node->var->const_state == 2) return;
             if (node->var->const_state == 1)
@@ -2398,6 +2411,8 @@ static void ensure_const(Var *v)
     allow_void = saved_allow;enum_initial_owner=saved_enum;
 }
 
+#include "../core/entry_type.inc"
+
 /* 名前の重なりと main を確かめる */
 static void check_names(Ast *ast)
 {
@@ -2405,12 +2420,10 @@ static void check_names(Ast *ast)
     Function *other;
     Var *v;
     Var *g;
-    Function *main_fn;
 
     check_enum_names(ast);
     validate_module_names(ast);
 
-    main_fn = NULL;
     for (fn = ast->funcs; fn != NULL; fn = fn->next) {
         for (other = ast->funcs; other != fn; other = other->next) {
             if (fn->model == other->model && fn->tok->source->module == other->tok->source->module &&
@@ -2438,21 +2451,8 @@ static void check_names(Ast *ast)
                          v->name_len, v->name, g->tok->line);
             }
         }
-        if (!fn->model && fn->tok->source->module == ast->entry && same_name(fn->name, fn->name_len, "main", 4)) {
-            main_fn = fn;
-        }
     }
-    if (main_fn == NULL) {
-        if(ast->check_only)return;
-        fatal(QMSG_0291);
-    }
-    if(main_fn->is_private)error_tok(main_fn->tok,QMSG_0293);
-    v=main_fn->params;
-    if (main_fn->infer_return || main_fn->ret != TY_INT || main_fn->is_generic ||
-        (main_fn->param_count!=0 && (main_fn->param_count!=1 || v->is_ref || v->is_readonly ||
-        v->ty!=array_type(TY_STR) || !v->dims || v->dims->bound || v->default_arg))) {
-        error_tok(main_fn->tok, QMSG_0292);
-    }
+    select_entry(ast);
 }
 
 #include "initialization_flow.inc"
@@ -2460,6 +2460,7 @@ static void check_names(Ast *ast)
 #include "../features/file-io/file_close_analysis.inc"
 #include "../features/interfaces/interfaces_specialize.inc"
 #include "inference_warnings.inc"
+#include "recursion_exit.inc"
 
 void typecheck(Ast *ast, Target out_target)
 {
@@ -2498,6 +2499,8 @@ void typecheck(Ast *ast, Target out_target)
       for (m = ast->models; m; m = m->next) visit_default_dependencies(m);
     }
 
+    prepare_model_entry(ast);
+
     /* ファイル先頭の const（ほかの const から参照されたものは、その時点で計算済み） */
     check_stmts(ast->globals);
     check_module_exports(ast);
@@ -2518,6 +2521,7 @@ void typecheck(Ast *ast, Target out_target)
     specialize_interfaces(ast);
     check_async_program(ast);
     check_io_effects(ast);
+    check_recursion_exits(ast);
     check_file_closes(ast);
     warn_unused_inferred_locals(ast);
     cur_func = NULL;

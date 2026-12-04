@@ -10,18 +10,26 @@
   },
   "Main with arguments": {
     "prefix": "mainargs",
-    "body": ["int main(str ${1:args}[]);", "\t$0", "\treturn 0"],
+    "body": [
+      "int main(str[] ${1:args});",
+      "\t$0",
+      "\treturn 0"
+    ],
     "description": "実行ファイル名を含まないstr配列を受け取るエントリ関数"
   },
   "Main with explicit void": {
     "prefix": "mainvoid",
-    "body": ["int main(void);", "\t$0", "\treturn 0"],
+    "body": [
+      "int main(void);",
+      "\t$0",
+      "\treturn 0"
+    ],
     "description": "引数なしを明示するエントリ関数"
   },
   "Forward loop": {
     "prefix": "for",
     "body": [
-      "for(0 <= ${1:i} < ${2:count}, ${1:i}++);",
+      "for 0 <= ${1:i} < ${2:count}, ${1:i}++;",
       "\t$0"
     ],
     "description": "半開区間の昇順ループ"
@@ -29,7 +37,7 @@
   "Reverse loop": {
     "prefix": "forrev",
     "body": [
-      "for(${1:count} > ${2:i} >= 0, ${2:i}--);",
+      "for ${1:count} > ${2:i} >= 0, ${2:i}--;",
       "\t$0"
     ],
     "description": "半開区間の降順ループ"
@@ -45,7 +53,7 @@
   "If": {
     "prefix": "if",
     "body": [
-      "if(${1:condition});",
+      "if ${1:condition};",
       "\t$0"
     ],
     "description": "条件分岐"
@@ -53,7 +61,7 @@
   "While": {
     "prefix": "while",
     "body": [
-      "while(${1:condition});",
+      "while ${1:condition};",
       "\t$0"
     ],
     "description": "繰り返し"
@@ -70,7 +78,7 @@
     "body": [
       "file ${1:source} = io.file.open(${2:\"input.txt\"}, \"r\")",
       "str ${3:line}",
-      "while(io.file.read_line(${1:source}, ref ${3:line}));",
+      "while io.file.read_line(${1:source}, ref ${3:line});",
       "\tio.print(${3:line})",
       "io.file.close(${1:source})",
       "$0"
@@ -113,7 +121,7 @@
   "Readonly reference function": {
     "prefix": "readonlyref",
     "body": [
-      "${1:int} ${2:total}(ref readonly ${3:int} ${4:items}[]);",
+      "${1:int} ${2:total}(ref readonly ${3:int}[] ${4:items});",
       "\t${0:return items.length}"
     ],
     "description": "配列をコピーせず読み取り専用で受け取る関数"
@@ -131,7 +139,7 @@
     "prefix": "checkedinit",
     "body": [
       "public bool init(${1:int initial});",
-      "\tif(${2:initial < 0});",
+      "\tif ${2:initial < 0};",
       "\t\treturn false",
       "\t${3:this.count = initial}",
       "\treturn true",
@@ -159,7 +167,7 @@
   "Enum match": {
     "prefix": "match",
     "body": [
-      "match(${1:value});",
+      "match ${1:value};",
       "\tcase ${2:member};",
       "\t\t$0",
       "\telse;",
@@ -172,13 +180,38 @@
     "body": [
       "try(${1:operation}) as ${2:error};",
       "\t${3:success}",
-      "case(io.ErrorCode.not_found);",
+      "case io.ErrorCode.not_found;",
       "\t${4:recovery}",
-      "case();",
+      "case;",
       "\tthrow;",
       "finally;",
       "\t${5:cleanup}"
     ],
     "description": "回復可能I/O、エラー処理と明示的な後処理"
+  },
+  "Model main": {
+    "prefix": "modelmain",
+    "body": [
+      "model ${1:Application};",
+      "\tint main();",
+      "\t\t$0",
+      "\t\treturn 0"
+    ],
+    "description": "model内のエントリ関数"
+  },
+  "Else if": {
+    "prefix": "elif",
+    "body": [
+      "elif ${1:condition};",
+      "\t$0"
+    ],
+    "description": "追加の条件分岐"
+  },
+  "View parameter": {
+    "prefix": "view",
+    "body": [
+      "view ${1:int} ${2:values}"
+    ],
+    "description": "読み取り専用の参照引数"
   }
 }
