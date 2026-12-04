@@ -6227,7 +6227,8 @@ static void gen_stmt(Node *node)
         gen_expr(node->lhs);
         return;
     case ND_USING:
-        return;                 /* 名前の省略だけで、実行時の処理はない */
+    case ND_PASS:
+        return;
     case ND_PRINT:
         gen_print(node);
         return;

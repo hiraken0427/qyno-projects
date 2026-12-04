@@ -1,4 +1,4 @@
-# QYNO 0.30.8
+# QYNO 0.30.9
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -49,6 +49,23 @@ make clean
 modulesはモジュールの登録と名前解決、i18nは英日表示、utilsは共通処理である。共有ヘッダーはinclude、生成済みのコードとデータはgenerated、Visual Studio Code拡張機能はvscodeに置く。binとbuildはビルド時に作成する。
 
 ## 新機能
+
+0.30.9では、符号なし整数の乱数APIを型名にそろえた。lib.randomの関数とRandomのメソッドにuint、uint_8、uint_16、uint_32、uint_64、uint_128を使用できる。従来のunsigned_int系も同じ乱数を生成する。診断と補完ではuint系を使用する。
+
+```text
+using io
+
+int main(void);
+	uint_16 sample = lib.random.uint_16(0 <= i < 10)
+	print(sample)
+	nothing()
+	return 0
+
+void nothing();
+	pass
+```
+
+passは実行時に何もしない文である。関数や条件分岐など、処理を記述しないブロックの本文に使用できる。
 
 0.30.8では、同期関数の直接再帰の検査で、値が確定するローカル変数を追跡する。int num = 0の直後のif num < 10が常に真であり、その分岐で正常終了より先に自分自身を呼ぶ場合はコンパイルエラーとなる。引数やmodelのフィールドを用いた終了条件がある再帰は使用できる。
 
@@ -329,13 +346,13 @@ func int(int)はintを1つ受け取り、intを返す関数型である。引数
 
 関数値を経由したI/Oエラーにもtryとcaseを使用できる。同期の関数値はasync関数へ渡せるが、呼び出し自体は同期処理となる。async関数やmodelメソッドの取り出しは未対応である。組み込み関数を値として使う場合は通常の関数でラップする。関数型にfile、addr、interface、タスク、グループを含めることはできない。funcを予約語に追加した。
 
-0.29.6では、バイナリファイルの非同期読み書きを追加した。read_bytes_asyncはファイル全体をunsigned int_8の配列として読み込む。write_bytes_asyncは上書き、append_bytes_asyncは追記を行い、書き込んだバイト数をint_64で返す。パス指定で開閉まで行うため、利用者によるcloseは不要である。
+0.29.6では、バイナリファイルの非同期読み書きを追加した。read_bytes_asyncはファイル全体をuint_8の配列として読み込む。write_bytes_asyncは上書き、append_bytes_asyncは追記を行い、書き込んだバイト数をint_64で返す。パス指定で開閉まで行うため、利用者によるcloseは不要である。
 
 ```text
 using io
 
 async int main();
-	unsigned int_8 data[] = await io.file.read_bytes_async("input.bin")
+	uint_8[] data = await io.file.read_bytes_async("input.bin")
 	int_64 written = await io.file.write_bytes_async("copy.bin", data)
 	int_64 appended = await io.file.append_bytes_async("copy.bin", [0x00, 0xff])
 	print("{written + appended} bytes")
@@ -344,7 +361,7 @@ async int main();
 
 read_bytes_asyncの第2引数は読み取り上限であり、既定値は67108864である。上限を超えた場合はout_of_rangeとなり、途中までの配列は返さない。空ファイルは空配列となる。UTF-8の検査やBOMの除去、改行の変換は行わない。
 
-write_bytes_asyncとappend_bytes_asyncはunsigned int_8の1次元配列を受け取り、呼び出し時に内容をコピーする。空配列でもファイルを開閉する。相対パスの基準、キャンセル、タイムアウト、エラーの扱いは既存の非同期ファイルAPIに従う。書き込み済みの内容は巻き戻さない。既存のfileハンドルを用いるread_bytesとwrite_bytesの動作は維持する。
+write_bytes_asyncとappend_bytes_asyncはuint_8の1次元配列を受け取り、呼び出し時に内容をコピーする。空配列でもファイルを開閉する。相対パスの基準、キャンセル、タイムアウト、エラーの扱いは既存の非同期ファイルAPIに従う。書き込み済みの内容は巻き戻さない。既存のfileハンドルを用いるread_bytesとwrite_bytesの動作は維持する。
 
 現行の配列は内部で1要素に8バイトを使用する。読み取り上限はファイル内容のバイト数であり、メモリ使用量の上限ではない。
 

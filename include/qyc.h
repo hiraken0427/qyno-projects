@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.30.8"
+#define QYC_VERSION "0.30.9"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -376,6 +376,7 @@ typedef enum {
     ND_FOR,     /* for 文（init、cond、step、then） */
     ND_EXPR_STMT, /* 式の文（関数呼び出しのみ。lhs） */
     ND_USING,   /* 関数の中の using（using_ref） */
+    ND_PASS,    /* 実行時に何もしない文 */
     ND_BREAK,   /* break() */
     ND_CONTINUE,/* continue() */
     ND_PRINT    /* lhs: first value, rhs: extra argument containers, cond: sep */

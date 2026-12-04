@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.30.8. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.30.9. No runtime dependency on a compiler installation.
 const callable = (path, type, params, documentation) => ({
     kind: 'function', name: path.split('.').at(-1), path, type, rank: 0,
     params: params.map(p => typeof p === 'string' ? { name: p, type: 'value', rank: 0 } : { rank: 0, ...p }),
@@ -25,15 +25,15 @@ const WEEKDAY=enumType('time.Weekday',['monday','tuesday','wednesday','thursday'
 const DATE_TIME={name:'DateTime',path:'time.DateTime',type:'time.DateTime',kind:'model',builtin:true,members:[['year','int','1970'],['month','int','1'],['day','int','1'],['hour','int','0'],['minute','int','0'],['second','quadruple','0.0'],['offset_minutes','int','0']].map(([name,type,defaultText])=>({name,type,defaultText,kind:'field',rank:0,visibility:'public',builtin:true}))};
 const STOPWATCH={name:'Stopwatch',path:'time.Stopwatch',type:'time.Stopwatch',kind:'model',builtin:true,members:['start','stop','elapsed','lap','reset','restart','is_running'].map(name=>({...callable(name,name==='is_running'?'bool':['stop','elapsed','lap'].includes(name)?'quadruple':'void',[],'停止期間を除く累積時間を秒数で扱います。'),readonly:['elapsed','is_running'].includes(name),visibility:'public'}))};
 const RANDOM_FUNCTIONS = [
-    ...['int_8','int_16','int','int_32','int_64','int_128','unsigned_int_8','unsigned_int_16','unsigned_int','unsigned_int_32','unsigned_int_64','unsigned_int_128'].map(name=>callable('lib.random.'+name,name.replace('unsigned_','unsigned '),[{name:'min <= i < max',type:'range',range:true,optional:true,placeholder:'0 <= i < 10'}],'不等式の整数解から一様に生成。省略時は型の全域。中央の名前は宣言不要の仮の名前です。')),
+    ...['int_8','int_16','int','int_32','int_64','int_128','uint_8','uint_16','uint','uint_32','uint_64','uint_128'].map(name=>callable('lib.random.'+name,name,[{name:'min <= i < max',type:'range',range:true,optional:true,placeholder:'0 <= i < 10'}],'不等式の整数解から一様に生成。省略時は型の全域。中央の名前は宣言不要の仮の名前です。')),
     ...['half','float','double','quadruple'].map(name=>callable('lib.random.'+name,name,[{name:'min < x < max',type:'range',range:true,placeholder:'0 < x < 1'}],'有限の小数範囲を不等式で指定。開いた端点を返しません。範囲省略不可。')),
     callable('lib.random.bool','bool',[],'trueとfalseを各1/2で生成します。'),
     callable('lib.random.char','char',[{name:'candidates',type:'str',optional:true,placeholder:'"ABCDEF"'}],'候補の書記素クラスタから抽選。省略時は印字可能ASCII。'),
     callable('lib.random.str','str',[{name:'count',type:'int_64',placeholder:'8'},{name:'candidates',type:'str',optional:true,placeholder:'"ABCDEF0123456789"'}],'指定長のASCII文字列。候補は印字可能ASCII。暗号用ではありません。'),
-    callable('lib.random.seed','void',[{name:'value',type:'unsigned int_64',placeholder:'42'}],'固定シードへ再初期化し、両OSで同じ列を再現します。')
+    callable('lib.random.seed','void',[{name:'value',type:'uint_64',placeholder:'42'}],'固定シードへ再初期化し、両OSで同じ列を再現します。')
 ];
 const RANDOM_GENERATOR={name:'Random',path:'lib.random.Random',type:'lib.random.Random',kind:'model',builtin:true,
-    initializer:{...callable('init','void',[{name:'seed',type:'unsigned int_64',defaultText:'0',optional:true}],'固定シード。省略時0。'),initializer:true,visibility:'public'},
+    initializer:{...callable('init','void',[{name:'seed',type:'uint_64',defaultText:'0',optional:true}],'固定シード。省略時0。'),initializer:true,visibility:'public'},
     members:RANDOM_FUNCTIONS.map(fn=>({...fn,path:'lib.random.Random.'+fn.name,visibility:'public',readonly:false}))};
 const STANDARD = [
     TASK_STATE,
@@ -80,7 +80,7 @@ const STANDARD = [
     IO_ERROR_CODE, IO_ERROR,
     ...['complex','complex_64','complex_128'].map(type=>callable(type,type,[{name:'real',type:type==='complex_128'?'double':'float',optional:true,defaultText:'0.0'},{name:'imag',type:type==='complex_128'?'double':'float',optional:true,defaultText:'0.0'}], '複素数を構築します。complexはcomplex_64の別名。real / imagは実数、値1個なら実数または複素数から変換できます。i4.0 / 4.0iも使用できます。')),
 
-    ...INTEGER_TYPES.map(type => callable(type, type, [{name:'value',type:'integer / half / float / double / quadruple / str'},{name:'base',type:'int',optional:true,defaultText:'0'}], 'int / unsigned intは32bitの別名です。範囲を検査して整数型へ変換します。strの変換にはbase=0/2/8/10/16を指定できます。')),
+    ...INTEGER_TYPES.map(type => callable(type, type, [{name:'value',type:'integer / half / float / double / quadruple / str'},{name:'base',type:'int',optional:true,defaultText:'0'}], 'intとuintはそれぞれ符号付きと符号なしの32bit型です。範囲を検査して整数型へ変換します。strの変換にはbase=0/2/8/10/16を指定できます。')),
     callable('math.sqrt', 'half / float / double / quadruple / complex / complex_128', ['x'], '平方根を返します。複素数は主平方根、64bit以下のint引数はdouble、int_128引数はquadrupleに変換します。'),
     callable('math.abs', 'integer / half / float / double / quadruple', ['x'], '絶対値。複素数は実数の大きさを返します。|x| の表記も使用できます。'),
     callable('math.round', 'integer / half / float / double / quadruple', ['x', { name: 'digits', type: 'int', optional: true, default: '0' }], '指定桁で四捨五入します。'),
@@ -111,9 +111,9 @@ const STANDARD = [
     callable('io.file.append_text_async','async int_64',[{name:'path',type:'str / char'},{name:'text',type:'str / char'}],'文字列を非同期で追記し、書き込みバイト数を返す。'),
     {...callable('io.file.read_lines_async','async str',[{name:'path',type:'str / char'},{name:'max_bytes',type:'int_64',optional:true,defaultText:'67108864'},{name:'max_lines',type:'int_64',optional:true,defaultText:'1048576'}],'UTF-8のファイルを非同期で行の配列として読み込む。'),rank:1},
     callable('io.file.write_lines_async','async int_64',[{name:'path',type:'str / char'},{name:'lines',type:'str',rank:1},{name:'newline',type:'str / char',optional:true,defaultText:'"\\n"'},{name:'final_newline',type:'bool',optional:true,defaultText:'true'}],'行の配列を非同期で書き込み、バイト数を返す。'),
-    {...callable('io.file.read_bytes_async','async unsigned int_8',[{name:'path',type:'str / char'},{name:'max_bytes',type:'int_64',optional:true,defaultText:'67108864'}],'ファイル全体を非同期でバイト配列として読み込む。'),rank:1},
-    callable('io.file.write_bytes_async','async int_64',[{name:'path',type:'str / char'},{name:'data',type:'unsigned int_8',rank:1}],'バイト配列を非同期で上書きし、書き込んだバイト数を返す。'),
-    callable('io.file.append_bytes_async','async int_64',[{name:'path',type:'str / char'},{name:'data',type:'unsigned int_8',rank:1}],'バイト配列を非同期で追記し、書き込んだバイト数を返す。'),
+    {...callable('io.file.read_bytes_async','async uint_8',[{name:'path',type:'str / char'},{name:'max_bytes',type:'int_64',optional:true,defaultText:'67108864'}],'ファイル全体を非同期でバイト配列として読み込む。'),rank:1},
+    callable('io.file.write_bytes_async','async int_64',[{name:'path',type:'str / char'},{name:'data',type:'uint_8',rank:1}],'バイト配列を非同期で上書きし、書き込んだバイト数を返す。'),
+    callable('io.file.append_bytes_async','async int_64',[{name:'path',type:'str / char'},{name:'data',type:'uint_8',rank:1}],'バイト配列を非同期で追記し、書き込んだバイト数を返す。'),
     callable('io.file.read_text','str',[{name:'path',type:'str / char'},{name:'max_bytes',type:'int_64',optional:true,default:'67108864',defaultText:'67108864'}],'UTF-8のファイルを文字列として読み込む。開閉は内部で行う。'),
     {...callable('io.file.read_lines','str',[{name:'path',type:'str / char'},{name:'max_bytes',type:'int_64',optional:true,default:'67108864',defaultText:'67108864'},{name:'max_lines',type:'int_64',optional:true,default:'1048576',defaultText:'1048576'}],'UTF-8のファイルを行の配列として読み込む。'),rank:1},
     ...['write_text','append_text'].map(name=>callable('io.file.'+name,'int_64',[{name:'path',type:'str / char'},{name:'text',type:'str / char'}],name==='write_text'?'文字列を上書きし、バイト数を返す。':'文字列を追記し、バイト数を返す。')),
@@ -132,11 +132,11 @@ const STANDARD = [
     callable('io.file.read', 'str', [{ name: 'source', type: 'file' }], '現在位置から EOF まで UTF-8 で読みます。改行・BOM・NUL を保持します。'),
     callable('io.file.read_line', 'bool', [{ name: 'source', type: 'file' }, { name: 'line', type: 'str', ref: true }], '改行を除いた1行を読みます。空行は true と空文字列、EOF は false で出力先を保持します。LF / CRLF / CR に対応します。'),
     callable('io.file.write', 'int_64', [{ name: 'destination', type: 'file' }, { name: 'value', type: 'value', placeholder: '"text"' }], 'print と同じ書式で書き込み、UTF-8のバイト数をint_64で返します。改行は自動追加しません。'),
-    {...callable('io.file.read_bytes', 'unsigned int_8', [{name:'source',type:'file'},{name:'count',type:'int_64'}], 'rbから最大countバイトを読み、実際に読んだ要素数の配列を返します。countは非負で必須。EOFは空配列。不足分を補完しないよう受け取り先はdata[]を推奨。'),rank:1},
-    callable('io.file.write_bytes', 'int_64', [{name:'destination',type:'file'},{name:'data',type:'unsigned int_8',rank:1}], 'wb/abへ全要素を1バイトずつ書き、バイト数を返します。dataは読み取り専用で観測しref不要。UTF-8・改行変換は行いません。'),
+    {...callable('io.file.read_bytes', 'uint_8', [{name:'source',type:'file'},{name:'count',type:'int_64'}], 'rbから最大countバイトを読み、実際に読んだ要素数の配列を返します。countは非負で必須。EOFは空配列。不足分を補完しないよう受け取り先はdata[]を推奨。'),rank:1},
+    callable('io.file.write_bytes', 'int_64', [{name:'destination',type:'file'},{name:'data',type:'uint_8',rank:1}], 'wb/abへ全要素を1バイトずつ書き、バイト数を返します。dataは読み取り専用で観測しref不要。UTF-8・改行変換は行いません。'),
     callable('io.file.exists', 'bool', [{ name: 'path', type: 'str', placeholder: '"path.txt"' }], '通常ファイルの存在を確認します。相対パスは実行時の作業ディレクトリが基準です。')
 ];
-const KEYWORD_COMPLETIONS = ['complex', 'complex_64', 'complex_128', 'int', 'int_8', 'int_16', 'int_32', 'int_64', 'int_128', 'uint', 'uint_8', 'uint_16', 'uint_32', 'uint_64', 'uint_128', 'half', 'quadruple', 'unsigned', 'float', 'double', 'bool', 'str', 'char', 'file', 'void', 'Void', 'auto', 'func', 'const', 'ref', 'view', 'val', 'return', 'if', 'elif', 'else', 'for', 'while', 'break', 'continue', 'and', 'or', 'xor', 'bnot', 'not', 'true', 'false', 'none', 'import', 'using', 'as', 'enum', 'match', 'case', 'async', 'await', 'with', 'try', 'finally', 'throw', 'model', 'interface', 'implements', 'public', 'private', 'readonly'];
+const KEYWORD_COMPLETIONS = ['complex', 'complex_64', 'complex_128', 'int', 'int_8', 'int_16', 'int_32', 'int_64', 'int_128', 'uint', 'uint_8', 'uint_16', 'uint_32', 'uint_64', 'uint_128', 'half', 'quadruple', 'unsigned', 'float', 'double', 'bool', 'str', 'char', 'file', 'void', 'Void', 'auto', 'func', 'const', 'ref', 'view', 'val', 'return', 'pass', 'if', 'elif', 'else', 'for', 'while', 'break', 'continue', 'and', 'or', 'xor', 'bnot', 'not', 'true', 'false', 'none', 'import', 'using', 'as', 'enum', 'match', 'case', 'async', 'await', 'with', 'try', 'finally', 'throw', 'model', 'interface', 'implements', 'public', 'private', 'readonly'];
 const TEXT_METHODS = [
     callable('contains','bool',[{name:'value',type:'str / char'}],'書記素境界で完全一致する部分を含むか。空検索はtrue。'),
     callable('starts_with','bool',[{name:'value',type:'str / char'}],'書記素境界で先頭から完全一致するか。'),

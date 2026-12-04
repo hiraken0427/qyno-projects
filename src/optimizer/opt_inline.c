@@ -44,7 +44,7 @@ static int leaf(Node *n, int *cost)
         case ND_CMP: case ND_CHAIN: case ND_CREAL: case ND_CIMAG:
         case ND_CAST: case ND_ENUM_CONVERT: case ND_INDEX: case ND_LENGTH:
         case ND_INT_PARSE: case ND_INT_FORMAT: case ND_IF: case ND_RETURN:
-        case ND_USING: case ND_EXPR_STMT:
+        case ND_USING: case ND_PASS: case ND_EXPR_STMT:
             break;
         case ND_DECL:
             if (!n->var || n->var->is_ref || !value_type(n->var->ty)) return 0;

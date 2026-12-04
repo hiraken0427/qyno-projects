@@ -75,7 +75,7 @@ static Node *stmt(void);
 
 /* 変数名などに使えない予約語 */
 static const char *keywords[] = {
-    "unsigned", "const", "auto", "true", "false", "return", "if", "elif", "else", "for", "while",
+    "unsigned", "const", "auto", "true", "false", "return", "pass", "if", "elif", "else", "for", "while",
     "break", "continue", "and", "or", "xor", "bnot", "not", "enum", "match", "case", "try", "finally", "throw", "import", "using",
     "func", "async", "await", "with", "ref", "view", "val", "none", "as", "interface", "implements", "model", "public", "private", "readonly",
     NULL
@@ -1709,6 +1709,10 @@ static Node *stmt(void)
         error_tok(tok, QMSG_0511);
     }
     if (equal(tok, "view")) error_tok(tok, QMSG_0922);
+    if (consume("pass")) {
+        expect_kind(TK_NEWLINE, QMSG_0668);
+        return new_node(ND_PASS, start);
+    }
     if (consume("return")) {
         node = new_node(ND_RETURN, start);
         if (tok->kind != TK_NEWLINE) {

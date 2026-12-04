@@ -3,6 +3,10 @@ const { STANDARD, KEYWORD_COMPLETIONS, properties, TEXT_METHODS } = require('./c
 const { TYPES, codeContext, visibleSymbols, visibleUsings, functionLabel, typeLabel, scopeContains, lexLine, closing, split, callableOf } = require('./analysis');
 const { initializationContext } = require('./initialization');
 
+function canonicalRandomOperation(name) {
+    return name.replace(/^unsigned_int(?=_(?:8|16|32|64|128)$|$)/, 'uint');
+}
+
 function environment(project, line, character) {
     const model = project.model;
     const imports = model.imports.map(i => i.path);
@@ -12,7 +16,10 @@ function environment(project, line, character) {
     const namespace = path => ({ name: path.split('.').at(-1), path, kind: 'namespace', documentation: `${path} 名前空間` });
     const exported = (path) => {
         if (['io', 'io.file', 'io.path', 'io.dir', 'math', 'lib', 'lib.random', 'time', 'task'].includes(path)) return namespace(path);
-        const builtin = STANDARD.find(s => s.path === path);
+        const randomPrefix = 'lib.random.';
+        const builtinPath = path.startsWith(randomPrefix)
+            ? randomPrefix + canonicalRandomOperation(path.slice(randomPrefix.length)) : path;
+        const builtin = STANDARD.find(s => s.path === builtinPath);
         if (builtin) return builtin;
         const enumeration=STANDARD.find(s=>s.kind==='enum'&&path.startsWith(s.path+'.'));
         if(enumeration)return enumeration.members.find(m=>m.name===path.slice(enumeration.path.length+1));
@@ -146,7 +153,9 @@ function receiverSymbol(env, text, includePrivate = false) {
         }
         if(!symbol.rank && /^complex(?:_(?:64|128))?$/.test(symbol.type) && ['real','imag'].includes(name))
             return {...properties[name],type:symbol.type==='complex_128'?'double':'float'};
-        const member=env.modelType(symbol)?.members.find(m=>m.name===name);
+        const model = env.modelType(symbol);
+        const memberName = model?.path === 'lib.random.Random' ? canonicalRandomOperation(name) : name;
+        const member = model?.members.find(m => m.name === memberName);
         if(!member || !includePrivate && (!env.canAccess(member) || symbol.readonly && member.kind==='function' && !member.readonly))return undefined;
         return member.kind==='field' && symbol.readonly?{...member,readonly:true}:member;
     };
@@ -277,7 +286,7 @@ function complete(project, line, character) {
         const enumeration=enumContext(project,env,line,character,text);
         if(enumeration)for(const member of enumeration.members)if(!env.names.has(member.name))items.push(completion(member));
         for(const symbol of STANDARD) if(symbol.path.includes('.') && env.names.get(symbol.name)?.path!==symbol.path) items.push(completion(symbol,symbol.path));
-        for (const keyword of KEYWORD_COMPLETIONS) if (!env.names.has(keyword)) items.push({ label: keyword, kind: TYPES.has(keyword) ? 'type' : 'keyword', insertText: keyword, detail: 'QYNO 0.30.8' });
+        for (const keyword of KEYWORD_COMPLETIONS) if (!env.names.has(keyword)) items.push({ label: keyword, kind: TYPES.has(keyword) ? 'type' : 'keyword', insertText: keyword, detail: 'QYNO 0.30.9' });
     }
     // A completion immediately before '(' must not insert a second argument list.
     const next = project.model.lines[line].slice(character).match(/^\s*\(/);

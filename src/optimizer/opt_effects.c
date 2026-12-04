@@ -47,7 +47,7 @@ unsigned optimizer_local_effects(const Node *n)
     case ND_XOR: case ND_BIT_AND: case ND_BIT_OR: case ND_BIT_XOR:
     case ND_CREAL: case ND_CIMAG:
     case ND_IF: case ND_WHILE: case ND_FOR: case ND_MATCH: case ND_CASE:
-    case ND_TRY: case ND_USING: case ND_RETURN: case ND_EXPR_STMT:
+    case ND_TRY: case ND_USING: case ND_PASS: case ND_RETURN: case ND_EXPR_STMT:
     case ND_BREAK: case ND_CONTINUE: case ND_BUILD_CONTEXT:
         return 0;
     case ND_NOT: case ND_NEG: case ND_ABS: case ND_BIT_NOT:

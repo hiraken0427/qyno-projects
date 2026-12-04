@@ -55,17 +55,17 @@ const char *type_name(Type ty)
     if (type_is_interface(ty)) return type_interface(ty)->name;
     switch (ty) {
     case TY_I128: return "int_128";
-    case TY_U128: return "unsigned int_128";
+    case TY_U128: return "uint_128";
     case TY_HALF: return "half";
     case TY_QUAD: return "quadruple";
     case TY_I64: return "int_64";
     case TY_I8: return "int_8";
     case TY_I16: return "int_16";
     case TY_I32: return "int";
-    case TY_U8: return "unsigned int_8";
-    case TY_U16: return "unsigned int_16";
-    case TY_U32: return "unsigned int";
-    case TY_U64: return "unsigned int_64";
+    case TY_U8: return "uint_8";
+    case TY_U16: return "uint_16";
+    case TY_U32: return "uint";
+    case TY_U64: return "uint_64";
     case TY_C64: return "complex";
     case TY_C128: return "complex_128";
     case TY_FLOAT:
@@ -2301,7 +2301,8 @@ static void check_stmt(Node *node)
         }
         return;
     case ND_USING:
-        return; /* 読み込み後に全スコープを検証済み */
+    case ND_PASS:
+        return;
     case ND_ADDR_ASSIGN:
         if (!node->var->is_ref) {
             error_tok(node->tok, QMSG_0010,

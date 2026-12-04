@@ -374,7 +374,7 @@ char qyno_message_0369[25] = "write does not proceed";
 char qyno_message_0370[70] = "Can be written to int, float, double, bool, str, char";
 char qyno_message_0371[28] = "write failed";
 char qyno_message_0372[88] = "Please use int, float, double, bool, str, char for write embedding.";
-char qyno_message_0373[78] = "data of write_bytes should be a one-dimensional array of unsigned int_8";
+char qyno_message_0373[78] = "data of write_bytes should be a one-dimensional array of uint_8";
 char qyno_message_0374[81] = "There is no } corresponding to { ({ itself is written as \\{)";
 char qyno_message_0375[79] = "A delimiter is required between {} and {} (e.g. {a}, {b})";
 char qyno_message_0376[82] = "Please write the formula inside {} ({ itself is written as \\{)";
@@ -897,7 +897,7 @@ char qyno_message_0892[37] = "The task timed out";
 char qyno_message_0893[18] = "Related error: ";
 char qyno_message_0894[47] = "Additional related errors omitted\n";
 char qyno_message_0895[64] = "Unable to initialize asynchronous file workers";
-char qyno_message_0896[77] = "io.file.%s requires a one-dimensional unsigned int_8 array";
+char qyno_message_0896[77] = "io.file.%s requires a one-dimensional uint_8 array";
 char qyno_message_0897[64] = "Function type requires explicit argument and return types";
 char qyno_message_0898[64] = "This function cannot be used as a value";
 char qyno_message_0899[82] = "Specify a func type to specialize this generic function";
@@ -1309,7 +1309,7 @@ static const Message messages[] = {
     {qyno_message_0370, "Can be written to int, float, double, bool, str, char", "write できるのは int・float・double・bool・str・char です"},
     {qyno_message_0371, "write failed", "write に失敗しました"},
     {qyno_message_0372, "Please use int, float, double, bool, str, char for write embedding.", "write の埋め込みは int・float・double・bool・str・char にしてください"},
-    {qyno_message_0373, "data of write_bytes should be a one-dimensional array of unsigned int_8", "write_bytes の data は unsigned int_8 の1次元配列にしてください"},
+    {qyno_message_0373, "data of write_bytes should be a one-dimensional array of uint_8", "write_bytes の data は uint_8 の1次元配列にしてください"},
     {qyno_message_0374, "There is no } corresponding to { ({ itself is written as \\{)", "{ に対応する } がありません（{ そのものは \\{ と書きます）"},
     {qyno_message_0375, "A delimiter is required between {} and {} (e.g. {a}, {b})", "{} と {} の間には、区切りの文字が必要です（例：{a}, {b}）"},
     {qyno_message_0376, "Please write the formula inside {} ({ itself is written as \\{)", "{} の中に式を書いてください（{ そのものは \\{ と書きます）"},
@@ -1832,7 +1832,7 @@ static const Message messages[] = {
     {qyno_message_0893, "Related error: ", "関連エラー: "},
     {qyno_message_0894, "Additional related errors omitted\n", "以降の関連エラーを省略しました\n"},
     {qyno_message_0895, "Unable to initialize asynchronous file workers", "非同期ファイルのワーカーを初期化できません"},
-    {qyno_message_0896, "io.file.%s requires a one-dimensional unsigned int_8 array", "io.file.%s の data は unsigned int_8 の1次元配列にしてください"},
+    {qyno_message_0896, "io.file.%s requires a one-dimensional uint_8 array", "io.file.%s の data は uint_8 の1次元配列にしてください"},
     {qyno_message_0897, "Function type requires explicit argument and return types", "関数型の引数と戻り値の型を明示してください"},
     {qyno_message_0898, "This function cannot be used as a value", "この関数を値として使用することはできません"},
     {qyno_message_0899, "Specify a func type to specialize this generic function", "この関数を値として扱う場合は func で型を指定してください"},
