@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.30.10"
+#define QYC_VERSION "0.30.11"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -303,6 +303,7 @@ struct Var {
     int is_readonly;    /* read-only borrow; independent of nominal type */
     int is_ref;         /* ref の変数なら 1（置き場には値ではなく、使う場所が入る） */
     int is_loop;        /* for 文の繰り返しの変数なら 1 */
+    int is_iteration_ref; /* an element reference bound for one iteration */
     int depth;          /* 宣言したブロックの深さ（関数の引数は 0） */
     int is_global;      /* ファイル先頭の const なら 1 */
     int is_private;     /* module-private top-level constant */
@@ -374,6 +375,7 @@ typedef enum {
     ND_IF,      /* if 文（cond、then、els） */
     ND_WHILE,   /* while 文（cond、then） */
     ND_FOR,     /* for 文（init、cond、step、then） */
+    ND_FOREACH, /* for name in array: lhs is the source, var is the element */
     ND_EXPR_STMT, /* 式の文（関数呼び出しのみ。lhs） */
     ND_USING,   /* 関数の中の using（using_ref） */
     ND_PASS,    /* 実行時に何もしない文 */
@@ -422,7 +424,11 @@ struct Node {
     int inc_sign;       /* ND_FOR の増分の向き（+= と ++ は 1、-= と -- は -1） */
     int for_infer;      /* omitted counter type: integer start, at least signed 32bit */
     int for_open;       /* ND_FOR：開始側の境界を含まない */
+    int for_unit_step;  /* omitted update, allowed for integer counters */
     Node *for_amount;   /* ND_FOR：ループ変数の型へ変換した定数の増分 */
+    Var *foreach_index;
+    Var *foreach_source;
+    Var *foreach_length;
     Function *func;     /* ND_CALL の呼び出し先（型検査で決まる） */
     Using *using_ref;   /* ND_USING の宣言リスト */
     int arg_view;       /* explicit readonly borrow at the call site */

@@ -66,8 +66,9 @@ static InitState init_statements(Node *list, InitState s, Function *fn)
             else if (b.reachable) memcpy(s.ready, b.ready, (size_t)completion_model->field_count);
             s.reachable = a.reachable || b.reachable;
             free(a.ready); free(b.ready);
-        } else if (n->kind == ND_FOR || n->kind == ND_WHILE) {
+        } else if (n->kind == ND_FOR || n->kind == ND_FOREACH || n->kind == ND_WHILE) {
             InitState body = init_state_copy(s);
+            if (n->kind == ND_FOREACH) init_expression(n->lhs, s, 0);
             if (n->init) init_expression(n->init->lhs, s, 0);
             init_expression(n->cond, s, 0);
             body = init_statements(n->then, body, fn); free(body.ready);

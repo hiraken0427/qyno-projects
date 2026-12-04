@@ -7,7 +7,7 @@ function canonicalRandomOperation(name) {
     return name.replace(/^unsigned_int(?=_(?:8|16|32|64|128)$|$)/, 'uint');
 }
 
-function environment(project, line, character) {
+function environment(project, line, character, iterationHeaders = new Map()) {
     const model = project.model;
     const imports = model.imports.map(i => i.path);
     const usings = visibleUsings(model, line, character);
@@ -100,6 +100,18 @@ function environment(project, line, character) {
     if(lambda)for(const [name,symbol] of names)if(['variable','constant','parameter'].includes(symbol.kind)&&symbol.scopeId!==lambda.id)names.set(name,{...symbol,readonly:true,captured:true});
     for(let pass=0;pass<4;pass++)for(const [name,symbol] of names){
         if(symbol.type!=='auto')continue;
+        if (symbol.iterationSource) {
+            if (!iterationHeaders.has(symbol.line))
+                iterationHeaders.set(symbol.line, environment(project, symbol.line, model.lines[symbol.line].length, iterationHeaders));
+            const header = iterationHeaders.get(symbol.line);
+            const source = receiverSymbol(header, symbol.iterationSource);
+            if (source?.rank && (!source.type.startsWith('async ') || source.taskArray)) {
+                const item = receiverSymbol(header, '(' + symbol.iterationSource + ')[0]');
+                if (item) names.set(name, {...symbol, type:item.type, rank:item.rank,
+                    taskArray:item.taskArray, resultRank:item.resultRank});
+            }
+            continue;
+        }
         const initializer=(symbol.initializerText||'').trim();
         if(initializer.startsWith('[') && initializer.endsWith(']')) {
             const body=initializer.slice(1,-1),part=split(lexLine(body))[0];
@@ -286,7 +298,9 @@ function complete(project, line, character) {
         const enumeration=enumContext(project,env,line,character,text);
         if(enumeration)for(const member of enumeration.members)if(!env.names.has(member.name))items.push(completion(member));
         for(const symbol of STANDARD) if(symbol.path.includes('.') && env.names.get(symbol.name)?.path!==symbol.path) items.push(completion(symbol,symbol.path));
-        for (const keyword of KEYWORD_COMPLETIONS) if (!env.names.has(keyword)) items.push({ label: keyword, kind: TYPES.has(keyword) ? 'type' : 'keyword', insertText: keyword, detail: 'QYNO 0.30.10' });
+        for (const keyword of KEYWORD_COMPLETIONS) if (!env.names.has(keyword)) items.push({ label: keyword, kind: TYPES.has(keyword) ? 'type' : 'keyword', insertText: keyword, detail: 'QYNO 0.30.11' });
+        if (/^\s*for\s*\(?\s*(?:[A-Za-z_]\w*\s*,\s*)?(?:ref\s+)?[A-Za-z_]\w*\s+$/.test(before))
+            items.unshift({label:'in',kind:'keyword',insertText:'in ',detail:'配列を走査'});
     }
     // A completion immediately before '(' must not insert a second argument list.
     const next = project.model.lines[line].slice(character).match(/^\s*\(/);

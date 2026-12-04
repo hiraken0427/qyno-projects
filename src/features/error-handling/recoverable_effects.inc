@@ -13,7 +13,7 @@ static void io_controls(Node *list,int caught,int final_loop,int loops)
             if(final_loop&&(n->kind==ND_RETURN||((n->kind==ND_BREAK||n->kind==ND_CONTINUE)&&loops<final_loop)))
                 error_tok(n->tok,QMSG_0185);
             if(n->kind==ND_IF){io_controls(n->then,caught,final_loop,loops);io_controls(n->els,caught,final_loop,loops);}
-            if(n->kind==ND_FOR||n->kind==ND_WHILE)io_controls(n->then,caught,final_loop,loops+1);
+            if(n->kind==ND_FOR||n->kind==ND_FOREACH||n->kind==ND_WHILE)io_controls(n->then,caught,final_loop,loops+1);
         }
     }
 }
@@ -29,6 +29,10 @@ static int io_effect_nodes(Node *n,int caught,int mark)
         }
         if(n->kind==ND_BUILTIN&&builtin_node_may_raise(n))effect=1;
         if(n->kind==ND_INVOKE || n->kind==ND_THROW || n->kind==ND_AWAIT || n->kind==ND_GROUP)effect=1;
+        if(n->kind==ND_FOREACH&&!n->var->is_ref&&type_is_array(n->var->ty)&&type_is_model(array_base(n->var->ty))){
+            Function *fn=type_model(array_base(n->var->ty))->default_builder;
+            if(fn){effect|=fn->io_effect;if(mark&&caught)fn->io_caught=1;}
+        }
         if(type_is_array(n->ty)&&type_is_model(array_base(n->ty))){Function *fn=type_model(array_base(n->ty))->default_builder;if(fn){effect|=fn->io_effect;if(mark&&caught)fn->io_caught=1;}}
         if(n->kind==ND_CALL||n->kind==ND_CONSTRUCT||n->kind==ND_MODEL_NEW){
             Function *fn=n->kind==ND_MODEL_NEW?type_model(n->ty)->default_builder:n->func;

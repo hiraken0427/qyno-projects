@@ -29,7 +29,7 @@
   "Forward loop": {
     "prefix": "for",
     "body": [
-      "for 0 <= ${1:i} < ${2:count}, ${1:i}++;",
+      "for 0 <= ${1:i} < ${2:count};",
       "\t$0"
     ],
     "description": "半開区間の昇順ループ"
@@ -37,10 +37,18 @@
   "Reverse loop": {
     "prefix": "forrev",
     "body": [
-      "for ${1:count} > ${2:i} >= 0, ${2:i}--;",
+      "for ${1:count} > ${2:i} >= 0;",
       "\t$0"
     ],
     "description": "半開区間の降順ループ"
+  },
+  "Array loop": {
+    "prefix": "forin",
+    "body": [
+      "for ${1:value} in ${2:values};",
+      "\t$0"
+    ],
+    "description": "配列を先頭から走査"
   },
   "Function": {
     "prefix": "fn",

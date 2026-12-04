@@ -85,6 +85,16 @@
       "include": "#embedded-strings"
     },
     {
+      "match": "^\\s*(for)\\s*\\(?\\s*(?:([A-Za-z_]\\w*)\\s*,\\s*)?(?:(ref)\\s+)?([A-Za-z_]\\w*)\\s+(in)\\b",
+      "captures": {
+        "1": {"name": "keyword.control.qyno"},
+        "2": {"name": "variable.other.qyno"},
+        "3": {"name": "storage.modifier.qyno"},
+        "4": {"name": "variable.other.qyno"},
+        "5": {"name": "keyword.control.qyno"}
+      }
+    },
+    {
       "match": "^\\s*(?:(public|private)\\s+)?(async)\\s+((?:unsigned\\s+)?[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*(?:\\s*\\[[^\\[\\]\\r\\n]*\\])*)\\s+([A-Za-z_]\\w*)(?=\\s*\\()",
       "captures": {
         "1": {

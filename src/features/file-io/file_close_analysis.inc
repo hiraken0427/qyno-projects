@@ -571,14 +571,24 @@ static FcFlow *fc_step(FcContext *ctx, FcState *s, Node *n)
         if (truth != 1) { FcState *branch = fc_clone(s); fc_assume(ctx, branch, n->cond, 0); b = fc_run(ctx, branch, n->els); }
         return fc_append(a, b, n->tok);
     }
-    if (n->kind == ND_FOR || n->kind == ND_WHILE) {
+    if (n->kind == ND_FOR || n->kind == ND_FOREACH || n->kind == ND_WHILE) {
         FcFlow *body, *f, *out = NULL; FcState *baseline; int before, truth, has_exit = 0;
+        if (n->kind == ND_FOREACH) fc_eval(ctx, s, n->lhs);
         if (n->init) fc_eval(ctx, s, n->init->lhs);
         baseline = fc_clone(s); before = ctx->count;
         fc_eval(ctx, s, n->cond); truth = n->kind == ND_WHILE ? fc_truth(ctx, s, n->cond) : -1;
-        if (truth != 1) { FcState *empty = fc_clone(s); fc_assume(ctx, empty, n->cond, 0); out = fc_flow(empty, 0, NULL); }
+        if (truth != 1) { FcState *empty = fc_clone(s); if (n->cond) fc_assume(ctx, empty, n->cond, 0); out = fc_flow(empty, 0, NULL); }
         if (truth == 0) return out;
-        { FcState *iteration = fc_clone(s); fc_assume(ctx, iteration, n->cond, 1); body = fc_run(ctx, iteration, n->then); }
+        {
+            FcState *iteration = fc_clone(s);
+            if (n->cond) fc_assume(ctx, iteration, n->cond, 1);
+            if (n->kind == ND_FOREACH && fc_file_type(n->var->ty)) {
+                FcMap *element = fc_empty();
+                element->origin = -1; /* the index is not a compile-time constant */
+                fc_set(iteration, n->var, element);
+            }
+            body = fc_run(ctx, iteration, n->then);
+        }
         /* A reachable break/return supplies a normal exit, just as a dynamic
          * while condition does. Keep per-iteration resource/alias checks below. */
         for (f = body; f; f = f->next)

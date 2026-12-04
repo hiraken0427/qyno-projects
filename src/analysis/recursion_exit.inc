@@ -208,7 +208,7 @@ static unsigned recursion_flow(Node *list, RecursionCheck *check, RecursionFacts
                 step = yes | no;
             }
             break;
-        case ND_TRY: case ND_FOR: case ND_WHILE: case ND_GROUP:
+        case ND_TRY: case ND_FOR: case ND_FOREACH: case ND_WHILE: case ND_GROUP:
             memset(facts, 0, sizeof(*facts));
             step = RX_NEXT | RX_UNKNOWN;
             break;

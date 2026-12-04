@@ -1097,6 +1097,7 @@ static void check_expr(Node *node)
     case ND_ADDR:
         check_expr(node->lhs);
         if(type_is_task(node->lhs->ty))error_tok(node->tok,QMSG_0866);
+        if (node->lhs->var->is_iteration_ref) error_tok(node->tok, QMSG_0939);
         if (node->lhs->var->is_readonly)
             error_tok(node->tok, QMSG_0319);
         if (node->lhs->var->is_const) {
@@ -2236,6 +2237,23 @@ static int stmts_return(Node *list)
 #include "match_type.inc"
 #include "../features/error-handling/recoverable_type.inc"
 
+static void check_foreach(Node *node)
+{
+    Node *source = node->lhs;
+    Var *element = node->var;
+    ArrayDim *dims;
+    check_expr(source);
+    if (!type_is_array(source->ty)) error_tok(source->tok, QMSG_0938);
+    if (element->is_ref) check_place(source);
+    else check_value_transfer(source);
+    element->ty = array_element(source->ty);
+    dims = type_is_array(element->ty) ? expression_dims(source) : NULL;
+    element->dims = dims ? dims->next : NULL;
+    node->foreach_source = hidden_local(source->ty, NULL, 1, node->tok);
+    node->foreach_length = hidden_local(TY_I64, NULL, 1, node->tok);
+    check_stmts(node->then);
+}
+
 static void check_stmt(Node *node)
 {
     switch (node->kind) {
@@ -2306,6 +2324,7 @@ static void check_stmt(Node *node)
     case ND_PASS:
         return;
     case ND_ADDR_ASSIGN:
+        if (node->var->is_iteration_ref) error_tok(node->tok, QMSG_0939);
         if (!node->var->is_ref) {
             error_tok(node->tok, QMSG_0010,
                      node->var->name_len, node->var->name);
@@ -2339,6 +2358,9 @@ static void check_stmt(Node *node)
         require_bool(node->cond, QMSG_0368);
         check_stmts(node->then);
         return;
+    case ND_FOREACH:
+        check_foreach(node);
+        return;
     case ND_FOR:
         if (node->for_infer) {
             Type start;
@@ -2346,8 +2368,10 @@ static void check_stmt(Node *node)
             if (type_is_integer(start)) {
                 Type counter = integer_common(start, TY_INT);
                 node->init->var->ty = counter == TY_NONE ? start : counter;
-            }
+            } else if (node->for_unit_step) error_tok(node->init->lhs->tok, QMSG_0937);
         }
+        if (node->for_unit_step && !type_is_integer(node->init->var->ty))
+            error_tok(node->init->var->tok, QMSG_0937);
         if (!is_numeric(node->init->var->ty)) {
             error_tok(node->init->var->tok, QMSG_0188,
                       type_name(node->init->var->ty));

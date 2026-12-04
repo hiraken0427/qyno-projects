@@ -5,6 +5,7 @@ static void gen_io_finalizers(int target_loop)
     if(!s || (target_loop && s->loops<target_loop))return;
     io_scope=s->outer;
     if(s->node->kind==ND_GROUP)gen_async_group_close(s->node);
+    else if(s->node->kind==ND_FOREACH)gen_foreach_release(s->node);
     else if(s->node->rhs)gen_stmts(s->node->rhs);
     gen_io_finalizers(target_loop);
     io_scope=s;

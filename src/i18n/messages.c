@@ -739,7 +739,7 @@ char qyno_message_0734[51] = "The components of a complex number are real / imag
 char qyno_message_0735[49] = "Compare complex numbers with == / !=";
 char qyno_message_0736[27] = "Complex update of elements";
 char qyno_message_0737[22] = "Assignment to element";
-char qyno_message_0738[88] = "Arrays whose elements are referenced by ref cannot be added, deleted, or reassigned\n";
+char qyno_message_0738[128] = "Cannot change the size of or reassign an array during iteration or while an element is borrowed\n";
 char qyno_message_0739[12] = "calculation";
 char qyno_message_0740[52] = "Could not allocate read-only reference";
 char qyno_message_0741[8] = "warning";
@@ -938,6 +938,9 @@ char qyno_message_0933[67] = "This call does not support named arguments";
 char qyno_message_0934[64] = "Unknown named option '%.*s'";
 char qyno_message_0935[58] = "Option '%.*s' is already specified";
 char qyno_message_0936[79] = "Write all required positional arguments before named options";
+char qyno_message_0937[126] = "An omitted for step requires an integer counter. Specify the step for real numbers.";
+char qyno_message_0938[53] = "The source of for in must be an array";
+char qyno_message_0939[72] = "The address of a for ref binding cannot be taken or reassigned";
 static const Message messages[] = {
     {qyno_message_0000, "\tInput | ", "\t入力 | "},
     {qyno_message_0001, "(Default is input name.exe for Windows, no extension for Linux) \n", "                       （既定は Windows 向けなら 入力名.exe、Linux 向けなら拡張子なし）\n"},
@@ -1677,7 +1680,7 @@ static const Message messages[] = {
     {qyno_message_0735, "Compare complex numbers with == / !=", "複素数は == / != で比較してください"},
     {qyno_message_0736, "Complex update of elements", "要素の複合更新"},
     {qyno_message_0737, "Assignment to element", "要素への代入"},
-    {qyno_message_0738, "Arrays whose elements are referenced by ref cannot be added, deleted, or reassigned\n", "要素を ref で参照している配列は追加・削除・再代入できません\n"},
+    {qyno_message_0738, "Cannot change the size of or reassign an array during iteration or while an element is borrowed\n", "走査中または要素を ref で参照している配列は追加・削除・再代入できません\n"},
     {qyno_message_0739, "calculation", "計算"},
     {qyno_message_0740, "Could not allocate read-only reference", "読み取り専用の参照を確保できません"},
     {qyno_message_0741, "warning", "警告"},
@@ -1876,6 +1879,9 @@ static const Message messages[] = {
     {qyno_message_0934, "Unknown named option '%.*s'", "名前付きオプション %.*s は定義されていません"},
     {qyno_message_0935, "Option '%.*s' is already specified", "オプション %.*s はすでに指定されています"},
     {qyno_message_0936, "Write all required positional arguments before named options", "必須引数は名前付きオプションより先に指定してください"},
+    {qyno_message_0937, "An omitted for step requires an integer counter. Specify the step for real numbers.", "刻みを省略する for では整数型を使用してください。小数の走査では刻みを指定してください"},
+    {qyno_message_0938, "The source of for in must be an array", "for in の走査対象は配列にしてください"},
+    {qyno_message_0939, "The address of a for ref binding cannot be taken or reassigned", "for ref の変数ではアドレスの取得や変更ができません"},
 };
 void messages_select(int japanese)
 {

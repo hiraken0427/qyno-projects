@@ -1492,6 +1492,49 @@ static Node *while_stmt(Token *start)
  * ループ変数は for の中で新しく宣言する。型省略時は整数の開始値から32bit以上の型を選ぶ。
  * 条件「変数 比較 終了値」は毎周評価する（終了値も毎周評価される）。
  */
+static int foreach_header(Token *head)
+{
+    Token *name = head;
+    if (name->kind == TK_IDENT && equal(name->next, ",")) name = name->next->next;
+    if (equal(name, "ref")) name = name->next;
+    return name->kind == TK_IDENT && equal(name->next, "in");
+}
+
+/* in is contextual. Parse the source before introducing either binding. */
+static Node *foreach_stmt(Token *start, int wrapped)
+{
+    Node *node = new_node(ND_FOREACH, start);
+    Token *index = NULL, *element;
+    Var *saved = visible;
+    int ref;
+
+    if (tok->kind == TK_IDENT && equal(tok->next, ",")) {
+        index = tok;
+        tok = tok->next->next;
+    }
+    ref = consume("ref");
+    element = tok;
+    if (is_keyword(element) || (index && is_keyword(index))) error_tok(start, QMSG_0478);
+    tok = tok->next;
+    expect("in");
+    node->lhs = expr();
+    if (wrapped) expect(")");
+    expect(";");
+
+    block_depth++;
+    node->foreach_index = index ? declare_var(index, TY_I64, 0) : hidden_var(TY_I64, start);
+    node->foreach_index->is_loop = node->foreach_index->is_readonly = 1;
+    node->var = declare_var(element, TY_NONE, 0);
+    node->var->is_readonly = !ref;
+    node->var->is_ref = node->var->is_iteration_ref = ref;
+    block_depth--;
+    loop_depth++;
+    node->then = block(QMSG_0200);
+    loop_depth--;
+    visible = saved;
+    return node;
+}
+
 static Node *for_stmt(Token *start)
 {
     Node *node;
@@ -1510,8 +1553,9 @@ static Node *for_stmt(Token *start)
     int explicit_type;
     int wrapped = header_wrapped(0);
 
-    node = new_node(ND_FOR, start);
     if (wrapped) expect("(");
+    if (foreach_header(tok)) return foreach_stmt(start, wrapped);
+    node = new_node(ND_FOR, start);
     start_value = shift();
 
     /* 開始側の比較 */
@@ -1571,14 +1615,24 @@ static Node *for_stmt(Token *start)
     chain->lhs = cmp;
 
     /* 増分：ループ変数の ++・--・+=・-= のみ */
-    expect(",");
-    if (tok->kind != TK_IDENT || tok->len != name->len || strncmp(tok->loc, name->loc, (size_t)name->len) != 0 ||
-        !(equal(tok->next, "++") || equal(tok->next, "--") || equal(tok->next, "+=") || equal(tok->next, "-="))) {
-        error_tok(tok, QMSG_0196,
-                 name->len, name->loc);
+    if (equal(tok, wrapped ? ")" : ";")) {
+        Node *counter = new_node(ND_VAR, name);
+        counter->var = v;
+        node->for_unit_step = 1;
+        node->inc_sign = increasing ? 1 : -1;
+        node->inc = new_num(1, name);
+        node->step = new_node(ND_ASSIGN, name);
+        node->step->var = v;
+        node->step->lhs = new_binary(increasing ? ND_ADD : ND_SUB, counter, node->inc, name);
+    } else {
+        expect(",");
+        if (tok->kind != TK_IDENT || tok->len != name->len || strncmp(tok->loc, name->loc, (size_t)name->len) != 0 ||
+            !(equal(tok->next, "++") || equal(tok->next, "--") || equal(tok->next, "+=") || equal(tok->next, "-="))) {
+            error_tok(tok, QMSG_0196, name->len, name->loc);
+        }
+        tok = tok->next;
+        node->step = update(name, &node->inc, &node->inc_sign);
     }
-    tok = tok->next;
-    node->step = update(name, &node->inc, &node->inc_sign);
     if (wrapped) expect(")");
     expect(";");
 

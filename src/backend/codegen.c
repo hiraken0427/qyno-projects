@@ -6140,6 +6140,75 @@ static void gen_for(Node *node)
     machine_carry=saved_carry;
 }
 
+static void gen_foreach_release(Node *node)
+{
+    x64_load(RAX, RBP, -node->foreach_source->offset);
+    x64_load(RCX, RAX, 32);
+    x64_sub_imm(RCX, 1);
+    x64_store(RAX, 32, RCX);
+    x64_store_imm(RBP, -node->foreach_source->offset, 0);
+    x64_store_imm(RBP, -node->var->offset, 0);
+}
+
+static void gen_foreach(Node *node)
+{
+    int begin = new_label("foreach.begin");
+    int next = new_label("foreach.next");
+    int done = new_label("foreach.done");
+    Var *source = node->foreach_source, *index = node->foreach_index;
+    Var *length = node->foreach_length, *element = node->var;
+    IoScope *outer = io_scope;
+    /* A continue keeps the borrow. A break reaches done, and a return
+     * releases it through the normal lexical finalizer chain. */
+    IoScope scope = {outer, node, done, depth, loop_depth};
+
+    gen_expr(node->lhs);
+    x64_store(RBP, -source->offset, RAX);
+    x64_load(RCX, RAX, 0);
+    x64_store(RBP, -length->offset, RCX);
+    x64_load(RCX, RAX, 32);
+    x64_add_imm(RCX, 1);
+    x64_store(RAX, 32, RCX);
+    x64_store_imm(RBP, -index->offset, 0);
+
+    io_scope = &scope;
+    x64_bind(begin);
+    x64_load(RDI, RBP, -index->offset);
+    x64_load(RCX, RBP, -length->offset);
+    x64_cmp(RDI, RCX);
+    x64_jcc(CC_AE, done);
+    x64_load(RAX, RBP, -source->offset);
+    x64_load(RAX, RAX, 24);
+    x64_lea_index(RAX, RAX, RDI, 3);
+    if (!element->is_ref) {
+        x64_load(RAX, RAX, 0);
+        if (type_is_array(element->ty)) {
+            collection_context(node->tok);
+            collection_shape(element->ty, element->dims, RDI);
+            x64_xor(RSI, RSI);
+            x64_call(array_runtime_label(element->ty, AR_COPY));
+            gen_copy_check(element->ty);
+        } else if (type_is_model(element->ty)) {
+            x64_call(type_model(element->ty)->copy_label);
+            gen_copy_check(element->ty);
+        }
+    }
+    x64_store(RBP, -element->offset, RAX);
+    push_loop(done, next);
+    gen_stmts(node->then);
+    loop_depth--;
+    x64_bind(next);
+    x64_load(RAX, RBP, -index->offset);
+    x64_add_imm(RAX, 1);
+    x64_store(RBP, -index->offset, RAX);
+    x64_jmp(begin);
+
+    x64_bind(done);
+    io_scope = outer;
+    gen_foreach_release(node);
+    gen_io_check();
+}
+
 static void gen_stmt(Node *node)
 {
     switch (node->kind) {
@@ -6161,6 +6230,9 @@ static void gen_stmt(Node *node)
         return;
     case ND_FOR:
         gen_for(node);
+        return;
+    case ND_FOREACH:
+        gen_foreach(node);
         return;
     case ND_BREAK:
         gen_io_finalizers(loop_depth);

@@ -386,6 +386,20 @@ function analyze(text, uri = '', legacyTaskTypes = false) {
         }
         if (ts[0].value === 'for') {
             const header=headerTokens(ts);
+            const index = header[0]?.kind === 'id' && header[1]?.value === ',' ? header[0] : undefined;
+            let elementAt = index ? 2 : 0;
+            const ref = header[elementAt]?.value === 'ref';
+            if (ref) elementAt++;
+            const element = header[elementAt];
+            if (element?.kind === 'id' && header[elementAt + 1]?.value === 'in') {
+                const body = newScope(line, indent + 1, 'for', scope);
+                const source = lines[line].slice(header[elementAt + 1].end, header.at(-1).end).trim();
+                if (index) declare(index, {kind:'variable', type:'int_64', loop:true, readonly:true, scopeId:body.id});
+                declare(element, {kind:'variable', type:'auto', loop:true, ref, readonly:!ref,
+                    scopeId:body.id, iterationSource:source});
+                stack.push(body);
+                continue;
+            }
             let depth=0,counter=-1;
             for(let i=0;i<header.length;i++){
                 if(header[i].value==='(')depth++;

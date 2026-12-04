@@ -62,6 +62,8 @@ unsigned optimizer_local_effects(const Node *n)
     }
     case ND_VAR:
         return OPT_READ | (n->var && n->var->is_ref ? OPT_TRAP : 0);
+    case ND_FOREACH:
+        return OPT_READ | OPT_WRITE | (n->var->is_ref ? 0 : optimizer_copy_effects(n->var->ty));
     case ND_SAVED: return OPT_READ;
     case ND_ADD: case ND_SUB: case ND_MUL:
         return type_is_text(n->ty) || type_is_complex(n->ty) || type_is_wide(n->ty)
