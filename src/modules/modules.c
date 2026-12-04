@@ -466,8 +466,15 @@ static Symbol using_symbol(Using *u, const char *name)
         length = (size_t)u->alias->len;
         if (strncmp(name, u->alias->loc, length) != 0 || (name[length] != '\0' && name[length] != '.')) return symbol;
         resolve_using(u);
-        if (name[length] == '\0') return namespace_symbol(u->target_module);
-        return exported_symbol(u->target_module, name + length + 1);
+        if (u->target_module) {
+            if (name[length] == '\0') return namespace_symbol(u->target_module);
+            return exported_symbol(u->target_module, name + length + 1);
+        }
+        if (name[length] == '\0' && u->target_builtin >= 0) {
+            symbol.kind = SYM_BUILTIN;
+            symbol.builtin = u->target_builtin;
+        }
+        return symbol;
     }
     resolve_using(u);
     if (u->target_module != NULL) {
@@ -585,7 +592,9 @@ static void resolve_using(Using *u)
     target = scoped_symbol(u->tok->source->module, u->path, u->scope, u, u->path_tok);
     if(target.kind==SYM_NONE)diagnose_renamed(u->tok->source->module,u->path,u->scope,u,u->path_tok);
     if (target.kind == SYM_NONE) error_tok(u->path_tok, QMSG_0364, u->path);
-    if (u->alias != NULL && target.kind != SYM_MODULE) error_tok(u->alias, QMSG_0095, u->path);
+    if (u->alias != NULL && target.kind != SYM_MODULE &&
+        !(target.kind == SYM_BUILTIN && (target.builtin == BI_IO_PRINT || target.builtin == BI_IO_INPUT)))
+        error_tok(u->alias, QMSG_0095, u->path);
     u->target_enum = target.enumeration;
     u->target_model = target.model;
     u->target_interface = target.contract;
@@ -654,7 +663,7 @@ static void validate_using(Using *u)
     Var *v;
     if (u->alias != NULL) {
         char *name = copy_name(u->alias->loc, (size_t)u->alias->len);
-        introduced_name(u, name, namespace_symbol(target));
+        introduced_name(u, name, using_symbol(u, name));
         free(name);
     } else if (target == NULL) {
         const char *name = strrchr(u->path, '.');
@@ -784,12 +793,6 @@ void resolve_module_name(Node *node)
     Module *owner = node->tok->source->module;
     char *name = node->name != NULL ? node->name : copy_name(node->tok->loc, (size_t)node->tok->len);
     Symbol symbol = scoped_symbol(owner, name, node->usings, NULL, node->tok);
-    if (node->kind == ND_PRINT || node->kind == ND_INPUT) {
-        int expected = node->kind == ND_PRINT ? BI_IO_PRINT : BI_IO_INPUT;
-        if (symbol.kind == SYM_BUILTIN && symbol.builtin == expected) return;
-        error_tok(node->tok, QMSG_0045,
-                  name, builtin_name((Builtin)expected));
-    }
     /* Qualified constant aggregates (including forward declarations and using
      * aliases) share the ordinary field/method checker and its permissions. */
     if (symbol.kind == SYM_NONE && (node->kind == ND_VAR || node->kind == ND_CALL)) {
@@ -855,6 +858,15 @@ void resolve_module_name(Node *node)
             return;
         }
         if (symbol.kind == SYM_NONE) {
+            if (node->fallback_builtin) {
+                node->kind = ND_BUILTIN;
+                node->val = node->fallback_builtin - 1;
+                return;
+            }
+            const char *member = strrchr(name, '.');
+            member = member ? member + 1 : name;
+            if (!strcmp(member, "print") || !strcmp(member, "input"))
+                error_tok(node->tok, QMSG_0045, name, member);
             diagnose_renamed(owner,name,node->usings,NULL,node->tok);
             const char *ns = builtin_namespace_of(name, (int)strlen(name));
             if (ns != NULL) error_tok(node->tok, QMSG_0784, name, ns, name, ns, name);

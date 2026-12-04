@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.30.7"
+#define QYC_VERSION "0.30.8"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -439,7 +439,10 @@ struct Node {
     Presentation *presentation;
     Token *format_tok;
     int format_base;    /* interpolation only: 0 = ordinary rendering */
-    Token *arg_name;    /* conversion-only keyword argument */
+    Token *arg_name;    /* call keyword, validated after resolving the callee */
+    int arg_literal;     /* a string literal written directly as the argument */
+    int call_stmt;       /* direct call used as a statement */
+    int fallback_builtin; /* contextual conversion, encoded as Builtin + 1 */
     int option_index;   /* conversion slot or print keyword ordering */
     int nargs;          /* ND_CALL の引数の数 */
     Node *end;          /* ND_PRINT の end= の部分の並び（has_end が 0 なら改行） */

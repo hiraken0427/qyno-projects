@@ -106,7 +106,7 @@
       "name": "keyword.control.qyno"
     },
     {
-      "match": "^\\s*(?:(public|private)\\s+)?(?:(readonly)\\s+)?((?!(?:match|try|case|finally|throw|if|elif|while|for|print|input|return|(?:(?:unsigned\\s+)?int|uint)(?:_(?:8|16|32|64|128))?|half|float|double|quadruple|bool|str|char|file|void|Void|auto|complex(?:_(?:64|128))?)\\b)[A-Za-z_]\\w*)(?=\\s*\\([^\\n]*\\)\\s*(?:;|=))",
+      "match": "^\\s*(?:(public|private)\\s+)?(?:(readonly|const)\\s+)?((?!(?:match|try|case|finally|throw|if|elif|while|for|return|(?:(?:unsigned\\s+)?int|uint)(?:_(?:8|16|32|64|128))?|half|float|double|quadruple|bool|str|char|file|void|Void|auto|complex(?:_(?:64|128))?)\\b)[A-Za-z_]\\w*)(?=\\s*\\([^\\n]*\\)\\s*(?:;|=))",
       "captures": {
         "1": {
           "name": "storage.modifier.qyno"
@@ -120,7 +120,7 @@
       }
     },
     {
-      "match": "^\\s*(?:(implements|public|private)\\s+)?(?:(readonly)\\s+)?((?:unsigned\\s+)?[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*(?:\\s*\\[[^\\[\\]\\r\\n]*\\])*)\\s+([A-Za-z_]\\w*)(?=\\s*\\()",
+      "match": "^\\s*(?:(implements|public|private)\\s+)?(?:(readonly|const)\\s+)?((?:unsigned\\s+)?[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*(?:\\s*\\[[^\\[\\]\\r\\n]*\\])*)\\s+([A-Za-z_]\\w*)(?=\\s*\\()",
       "captures": {
         "1": {
           "name": "storage.modifier.qyno"

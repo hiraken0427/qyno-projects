@@ -36,7 +36,7 @@ function environment(project, line, character) {
             return resolve(names.get(first).path + '.' + rest.join('.'), seen);
         const container=names.get(first)||model.symbols.find(s=>s.kind==='enum'&&s.name===first&&s.scopeId===0);
         if(rest.length===1&&container?.kind==='enum')return container.members.find(m=>m.name===rest[0]);
-        return exported(path) || (!rest.length ? names.get(path) : undefined);
+        return (!rest.length ? names.get(path) : undefined) || exported(path);
     };
     const members = path => {
         const resolved = resolve(path);
@@ -58,9 +58,9 @@ function environment(project, line, character) {
     // Resolve module aliases first; fixed-point iteration handles global forward references.
     for (let pass = 0; pass <= usings.length; pass++) for (const u of usings) if (u.alias) {
         const target = resolve(u.path);
-        if (target?.kind === 'namespace') aliases.set(u.alias, target.path);
+        if (target?.kind === 'namespace' || ['io.print', 'io.input'].includes(target?.path)) aliases.set(u.alias, target.path);
     }
-    for (const [name, path] of aliases) names.set(name, { ...namespace(path), name });
+    for (const [name, path] of aliases) names.set(name, { ...resolve(path), name });
     for (const u of usings) if (!u.alias) {
         const target = resolve(u.path);
         if (target?.kind === 'namespace' && !target.implicit) for (const item of members(target.path)) {
@@ -277,7 +277,7 @@ function complete(project, line, character) {
         const enumeration=enumContext(project,env,line,character,text);
         if(enumeration)for(const member of enumeration.members)if(!env.names.has(member.name))items.push(completion(member));
         for(const symbol of STANDARD) if(symbol.path.includes('.') && env.names.get(symbol.name)?.path!==symbol.path) items.push(completion(symbol,symbol.path));
-        for (const keyword of KEYWORD_COMPLETIONS) if (!env.names.has(keyword)) items.push({ label: keyword, kind: TYPES.has(keyword) ? 'type' : 'keyword', insertText: keyword, detail: 'QYNO 0.30.7' });
+        for (const keyword of KEYWORD_COMPLETIONS) if (!env.names.has(keyword)) items.push({ label: keyword, kind: TYPES.has(keyword) ? 'type' : 'keyword', insertText: keyword, detail: 'QYNO 0.30.8' });
     }
     // A completion immediately before '(' must not insert a second argument list.
     const next = project.model.lines[line].slice(character).match(/^\s*\(/);

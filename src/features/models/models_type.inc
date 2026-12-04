@@ -96,6 +96,7 @@ static void check_model_field(Node *node)
 static void check_model_method(Node *node)
 {
     Function *fn; Node *self; int allow = allow_void;
+    reject_named_arguments(node->rhs);
     if(node->lhs){
         ModelField *field;check_interface_receiver(node->lhs);
         if(type_is_model(node->lhs->ty)&&(field=find_model_field(type_model(node->lhs->ty),node->name))&&type_is_function(field->ty)){

@@ -198,6 +198,8 @@ static int allow_group_factory;
 static int checking_explicit_group;
 static void check_builtin(Node *node);
 static void check_input(Node *node);
+static void check_print(Node *node);
+static void reject_named_arguments(Node *args);
 static void check_ref_arg(Node *arg, Var *param, int index);
 static void check_print_parts(Node *list);
 
@@ -595,6 +597,8 @@ static void check_file_builtin(Node *node)
 #include "../modules/library_type.inc"
 #include "../features/time/time_type.inc"
 
+#include "standard_calls.inc"
+
 static void check_builtin(Node *node)
 {
     Builtin b;
@@ -605,6 +609,20 @@ static void check_builtin(Node *node)
     Value v;
 
     b = (Builtin)node->val;
+    if (b == BI_IO_PRINT) {
+        allow_void = 0;
+        lower_print_call(node);
+        check_print(node);
+        node->ty = TY_VOID;
+        return;
+    }
+    if (b == BI_IO_INPUT) {
+        allow_void = 0;
+        lower_input_call(node);
+        check_input(node);
+        return;
+    }
+    check_builtin_arguments(node, b);
     if(builtin_is_file_async(b)){
         Node probe=*node;
         if(!cur_func||!cur_func->is_async)error_tok(node->tok,QMSG_0861);
@@ -758,7 +776,6 @@ static void check_builtin(Node *node)
 static void check_input(Node *node)
 {
     InputField *f;
-    if (node->name != NULL) resolve_module_name(node);
     if (!node->input_pattern) {
         if (node->lhs != NULL) {
             Type ty;
@@ -868,15 +885,17 @@ static void check_call(Node *node)
     allow_void = 0;
     if(node->kind==ND_CALL&&node->var){
         if(node->var->is_const&&node->var->ty==TY_NONE)ensure_const(node->var);
-        if(type_is_function(node->var->ty)){
+        if (type_is_function(node->var->ty)) {
             node->var->is_used=1;
             Node *callee=calloc(1,sizeof(*callee));if(!callee)fatal(QMSG_0437);
             callee->kind=ND_VAR;callee->var=node->var;callee->tok=node->tok;
             node->kind=ND_INVOKE;node->rhs=callee;allow_void=allow;check_invoke(node);return;
         }
+        if (node->fallback_builtin) error_tok(node->tok, QMSG_0901);
     }
     if (!node->func) resolve_module_name(node);
     if(node->kind==ND_INVOKE&&!node->func){allow_void=allow;check_invoke(node);return;}
+    if (node->kind != ND_BUILTIN && node->kind != ND_MODEL_METHOD) reject_named_arguments(node->lhs);
     if(node->kind==ND_ENUM_CONVERT){check_enum_conversion(node);return;}
     if (node->kind == ND_MODEL_METHOD) {
         allow_void = allow; check_model_method(node); allow_void = 0; return;
@@ -2147,7 +2166,6 @@ static void check_print_parts(Node *list)
 
 static void check_print(Node *node)
 {
-    if (node->name != NULL) resolve_module_name(node);
     check_print_parts(node->lhs);
     check_print_parts(node->end);
     {Node *arg;for(arg=node->rhs;arg;arg=arg->next)check_print_parts(arg->lhs);}
@@ -2299,6 +2317,12 @@ static void check_stmt(Node *node)
         allow_void = 1;
         check_expr(node->lhs);
         allow_void = 0;
+        if (node->lhs->kind == ND_PRINT) {
+            Node *next = node->next;
+            *node = *node->lhs;
+            node->next = next;
+            return;
+        }
         if (type_is_task(node->lhs->ty) && !checking_explicit_group)error_tok(node->tok,QMSG_0869);
         return;
     case ND_IF:

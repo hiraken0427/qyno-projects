@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.30.7. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.30.8. No runtime dependency on a compiler installation.
 const callable = (path, type, params, documentation) => ({
     kind: 'function', name: path.split('.').at(-1), path, type, rank: 0,
     params: params.map(p => typeof p === 'string' ? { name: p, type: 'value', rank: 0 } : { rank: 0, ...p }),
@@ -37,7 +37,7 @@ const RANDOM_GENERATOR={name:'Random',path:'lib.random.Random',type:'lib.random.
     members:RANDOM_FUNCTIONS.map(fn=>({...fn,path:'lib.random.Random.'+fn.name,visibility:'public',readonly:false}))};
 const STANDARD = [
     TASK_STATE,
-    callable('task.group','task.Group',[],'async withで子タスクの終了と後始末を管理する。'),
+    callable('task.group','task.Group',[],'asyncスコープで子タスクの終了と後始末を管理する。'),
     callable('task.all','auto',[{name:'jobs',type:'tasks'}],'同じ完了型のタスクを待ち、入力順の配列を返すタスクを作る。'),
     callable('task.with_timeout','auto',[{name:'job',type:'task'},{name:'seconds',type:'quadruple'}],'期限切れでは対象をキャンセルし、後始末を待って通知する。'),
     callable('task.yield','async void',[],'次の実行機会へ制御を譲るタスクを返す。'),

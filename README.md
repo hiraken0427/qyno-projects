@@ -1,4 +1,4 @@
-# QYNO 0.30.7
+# QYNO 0.30.8
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -49,6 +49,25 @@ make clean
 modulesはモジュールの登録と名前解決、i18nは英日表示、utilsは共通処理である。共有ヘッダーはinclude、生成済みのコードとデータはgenerated、Visual Studio Code拡張機能はvscodeに置く。binとbuildはビルド時に作成する。
 
 ## 新機能
+
+0.30.8では、同期関数の直接再帰の検査で、値が確定するローカル変数を追跡する。int num = 0の直後のif num < 10が常に真であり、その分岐で正常終了より先に自分自身を呼ぶ場合はコンパイルエラーとなる。引数やmodelのフィールドを用いた終了条件がある再帰は使用できる。
+
+modelとinterfaceの読み取り専用メソッドにconstを使用できる。const int size()とreadonly int size()は同じ指定である。constの制約はthisに対するものであり、ローカル変数の代入やI/Oは通常どおり使用できる。
+
+```text
+interface Sized;
+	const int size();
+
+model Buffer implements Sized;
+	int[] values
+	const int size() = int(this.values.length)
+```
+
+async task.group()はasync with task.group()と同じスコープを作る。asによる名前の指定は任意である。どちらの記述でも、スコープを抜ける前に子タスクの終了と後始末を待つ。
+
+printとinputをユーザーが定義する名前にも使用できる。標準の出力と入力にはio.printとio.inputを使用する。using ioで名前を導入すれば省略形を、using io.print as showで別名を使用できる。usingで導入した名前と同じ範囲の宣言は、従来どおり衝突として扱う。
+
+intやstrなどの標準型名は、型の位置で組み込み型を表し、変数や関数の名前にも使用できる。int(x)では同じ名前の値があれば先にその値を解決し、なければ組み込みの型変換を行う。int intのように標準型名を引数名に使う場合は型を指定する。model、enum、interfaceの名前には標準型名を使用できない。
 
 0.30.7では、配列のサイズを型の直後にも記述できるようにした。int[3] valuesはint values[3]と同じであり、初期値を省くと0が3個入る。int[2][3] matrixは2行3列の配列である。サイズには非負の整数定数式を使用する。
 

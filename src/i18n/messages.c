@@ -533,7 +533,7 @@ char qyno_message_0528[56] = "Specify exactly one input file";
 char qyno_message_0529[37] = "Could not allocate input destination";
 char qyno_message_0530[134] = "Private type %s cannot be used in a public definition. Please make the definition private or convert it to a public type.";
 char qyno_message_0531[65] = "Please write only one public/private public specification.";
-char qyno_message_0532[66] = "Please write only one readonly after the public specification";
+char qyno_message_0532[84] = "Use only one const or readonly method qualifier";
 char qyno_message_0533[61] = "Internal error: Conversion from %s to %s not supported";
 char qyno_message_0534[73] = "Internal error: 8-bit operations only support al~bl";
 char qyno_message_0535[46] = "Internal error: Import ID is out of range";
@@ -883,12 +883,12 @@ char qyno_message_0878[90] = "Appending a task requires an initialized task hand
 char qyno_message_0879[49] = "The task wait dependency is cyclic";
 char qyno_message_0880[58] = "Async task stack limit exceeded";
 char qyno_message_0881[27] = "Awaited from:\n";
-char qyno_message_0882[65] = "task.group() is only valid in an async with statement";
+char qyno_message_0882[72] = "task.group() requires an async group statement";
 char qyno_message_0883[52] = "Invalid arguments for the task operation";
 char qyno_message_0884[60] = "with_timeout requires a task";
 char qyno_message_0885[77] = "all requires tasks with the same completed value type";
 char qyno_message_0886[71] = "Use cancel() without arguments on a task or group";
-char qyno_message_0887[59] = "async with requires task.group()";
+char qyno_message_0887[75] = "An async group statement requires task.group()";
 char qyno_message_0888[67] = "A group cannot be copied, stored, or passed as a value";
 char qyno_message_0889[85] = "A task cannot escape the group where it was created";
 char qyno_message_0890[43] = "The task was cancelled";
@@ -933,6 +933,8 @@ char qyno_message_0928[111] = "Cannot await a multidimensional task array. Selec
 char qyno_message_0929[88] = "Task array initializer has too few tasks for the declared size";
 char qyno_message_0930[67] = "Specify the size of each array dimension only once";
 char qyno_message_0931[89] = "Use empty brackets for the result dimensions in a task declaration";
+char qyno_message_0932[70] = "A user-defined type cannot use a standard type name";
+char qyno_message_0933[67] = "This call does not support named arguments";
 static const Message messages[] = {
     {qyno_message_0000, "\tInput | ", "\t入力 | "},
     {qyno_message_0001, "(Default is input name.exe for Windows, no extension for Linux) \n", "                       （既定は Windows 向けなら 入力名.exe、Linux 向けなら拡張子なし）\n"},
@@ -1466,7 +1468,7 @@ static const Message messages[] = {
     {qyno_message_0529, "Could not allocate input destination", "入力先を確保できません"},
     {qyno_message_0530, "Private type %s cannot be used in a public definition. Please make the definition private or convert it to a public type.", "公開する定義に private の型 %s を使用できません。定義を private にするか公開型へ変換してください"},
     {qyno_message_0531, "Please write only one public/private public specification.", "公開指定 public / private は1つだけ書いてください"},
-    {qyno_message_0532, "Please write only one readonly after the public specification", "公開指定の後に readonly を1つだけ書いてください"},
+    {qyno_message_0532, "Use only one const or readonly method qualifier", "メソッドには const または readonly を一つだけ指定してください"},
     {qyno_message_0533, "Internal error: Conversion from %s to %s not supported", "内部エラー: %s から %s への変換は未対応です"},
     {qyno_message_0534, "Internal error: 8-bit operations only support al~bl", "内部エラー: 8ビット演算は al〜bl のみ対応しています"},
     {qyno_message_0535, "Internal error: Import ID is out of range", "内部エラー: Import ID が範囲外です"},
@@ -1816,12 +1818,12 @@ static const Message messages[] = {
     {qyno_message_0879, "The task wait dependency is cyclic", "タスクの待機関係が循環しています"},
     {qyno_message_0880, "Async task stack limit exceeded", "非同期タスクのスタック上限を超えました"},
     {qyno_message_0881, "Awaited from:\n", "await の呼び出し元:\n"},
-    {qyno_message_0882, "task.group() is only valid in an async with statement", "task.group() は async with の宣言で使用してください"},
+    {qyno_message_0882, "task.group() requires an async group statement", "task.group() は async のグループ宣言で使用してください"},
     {qyno_message_0883, "Invalid arguments for the task operation", "タスク操作の引数が正しくありません"},
     {qyno_message_0884, "with_timeout requires a task", "with_timeout の第1引数はタスクにしてください"},
     {qyno_message_0885, "all requires tasks with the same completed value type", "all には完了値の型が一致するタスクを指定してください"},
     {qyno_message_0886, "Use cancel() without arguments on a task or group", "タスクとグループの cancel() に引数は指定できません"},
-    {qyno_message_0887, "async with requires task.group()", "async with には task.group() を指定してください"},
+    {qyno_message_0887, "An async group statement requires task.group()", "async のグループ宣言には task.group() を指定してください"},
     {qyno_message_0888, "A group cannot be copied, stored, or passed as a value", "グループのコピー、格納、引数渡しはできません"},
     {qyno_message_0889, "A task cannot escape the group where it was created", "タスクを作成元のグループの外側へ保存することはできません"},
     {qyno_message_0890, "The task was cancelled", "タスクがキャンセルされました"},
@@ -1866,6 +1868,8 @@ static const Message messages[] = {
     {qyno_message_0929, "Task array initializer has too few tasks for the declared size", "タスク配列の初期値に、指定したサイズ分のタスクがありません"},
     {qyno_message_0930, "Specify the size of each array dimension only once", "同じ配列の次元にサイズを二重に指定できません"},
     {qyno_message_0931, "Use empty brackets for the result dimensions in a task declaration", "タスク変数や引数の完了値の次元には空の [] を使用してください"},
+    {qyno_message_0932, "A user-defined type cannot use a standard type name", "標準型の名前をユーザー定義の型に使用できません"},
+    {qyno_message_0933, "This call does not support named arguments", "この呼び出しでは名前付き引数を使用できません"},
 };
 void messages_select(int japanese)
 {

@@ -109,10 +109,10 @@
     ],
     "description": "値としてコピーされるモデル型"
   },
-  "Readonly method": {
-    "prefix": "readonlymethod",
+  "Const method": {
+    "prefix": ["constmethod", "readonlymethod"],
     "body": [
-      "public readonly ${1:double} ${2:distance}();",
+      "public const ${1:double} ${2:distance}();",
       "\treturn ${3:this.x}",
       "$0"
     ],
@@ -125,6 +125,14 @@
       "\t${0:return items.length}"
     ],
     "description": "配列をコピーせず読み取り専用で受け取る関数"
+  },
+  "Async task group": {
+    "prefix": "asyncgroup",
+    "body": [
+      "async task.group() as ${1:group};",
+      "\t$0"
+    ],
+    "description": "子タスクを管理するスコープ"
   },
   "Initializer": {
     "prefix": "init",
@@ -151,7 +159,7 @@
     "prefix": "interface",
     "body": [
       "interface ${1:Shape};",
-      "\treadonly ${2:double} ${3:area}();"
+      "\tconst ${2:double} ${3:area}();"
     ],
     "description": "Borrowed interface contract"
   },

@@ -42,7 +42,8 @@ static Node *lambda_expr(void)
         int ref,ro,infer,omitted;Type ty;Var *v,*p;
         ArrayDim *type_dims = NULL;
         parameter_qualifiers(&ref,&ro);
-        omitted=tok->kind==TK_IDENT&&!is_keyword(tok)&&(equal(tok->next,",")||equal(tok->next,")"));
+        omitted = tok->kind == TK_IDENT && !is_keyword(tok) && standard_type_name(tok) == TY_NONE &&
+            (equal(tok->next, ",") || equal(tok->next, ")"));
         infer=omitted||equal(tok,"auto");ty=infer?TY_NONE:type_keyword(tok);
         if(!infer&&ty==TY_NONE)error_tok(tok,QMSG_0915);
         if(!omitted)skip_type();
