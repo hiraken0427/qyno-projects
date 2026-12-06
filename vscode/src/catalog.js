@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.30.16. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.30.17. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -136,7 +136,7 @@ const STANDARD = [
     ...['half', 'float', 'double', 'quadruple'].map(type => callable(type, type, ['value'], `数値を ${type} に変換します。halfはbinary16、quadrupleはbinary128。half / quadrupleは10進文字列からも変換できます。`)),
     callable('char', 'char', [{ name: 'text', type: 'str / char' }], 'Unicode拡張書記素クラスタを1個含む文字列へ変換します。'),
     callable('str','str',[{name:'value',type:'integer / half / quadruple / str / char'},{name:'base',type:'int',optional:true,defaultText:'10'},{name:'prefix',type:'bool',optional:true,defaultText:'false'}], '整数を2/8/10/16進に文字列化します。prefix=trueで接頭辞を付けます。base/prefixはintの変換にだけ使えます。half / quadrupleは10進表示で文字列化できます。str/charの従来の変換も利用できます。'),
-    callable('io.print', 'void', [{ name: 'values', type: 'value...', optional: true, placeholder: '"text"' }, { name: 'sep', type: 'str', optional: true, default: '" "' }, { name: 'end', type: 'value', optional: true, default: '"\\n"' }], '値を表示する。複数引数、sep、endと、{式:書式}による桁数・精度・寄せ方向を指定できる。'),
+    callable('io.print', 'void', [{ name: 'values', type: 'value...', optional: true, placeholder: '"text"' }, { name: 'sep', type: 'str', optional: true, default: '" "' }, { name: 'end', type: 'value', optional: true, default: '"\\n"' }], '値を表示する。複数引数、sep、end、{式:書式}を指定できる。文字列リテラルの[...]は端末用の数式として表示する。'),
     {...callable('io.input', 'context / bool', [{ name: 'target', type: 'value', optional: true }], 'input(target) は直接入力。値を返す形式は input() / input(prompt=message)。入力先を指定した形式は bool を返します。'),
         inputForms: [
             {type:'bool', params:[{name:'target', type:'value'}],

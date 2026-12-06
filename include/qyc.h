@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.30.16"
+#define QYC_VERSION "0.30.17"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -600,6 +600,7 @@ struct InputField {
 };
 
 /* プログラム全体 */
+typedef struct PrintLiteral PrintLiteral;
 struct Ast {
     Function *entry_function; /* checked startup function; private adapter for a model main */
     EnumDef *enums;
@@ -611,6 +612,7 @@ struct Ast {
     Using *usings;      /* 関数の外の using */
     ModuleImport *imports;
     Using *all_usings;
+    PrintLiteral *print_literals;
     Module *modules;
     Module *entry;
     int check_only; /* semantic checks without requiring an executable entry */
@@ -684,6 +686,9 @@ int integer_read_typed(const char *s, size_t len, int base, Type ty, long long *
 char *integer_format_typed(long long value, int base, int prefix, Type ty, int *length);
 int integer_read(const char *s, size_t len, int base, long long *value);
 char *integer_format(long long value, int base, int prefix, int *length);
+void finish_print_literals(Ast *module);
+int is_standard_print(const Node *call);
+void render_math(Buffer *out, Token *where, const char *begin, const char *end, int block);
 Token *tokenize_fragment(const char *start, const char *end, int line, const char *line_start);
 
 /* parse.c */

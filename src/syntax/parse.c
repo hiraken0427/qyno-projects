@@ -57,6 +57,7 @@
 #include <string.h>
 
 static Token *tok;
+static Token *statement_start;
 static Ast *ast;
 static Function *cur_fn;        /* 解析中の関数（ファイル先頭の const の解析中は NULL） */
 static Var *visible;        /* 今見えている変数（内側のブロックから外側へ vnext でつながる） */
@@ -575,6 +576,31 @@ static char *name_path(void)
     return name;
 }
 
+/* A statement can reach io.print through a using alias declared anywhere in
+ * the module. Keep the lexical scope for bracket-bearing direct literals and
+ * parse them once the call name can be resolved. */
+struct PrintLiteral {
+    PrintLiteral *next;
+    Node *call, *arg;
+    Function *function;
+    Var *visible;
+    int scope_depth;
+};
+
+static Node *defer_print_literal(Node *call, Token *text)
+{
+    PrintLiteral *literal = calloc(1, sizeof(*literal));
+    if (!literal) fatal(QMSG_0437);
+    literal->call = call;
+    literal->arg = new_node(ND_STRLIT, text);
+    literal->function = cur_fn;
+    literal->visible = visible;
+    literal->scope_depth = block_depth;
+    literal->next = ast->print_literals;
+    ast->print_literals = literal;
+    return literal->arg;
+}
+
 /* "(" の後の引数を読み、")" まで進める */
 static void call_args(Node *node)
 {
@@ -608,6 +634,11 @@ static void call_args(Node *node)
             } else if (consume("val")) {
                 arg = expr();
                 arg->arg_val = 1;
+            } else if (!name && node->kind == ND_CALL && node->tok == statement_start && tok->kind == TK_STR &&
+                       (equal(tok->next, ")") || equal(tok->next, ",")) &&
+                       (memchr(tok->loc, '[', (size_t)tok->len) || memchr(tok->loc, ']', (size_t)tok->len))) {
+                arg = defer_print_literal(node, tok);
+                tok = tok->next;
             } else if (tok->kind == TK_STR && has_placeholder(tok)) {
                 arg = new_node(ND_FORMAT, tok);
                 arg->lhs = string_literal(tok);
@@ -1210,6 +1241,8 @@ static Node *string_literal(Token *t)
     buf_free(&lit);
     return head.next;
 }
+
+#include "../features/text/print_math_parse.inc"
 
 /* type ident ("=" expr)? NEWLINE（is_const なら "const" の後。初期値は必須） */
 static Node *declaration_ref(Token *start, int is_const, int is_ref, int try_header);
@@ -1886,7 +1919,11 @@ static Node *stmt(void)
         return assignment();
     }
     if ((tok->kind == TK_IDENT && !is_keyword(tok)) || equal(tok, "(")) {
+        Token *saved_start = statement_start;
+        statement_start = tok;
+        while (equal(statement_start, "(")) statement_start = statement_start->next;
         Node *target = expr();
+        statement_start = saved_start;
         if (is_update_op(tok)) {
             node = new_node(ND_STORE, tok);
             node->lhs = target;
@@ -2260,6 +2297,7 @@ Ast *parse(Token *t)
         fatal(QMSG_0437);
     }
     tok = t;
+    statement_start = NULL;
     cur_fn = NULL;
     visible = NULL;
     loop_depth = 0;

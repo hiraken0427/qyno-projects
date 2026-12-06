@@ -979,6 +979,14 @@ char qyno_message_0974[9] = "; value ";
 char qyno_message_0975[67] = "Cannot calculate the minimum, maximum, or mean of an empty array";
 char qyno_message_0976[55] = "An aggregate requires finite values";
 char qyno_message_0977[50] = "The aggregate result is out of range for its type";
+char qyno_message_0978[46] = "Unclosed math section; add a closing bracket";
+char qyno_message_0979[64] = "The math command requires an argument in braces";
+char qyno_message_0980[64] = "Expected a math symbol or group";
+char qyno_message_0981[37] = "Unknown math command";
+char qyno_message_0982[73] = "A math symbol can have one subscript and one superscript";
+char qyno_message_0983[52] = "Unclosed math group";
+char qyno_message_0984[55] = "Math expression is too long or too deeply nested";
+char qyno_message_0985[50] = "Invalid UTF-8 in a math expression";
 static const Message messages[] = {
     {qyno_message_0000, "\tInput | ", "\t入力 | "},
     {qyno_message_0001, "(Default is input name.exe for Windows, no extension for Linux) \n", "                       （既定は Windows 向けなら 入力名.exe、Linux 向けなら拡張子なし）\n"},
@@ -1958,6 +1966,14 @@ static const Message messages[] = {
     {qyno_message_0975, "Cannot calculate the minimum, maximum, or mean of an empty array", "空配列の最小値、最大値、平均は求められません"},
     {qyno_message_0976, "An aggregate requires finite values", "集計する値は有限である必要があります"},
     {qyno_message_0977, "The aggregate result is out of range for its type", "集計結果が戻り値の型の範囲外です"},
+    {qyno_message_0978, "Unclosed math section; add a closing bracket", "数式区間を閉じる ] がありません"},
+    {qyno_message_0979, "The math command requires an argument in braces", "数式コマンドの引数を中括弧で囲んでください"},
+    {qyno_message_0980, "Expected a math symbol or group", "数式の記号またはグループを指定してください"},
+    {qyno_message_0981, "Unknown math command", "未対応の数式コマンドです"},
+    {qyno_message_0982, "A math symbol can have one subscript and one superscript", "記号に指定できる下付きと上付きはそれぞれ一つです"},
+    {qyno_message_0983, "Unclosed math group", "数式のグループが閉じられていません"},
+    {qyno_message_0984, "Math expression is too long or too deeply nested", "数式が長すぎるか、入れ子が深すぎます"},
+    {qyno_message_0985, "Invalid UTF-8 in a math expression", "数式に不正な UTF-8 が含まれています"},
 };
 void messages_select(int japanese)
 {

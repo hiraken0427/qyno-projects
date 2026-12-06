@@ -300,6 +300,12 @@ Ast *load_program(const char *path, const char **roots, int root_count)
     standard_source("lib.random","model Random;\n\tprivate uint_64 a\n\tprivate uint_64 b\n\tprivate uint_64 c\n\tprivate uint_64 d\n\tvoid init(uint_64 seed=0);\n\t\tlib.random._seed(ref this,seed)\n");
     program->entry = load_module("", path, canonical, NULL);
     program->modules = modules;
+    for (module = modules; module != NULL; module = module->next) {
+        if (module->ast && module->ast->print_literals) {
+            select_source(module->source);
+            finish_print_literals(module->ast);
+        }
+    }
     /* 所有モジュールは Token.source に残す。リストだけを出力単位へ連結する。 */
     for (module = modules; module != NULL; module = module->next) {
         if (!module->ast) continue;
@@ -790,6 +796,13 @@ void validate_module_names(Ast *program)
         }
     }
     for (v = program->global_vars; v != NULL; v = v->next) validate_declaration(v->tok, NULL);
+}
+
+int is_standard_print(const Node *call)
+{
+    if (call->kind != ND_CALL || !call->call_stmt || call->var || !call->name) return 0;
+    Symbol symbol = scoped_symbol(call->tok->source->module, call->name, call->usings, NULL, call->tok);
+    return symbol.kind == SYM_BUILTIN && symbol.builtin == BI_IO_PRINT;
 }
 
 void resolve_module_name(Node *node)
