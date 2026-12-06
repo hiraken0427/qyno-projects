@@ -25,6 +25,18 @@ static void check_library_builtin(Node *node)
     if(b==BI_LIB_SIZE){
         if(!library_size_type(node->lhs->ty,seen,0))error_tok(node->tok,QMSG_0289,type_name(node->lhs->ty));
         node->ty=TY_I64;
+    }else if (builtin_is_aggregate(b)) {
+        Type input = node->lhs->ty;
+        if (!type_is_array(input) || !is_numeric(array_element(input)))
+            error_tok(node->lhs->tok, QMSG_0963, builtin_name(b));
+        Type element = array_element(input);
+        if (b == BI_LIB_MIN || b == BI_LIB_MAX) node->ty = element;
+        else if (b == BI_LIB_MEAN)
+            node->ty = element == TY_QUAD || (type_is_integer(element) && integer_width(element) >= 64)
+                ? TY_QUAD : TY_DOUBLE;
+        else if (type_is_integer(element))
+            node->ty = integer_type(integer_width(element) <= 32 ? 64 : 128, integer_unsigned(element));
+        else node->ty = element == TY_QUAD ? TY_QUAD : TY_DOUBLE;
     }else if(b==BI_LIB_LENGTH){
         Type t=node->lhs->ty;
         if(!type_is_text(t)&&!type_is_array(t)&&!is_numeric(t))error_tok(node->tok,QMSG_0285,type_name(t));

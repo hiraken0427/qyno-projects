@@ -962,6 +962,23 @@ char qyno_message_0957[20] = "; data line ";
 char qyno_message_0958[10] = ", column ";
 char qyno_message_0959[17] = "; record ";
 char qyno_message_0960[20] = ", field ";
+char qyno_message_0961[72] = "Choose a supported scalar type for column(type=...)";
+char qyno_message_0962[96] = "Specify a column name or index, followed by type= and missing= as needed";
+char qyno_message_0963[74] = "lib.%s requires a one-dimensional integer or real array";
+char qyno_message_0964[22] = "Column name or index";
+char qyno_message_0965[75] = "Table missing must be \"error\" or \"skip\"";
+char qyno_message_0966[43] = "Table column name was not found";
+char qyno_message_0967[70] = "Table column name is ambiguous; specify its index";
+char qyno_message_0968[37] = "Table column index is out of range";
+char qyno_message_0969[37] = "Table cell is missing";
+char qyno_message_0970[52] = "Table cell cannot be converted";
+char qyno_message_0971[46] = "Table cell is out of range for its type";
+char qyno_message_0972[15] = "; column name ";
+char qyno_message_0973[8] = "; type ";
+char qyno_message_0974[9] = "; value ";
+char qyno_message_0975[67] = "Cannot calculate the minimum, maximum, or mean of an empty array";
+char qyno_message_0976[55] = "An aggregate requires finite values";
+char qyno_message_0977[50] = "The aggregate result is out of range for its type";
 static const Message messages[] = {
     {qyno_message_0000, "\tInput | ", "\t入力 | "},
     {qyno_message_0001, "(Default is input name.exe for Windows, no extension for Linux) \n", "                       （既定は Windows 向けなら 入力名.exe、Linux 向けなら拡張子なし）\n"},
@@ -1924,6 +1941,23 @@ static const Message messages[] = {
     {qyno_message_0958, ", column ", "、列 "},
     {qyno_message_0959, "; record ", "、レコード "},
     {qyno_message_0960, ", field ", "、フィールド "},
+    {qyno_message_0961, "Choose a supported scalar type for column(type=...)", "column の type= には対応する基本型を指定してください"},
+    {qyno_message_0962, "Specify a column name or index, followed by type= and missing= as needed", "列名か添字を指定し、必要に応じて type= と missing= を指定してください"},
+    {qyno_message_0963, "lib.%s requires a one-dimensional integer or real array", "lib.%s には整数か小数の一次元配列を指定してください"},
+    {qyno_message_0964, "Column name or index", "列名または添字"},
+    {qyno_message_0965, "Table missing must be \"error\" or \"skip\"", "表の missing には \"error\" または \"skip\" を指定してください"},
+    {qyno_message_0966, "Table column name was not found", "指定した列名が表にありません"},
+    {qyno_message_0967, "Table column name is ambiguous; specify its index", "同名の列が複数あります。添字で指定してください"},
+    {qyno_message_0968, "Table column index is out of range", "表の列の添字が範囲外です"},
+    {qyno_message_0969, "Table cell is missing", "表のセルに値がありません"},
+    {qyno_message_0970, "Table cell cannot be converted", "表のセルを指定の型に変換できません"},
+    {qyno_message_0971, "Table cell is out of range for its type", "表のセルが指定の型の範囲外です"},
+    {qyno_message_0972, "; column name ", "、列名 "},
+    {qyno_message_0973, "; type ", "、型 "},
+    {qyno_message_0974, "; value ", "、値 "},
+    {qyno_message_0975, "Cannot calculate the minimum, maximum, or mean of an empty array", "空配列の最小値、最大値、平均は求められません"},
+    {qyno_message_0976, "An aggregate requires finite values", "集計する値は有限である必要があります"},
+    {qyno_message_0977, "The aggregate result is out of range for its type", "集計結果が戻り値の型の範囲外です"},
 };
 void messages_select(int japanese)
 {

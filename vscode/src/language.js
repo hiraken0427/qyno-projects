@@ -129,7 +129,7 @@ function environment(project, line, character, headerEnvironments = new Map()) {
 function snippetCall(symbol, name = symbol.name) {
     if (symbol.builtin && /^complex(?:_(?:64|128))?$/.test(symbol.path)) return `${name}(real=\${1:0.0}, imag=\${2:0.0})`;
     // Call snippets use the argument names alone, without declaration dimensions.
-    const params=symbol.builtin && /^(?:(?:(?:unsigned )?int|uint)(?:_(?:8|16|32|64|128))?|str|complex(?:_(?:64|128))?)$/.test(symbol.path) ? symbol.params.filter(p=>!p.optional) : symbol.params;
+    const params=symbol.tableColumn || symbol.builtin && /^(?:(?:(?:unsigned )?int|uint)(?:_(?:8|16|32|64|128))?|str|complex(?:_(?:64|128))?)$/.test(symbol.path) ? symbol.params.filter(p=>!p.optional) : symbol.params;
     return `${name}(${params.map((p, i) => `${p.ref ? p.view ? 'view ' : 'ref ' : ''}\${${i + 1}:${p.placeholder || p.default || p.name}}`).join(', ')})`;
 }
 function completion(symbol, label = symbol.name) {
@@ -299,7 +299,23 @@ function receiverSymbol(env, text, includePrivate = false) {
             }else if(token.value==='('){
                 const end=closing(tokens,i);if(end<0 || !['function','model','enum'].includes(symbol.kind)&&!callableOf(symbol))break;
                 if(symbol.kind!=='function'&&callableOf(symbol))symbol={...callableOf(symbol),name:symbol.name};
-                if(symbol.collectionQuery){
+                if (symbol.tableColumn) {
+                    const args = split(tokens.slice(i + 1, end));
+                    const type = args.find(part => part[0]?.value === 'type' && part[1]?.value === '=')?.slice(2)
+                        .map(token => token.value).join(' ');
+                    symbol = {...valueOf(symbol), type: type || 'str'};
+                } else if (symbol.aggregate) {
+                    const part = split(tokens.slice(i + 1, end))[0];
+                    const input = part?.length && receiverSymbol(env, text.slice(part[0].start, part.at(-1).end), includePrivate);
+                    let type = input?.rank === 1 ? input.type : 'auto';
+                    const integer = integerShape(type);
+                    if (type !== 'auto' && symbol.aggregate === 'mean')
+                        type = type === 'quadruple' || integer?.width >= 64 ? 'quadruple' : 'double';
+                    else if (type !== 'auto' && symbol.aggregate === 'sum')
+                        type = integer ? (integer.unsigned ? 'uint_' : 'int_') + (integer.width <= 32 ? 64 : 128)
+                                       : type === 'quadruple' ? 'quadruple' : 'double';
+                    symbol = {...valueOf(symbol), type};
+                } else if(symbol.collectionQuery){
                     const argumentsText=text.slice(tokens[i].end,tokens[end].start),part=split(lexLine(argumentsText))[0];
                     const first=part?.length&&receiverSymbol(env,argumentsText.slice(part[0].start,part.at(-1).end),includePrivate);
                     symbol=first?{...first,kind:'variable',readonly:false}:valueOf(symbol);
@@ -403,7 +419,7 @@ function complete(project, line, character) {
         const enumeration=enumContext(project,env,line,character,text);
         if(enumeration)for(const member of enumeration.members)if(!env.names.has(member.name))items.push(completion(member));
         for(const symbol of STANDARD) if(symbol.path.includes('.') && env.names.get(symbol.name)?.path!==symbol.path) items.push(completion(symbol,symbol.path));
-        for (const keyword of KEYWORD_COMPLETIONS) if (!env.names.has(keyword)) items.push({ label: keyword, kind: TYPES.has(keyword) ? 'type' : 'keyword', insertText: keyword, detail: 'QYNO 0.30.15' });
+        for (const keyword of KEYWORD_COMPLETIONS) if (!env.names.has(keyword)) items.push({ label: keyword, kind: TYPES.has(keyword) ? 'type' : 'keyword', insertText: keyword, detail: 'QYNO 0.30.16' });
         if (/^\s*for\s*\(?\s*(?:[A-Za-z_]\w*\s*,\s*)?(?:ref\s+)?[A-Za-z_]\w*\s+$/.test(before))
             items.unshift({label:'in',kind:'keyword',insertText:'in ',detail:'配列を走査'});
     }
@@ -493,7 +509,7 @@ function signature(project, line, character, call = callAt(project.model, line, 
     let symbol = env.resolve(call.path) || env.names.get(call.path) || receiverSymbol(env, call.path);
     if (!symbol && call.path.includes('.')) {
         const last = call.path.split('.').at(-1);
-        if (properties[last]?.kind === 'function')
+        if (properties[last]?.kind === 'function' || last === 'column')
             symbol = receiverMembers(project, env, call.path.slice(0, -last.length)).find(s => s.name === last);
     }
     if(symbol?.kind!=='function'&&callableOf(symbol))symbol={...callableOf(symbol),expression:symbol.expression,name:symbol.name};

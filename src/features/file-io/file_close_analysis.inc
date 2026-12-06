@@ -544,6 +544,8 @@ static FcMap *fc_eval(FcContext *ctx, FcState *s, Node *n)
                 if (n->val == BI_CSV_PARSE || n->val == BI_TSV_PARSE ||
                     n->val == BI_CSV_FORMAT || n->val == BI_TSV_FORMAT)
                     codes = 1u << ERROR_IO_OUT_OF_RANGE;
+                if (n->val == BI_TABLE_COLUMN)
+                    codes = (1u << ERROR_IO_NOT_FOUND) | (1u << ERROR_IO_OUT_OF_RANGE);
                 codes |= FC_IO_INVALID_DATA;
             }
             fc_error(ctx, s, n, codes);

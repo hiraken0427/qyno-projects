@@ -6,7 +6,7 @@
   ],
   "patterns": [
     {
-      "match": "\\b(lib)\\.(filter|count|any|all)(?=\\s*\\()",
+      "match": "\\b(lib)\\.(filter|count|any|all|sum|min|max|mean)(?=\\s*\\()",
       "captures": {
         "1": {
           "name": "entity.name.namespace.qyno"

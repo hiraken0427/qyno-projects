@@ -1,45 +1,30 @@
 /* Run the freestanding table engine with the same ABI on both OS targets. */
 static int table_engine_label, table_error_label;
 
-static void gen_table_engine_runtime(void)
-{
-    int frame = ((int)sizeof(WideRequest) + 15) & ~15;
-    rt_enter(table_engine_label, frame / 8);
-    for (int i = 0; i < frame; i += 8) x64_store_imm(RBP, -frame + i, 0);
-    x64_store_imm(RBP, -frame + (int)offsetof(WideRequest, op), W_TABLE);
-    x64_store(RBP, -frame + (int)offsetof(WideRequest, input), RDI);
-    /* The shared C engine uses the same stack probe as other wide calls. */
-    for (int i = 0; i < 16; i++) {
-        x64_sub_imm(RSP, 4096);
-        x64_store_imm(RSP, 0, 0);
-    }
-    x64_add_imm(RSP, 65536);
-    x64_and_imm(RSP, -16);
-    x64_lea(RDI, RBP, -frame);
-    x64_call(wide_engine_label);
-    rt_leave();
-}
-
 static void gen_table_error_runtime(void)
 {
     const char *messages[] = {
         NULL, QMSG_0948, QMSG_0949, QMSG_0950, QMSG_0951, QMSG_0952,
-        QMSG_0953, QMSG_0954, QMSG_0955, QMSG_0956
+        QMSG_0953, QMSG_0954, QMSG_0955, QMSG_0956, QMSG_0966, QMSG_0967,
+        QMSG_0968, QMSG_0969, QMSG_0970, QMSG_0971, QMSG_0965
     };
     const char *positions[] = {QMSG_0957, QMSG_0958, QMSG_0959, QMSG_0960};
+    const char *values[] = {QMSG_0972, QMSG_0973, QMSG_0974};
     int message = rt_label("table.error.message");
     rt_enter(table_error_label, 2);
     rt_save(1, RDI);
     rt_set(2, ERROR_IO_INVALID_DATA);
     x64_load(RCX, RDI, (int)offsetof(TableRequest, status));
-    for (int status = TABLE_BAD_UTF8; status <= TABLE_BAD_LIMIT; status++) {
+    for (int status = TABLE_BAD_UTF8; status <= TABLE_MISSING_MODE; status++) {
         int next = rt_label("table.error.next");
         rt_cmp(RCX, status);
         x64_jcc(CC_NZ, next);
         const char *detail = messages[status];
         x64_lea_data(RAX, prog_add_str(prog, detail, strlen(detail)));
-        if ((status >= TABLE_BYTE_LIMIT && status <= TABLE_CELL_LIMIT) || status == TABLE_BAD_LIMIT)
+        if ((status >= TABLE_BYTE_LIMIT && status <= TABLE_CELL_LIMIT) ||
+            status == TABLE_BAD_LIMIT || status == TABLE_COLUMN_RANGE || status == TABLE_VALUE_RANGE)
             rt_set(2, ERROR_IO_OUT_OF_RANGE);
+        else if (status == TABLE_COLUMN_NOT_FOUND) rt_set(2, ERROR_IO_NOT_FOUND);
         x64_jmp(message);
         x64_bind(next);
     }
@@ -49,6 +34,10 @@ static void gen_table_error_runtime(void)
     for (int i = 0; i < 4; i++) {
         x64_lea_data(RAX, prog_add_str(prog, positions[i], strlen(positions[i])));
         x64_store(RDI, (int)offsetof(TableRequest, position_names) + i * 8, RAX);
+    }
+    for (int i = 0; i < 3; i++) {
+        x64_lea_data(RAX, prog_add_str(prog, values[i], strlen(values[i])));
+        x64_store(RDI, (int)offsetof(TableRequest, value_names) + i * 8, RAX);
     }
     x64_mov_imm(RDI, TABLE_MESSAGE_BYTES);
     x64_call(alloc_label);
@@ -69,6 +58,22 @@ static void gen_table_error_runtime(void)
         x64_store(RAX, (8 + i) * 8, RDX);
     }
     rt_leave();
+}
+
+static void gen_table_fill(int request, int fail)
+{
+    for (int phase = 0; phase < 2; phase++) {
+        x64_lea(RDI, RBP, request);
+        x64_call(table_engine_label);
+        x64_load(RAX, RBP, request + (int)offsetof(TableRequest, status));
+        x64_test(RAX, RAX);
+        x64_jcc(CC_NZ, fail);
+        if (!phase) {
+            x64_load(RDI, RBP, request + (int)offsetof(TableRequest, size));
+            x64_call(alloc_label);
+            x64_store(RBP, request + (int)offsetof(TableRequest, storage), RAX);
+        }
+    }
 }
 
 static void gen_table_entry(Builtin builtin)
@@ -128,18 +133,7 @@ static void gen_table_entry(Builtin builtin)
         x64_load(RAX, RBP, 16);
         x64_store(RBP, TABLE_OFFSET(bom), RAX);
     }
-    for (int phase = 0; phase < 2; phase++) {
-        x64_lea(RDI, RBP, request);
-        x64_call(table_engine_label);
-        x64_load(RAX, RBP, TABLE_OFFSET(status));
-        x64_test(RAX, RAX);
-        x64_jcc(CC_NZ, fail);
-        if (!phase) {
-            x64_load(RDI, RBP, TABLE_OFFSET(size));
-            x64_call(alloc_label);
-            x64_store(RBP, TABLE_OFFSET(storage), RAX);
-        }
-    }
+    gen_table_fill(request, fail);
     if (write) {
         bulk_open(1, "w");
         rt_save(2, RAX);
@@ -162,12 +156,39 @@ static void gen_table_entry(Builtin builtin)
 #undef TABLE_OFFSET
 }
 
+static void gen_table_column_runtime(void)
+{
+    int frame = ((int)sizeof(TableRequest) + 15) & ~15;
+    int request = -frame, fail = rt_label("table.column.failed");
+    const int offsets[] = {
+        offsetof(TableRequest, table), offsetof(TableRequest, column_key),
+        offsetof(TableRequest, missing), offsetof(TableRequest, named),
+        offsetof(TableRequest, column_type), offsetof(TableRequest, target),
+        offsetof(TableRequest, type_name)
+    };
+    rt_enter(file_labels[BI_TABLE_COLUMN - BI_FILE_OPEN], frame / 8);
+    for (int i = request; i < 0; i += 8) x64_store_imm(RBP, i, 0);
+    x64_store_imm(RBP, request + (int)offsetof(TableRequest, operation), TABLE_COLUMN);
+    for (int i = 0; i < 7; i++) {
+        x64_load(RAX, RBP, 64 - i * 8);
+        x64_store(RBP, request + offsets[i], RAX);
+    }
+    gen_table_fill(request, fail);
+    x64_load(RAX, RBP, request + (int)offsetof(TableRequest, storage));
+    rt_leave();
+    x64_bind(fail);
+    x64_lea(RDI, RBP, request);
+    x64_call(table_error_label);
+    rt_leave();
+}
+
 static void gen_table_runtime(void)
 {
     table_engine_label = rt_label("table.engine");
     table_error_label = rt_label("table.error");
-    gen_table_engine_runtime();
+    gen_wide_request_runtime(table_engine_label, W_TABLE);
     gen_table_error_runtime();
     for (int builtin = BI_CSV_READ; builtin <= BI_TSV_WRITE; builtin++)
         gen_table_entry((Builtin)builtin);
+    gen_table_column_runtime();
 }

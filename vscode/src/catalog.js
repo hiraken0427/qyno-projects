@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.30.15. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.30.16. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -45,10 +45,18 @@ const RANDOM_FUNCTIONS = [
 const RANDOM_GENERATOR={name:'Random',path:'lib.random.Random',type:'lib.random.Random',kind:'model',builtin:true,
     initializer:{...callable('init','void',[{name:'seed',type:'uint_64',defaultText:'0',optional:true}],'固定シード。省略時0。'),initializer:true,visibility:'public'},
     members:RANDOM_FUNCTIONS.map(fn=>({...fn,path:'lib.random.Random.'+fn.name,visibility:'public',readonly:false}))};
+const TABLE_COLUMN = {
+    ...callable('io.Table.column', 'str', [
+        {name:'column', type:'str / int_64', placeholder:'"name"'},
+        {name:'type', type:'type', optional:true, defaultText:'str'},
+        {name:'missing', type:'str', optional:true, defaultText:'"error"'}
+    ], '列を値の配列として返す。missing="skip" は空欄を除く。'),
+    rank:1, readonly:true, visibility:'public', namedOptions:true, tableColumn:true
+};
 const TABLE = { name: 'Table', path: 'io.Table', type: 'io.Table', kind: 'model', builtin: true,
-    members: [['header', 1], ['rows', 2]].map(([name, rank]) => ({
+    members: [...[['header', 1], ['rows', 2]].map(([name, rank]) => ({
         name, type: 'str', rank, kind: 'field', visibility: 'public', builtin: true
-    }))
+    })), TABLE_COLUMN]
 };
 const TABLE_FUNCTIONS = ['io.csv', 'io.tsv'].flatMap(ns => {
     const path = { name: 'path', type: 'str' };
@@ -111,6 +119,11 @@ const STANDARD = [
     callable('time.format_duration', "str", [{"name": "seconds", "type": "quadruple"}, {"name": "digits", "type": "int", "optional": true, "default": "3"}], "[-][Dd ]HH:MM:SSの形式で期間を表示。digitsは0〜9。"),
     ...['NANOSECOND','MICROSECOND','MILLISECOND','SECOND','MINUTE','HOUR','DAY','WEEK'].map(name=>({name,path:'time.'+name,type:'quadruple',kind:'constant',readonly:true,builtin:true,documentation:'秒単位の時間定数'})),
     IO_ERROR_CODE, IO_ERROR, TABLE, ...TABLE_FUNCTIONS,
+    ...['sum', 'min', 'max', 'mean'].map(name => ({
+        ...callable('lib.' + name, 'auto', [{name:'values', type:'number', rank:1}],
+            {sum:'配列の合計を求める。',min:'配列の最小値を返す。',max:'配列の最大値を返す。',mean:'配列の算術平均を求める。'}[name]),
+        aggregate:name
+    })),
     ...['complex','complex_64','complex_128'].map(type=>callable(type,type,[{name:'real',type:type==='complex_128'?'double':'float',optional:true,defaultText:'0.0'},{name:'imag',type:type==='complex_128'?'double':'float',optional:true,defaultText:'0.0'}], '複素数を構築します。complexはcomplex_64の別名。real / imagは実数、値1個なら実数または複素数から変換できます。i4.0 / 4.0iも使用できます。')),
 
     ...INTEGER_TYPES.map(type => callable(type, type, [{name:'value',type:'integer / half / float / double / quadruple / str'},{name:'base',type:'int',optional:true,defaultText:'0'}], 'intとuintはそれぞれ符号付きと符号なしの32bit型です。範囲を検査して整数型へ変換します。strの変換にはbase=0/2/8/10/16を指定できます。')),

@@ -283,6 +283,8 @@ static void format_table(TableRequest *q)
     q->size += sizeof(TableString);
 }
 
+#include "column_runtime.inc"
+
 static void message_text(TableString *out, const unsigned char *text, uint64_t length)
 {
     for (uint64_t i = 0; i < length && out->length < TABLE_MESSAGE_BYTES - sizeof(TableString); i++)
@@ -302,6 +304,31 @@ static void message_position(TableString *out, const TableString *name, uint64_t
     message_text(out, digits + start, sizeof(digits) - start);
 }
 
+static void message_value(TableString *out, const TableString *name, const TableString *value)
+{
+    static const unsigned char quote = '"';
+    if (!value) return;
+    message_text(out, name->bytes, name->length);
+    message_text(out, &quote, 1);
+    uint64_t i = 0;
+    while (i < value->length && i < 64) {
+        unsigned char c = value->bytes[i];
+        unsigned width = grapheme_utf8_width(value->bytes + i, value->length - i);
+        if (c < 32 || c == 127 || !width) {
+            static const unsigned char hex[] = "0123456789abcdef";
+            unsigned char escaped[] = {'\\','x',hex[c >> 4],hex[c & 15]};
+            message_text(out, escaped, sizeof(escaped));
+            i++;
+        } else {
+            if (c == '"' || c == '\\') message_text(out, (const unsigned char *)"\\", 1);
+            message_text(out, value->bytes + i, width);
+            i += width;
+        }
+    }
+    if (i < value->length) message_text(out, (const unsigned char *)"...", 3);
+    message_text(out, &quote, 1);
+}
+
 /* Null storage measures and validates. The next pass fills the allocation. */
 static void table_execute(TableRequest *q)
 {
@@ -314,9 +341,13 @@ static void table_execute(TableRequest *q)
         message_position(out, q->position_names[1], q->data_column);
         message_position(out, q->position_names[2], q->record);
         message_position(out, q->position_names[3], q->field);
+        message_value(out, q->value_names[0], q->column_name);
+        message_value(out, q->value_names[1], q->type_name);
+        message_value(out, q->value_names[2], q->cell);
         return;
     }
     q->data_line = q->data_column = q->record = q->field = 0;
-    if (q->operation == TABLE_PARSE) parse_table(q);
+    if (q->operation == TABLE_COLUMN) select_column(q);
+    else if (q->operation == TABLE_PARSE) parse_table(q);
     else format_table(q);
 }

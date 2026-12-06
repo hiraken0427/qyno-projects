@@ -1,3 +1,5 @@
+#include "../features/numeric/aggregate_codegen.inc"
+
 typedef struct SizeCode SizeCode;
 struct SizeCode { SizeCode *next;Type ty;int label; };
 static SizeCode *size_codes,*size_codes_tail;
@@ -14,6 +16,7 @@ static int library_size_label(Type ty)
 static void gen_library_builtin(Node *node)
 {
     Type ty=node->lhs->ty;
+    if (builtin_is_aggregate((int)node->val)) { gen_aggregate_builtin(node); return; }
     if(node->val==BI_LIB_SIZE){
         gen_expr(node->lhs);collection_context(node->tok);x64_call(library_size_label(ty));return;
     }

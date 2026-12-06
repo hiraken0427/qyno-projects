@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.30.15"
+#define QYC_VERSION "0.30.16"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -214,7 +214,7 @@ typedef enum {
 #define RANDOM_API(id,name,ty,op) BI_RANDOM_##id,
 #include "../src/features/random/random_api.def"
 #undef RANDOM_API
-    BI_LIB_SIZE, BI_LIB_LENGTH,
+    BI_LIB_SIZE, BI_LIB_LENGTH, BI_LIB_SUM, BI_LIB_MIN, BI_LIB_MAX, BI_LIB_MEAN,
     BI_PATH_JOIN, BI_PATH_BASENAME, BI_PATH_DIRNAME, BI_PATH_EXTENSION,
     BI_PATH_STEM, BI_PATH_IS_ABSOLUTE, BI_PATH_IS_RELATIVE,
     BI_PATH_NORMALIZE, BI_PATH_WITH_EXTENSION,
@@ -236,7 +236,7 @@ typedef enum {
     BI_FILE_READ_TEXT, BI_FILE_WRITE_TEXT, BI_FILE_APPEND_TEXT, BI_FILE_READ_LINES, BI_FILE_WRITE_LINES,
     BI_FILE_REMOVE, BI_FILE_COPY, BI_FILE_MOVE, BI_PATH_INFO,
     BI_CSV_READ, BI_CSV_PARSE, BI_CSV_FORMAT, BI_CSV_WRITE,
-    BI_TSV_READ, BI_TSV_PARSE, BI_TSV_FORMAT, BI_TSV_WRITE,
+    BI_TSV_READ, BI_TSV_PARSE, BI_TSV_FORMAT, BI_TSV_WRITE, BI_TABLE_COLUMN,
     BI_COUNT
 } Builtin;
 
@@ -248,6 +248,7 @@ int builtin_is_time(int b);
 int builtin_is_directory(int b);
 int builtin_is_file_async(int b);
 int builtin_returns_fresh_table(const Node *node);
+int builtin_is_aggregate(int b);
 int builtin_is_random(int b);
 int random_builtin_find(const char *name,int length);
 Type random_return_type(int b);
@@ -256,7 +257,7 @@ int builtin_may_raise(int b);
 int builtin_node_may_raise(Node *n);
 /* Tagged common error codes; nominal io/task enums keep their own values. */
 enum { ERROR_DOMAIN_IO, ERROR_DOMAIN_TASK };
-enum { ERROR_IO_OUT_OF_RANGE = 13, ERROR_IO_INVALID_DATA = 17 };
+enum { ERROR_IO_NOT_FOUND = 1, ERROR_IO_OUT_OF_RANGE = 13, ERROR_IO_INVALID_DATA = 17 };
 enum { ERROR_CODE_SHIFT=16, ERROR_CODE_MASK=65535, ERROR_DOMAIN_SLOT=56,
        ERROR_TASK_CANCELLED=(ERROR_DOMAIN_TASK<<ERROR_CODE_SHIFT)|1 };
 int error_code_domain(Type ty);

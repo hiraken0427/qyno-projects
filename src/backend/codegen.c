@@ -6635,6 +6635,7 @@ static void codegen_pass(Ast *ast, Program *out_prog, FILE *out_text, Target out
     gen_round_integer(BI_FLOOR, 0);
     gen_round_integer(BI_FLOOR, 1);
     gen_wide_runtime();
+    gen_aggregate_runtime();
     gen_presentation_runtime();
     gen_complex_runtime();
     gen_input_routines();

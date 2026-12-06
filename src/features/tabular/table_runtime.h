@@ -3,13 +3,16 @@
 
 #include <stdint.h>
 
-enum { TABLE_PARSE, TABLE_FORMAT, TABLE_MESSAGE };
+enum { TABLE_PARSE, TABLE_FORMAT, TABLE_MESSAGE, TABLE_COLUMN };
 enum {
     TABLE_OK, TABLE_BAD_UTF8, TABLE_BAD_QUOTE, TABLE_OPEN_QUOTE,
     TABLE_COLUMN_COUNT, TABLE_BYTE_LIMIT, TABLE_ROW_LIMIT, TABLE_CELL_LIMIT,
-    TABLE_BAD_NEWLINE, TABLE_BAD_LIMIT
+    TABLE_BAD_NEWLINE, TABLE_BAD_LIMIT, TABLE_COLUMN_NOT_FOUND, TABLE_COLUMN_AMBIGUOUS,
+    TABLE_COLUMN_RANGE, TABLE_MISSING_VALUE, TABLE_INVALID_VALUE, TABLE_VALUE_RANGE,
+    TABLE_MISSING_MODE
 };
 
+enum { TABLE_STR, TABLE_CHAR = 1, TABLE_BOOL = 2 };
 #define TABLE_DEFAULT_BYTES INT64_C(67108864)
 #define TABLE_MAX_BYTES (INT64_MAX - 32)
 #define TABLE_MESSAGE_BYTES 512
@@ -39,6 +42,9 @@ typedef struct {
     uint64_t size, records, width;
     uint64_t status, data_line, data_column, record, field;
     const TableString *detail, *position_names[4];
+    uint64_t column_key, named, column_type;
+    int64_t target;
+    const TableString *missing, *type_name, *column_name, *cell, *value_names[3];
 } TableRequest;
 
 #endif

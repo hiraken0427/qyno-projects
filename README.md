@@ -1,4 +1,4 @@
-# QYNO 0.30.15
+# QYNO 0.30.16
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -49,6 +49,8 @@ make clean
 modulesはモジュールの登録と名前解決、i18nは英日表示、utilsは共通処理である。共有ヘッダーはinclude、生成済みのコードとデータはgenerated、Visual Studio Code拡張機能はvscodeに置く。binとbuildはビルド時に作成する。
 
 ## 新機能
+
+0.30.16では、`io.Table.column` で列を型付き配列として取り出せる。配列の合計、最小値、最大値、平均を求める関数を `lib` に追加した。
 
 0.30.15では、標準モジュールの `io.csv` と `io.tsv` を追加した。CSVとTSVを共通の表として読み書きできる。
 
@@ -682,6 +684,26 @@ int main();
 `read` と `parse` の上限は既定で64 MiBであり、`max_bytes` で指定できる。表の上限は見出しを含めて1048576レコード、4194304セルである。`write` は出力先を上書きし、書き込んだバイト数を返す。`write` と `format` は既定でLF・BOMなしとし、`newline` と `bom` で指定できる。
 
 引用符の誤り、列数の不一致、不正なUTF-8は `io.ErrorCode.invalid_data` となる。`io.Error` の `data_line` と `data_column` は入力位置、`record` と `field` は表の位置を表す。値は1から数え、位置のない項目は0となる。
+
+### 列の型変換と集計
+
+`table.column` には列名か0始まりの添字を指定する。同名の列がある場合は添字で指定する。`type` の既定値は `str` であり、整数、小数、真偽値、一書記素にも変換できる。整数は10進表記とし、数値と真偽値は前後の空白を除いて変換する。
+
+```text
+int main();
+	auto table = io.tsv.read("measurements.tsv")
+	auto values = table.column("temperature", type=double, missing="skip")
+	io.print("有効 {values.length} 件、欠損 {table.rows.length - values.length} 件")
+	if values.length > 0;
+		io.print("最小 {lib.min(values):.2}、最大 {lib.max(values):.2}、平均 {lib.mean(values):.2}")
+	return 0
+```
+
+空欄は既定でエラーである。`missing="skip"` を指定すると空欄を除外し、残った値を元の順序で返す。数値と真偽値では空白だけのセルも欠損として扱う。変換エラーは `try` と `case` で捕捉できる。エラーの `record` は見出しを含むレコード番号、`field` は列番号である。
+
+`lib.sum` は整数の符号を保ち、32bit以下は64bit、64bit以上は128bitで結果を返す。小数は `double` または `quadruple` で返す。`lib.min` と `lib.max` は要素型と同じ型を返す。`lib.mean` は通常 `double`、64bit以上の整数と `quadruple` の配列では `quadruple` を返す。
+
+空配列の合計は0である。最小値、最大値、平均に空配列を渡すと実行時エラーになる。非有限値を含む配列や、集計結果が戻り値の型の範囲を超える場合も実行時エラーとなる。
 
 ## 開発状況
 

@@ -580,6 +580,9 @@ static void call_args(Node *node)
 {
     Node head;
     Node *cur;
+    const char *member = node->name ? strrchr(node->name, '.') : NULL;
+    int column = (node->kind == ND_MODEL_METHOD && equal(node->tok, "column")) ||
+                 (node->kind == ND_CALL && member && strcmp(member + 1, "column") == 0);
 
     memset(&head, 0, sizeof(head));
     cur = &head;
@@ -592,7 +595,13 @@ static void call_args(Node *node)
                 tok = tok->next->next;
             }
             mark = tok;
-            if (consume("ref") || consume("view")) {
+            if (name && equal(name, "type") && column) {
+                Type type = standard_type_name(tok);
+                if (type == TY_NONE) error_tok(tok, QMSG_0961);
+                arg = new_num(type, tok);
+                if (equal(tok, "unsigned")) tok = tok->next;
+                tok = tok->next;
+            } else if (consume("ref") || consume("view")) {
                 arg = new_node(ND_REFARG, mark);
                 arg->arg_view = equal(mark, "view");
                 arg->lhs = expr();

@@ -38,6 +38,7 @@ static const BuiltinInfo builtins[BI_COUNT] = {
 #include "../features/random/random_api.def"
 #undef RANDOM_API
     { "lib", "size" }, { "lib", "length" },
+    { "lib", "sum" }, { "lib", "min" }, { "lib", "max" }, { "lib", "mean" },
     { "io.path", "join" }, { "io.path", "basename" },
     { "io.path", "dirname" }, { "io.path", "extension" },
     { "io.path", "stem" }, { "io.path", "is_absolute" },
@@ -66,7 +67,8 @@ static const BuiltinInfo builtins[BI_COUNT] = {
     { "io.file", "append_text" }, { "io.file", "read_lines" }, { "io.file", "write_lines" },
     { "io.file", "remove" }, { "io.file", "copy" }, { "io.file", "move" }, { "io.path", "info" },
     { "io.csv", "read" }, { "io.csv", "parse" }, { "io.csv", "format" }, { "io.csv", "write" },
-    { "io.tsv", "read" }, { "io.tsv", "parse" }, { "io.tsv", "format" }, { "io.tsv", "write" }
+    { "io.tsv", "read" }, { "io.tsv", "parse" }, { "io.tsv", "format" }, { "io.tsv", "write" },
+    { "io.Table", "column" }
 };
 
 static int token_is(Token *t, const char *s)
@@ -125,6 +127,7 @@ int builtin_returns_fresh_table(const Node *node)
         (node->val == BI_CSV_READ || node->val == BI_CSV_PARSE ||
          node->val == BI_TSV_READ || node->val == BI_TSV_PARSE);
 }
+int builtin_is_aggregate(int b){return b>=BI_LIB_SUM&&b<=BI_LIB_MEAN;}
 int builtin_is_random(int b){return b>=BI_RANDOM_INT8&&b<=BI_RANDOM_INIT;}
 int random_builtin_find(const char *name, int length)
 {

@@ -59,3 +59,85 @@ static void check_table_builtin(Node *node)
     }
     node->ty = input ? table : path ? TY_I64 : TY_STR;
 }
+
+static Node *table_metadata(Node *call, long long number, const char *text)
+{
+    Node *arg = calloc(1, sizeof(*arg));
+    if (!arg) fatal(QMSG_0437);
+    arg->tok = call->tok;
+    if (text) {
+        arg->kind = ND_STRLIT;
+        arg->ty = TY_STR;
+        arg->str = (char *)text;
+        arg->str_len = (int)strlen(text);
+    } else {
+        arg->kind = ND_NUM;
+        arg->ty = TY_I64;
+        arg->val = number;
+    }
+    return arg;
+}
+
+static int check_table_method(Node *node)
+{
+    if (strcmp(node->name, "column") != 0 ||
+        node->lhs->ty != standard_type(cur_ast, "io", "Table")) return 0;
+    Type output = TY_STR;
+    Node *table = node->lhs, *key = node->rhs, *arg, *missing = NULL, *target = NULL;
+    if (!key || key->arg_name || node->nargs > 3) error_tok(node->tok, QMSG_0962);
+    if (key->kind == ND_REFARG) error_tok(key->tok, QMSG_0842);
+    for (arg = key->next; arg; arg = arg->next) {
+        Token *name = arg->arg_name;
+        Node **option;
+        if (!name) error_tok(arg->tok, QMSG_0962);
+        if (same_name(name->loc, name->len, "type", 4)) option = &target;
+        else if (same_name(name->loc, name->len, "missing", 7)) option = &missing;
+        else error_tok(name, QMSG_0934, name->len, name->loc);
+        if (*option) error_tok(name, QMSG_0935, name->len, name->loc);
+        *option = arg;
+    }
+    if (target) {
+        if (target->kind != ND_NUM) error_tok(target->tok, QMSG_0961);
+        output = (Type)target->val;
+        if (!type_is_text(output) && output != TY_BOOL && !is_numeric(output))
+            error_tok(target->tok, QMSG_0961);
+    }
+    if (!missing) missing = table_metadata(node, 0, "error");
+    key->next = missing->next = NULL;
+    check_expr(key);
+    int named = type_is_text(key->ty);
+    if (!named) {
+        if (!type_is_integer(key->ty)) error_tok(key->tok, QMSG_0964);
+        key = coerce(key, TY_I64, key->tok, QMSG_0964);
+    }
+    check_expected(missing, TY_STR);
+    missing = coerce(missing, TY_STR, missing->tok, QMSG_0965);
+    if (is_const_expr(missing)) {
+        Value value = eval_const(missing);
+        if (!((value.len == 4 && memcmp(value.s, "skip", 4) == 0) ||
+              (value.len == 5 && memcmp(value.s, "error", 5) == 0)))
+            error_tok(missing->tok, QMSG_0965);
+    }
+    if ((key->kind != ND_VAR && !is_const_expr(key)) ||
+        (missing->kind != ND_VAR && !is_const_expr(missing))) table = copy_model(table);
+
+    table->next = key;
+    key->next = missing;
+    int tag = output == TY_STR ? TABLE_STR :
+              output == TY_CHAR ? TABLE_CHAR :
+              output == TY_BOOL ? TABLE_BOOL : wide_tag(output);
+    long long metadata[] = {named, output, tag};
+    Node **tail = &missing->next;
+    for (int i = 0; i < 3; i++) {
+        *tail = table_metadata(node, metadata[i], NULL);
+        tail = &(*tail)->next;
+    }
+    *tail = table_metadata(node, 0, type_name(output));
+    node->kind = ND_BUILTIN;
+    node->val = BI_TABLE_COLUMN;
+    node->lhs = table;
+    node->rhs = NULL;
+    node->nargs = 7;
+    node->ty = array_type(output);
+    return 1;
+}
