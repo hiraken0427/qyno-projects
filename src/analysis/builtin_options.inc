@@ -32,6 +32,16 @@ static const BuiltinOptionSpec *builtin_options(Builtin builtin)
     static const BuiltinOptionSpec char_pool = {0, {{.name = "candidates"}}};
     static const BuiltinOptionSpec str_pool = {1, {{.name = "candidates"}}};
 
+    static const BuiltinOptionSpec read_table = {1, {
+        {"header", TY_BOOL, 1, NULL}, {"max_bytes", TY_I64, 67108864, NULL}
+    }};
+    static const BuiltinOptionSpec format_table = {1, {
+        {"newline", TY_STR, 0, "\n"}, {"bom", TY_BOOL, 0, NULL}
+    }};
+    static const BuiltinOptionSpec write_table = {2, {
+        {"newline", TY_STR, 0, "\n"}, {"bom", TY_BOOL, 0, NULL}
+    }};
+
     switch (builtin) {
     case BI_FILE_READ_TEXT: case BI_FILE_READ_TEXT_ASYNC: case BI_FILE_READ_BYTES_ASYNC:
         return &read_text;
@@ -41,6 +51,10 @@ static const BuiltinOptionSpec *builtin_options(Builtin builtin)
         return &write_lines;
     case BI_DIR_LIST: return &list;
     case BI_PATH_INFO: return &info;
+    case BI_CSV_READ: case BI_TSV_READ: case BI_CSV_PARSE: case BI_TSV_PARSE:
+        return &read_table;
+    case BI_CSV_FORMAT: case BI_TSV_FORMAT: return &format_table;
+    case BI_CSV_WRITE: case BI_TSV_WRITE: return &write_table;
     case BI_FILE_OPEN: return &mode;
     case BI_FILE_TRY_OPEN: return &try_mode;
     case BI_FILE_SEEK: return &seek;

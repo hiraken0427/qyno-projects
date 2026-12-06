@@ -6,6 +6,9 @@
 #define FC_MAX_RESOURCES 1024
 #define FC_MAX_PATHS 128
 #define FC_MAX_LOOP_STEPS 4096
+#define FC_IO_INVALID_DATA (1u << ERROR_IO_INVALID_DATA)
+#define FC_IO_SYSTEM_ERRORS (FC_IO_INVALID_DATA - 2u)
+#define FC_IO_ERROR_CODES (FC_IO_SYSTEM_ERRORS | FC_IO_INVALID_DATA)
 
 typedef struct FcEntry FcEntry;
 typedef struct FcMap FcMap;
@@ -535,10 +538,19 @@ static FcMap *fc_eval(FcContext *ctx, FcState *s, Node *n)
             int id=fc_id(ctx,n,0,"");FcMap *result=fc_empty();
             s->known[id]=s->live[id]=1;fc_store(ctx,s,n->lhs->next->lhs,fc_scalar(id));result->success_id=id;return result;
         }
-        if(builtin_node_may_raise(n)&&n->val!=BI_FILE_CLOSE)fc_error(ctx,s,n,0xFFFEu);
+        if (builtin_node_may_raise(n) && n->val != BI_FILE_CLOSE) {
+            unsigned codes = FC_IO_SYSTEM_ERRORS;
+            if (n->val >= BI_CSV_READ) {
+                if (n->val == BI_CSV_PARSE || n->val == BI_TSV_PARSE ||
+                    n->val == BI_CSV_FORMAT || n->val == BI_TSV_FORMAT)
+                    codes = 1u << ERROR_IO_OUT_OF_RANGE;
+                codes |= FC_IO_INVALID_DATA;
+            }
+            fc_error(ctx, s, n, codes);
+        }
         if (n->val == BI_FILE_OPEN) { int id = fc_id(ctx, n, 0, ""); s->known[id] = s->live[id] = 1; return fc_scalar(id); }
         if (n->val == BI_FILE_CLOSE) { int id = fc_get(ctx, m, ""); if (id > 0) { s->known[id] = 1; s->live[id] = 0; } }
-        if(n->val==BI_FILE_CLOSE)fc_error(ctx,s,n,0xFFFEu);
+        if(n->val==BI_FILE_CLOSE)fc_error(ctx,s,n,FC_IO_SYSTEM_ERRORS);
         return fc_empty();
     }
     if(n->kind==ND_TEXT_METHOD){fc_eval(ctx,s,n->lhs);for(p=n->rhs;p;p=p->next)fc_eval(ctx,s,p);return fc_empty();}
@@ -787,7 +799,7 @@ static FcFlow *fc_step(FcContext *ctx, FcState *s, Node *n)
         return out;
     }
     if(n->kind==ND_TRY)return fc_try(ctx,s,n);
-    if(n->kind==ND_THROW){FcFlow *f=fc_flow(s,4,NULL);f->error_codes=ctx->caught_codes?ctx->caught_codes:0xFFFEu;return f;}
+    if(n->kind==ND_THROW){FcFlow *f=fc_flow(s,4,NULL);f->error_codes=ctx->caught_codes?ctx->caught_codes:FC_IO_ERROR_CODES;return f;}
     if (n->kind == ND_BUILD_REJECT) return NULL;
     if (n->kind == ND_IF) {
         int truth; FcFlow *a = NULL, *b = NULL;

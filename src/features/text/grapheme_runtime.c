@@ -14,6 +14,12 @@ static int decode(const unsigned char *s,uint64_t len,uint32_t *cp,unsigned *wid
     if(v<min||v>0x10ffff||(v>=0xd800&&v<=0xdfff))return 0;
     *cp=v;*width=n;return 1;
 }
+unsigned grapheme_utf8_width(const unsigned char *s, uint64_t length)
+{
+    uint32_t cp;
+    unsigned width;
+    return decode(s, length, &cp, &width) ? width : 0;
+}
 static unsigned property(uint32_t cp)
 {
     unsigned lo=0,hi=sizeof(grapheme_ranges)/sizeof(*grapheme_ranges);

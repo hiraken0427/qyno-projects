@@ -6,6 +6,8 @@ static void check_model_definition(Model *m);
 static void check_field_initial(ModelField *f);
 static Node *copy_model(Node *source)
 {
+    /* A parsed table already owns its model and all collection slots. */
+    if (builtin_returns_fresh_table(source)) return source;
     Node *copy = calloc(1, sizeof(*copy));
     if (!copy) fatal(QMSG_0450);
     copy->kind = ND_MODEL_COPY; copy->lhs = source; copy->ty = source->ty; copy->tok = source->tok;

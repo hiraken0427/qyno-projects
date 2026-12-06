@@ -260,9 +260,11 @@ Ast *load_program(const char *path, const char **roots, int root_count)
         static const char declarations[] =
             "enum ErrorCode;\n\tno_error\n\tnot_found\n\tpermission_denied\n\talready_exists\n"
             "\tinvalid_path\n\tnot_regular_file\n\ttoo_many_open_files\n\tno_space\n"
-            "\tread_only\n\tbroken_pipe\n\tresource_busy\n\tio_error\n\tunsupported_operation\n\tout_of_range\n\tsystem_error\n\tnot_directory\n\tdirectory_not_empty\n"
+            "\tread_only\n\tbroken_pipe\n\tresource_busy\n\tio_error\n\tunsupported_operation\n\tout_of_range\n\tsystem_error\n\tnot_directory\n\tdirectory_not_empty\n\tinvalid_data\n"
             "model Error;\n\tErrorCode code\n\tstr message\n\tstr operation\n\tstr path\n"
-            "\tint_64 os_code\n\tstr source\n\tint line\n\tint column\n";
+            "\tint_64 os_code\n\tstr source\n\tint line\n\tint column\n"
+            "\tint_64 data_line\n\tint_64 data_column\n\tint record\n\tint field\n"
+            "model Table;\n\tstr[] header\n\tstr[][] rows\n";
         io->source = allocate(sizeof(*io->source));
         io->source->module = io; io->source->filename = "<standard:io>";
         io->source->canonical_path = "<standard:io>";
@@ -274,7 +276,7 @@ Ast *load_program(const char *path, const char **roots, int root_count)
         "enum ErrorCode;\n\tno_error\n\tio_not_found=1\n\tio_permission_denied\n\tio_already_exists\n"
         "\tio_invalid_path\n\tio_not_regular_file\n\tio_too_many_open_files\n\tio_no_space\n"
         "\tio_read_only\n\tio_broken_pipe\n\tio_resource_busy\n\tio_io_error\n\tio_unsupported_operation\n"
-        "\tio_out_of_range\n\tio_system_error\n\tio_not_directory\n\tio_directory_not_empty\n"
+        "\tio_out_of_range\n\tio_system_error\n\tio_not_directory\n\tio_directory_not_empty\n\tio_invalid_data\n"
         "\ttask_cancelled=65537\n\ttask_timed_out\n\ttask_group_failed\n\ttask_invalid_state\n"
         "model Error;\n\tErrorCode code\n\tstr message\n\tstr source\n\tint line\n\tint column\n\tstr domain\n\tError errors[]\n" QYNO_COLLECTIONS_SOURCE);
     standard_source("task",
@@ -450,11 +452,12 @@ static int same_symbol(Symbol a, Symbol b)
 static void resolve_using(Using *u);
 static int symbol_accessible(Symbol symbol,Module *owner);
 
-/* General and task errors are qualified by default, keeping existing
- * `using io` + `using lib` programs and their Error/ErrorCode names valid. */
-static int qualified_error_name(Module *module,const char *name)
+/* These standard types are available by qualification or selective using. */
+static int qualified_standard_name(Module *module,const char *name)
 {
-    return module->builtin&&(!strcmp(module->name,"lib")||!strcmp(module->name,"task"))&&
+    if (!module->builtin) return 0;
+    if (!strcmp(module->name, "io") && !strcmp(name, "Table")) return 1;
+    return (!strcmp(module->name,"lib")||!strcmp(module->name,"task"))&&
         (!strcmp(name,"Error")||!strcmp(name,"ErrorCode"));
 }
 static Symbol using_symbol(Using *u, const char *name)
@@ -478,7 +481,7 @@ static Symbol using_symbol(Using *u, const char *name)
     }
     resolve_using(u);
     if (u->target_module != NULL) {
-        if(qualified_error_name(u->target_module,name))return symbol;
+        if(qualified_standard_name(u->target_module,name))return symbol;
         Symbol candidate=exported_symbol(u->target_module,name);
         return symbol_accessible(candidate,u->tok->source->module)?candidate:symbol;
     }
@@ -673,10 +676,10 @@ static void validate_using(Using *u)
         if (target->ast) {
             EnumDef *e; Model *m; Var *v;
             for(v=target->ast->global_vars;v;v=v->next)if(v->tok->source->module==target&&!v->is_private){symbol.kind=SYM_CONSTANT;symbol.constant=v;{char *name=copy_name(v->name,(size_t)v->name_len);introduced_name(u,name,symbol);free(name);}}
-            for (e=target->ast->enums;e;e=e->next) if(e->tok->source->module==target&&!qualified_error_name(target,e->name)) {
+            for (e=target->ast->enums;e;e=e->next) if(e->tok->source->module==target&&!qualified_standard_name(target,e->name)) {
                 symbol.kind=SYM_ENUM; symbol.enumeration=e; introduced_name(u,e->name,symbol);
             }
-            for (m=target->ast->models;m;m=m->next) if(m->tok->source->module==target&&!qualified_error_name(target,m->name)) {
+            for (m=target->ast->models;m;m=m->next) if(m->tok->source->module==target&&!qualified_standard_name(target,m->name)) {
                 symbol.kind=SYM_MODEL; symbol.model=m; introduced_name(u,m->name,symbol);
             }
         }

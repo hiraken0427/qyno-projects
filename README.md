@@ -1,4 +1,4 @@
-# QYNO 0.30.14
+# QYNO 0.30.15
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -49,6 +49,8 @@ make clean
 modulesはモジュールの登録と名前解決、i18nは英日表示、utilsは共通処理である。共有ヘッダーはinclude、生成済みのコードとデータはgenerated、Visual Studio Code拡張機能はvscodeに置く。binとbuildはビルド時に作成する。
 
 ## 新機能
+
+0.30.15では、標準モジュールの `io.csv` と `io.tsv` を追加した。CSVとTSVを共通の表として読み書きできる。
 
 0.30.14では、要素を追跡できるファイル配列をループで閉じられる。要素を直接走査する `for ref` と、添字で先頭または末尾から走査する `for` に対応した。途中で処理を抜ける場合も、開いたままのファイルがあればコンパイルエラーになる。
 
@@ -661,6 +663,25 @@ modified_atはquadrupleのUNIX時刻である。io.file.modified_atと同じ秒�
 相対パスは実行時の作業ディレクトリを基準とする。ルート、.、..も取得できる。末尾の区切りはルート以外で取り除くため、file/はfileと同じ対象を調べる。途中の階層にあるリンクは通常のパス解決に従う。
 
 結果は取得時点の値である。フィールドを書き換えてもファイルには反映されない。必要な情報を取得できない場合はio.Errorとなり、途中の結果は返さない。内部の開閉はライブラリが行う。
+
+### CSVとTSV
+
+`io.csv` と `io.tsv` は、ファイルを読み書きする `read` と `write`、文字列を読み書きする `parse` と `format` を持つ。いずれも `io.Table` を用いる。`header` は列名の配列、`rows` はセルを文字列で持つ二次元配列である。
+
+```text
+int main();
+	io.Table table = io.tsv.read("measurements.tsv")
+	for row in table.rows;
+		io.print(row)
+	io.csv.write("measurements.csv", table, newline="\r\n", bom=true)
+	return 0
+```
+
+先頭レコードを見出しとして読み、`header=false` で全レコードをデータとして扱う。入力はUTF-8とし、先頭のBOMとLF、CRLF、CRに対応する。引用符の中では区切り文字や改行をセルの値として扱い、引用符は二つ重ねて記述する。行末の空欄や空白も保持する。
+
+`read` と `parse` の上限は既定で64 MiBであり、`max_bytes` で指定できる。表の上限は見出しを含めて1048576レコード、4194304セルである。`write` は出力先を上書きし、書き込んだバイト数を返す。`write` と `format` は既定でLF・BOMなしとし、`newline` と `bom` で指定できる。
+
+引用符の誤り、列数の不一致、不正なUTF-8は `io.ErrorCode.invalid_data` となる。`io.Error` の `data_line` と `data_column` は入力位置、`record` と `field` は表の位置を表す。値は1から数え、位置のない項目は0となる。
 
 ## 開発状況
 

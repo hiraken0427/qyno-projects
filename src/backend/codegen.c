@@ -45,6 +45,7 @@
 #include "machine_ir.h"
 #include "../../generated/wide_blob.h"
 #include "../features/tasks/async_runtime.h"
+#include "../features/tabular/table_runtime.h"
 #include "../../generated/async_blob.h"
 #include <math.h>
 
@@ -1851,7 +1852,12 @@ static void gen_chain(Node *node)
     end = chained ? new_label("cmp.end") : -1;
 
     gen_expr(node->lhs->lhs);
-    if (type_is_model(node->lhs->lhs->ty)) { x64_call(type_model(node->lhs->lhs->ty)->copy_label); gen_copy_check(node->lhs->lhs->ty); }
+    /* Reading a variable cannot change the left operand before comparison. */
+    if (type_is_model(node->lhs->lhs->ty) && node->lhs->rhs->kind != ND_VAR &&
+        !builtin_returns_fresh_table(node->lhs->lhs)) {
+        x64_call(type_model(node->lhs->lhs->ty)->copy_label);
+        gen_copy_check(node->lhs->lhs->ty);
+    }
     if (type_is_array(node->lhs->lhs->ty)) {
         x64_load(RDI, RAX, 16); x64_xor(RSI, RSI); x64_call(array_runtime_label(node->lhs->lhs->ty,AR_COPY));gen_copy_check(node->lhs->lhs->ty);
     }
@@ -6275,7 +6281,10 @@ static void gen_stmt(Node *node)
         if (node->opt_dead_store) return;
         if(node->opt_transfer&&!optimizer_transfer_valid(node->opt_transfer,emitting_function))fatal(QMSG_0573);
         gen_expr(node->lhs);
-        if (type_is_model(node->var->ty)) { x64_call(type_model(node->var->ty)->copy_label); gen_copy_check(node->var->ty); }
+        if (type_is_model(node->var->ty) && !builtin_returns_fresh_table(node->lhs)) {
+            x64_call(type_model(node->var->ty)->copy_label);
+            gen_copy_check(node->var->ty);
+        }
         if (type_is_array(node->var->ty)) {
             push(); gen_load_var(node->var, node->tok); x64_load(RDI, RAX, 16); pop(RAX);
             collection_context(node->tok); x64_xor(RSI, RSI);
@@ -6536,7 +6545,9 @@ static void codegen_pass(Ast *ast, Program *out_prog, FILE *out_text, Target out
     {
         int b;
         for (b = BI_FILE_OPEN; b < BI_COUNT; b++) {
-            snprintf(label_name, sizeof(label_name), ".L.qy_file_%s", builtin_name((Builtin)b));
+            if (b >= BI_CSV_READ)
+                snprintf(label_name, sizeof(label_name), ".L.qy_%s_%s", builtin_namespace((Builtin)b), builtin_name((Builtin)b));
+            else snprintf(label_name, sizeof(label_name), ".L.qy_file_%s", builtin_name((Builtin)b));
             file_labels[b - BI_FILE_OPEN] = x64_new_label(label_name);
         }
     }

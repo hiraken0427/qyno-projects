@@ -64,7 +64,9 @@ static const BuiltinInfo builtins[BI_COUNT] = {
     { "io.file", "size" }, { "io.file", "modified_at" },
     { "io.file", "read_text" }, { "io.file", "write_text" },
     { "io.file", "append_text" }, { "io.file", "read_lines" }, { "io.file", "write_lines" },
-    { "io.file", "remove" }, { "io.file", "copy" }, { "io.file", "move" }, { "io.path", "info" }
+    { "io.file", "remove" }, { "io.file", "copy" }, { "io.file", "move" }, { "io.path", "info" },
+    { "io.csv", "read" }, { "io.csv", "parse" }, { "io.csv", "format" }, { "io.csv", "write" },
+    { "io.tsv", "read" }, { "io.tsv", "parse" }, { "io.tsv", "format" }, { "io.tsv", "write" }
 };
 
 static int token_is(Token *t, const char *s)
@@ -117,6 +119,12 @@ const char *builtin_namespace_of(const char *name, int len)
 }
 
 int builtin_is_file_async(int b){return b>=BI_FILE_READ_TEXT_ASYNC&&b<=BI_FILE_APPEND_BYTES_ASYNC;}
+int builtin_returns_fresh_table(const Node *node)
+{
+    return node->kind == ND_BUILTIN &&
+        (node->val == BI_CSV_READ || node->val == BI_CSV_PARSE ||
+         node->val == BI_TSV_READ || node->val == BI_TSV_PARSE);
+}
 int builtin_is_random(int b){return b>=BI_RANDOM_INT8&&b<=BI_RANDOM_INIT;}
 int random_builtin_find(const char *name, int length)
 {

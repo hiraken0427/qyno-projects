@@ -946,6 +946,22 @@ char qyno_message_0941[59] = "Declare only one variable in a try header";
 char qyno_message_0942[94] = "Use prompt=message to name the prompt for io.input";
 char qyno_message_0943[100] = "Use io.input(target) to read directly into a variable or array element";
 char qyno_message_0944[79] = "Use a message without interpolation for prompt= in io.input";
+char qyno_message_0945[55] = "Table options header and bom require bool values";
+char qyno_message_0946[16] = "Table text";
+char qyno_message_0947[12] = "Table value";
+char qyno_message_0948[59] = "Invalid UTF-8 in table data";
+char qyno_message_0949[67] = "Invalid quoting in a table field";
+char qyno_message_0950[52] = "Unclosed quoted field";
+char qyno_message_0951[61] = "Table record has an incorrect number of fields";
+char qyno_message_0952[61] = "Table data exceeds the byte limit";
+char qyno_message_0953[52] = "Table has too many records";
+char qyno_message_0954[46] = "Table has too many cells";
+char qyno_message_0955[65] = "Table newline must be LF or CRLF";
+char qyno_message_0956[36] = "Table max_bytes is out of range";
+char qyno_message_0957[20] = "; data line ";
+char qyno_message_0958[10] = ", column ";
+char qyno_message_0959[17] = "; record ";
+char qyno_message_0960[20] = ", field ";
 static const Message messages[] = {
     {qyno_message_0000, "\tInput | ", "\t入力 | "},
     {qyno_message_0001, "(Default is input name.exe for Windows, no extension for Linux) \n", "                       （既定は Windows 向けなら 入力名.exe、Linux 向けなら拡張子なし）\n"},
@@ -1892,6 +1908,22 @@ static const Message messages[] = {
     {qyno_message_0942, "Use prompt=message to name the prompt for io.input", "io.input のプロンプトを名前で渡す場合は prompt=値 と記述してください"},
     {qyno_message_0943, "Use io.input(target) to read directly into a variable or array element", "変数や配列要素に直接読み込む場合は io.input(入力先) と記述してください"},
     {qyno_message_0944, "Use a message without interpolation for prompt= in io.input", "io.input の prompt= には補間を含まない値を指定してください"},
+    {qyno_message_0945, "Table options header and bom require bool values", "header と bom は bool 型で指定してください"},
+    {qyno_message_0946, "Table text", "表の文字列"},
+    {qyno_message_0947, "Table value", "表の値"},
+    {qyno_message_0948, "Invalid UTF-8 in table data", "表のデータに不正な UTF-8 が含まれています"},
+    {qyno_message_0949, "Invalid quoting in a table field", "フィールドの引用符の使い方が正しくありません"},
+    {qyno_message_0950, "Unclosed quoted field", "フィールドの引用符が閉じていません"},
+    {qyno_message_0951, "Table record has an incorrect number of fields", "表のレコードのフィールド数が一致しません"},
+    {qyno_message_0952, "Table data exceeds the byte limit", "表のデータがバイト数の上限を超えています"},
+    {qyno_message_0953, "Table has too many records", "表のレコード数が上限を超えています"},
+    {qyno_message_0954, "Table has too many cells", "表のセル数が上限を超えています"},
+    {qyno_message_0955, "Table newline must be LF or CRLF", "表の改行コードは LF または CRLF にしてください"},
+    {qyno_message_0956, "Table max_bytes is out of range", "表の max_bytes が範囲外です"},
+    {qyno_message_0957, "; data line ", "、データの行 "},
+    {qyno_message_0958, ", column ", "、列 "},
+    {qyno_message_0959, "; record ", "、レコード "},
+    {qyno_message_0960, ", field ", "、フィールド "},
 };
 void messages_select(int japanese)
 {

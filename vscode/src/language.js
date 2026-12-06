@@ -15,7 +15,7 @@ function environment(project, line, character, headerEnvironments = new Map()) {
     const names = new Map();
     const namespace = path => ({ name: path.split('.').at(-1), path, kind: 'namespace', documentation: `${path} 名前空間` });
     const exported = (path) => {
-        if (['io', 'io.file', 'io.path', 'io.dir', 'math', 'lib', 'lib.random', 'time', 'task'].includes(path)) return namespace(path);
+        if (['io', 'io.file', 'io.path', 'io.dir', 'io.csv', 'io.tsv', 'math', 'lib', 'lib.random', 'time', 'task'].includes(path)) return namespace(path);
         const randomPrefix = 'lib.random.';
         const builtinPath = path.startsWith(randomPrefix)
             ? randomPrefix + canonicalRandomOperation(path.slice(randomPrefix.length)) : path;
@@ -52,7 +52,7 @@ function environment(project, line, character, headerEnvironments = new Map()) {
         const full = resolved.path, result = new Map();
         for (const item of STANDARD) if (item.path.startsWith(full + '.') && !item.path.slice(full.length + 1).includes('.')) result.set(item.name, item);
         if (full === 'lib') result.set('random',namespace('lib.random'));
-        if (full === 'io') for(const child of ['file','path','dir']) result.set(child, namespace('io.'+child));
+        if (full === 'io') for(const child of ['file','path','dir','csv','tsv']) result.set(child, namespace('io.'+child));
         for (const imported of imports) if (imported.startsWith(full + '.')) {
             const child = imported.slice(full.length + 1).split('.')[0];
             result.set(child, namespace(full + '.' + child));
@@ -72,6 +72,7 @@ function environment(project, line, character, headerEnvironments = new Map()) {
         const target = resolve(u.path);
         if (target?.kind === 'namespace' && !target.implicit) for (const item of members(target.path)) {
             if(['lib','task'].includes(target.path)&&['Error','ErrorCode'].includes(item.name))continue;
+            if (item.path === 'io.Table') continue;
             names.set(item.name, item);
         }
         else if (target) names.set(u.path.split('.').at(-1), target);
@@ -402,7 +403,7 @@ function complete(project, line, character) {
         const enumeration=enumContext(project,env,line,character,text);
         if(enumeration)for(const member of enumeration.members)if(!env.names.has(member.name))items.push(completion(member));
         for(const symbol of STANDARD) if(symbol.path.includes('.') && env.names.get(symbol.name)?.path!==symbol.path) items.push(completion(symbol,symbol.path));
-        for (const keyword of KEYWORD_COMPLETIONS) if (!env.names.has(keyword)) items.push({ label: keyword, kind: TYPES.has(keyword) ? 'type' : 'keyword', insertText: keyword, detail: 'QYNO 0.30.14' });
+        for (const keyword of KEYWORD_COMPLETIONS) if (!env.names.has(keyword)) items.push({ label: keyword, kind: TYPES.has(keyword) ? 'type' : 'keyword', insertText: keyword, detail: 'QYNO 0.30.15' });
         if (/^\s*for\s*\(?\s*(?:[A-Za-z_]\w*\s*,\s*)?(?:ref\s+)?[A-Za-z_]\w*\s+$/.test(before))
             items.unshift({label:'in',kind:'keyword',insertText:'in ',detail:'配列を走査'});
     }

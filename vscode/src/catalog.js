@@ -1,12 +1,13 @@
 'use strict';
-// Reference: QYNO 0.30.14. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.30.15. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
     'io.file.open', 'io.file.try_open', 'io.file.seek', 'io.dir.list', 'io.path.info',
     'math.round', 'math.ceil', 'math.floor',
     'time.to_datetime', 'time.iso_format', 'time.format', 'time.format_duration',
-    'lib.random.char', 'lib.random.str'
+    'lib.random.char', 'lib.random.str',
+    ...['io.csv', 'io.tsv'].flatMap(ns => ['read', 'parse', 'format', 'write'].map(name => ns + '.' + name))
 ]);
 const callable = (path, type, params, documentation) => ({
     kind: 'function', name: path.split('.').at(-1), path, type, rank: 0,
@@ -15,9 +16,9 @@ const callable = (path, type, params, documentation) => ({
     documentation, builtin: true
 });
 const INTEGER_TYPES = ['uint', 'uint_8', 'uint_16', 'uint_32', 'uint_64', 'uint_128', 'int_8', 'int_16', 'int_32', 'int_64', 'int_128', 'unsigned int', 'unsigned int_8', 'unsigned int_16', 'unsigned int_32', 'unsigned int_64', 'unsigned int_128'];
-const IO_CODES = ['no_error','not_found','permission_denied','already_exists','invalid_path','not_regular_file','too_many_open_files','no_space','read_only','broken_pipe','resource_busy','io_error','unsupported_operation','out_of_range','system_error','not_directory','directory_not_empty'];
+const IO_CODES = ['no_error','not_found','permission_denied','already_exists','invalid_path','not_regular_file','too_many_open_files','no_space','read_only','broken_pipe','resource_busy','io_error','unsupported_operation','out_of_range','system_error','not_directory','directory_not_empty','invalid_data'];
 const IO_ERROR_CODE = {name:'ErrorCode',path:'io.ErrorCode',type:'io.ErrorCode',kind:'enum',builtin:true,members:IO_CODES.map((name,enumValue)=>({name,path:'io.ErrorCode.'+name,type:'io.ErrorCode',kind:'enumMember',readonly:true,builtin:true,enumValue,documentation:'回復可能なファイルI/Oエラー分類'}))};
-const IO_ERROR = {name:'Error',path:'io.Error',type:'io.Error',kind:'model',builtin:true,members:[['code','io.ErrorCode'],['message','str'],['operation','str'],['path','str'],['os_code','int_64'],['source','str'],['line','int'],['column','int']].map(([name,type])=>({name,type,kind:'field',rank:0,visibility:'public',builtin:true,documentation:'発生時点のI/Oエラー情報'}))};
+const IO_ERROR = {name:'Error',path:'io.Error',type:'io.Error',kind:'model',builtin:true,members:[['code','io.ErrorCode'],['message','str'],['operation','str'],['path','str'],['os_code','int_64'],['source','str'],['line','int'],['column','int'],['data_line','int_64'],['data_column','int_64'],['record','int'],['field','int']].map(([name,type])=>({name,type,kind:'field',rank:0,visibility:'public',builtin:true,documentation:'発生時点のI/Oエラー情報'}))};
 const enumType=(path,names)=>({name:path.split('.').at(-1),path,type:path,kind:'enum',builtin:true,members:names.map((name,enumValue)=>({name,path:path+'.'+name,type:path,kind:'enumMember',readonly:true,builtin:true,enumValue}))});
 const TASK_STATE=enumType('task.State',['pending','running','waiting','cancelling','completed','failed','cancelled']);
 const TASK_ERROR_CODE=enumType('task.ErrorCode',['no_error','cancelled','timed_out','group_failed','invalid_state']);
@@ -44,6 +45,29 @@ const RANDOM_FUNCTIONS = [
 const RANDOM_GENERATOR={name:'Random',path:'lib.random.Random',type:'lib.random.Random',kind:'model',builtin:true,
     initializer:{...callable('init','void',[{name:'seed',type:'uint_64',defaultText:'0',optional:true}],'固定シード。省略時0。'),initializer:true,visibility:'public'},
     members:RANDOM_FUNCTIONS.map(fn=>({...fn,path:'lib.random.Random.'+fn.name,visibility:'public',readonly:false}))};
+const TABLE = { name: 'Table', path: 'io.Table', type: 'io.Table', kind: 'model', builtin: true,
+    members: [['header', 1], ['rows', 2]].map(([name, rank]) => ({
+        name, type: 'str', rank, kind: 'field', visibility: 'public', builtin: true
+    }))
+};
+const TABLE_FUNCTIONS = ['io.csv', 'io.tsv'].flatMap(ns => {
+    const path = { name: 'path', type: 'str' };
+    const table = { name: 'table', type: 'io.Table' };
+    const readOptions = [
+        { name: 'header', type: 'bool', optional: true, defaultText: 'true' },
+        { name: 'max_bytes', type: 'int_64', optional: true, defaultText: '67108864' }
+    ];
+    const writeOptions = [
+        { name: 'newline', type: 'str', optional: true, defaultText: '"\\n"' },
+        { name: 'bom', type: 'bool', optional: true, defaultText: 'false' }
+    ];
+    return [
+        callable(ns + '.read', 'io.Table', [path, ...readOptions], 'UTF-8のファイルから表を読み取る。'),
+        callable(ns + '.parse', 'io.Table', [{ name: 'text', type: 'str' }, ...readOptions], '文字列を表として読み取る。'),
+        callable(ns + '.format', 'str', [table, ...writeOptions], '表を文字列に変換する。'),
+        callable(ns + '.write', 'int_64', [path, table, ...writeOptions], '表を書き込み、バイト数を返す。')
+    ];
+});
 const STANDARD = [
     TASK_STATE,
     callable('task.group','task.Group',[],'asyncスコープで子タスクの終了と後始末を管理する。'),
@@ -86,7 +110,7 @@ const STANDARD = [
     callable('time.try_parse', "bool", [{"name": "text", "type": "str"}, {"name": "destination", "type": "quadruple", "ref": true}], "ISO日時を解析。失敗時falseで出力先を保持します。出力先はref quadruple。"),
     callable('time.format_duration', "str", [{"name": "seconds", "type": "quadruple"}, {"name": "digits", "type": "int", "optional": true, "default": "3"}], "[-][Dd ]HH:MM:SSの形式で期間を表示。digitsは0〜9。"),
     ...['NANOSECOND','MICROSECOND','MILLISECOND','SECOND','MINUTE','HOUR','DAY','WEEK'].map(name=>({name,path:'time.'+name,type:'quadruple',kind:'constant',readonly:true,builtin:true,documentation:'秒単位の時間定数'})),
-    IO_ERROR_CODE, IO_ERROR,
+    IO_ERROR_CODE, IO_ERROR, TABLE, ...TABLE_FUNCTIONS,
     ...['complex','complex_64','complex_128'].map(type=>callable(type,type,[{name:'real',type:type==='complex_128'?'double':'float',optional:true,defaultText:'0.0'},{name:'imag',type:type==='complex_128'?'double':'float',optional:true,defaultText:'0.0'}], '複素数を構築します。complexはcomplex_64の別名。real / imagは実数、値1個なら実数または複素数から変換できます。i4.0 / 4.0iも使用できます。')),
 
     ...INTEGER_TYPES.map(type => callable(type, type, [{name:'value',type:'integer / half / float / double / quadruple / str'},{name:'base',type:'int',optional:true,defaultText:'0'}], 'intとuintはそれぞれ符号付きと符号なしの32bit型です。範囲を検査して整数型へ変換します。strの変換にはbase=0/2/8/10/16を指定できます。')),

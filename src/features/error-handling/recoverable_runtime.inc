@@ -12,8 +12,8 @@ static void io_emit_error_fields(int failure)
     int i;
     x64_mov_imm(RDI,80);x64_call(alloc_label);rt_save(3,RAX);
     x64_store_imm(RAX,ERROR_DOMAIN_SLOT,ERROR_DOMAIN_IO); /* error domain: io */
-    x64_store_imm(RAX,0,8);x64_store_imm(RAX,8,8);
-    x64_mov_imm(RDI,64);x64_call(alloc_label);rt_save(4,RAX);
+    x64_store_imm(RAX,0,12);x64_store_imm(RAX,8,12);
+    x64_mov_imm(RDI,96);x64_call(alloc_label);rt_save(4,RAX);
     rt_load(RCX,3);x64_store(RCX,24,RAX);
     for(i=0;i<8;i++){
         if(i==0){if(failure)rt_load(RDX,2);else x64_xor(RDX,RDX);}
@@ -26,6 +26,7 @@ static void io_emit_error_fields(int failure)
         else x64_load(RDX,R14,IO_SOURCE);
         rt_load(RAX,4);x64_store(RAX,i*8,RDX);
     }
+    for (; i < 12; i++) x64_store_imm(RAX, i * 8, 0);
     rt_load(RAX,3);
     if(failure){x64_load(RCX,R14,FILE_CONTEXT);x64_store(RAX,48,RCX);x64_store(R14,IO_PENDING,RAX);}
 }
