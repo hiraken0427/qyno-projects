@@ -987,7 +987,11 @@ char qyno_message_0982[73] = "A math symbol can have one subscript and one super
 char qyno_message_0983[52] = "Unclosed math group";
 char qyno_message_0984[55] = "Math expression is too long or too deeply nested";
 char qyno_message_0985[50] = "Invalid UTF-8 in a math expression";
-char qyno_message_0986[] = "Table.group_by requires exactly one positional column argument";
+char qyno_message_0986[71] = "Table.group_by requires exactly one positional column argument";
+char qyno_message_0987[68] = "case(success) must be the first case of the try statement";
+char qyno_message_0988[58] = "This case provides its own binding and does not accept as";
+char qyno_message_0989[84] = "A transactional try requires a bool expression";
+char qyno_message_0990[81] = "This operation cannot be rolled back in a transactional try";
 static const Message messages[] = {
     {qyno_message_0000, "\tInput | ", "\t入力 | "},
     {qyno_message_0001, "(Default is input name.exe for Windows, no extension for Linux) \n", "                       （既定は Windows 向けなら 入力名.exe、Linux 向けなら拡張子なし）\n"},
@@ -1976,6 +1980,10 @@ static const Message messages[] = {
     {qyno_message_0984, "Math expression is too long or too deeply nested", "数式が長すぎるか、入れ子が深すぎます"},
     {qyno_message_0985, "Invalid UTF-8 in a math expression", "数式に不正な UTF-8 が含まれています"},
     {qyno_message_0986, "Table.group_by requires exactly one positional column argument", "Table.group_by には列名か列番号を1つ指定してください"},
+    {qyno_message_0987, "case(success) must be the first case of the try statement", "case(success) は try の最初の case に記述してください"},
+    {qyno_message_0988, "This case provides its own binding and does not accept as", "この case には as を指定できません"},
+    {qyno_message_0989, "A transactional try requires a bool expression", "変更を保存・破棄する try には bool 型の式を指定してください"},
+    {qyno_message_0990, "This operation cannot be rolled back in a transactional try", "この操作は変更を保存・破棄する try の中で使用できません"},
 };
 void messages_select(int japanese)
 {

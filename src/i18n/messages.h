@@ -1973,6 +1973,14 @@ extern char qyno_message_0984[55];
 #define QMSG_0984 qyno_message_0984
 extern char qyno_message_0985[50];
 #define QMSG_0985 qyno_message_0985
-extern char qyno_message_0986[];
+extern char qyno_message_0986[71];
 #define QMSG_0986 qyno_message_0986
+extern char qyno_message_0987[68];
+#define QMSG_0987 qyno_message_0987
+extern char qyno_message_0988[58];
+#define QMSG_0988 qyno_message_0988
+extern char qyno_message_0989[84];
+#define QMSG_0989 qyno_message_0989
+extern char qyno_message_0990[81];
+#define QMSG_0990 qyno_message_0990
 #endif

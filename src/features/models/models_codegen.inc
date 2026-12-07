@@ -50,17 +50,17 @@ static void gen_construction(Node *node)
     for (i = 0; i < count; i++) { x64_load(RAX, RBP, -base + i * 8); push(); }
     x64_call(node->func->label);
     x64_add_imm(RSP, count * 8 + bytes); depth -= count + bytes / 8;
-    if (optimizer_local_effects(node) & OPT_RAISE) gen_io_check();
+    gen_io_check();
 }
 static void gen_model_default(Model *m, Token *tok)
 {
     gen_creation_context(tok); push(); x64_call(m->default_builder->label);
     x64_add_imm(RSP, 8); depth--;
-    if (!m->default_builder->opt_ready || (m->default_builder->opt_effects & OPT_RAISE)) gen_io_check();
+    gen_io_check();
 }
 static void model_copy_field(ModelField *f)
 {
-    if (type_is_model(f->ty)) x64_call(type_model(f->ty)->copy_label);
+    if (type_is_model(f->ty)) { x64_call(type_model(f->ty)->copy_label); io_rt_check(); }
     else if (type_is_array(f->ty)) {
         collection_shape(f->ty, f->dims, RDI); x64_xor(RSI, RSI); x64_call(array_runtime_label(f->ty,AR_COPY));io_rt_check();
     }
@@ -77,7 +77,7 @@ static void gen_model_runtime(void)
         depth = 0;
         rt_enter(m->copy_label, 4); rt_save(1, RAX);
         x64_test(RAX, RAX); x64_jcc(CC_NZ, from_value);
-        collection_fail(QMSG_0703);
+        collection_runtime_fail(QMSG_0703);
         x64_bind(from_value);
         if(error_common_model(m->ty)){
             /* Common errors are immutable values; sharing their tree avoids

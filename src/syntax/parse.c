@@ -1741,8 +1741,9 @@ static Node *try_stmt(Token *start)
     Node *n=new_node(ND_TRY,start), **tail=&n->els;
     Var *entry=visible, *saved, *binding=NULL;
     int wrapped = header_wrapped(1);
+    n->try_depth=block_depth;
     if (wrapped) expect("(");
-    if (!equal(tok,";") && !equal(tok,"as")) {
+    if (!(wrapped && equal(tok,")")) && !equal(tok,";") && !equal(tok,"as")) {
         Token *type_start = equal(tok, "async") ? tok->next : tok;
         if (equal(tok, "auto") || declaration_type(type_start) != TY_NONE) {
             /* The declaration belongs to the success body. Its initializer
@@ -1755,10 +1756,13 @@ static Node *try_stmt(Token *start)
         } else {
             Node *value=expr();
             if(consume("=")) { n->lhs=new_node(ND_STORE,value->tok);n->lhs->lhs=value;n->lhs->rhs=expr();n->lhs->val=UPDATE_SET; }
-            else n->lhs=new_unary(ND_EXPR_STMT,value,start);
+            else {
+                n->lhs=new_unary(ND_EXPR_STMT,value,start);
+                if(wrapped){n->try_journal=hidden_var(TY_ADDR,start);n->try_flag=hidden_var(TY_BOOL,start);}
+            }
         }
-        if (wrapped) expect(")");
     }
+    if (wrapped) expect(")");
     if(consume("as")) {
         Token *name=tok; if(is_keyword(tok))error_tok(tok,QMSG_0396);expect_kind(TK_IDENT,QMSG_0395);
         binding=hidden_var(named_type(name,"io.Error",local_usings),name);
@@ -1770,21 +1774,33 @@ static Node *try_stmt(Token *start)
     visible=entry;
     while(consume("case")) {
         Node *arm=new_node(ND_CASE,start), **values=&arm->lhs;
+        Token *implicit=NULL;
         arm->tok=tok;
         wrapped = header_wrapped(1);
         if (wrapped) expect("(");
-        if (!(wrapped && equal(tok,")")) && !equal(tok,";") && !equal(tok,"as"))
+        if(wrapped && equal(tok,"success") && equal(tok->next,")")){
+            if(n->els)error_tok(tok,QMSG_0987);
+            arm->try_success=1;tok=tok->next;
+        }else if(wrapped && equal(tok,"error") && equal(tok->next,")")){
+            implicit=tok;tok=tok->next;
+        }else if(wrapped && equal(tok,"error") && equal(tok->next,".") &&
+                 equal(tok->next->next,"code") && equal(tok->next->next->next,"==")){
+            implicit=tok;tok=tok->next->next->next->next;
+            *values=expr();
+        }else if (!(wrapped && equal(tok,")")) && !equal(tok,";") && !equal(tok,"as"))
             do {*values=expr();values=&(*values)->next;}while(consume(","));
         if (wrapped) expect(")");
-        if(consume("as")){
-            Token *name=tok;
-            if(is_keyword(tok))error_tok(tok,QMSG_0396);
-            expect_kind(TK_IDENT,QMSG_0395);
+        if(arm->try_success && equal(tok,"as"))error_tok(tok,QMSG_0988);
+        if(implicit || consume("as")){
+            Token *name=implicit?implicit:tok;
+            if(implicit && equal(tok,"as"))error_tok(tok,QMSG_0988);
+            if(is_keyword(name))error_tok(name,QMSG_0396);
+            if(!implicit)expect_kind(TK_IDENT,QMSG_0395);
             arm->var=hidden_var(TY_NONE,name);arm->var->name=name->loc;
             arm->var->name_len=name->len;arm->var->is_readonly=1;
         }
         expect(";");saved=visible;
-        if(binding){binding->vnext=visible;visible=binding;}
+        if(binding&&!arm->try_success){binding->vnext=visible;visible=binding;}
         if(arm->var){arm->var->vnext=visible;visible=arm->var;}
         arm->then=block(QMSG_0108);visible=saved;
         *tail=arm;tail=&arm->next;

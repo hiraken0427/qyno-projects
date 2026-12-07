@@ -1,4 +1,4 @@
-# QYNO 0.30.18
+# QYNO 0.30.19
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -49,6 +49,8 @@ make clean
 modulesはモジュールの登録と名前解決、i18nは英日表示、utilsは共通処理である。共有ヘッダーはinclude、生成済みのコードとデータはgenerated、Visual Studio Code拡張機能はvscodeに置く。binとbuildはビルド時に作成する。
 
 ## 新機能
+
+0.30.19では、tryの成功時の分岐と、ローカル変数の変更を反映または破棄するtryを追加した。配列と文字列の範囲外アクセスはcaseで処理できる。
 
 0.30.18では、io.Table.group_byでCSVやTSVの行を列の値ごとにまとめられる。
 
@@ -729,6 +731,26 @@ int main();
 `lib.sum` は整数の符号を保ち、32bit以下は64bit、64bit以上は128bitで結果を返す。小数は `double` または `quadruple` で返す。`lib.min` と `lib.max` は要素型と同じ型を返す。`lib.mean` は通常 `double`、64bit以上の整数と `quadruple` の配列では `quadruple` を返す。
 
 空配列の合計は0である。最小値、最大値、平均に空配列を渡すと実行時エラーになる。非有限値を含む配列や、集計結果が戻り値の型の範囲を超える場合も実行時エラーとなる。
+
+### tryの成功分岐と変更の取り消し
+
+try()では、本文が末尾まで実行されるとcase(success)に進む。case(error.code == lib.ErrorCode.index_out_of_range)は添字の範囲外、case(error)はその他の回復可能なエラーを扱う。エラーの節ではerrorで発生位置やメッセージを参照できる。finallyはブロックを抜ける際に実行する。
+
+~~~text
+int main();
+	int[] values = [10, 20, 30]
+	try(false);
+		values[0]++
+	case(success);
+		io.print(values)  // [10, 20, 30]
+	case(error);
+		io.print(error.message)
+	return 0
+~~~
+
+真偽値付きのtryでは、本文を一度実行する。正常終了時はtrueで変更を反映し、falseで試行前の値に戻す。エラーやreturnなどで途中終了した場合は、どちらも変更を戻す。変更の反映または取り消しはcaseやfinallyの前に行う。
+
+対象は通常のローカル変数と、その配列要素である。本文からの入出力、非同期処理、参照経由の書き込みは許可しない。ファイル操作などは通常のtryで扱う。従来のtry;、case(エラーコード)、case()も使用できる。従来の真偽値リテラルを捨てるためにtry(false)と書いていた箇所はtry()に変更する。
 
 ### 行のグループ化
 

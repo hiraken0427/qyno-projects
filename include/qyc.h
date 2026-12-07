@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.30.18"
+#define QYC_VERSION "0.30.19"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -257,7 +257,8 @@ int random_operation(int b);
 int builtin_may_raise(int b);
 int builtin_node_may_raise(Node *n);
 /* Tagged common error codes; nominal io/task enums keep their own values. */
-enum { ERROR_DOMAIN_IO, ERROR_DOMAIN_TASK };
+enum { ERROR_DOMAIN_IO, ERROR_DOMAIN_TASK, ERROR_DOMAIN_RUNTIME };
+enum { ERROR_RUNTIME_INDEX = 1, ERROR_RUNTIME_FAILURE = 2 };
 enum { ERROR_IO_NOT_FOUND = 1, ERROR_IO_OUT_OF_RANGE = 13, ERROR_IO_INVALID_DATA = 17 };
 enum { ERROR_CODE_SHIFT=16, ERROR_CODE_MASK=65535, ERROR_DOMAIN_SLOT=56,
        ERROR_TASK_CANCELLED=(ERROR_DOMAIN_TASK<<ERROR_CODE_SHIFT)|1 };
@@ -476,6 +477,8 @@ struct Node {
     OptHoist *opt_hoists; /* loop entry initializations */
     OptHoist *opt_cached;
     Var *ref_temp;      /* const root materialized for a readonly ref call */
+    Var *try_journal, *try_flag;
+    int try_depth, try_success;
     ModelField *field;
     Model *access_model; /* lexical owner of user-written expressions; survives lowering */
     Using *usings;      /* 式の位置のブロック内 using */
@@ -518,6 +521,7 @@ struct Function {
     Var *locals;        /* ローカル変数（const を含み、引数は含まない） */
     int io_effect;     /* inferred recoverable I/O effect */
     int io_caught;     /* reachable through a recovering handler */
+    int has_transaction;
     unsigned opt_effects; /* typed operation effects, after static checks */
     int opt_ready;
     int opt_inline_cost;

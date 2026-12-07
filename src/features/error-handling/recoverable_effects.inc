@@ -6,7 +6,7 @@ static void io_controls(Node *list,int caught,int final_loop,int loops)
         if(n->kind==ND_GROUP){io_controls(n->then,caught,final_loop,loops);continue;}
         if(n->kind==ND_TRY){
             io_controls(n->lhs,caught,final_loop,loops);io_controls(n->then,caught,final_loop,loops);
-            for(arm=n->els;arm;arm=arm->next)io_controls(arm->then,1,final_loop,loops);
+            for(arm=n->els;arm;arm=arm->next)io_controls(arm->then,arm->try_success?caught:1,final_loop,loops);
             if(n->rhs)io_controls(n->rhs,0,loops+1,loops);
         }else{
             if(n->kind==ND_THROW&&!caught)error_tok(n->tok,QMSG_0337);
@@ -23,12 +23,15 @@ static int io_effect_nodes(Node *n,int caught,int mark)
     for(;n;n=n->next){
         if(n->kind==ND_TRY){
             io_has_recovery=1;
-            effect|=io_effect_nodes(n->lhs,caught||n->els!=NULL,mark);
-            effect|=io_effect_nodes(n->then,caught||n->els!=NULL,mark);
-            effect|=io_effect_nodes(n->els,caught,mark);effect|=io_effect_nodes(n->rhs,caught,mark);continue;
+            effect|=io_effect_nodes(n->cond,1,mark);
+            effect|=io_effect_nodes(n->lhs,1,mark);
+            effect|=io_effect_nodes(n->then,1,mark);
+            effect|=io_effect_nodes(n->els,1,mark);effect|=io_effect_nodes(n->rhs,1,mark);continue;
         }
         if(n->kind==ND_BUILTIN&&builtin_node_may_raise(n))effect=1;
         if(n->kind==ND_INVOKE || n->kind==ND_THROW || n->kind==ND_AWAIT || n->kind==ND_GROUP)effect=1;
+        if((n->kind==ND_INDEX && !n->field) || n->kind==ND_METHOD || n->kind==ND_TEXT_METHOD ||
+           n->kind==ND_ARRAY_COPY || n->kind==ND_MODEL_COPY || n->kind==ND_BUILD_REJECT)effect=1;
         if(n->kind==ND_FOREACH&&!n->var->is_ref&&type_is_array(n->var->ty)&&type_is_model(array_base(n->var->ty))){
             Function *fn=type_model(array_base(n->var->ty))->default_builder;
             if(fn){effect|=fn->io_effect;if(mark&&caught)fn->io_caught=1;}
@@ -45,6 +48,8 @@ static int io_effect_nodes(Node *n,int caught,int mark)
     }
     return effect;
 }
+
+#include "transaction_type.inc"
 static void check_io_effects(Ast *ast)
 {
     Function *fn;int changed;

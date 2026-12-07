@@ -2191,8 +2191,9 @@ static int stmt_returns(Node *node)
     case ND_THROW:return 1;
     case ND_TRY: {
         Node *arm;
-        if(!stmts_return(node->then))return 0;
-        for(arm=node->els;arm;arm=arm->next)if(!stmts_return(arm->then))return 0;
+        if(!stmts_return(node->then) &&
+           !(node->els && node->els->try_success && stmts_return(node->els->then)))return 0;
+        for(arm=node->els;arm;arm=arm->next)if(!arm->try_success && !stmts_return(arm->then))return 0;
         return 1;
     }
     case ND_GROUP:return stmts_return(node->then);
@@ -2557,6 +2558,7 @@ void typecheck(Ast *ast, Target out_target)
     for (fn = ast->funcs; fn; fn = fn->next) if (fn->is_initializer) check_initializer_completion(fn);
     specialize_interfaces(ast);
     check_async_program(ast);
+    check_transactions(ast);
     check_io_effects(ast);
     check_recursion_exits(ast);
     check_file_closes(ast);

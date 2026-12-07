@@ -11,6 +11,7 @@ static void check_try(Node *n)
      * before its handler is checked. The body cannot see these bindings. */
     for(arm=n->els;arm;arm=arm->next){
         int domain=-1;
+        if(arm->try_success)continue;
         if(fallback)error_tok(arm->tok,QMSG_0111);
         if(!arm->lhs)fallback=1;
         for(p=arm->lhs;p;p=p->next){
@@ -38,7 +39,6 @@ static void check_try(Node *n)
             }
             if(domain==-1)domain=d;else if(domain!=d)domain=2;
             if(d)common=1;
-            p->cmp_ty=d?standard_type(cur_ast,"task","ErrorCode"):io_code;
             p->kind=ND_NUM;p->ty=standard_type(cur_ast,"lib","ErrorCode");
             p->val=packed;p->lhs=p->rhs=NULL;p->next=next;
         }
@@ -47,7 +47,18 @@ static void check_try(Node *n)
             domain==1?standard_type(cur_ast,"task","Error"):standard_type(cur_ast,"lib","Error");
     }
     n->var->ty=common?standard_type(cur_ast,"lib","Error"):io_standard_type("Error");
-    if(n->lhs)check_stmt(n->lhs);
+    if(n->lhs && n->try_journal){
+        Node *value=n->lhs->lhs;
+        int call=value->kind==ND_CALL || value->kind==ND_MODEL_METHOD || value->kind==ND_INVOKE;
+        check_stmt(n->lhs);
+        int legacy_call=call && !(n->els && n->els->try_success) &&
+            (n->var->name_len || (value->kind==ND_BUILTIN && value->val==BI_FILE_TRY_OPEN));
+        if(value->ty==TY_BOOL && !legacy_call){
+            n->cond=value;
+            n->lhs=NULL;
+            cur_func->has_transaction=1;
+        }else if(!call)error_tok(value->tok,QMSG_0989);
+    }else if(n->lhs)check_stmt(n->lhs);
     check_stmts(n->then);
     for(arm=n->els;arm;arm=arm->next)check_stmts(arm->then);
     check_stmts(n->rhs);

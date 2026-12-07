@@ -430,13 +430,18 @@ function analyze(text, uri = '', legacyTaskTypes = false) {
             }
         } else if(ts[0].value==='case'&&ts.some(t=>t.value===';')){
             const body=newScope(line,indent+1,'case',scope),header=tryHeaders.get(`${scope.id}:${indent}`);
-            const patterns=split(headerTokens(ts,true)).map(p=>ungroup(p).map(t=>t.value).join('')).filter(Boolean);
-            if(header){
+            const patternTokens=headerTokens(ts,true);
+            const success=header && patternTokens.length===1 && patternTokens[0].value==='success';
+            const errorPrefix=header && patternTokens[0]?.value==='error' &&
+                (patternTokens.length===1 || patternTokens.slice(1,4).map(t=>t.value).join('')==='.code==');
+            const content=errorPrefix?patternTokens.slice(4):patternTokens;
+            const patterns=success?[]:split(content).map(p=>ungroup(p).map(t=>t.value).join('')).filter(Boolean);
+            if(header && !success){
                 header.patterns.push(...patterns);
                 if(header.binding)declare(header.binding,{kind:'variable',type:'io.Error',errorPatterns:header.patterns,legacyErrorBinding:true,readonly:true,scopeId:body.id,visibleAfter:0});
             }
             const as=ts.findIndex(t=>t.value==='as');
-            if(as>=0)declare(ts[as+1],{kind:'variable',type:'lib.Error',errorPatterns:patterns,readonly:true,scopeId:body.id,visibleAfter:0});
+            if(as>=0 || errorPrefix)declare(errorPrefix?patternTokens[0]:ts[as+1],{kind:'variable',type:'lib.Error',errorPatterns:patterns,readonly:true,scopeId:body.id,visibleAfter:0});
             stack.push(body);
         } else if(ts[0].value==='finally'&&ts.some(t=>t.value===';')){
             tryHeaders.delete(`${scope.id}:${indent}`);stack.push(newScope(line,indent+1,'finally',scope));

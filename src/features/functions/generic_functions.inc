@@ -43,6 +43,7 @@ static Node *generic_node(Node *old, GenericCopy **map)
     n = generic_lookup(*map, old); if (n) return n;
     n = generic_alloc(sizeof(*n)); *n = *old; generic_register(map, old, n);
     n->var = generic_var(*map, old->var); n->ref_temp = generic_var(*map, old->ref_temp);
+    n->try_journal = generic_var(*map, old->try_journal); n->try_flag = generic_var(*map, old->try_flag);
     n->foreach_index = generic_var(*map, old->foreach_index);
     n->foreach_source = generic_var(*map, old->foreach_source);
     n->foreach_length = generic_var(*map, old->foreach_length);

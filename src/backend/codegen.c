@@ -84,6 +84,8 @@ static void gen_lineedit_init(void);
 static void lineedit_labels(void);
 static int edit_line_label;
 static void gen_fail(Token *tok, const char *text, int code);
+static void gen_runtime_raise(Token *tok, const char *message, int kind, int status);
+static void gen_transaction_record(Var *root, Reg place, int slots);
 static void gen_store_var(Var *v, Token *tok);
 static void gen_var_addr(Var *v, Token *tok, int check);
 static void gen_load_var(Var *v, Token *tok);
@@ -105,11 +107,13 @@ static void gen_print_value(Node *expr);
 #define IO_LINE 328
 #define IO_COLUMN 336
 static int io_raise_label, io_empty_label, io_unhandled_label, io_report_label,related_report_label;
+static int runtime_raise_label, transaction_record_label, transaction_restore_label;
 static void gen_io_check(void);
+static void gen_pending_check(void);
 static void file_emit_err(const char *text_value);
 static void gen_copy_check(Type ty)
 {
-    if (optimizer_copy_effects(ty) & OPT_RAISE) gen_io_check();
+    if (type_is_array(ty) || type_is_model(ty)) gen_io_check();
 }
 static int file_labels[BI_COUNT - BI_FILE_OPEN];
 static int file_write_all_label;
@@ -2072,7 +2076,7 @@ static void gen_builtin(Node *node)
 #define ST_WWIDTH     (ST_RAW + 16)     /* 画面の幅 */
 #define ST_HOUT       (ST_RAW + 24)     /* 標準出力のハンドル */
 #define ST_WOLDEND    (ST_RAW + 32)     /* 前回描いた行の終わりの位置（行 × 幅 + 列） */
-#define STATE_SIZE    ASYNC_STATE_SIZE
+#define STATE_SIZE    (ASYNC_STATE_SIZE + 24)
 
 #define STD_INPUT_HANDLE (-10)
 
@@ -4836,13 +4840,22 @@ static void source_line(Token *tok, const char **start, int *len)
 }
 
 /* 実行時エラーのメッセージ（1行）を rdata に置き、rsi・rdx・r8 を設定して実行時エラーへ */
-static void gen_fail(Token *tok, const char *text, int code)
+static void gen_fatal_runtime(Token *tok, const char *text, int code)
 {
     Buffer message;size_t offset;
     buf_init(&message);diagnostic_runtime(&message,tok,text);
     offset=prog_add_data(prog,(const char *)message.data,message.len);
     x64_lea_data(RSI,offset);x64_mov_imm(RDX,(long long)message.len);buf_free(&message);
     x64_mov_imm(R8,code);x64_jmp(runtime_error_label);
+}
+
+static void gen_fail(Token *tok, const char *text, int code)
+{
+    if (tok && emitting_function) {
+        int kind = text == QMSG_0761 || text == QMSG_0675 || text == QMSG_0676
+            ? ERROR_RUNTIME_INDEX : ERROR_RUNTIME_FAILURE;
+        gen_runtime_raise(tok,text,kind,code);
+    } else gen_fatal_runtime(tok,text,code);
 }
 
 /* 入力の誤りの見出し（ファイル名・行・列と、ソースの該当行）を rdata に置く */
@@ -5271,7 +5284,7 @@ static void gen_input_pattern(Node *node)
             place_save(&plans[i],plans[i].count+2,RAX);place_load(&plans[i],RDI,plans[i].count);x64_call(string_scan_label);
             x64_test(R8,R8);x64_jcc(CC_NZ,destination_err);x64_test(RDX,RDX);x64_jcc(CC_Z,destination_err);
             place_load(&plans[i],RAX,plans[i].count+2);place_load(&plans[i],RDI,plans[i].count);x64_load(RSI,RBP,-f->temp->offset);
-            x64_call(string_replace_label);x64_store(RBP,-f->temp->offset,RAX);
+            x64_call(string_replace_label);gen_pending_check();x64_store(RBP,-f->temp->offset,RAX);
         }
     }
     i=0;for(f=node->fields;f;f=f->next,i++){
@@ -5398,6 +5411,10 @@ static void gen_store_var(Var *v, Token *tok)
         x64_store(R11, 0, RAX);
         return;
     }
+    if(emitting_function->has_transaction){
+        x64_lea(RDX,RBP,-v->offset);
+        gen_transaction_record(v,RDX,1);
+    }
     x64_store(RBP, -v->offset, RAX);
 }
 
@@ -5418,20 +5435,35 @@ static void gen_var_addr(Var *v, Token *tok, int check)
 
 
 typedef struct IoScope IoScope;
-struct IoScope { IoScope *outer; Node *node; int error_label, stack_depth, loops; };
+struct IoScope { IoScope *outer; Node *node; int error_label, stack_depth, loops, transaction; };
 static IoScope *io_scope;
 static int io_function_error;
 static Node *io_catch;
 static void gen_io_check(void)
 {
-    int ok;
     if(!emitting_function)return;
-    if(emitting_function->opt_ready && !(emitting_function->opt_effects & OPT_RAISE))return;
-    ok=rt_label("io.call.ok");
+    gen_pending_check();
+}
+static void gen_pending_check(void)
+{
+    int ok=rt_label("io.call.ok");
     x64_load(R11,R14,IO_PENDING);x64_test(R11,R11);x64_jcc(CC_Z,ok);
     x64_lea(RSP,RBP,-emitting_function->stack_size-(io_scope?io_scope->stack_depth*8:0));
     x64_jmp(io_scope?io_scope->error_label:io_function_error);
     x64_bind(ok);
+}
+
+static void gen_runtime_raise(Token *tok, const char *message, int kind, int status)
+{
+    if(!io_scope && !emitting_function->io_caught) {
+        gen_fatal_runtime(tok,message,status);
+        return;
+    }
+    gen_os_context(tok,NULL,NULL);
+    x64_lea_data(RAX,prog_add_str(prog,message,strlen(message)));
+    x64_mov_imm(RDI,kind); x64_mov_imm(RSI,status);
+    x64_call(runtime_raise_label);
+    gen_pending_check();
 }
 
 /* Leaf returns belong to this invocation, never to the caller's finally. */
@@ -5453,7 +5485,7 @@ static void gen_invoke(Node *node)
         x64_lea(R10,R10,4);x64_add(R10,RAX);x64_call_register(R10);return;
     }
     if(node->func->is_async){gen_async_call(node->func,node->nargs);return;}
-    if (!plan || plan->owner != emitting_function) { x64_call(node->func->label); return; }
+    if (!plan || plan->owner != emitting_function || io_scope) { x64_call(node->func->label); return; }
     for (i = 0; i < plan->param_count; i++) {
         x64_load(RAX, RSP, (plan->param_count - 1 - i) * 8);
         x64_store(RBP, -plan->params[i]->offset, RAX);
@@ -5511,7 +5543,8 @@ static void gen_call(Node *node)
             depth -= node->nargs;
         }
         if(node->kind==ND_INVOKE){x64_add_imm(RSP,8);depth--;}
-        if (optimizer_local_effects(node) & OPT_RAISE) gen_io_check();
+        if ((optimizer_local_effects(node) & OPT_RAISE) || node->kind==ND_TEXT_METHOD ||
+            (node->kind==ND_CALL && (node->func->io_caught || node->func->io_effect))) gen_pending_check();
         return;
     }
     bytes = ((node->nargs + owners) * 8 + 15) / 16 * 16;
@@ -5519,7 +5552,7 @@ static void gen_call(Node *node)
     base = emitting_function->stack_size + depth * 8 + bytes;
     if (bytes) { x64_sub_imm(RSP, bytes); depth += bytes / 8; }
     failed=rt_label("io.arguments.failed");finished=rt_label("io.arguments.done");
-    argument_scope=(IoScope){outer,NULL,failed,depth,loop_depth};io_scope=&argument_scope;
+    argument_scope=(IoScope){outer,NULL,failed,depth,loop_depth,0};io_scope=&argument_scope;
     for(i=node->nargs;i<node->nargs+owners;i++)x64_store_imm(RBP,-base+i*8,0);
     slot = node->nargs;
     i = 0;
@@ -5553,7 +5586,8 @@ static void gen_call(Node *node)
     }
     if (bytes) { x64_add_imm(RSP, bytes); depth -= bytes / 8; }
     if(node->kind==ND_INVOKE){x64_add_imm(RSP,8);depth--;}
-    if (optimizer_local_effects(node) & OPT_RAISE) gen_io_check();
+    if ((optimizer_local_effects(node) & OPT_RAISE) || node->kind==ND_TEXT_METHOD ||
+        (node->kind==ND_CALL && (node->func->io_caught || node->func->io_effect))) gen_pending_check();
     x64_jmp(finished);
     x64_bind(failed);
     for(i=node->nargs;i<node->nargs+owners;i++){
@@ -5707,7 +5741,7 @@ static void gen_expr_inner(Node *node)
         if (type_is_array(node->lhs->ty)) {
             collection_context(node->tok);
             collection_shape(node->lhs->ty, node->dims, RDI);
-            x64_call(array_ref_label);
+            x64_call(array_ref_label);gen_pending_check();
         }
         return;
     case ND_CHAIN:
@@ -5840,7 +5874,9 @@ static void gen_os_context(Token *tok,const char *ns,const char *operation)
     x64_store(R14, FILE_CONTEXT, R11);
     x64_store_imm(R14, FILE_PATH, 0); x64_store_imm(R14, FILE_OS_ERROR, 0);
     x64_lea_data(R11,prog_add_str(prog,tok->source->filename,strlen(tok->source->filename)));x64_store(R14,IO_SOURCE,R11);
-    x64_lea_data(R11,prog_add_str(prog,operation,strlen(operation)));x64_store(R14,IO_OPERATION,R11);
+    if(operation)x64_lea_data(R11,prog_add_str(prog,operation,strlen(operation)));
+    else x64_lea_data(R11,empty_str_offset);
+    x64_store(R14,IO_OPERATION,R11);
     x64_store_imm(R14,IO_LINE,tok->line);x64_store_imm(R14,IO_COLUMN,tok->col);
 }
 
@@ -6166,7 +6202,7 @@ static void gen_foreach(Node *node)
     IoScope *outer = io_scope;
     /* A continue keeps the borrow. A break reaches done, and a return
      * releases it through the normal lexical finalizer chain. */
-    IoScope scope = {outer, node, done, depth, loop_depth};
+    IoScope scope = {outer, node, done, depth, loop_depth, 0};
 
     gen_expr(node->lhs);
     x64_store(RBP, -source->offset, RAX);
@@ -6264,7 +6300,7 @@ static void gen_stmt(Node *node)
             if (node->var->is_ref && type_is_array(node->var->ty)) {
                 collection_context(node->tok);
                 collection_shape(node->var->ty, node->var->dims, RDI);
-                x64_call(array_ref_label);
+                x64_call(array_ref_label);gen_pending_check();
             }
         } else if (node->var->is_ref) {
             x64_xor(RAX, RAX);                      /* 初期値のない ref は何も指さない */
@@ -6302,7 +6338,7 @@ static void gen_stmt(Node *node)
         gen_expr(node->lhs);
         if (type_is_array(node->var->ty)) {
             collection_context(node->tok); collection_shape(node->var->ty, node->var->dims, RDI);
-            x64_call(array_ref_label);
+            x64_call(array_ref_label);gen_pending_check();
         }
         x64_store(RBP, -node->var->offset, RAX);   /* 指す先を変える */
         return;
@@ -6377,6 +6413,7 @@ static void gen_function(Function *fn)
     x64_pop(RBP);
     if(fn->is_lambda)x64_add_imm(RSP,8);
     x64_ret();
+    emitting_function=NULL;
 }
 
 /* -S 用：データ領域をアセンブリとして出力する */
@@ -6533,6 +6570,9 @@ static void codegen_pass(Ast *ast, Program *out_prog, FILE *out_text, Target out
     diagnostic_tail_label = x64_new_label(".L.qy_diagnostic_tail");
     error_wrap_label=x64_new_label(".L.qy_error_wrap");related_report_label=new_label("error.related.report");
     runtime_error_label = x64_new_label(".L.qy_runtime_error");
+    runtime_raise_label = new_label("runtime.raise");
+    transaction_record_label = new_label("transaction.record");
+    transaction_restore_label = new_label("transaction.restore");
     exit_label = x64_new_label(".L.qy_exit");
     round_labels[0] = x64_new_label(".L.qy_round");
     round_labels[1] = x64_new_label(".L.qy_ceil");
@@ -6608,6 +6648,7 @@ static void codegen_pass(Ast *ast, Program *out_prog, FILE *out_text, Target out
     gen_gc_mark();
     gen_gc_collect();
     gen_alloc();
+    gen_transaction_runtime();
     gen_concat();
     gen_str_eq();
     gen_utf8_next_checked();

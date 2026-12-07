@@ -7,6 +7,8 @@
 #define FC_MAX_PATHS 128
 #define FC_MAX_LOOP_STEPS 4096
 #define FC_IO_INVALID_DATA (1u << ERROR_IO_INVALID_DATA)
+#define FC_RUNTIME_INDEX (1u << 18)
+#define FC_RUNTIME_FAILURE (1u << 19)
 #define FC_IO_SYSTEM_ERRORS (FC_IO_INVALID_DATA - 2u)
 #define FC_IO_ERROR_CODES (FC_IO_SYSTEM_ERRORS | FC_IO_INVALID_DATA)
 
@@ -525,6 +527,11 @@ static FcMap *fc_eval(FcContext *ctx, FcState *s, Node *n)
     }
     if (n->kind == ND_INDEX) {
         char *key; m = fc_eval(ctx, s, n->lhs); fc_eval(ctx, s, n->rhs); key = fc_index(s, n->rhs);
+        if(!n->field){
+            long long index;
+            if(!fc_integer(s,n->rhs,&index) || index<0 || index>=m->length)
+                fc_error(ctx,s,n,FC_RUNTIME_INDEX);
+        }
         if (!key) { FcMap *u = fc_empty(); u->origin = -1; return u; }
         m = fc_slice(m, key);
         if (n->ty == TY_FILE) return fc_scalar(fc_get(ctx, m, ""));
@@ -630,21 +637,35 @@ static FcFlow *fc_append(FcFlow *a, FcFlow *b, Token *site)
 }
 static FcFlow *fc_try(FcContext *ctx,FcState *s,Node *n)
 {
-    FcFlow *head=fc_run(ctx,s,n->lhs),*f,*flows=NULL,*out=NULL;
+    FcState *original=n->cond?fc_clone(s):NULL;
+    Node flag={0};flag.kind=ND_EXPR_STMT;flag.tok=n->tok;flag.lhs=n->cond;
+    FcFlow *head=fc_run(ctx,s,n->cond?&flag:n->lhs),*f,*flows=NULL,*out=NULL;
     for(f=head;f;f=f->next)flows=fc_append(flows,f->kind?fc_copy_flow(f):fc_run(ctx,f->state,n->then),n->tok);
     for(f=flows;f;f=f->next){
         FcFlow *handled=NULL,*h;Node *arm;
+        if(original){
+            int keep=fc_truth(ctx,original,n->cond);
+            if(f->kind || keep==0)f->state=fc_clone(original);
+            else if(keep<0)fc_merge_optional(ctx,f->state,original);
+        }
         if(f->kind==4){
             unsigned rest=f->error_codes,saved=ctx->caught_codes;
             for(arm=n->els;arm;arm=arm->next){
                 Node *p;unsigned codes=arm->lhs?0:rest;
-                for(p=arm->lhs;p;p=p->next)if((p->val>>ERROR_CODE_SHIFT)==0&&p->val<32)codes|=1u<<(unsigned)p->val;
+                if(arm->try_success)continue;
+                for(p=arm->lhs;p;p=p->next){
+                    long long domain=p->val>>ERROR_CODE_SHIFT, code=p->val&ERROR_CODE_MASK;
+                    if(domain==ERROR_DOMAIN_IO && code<32)codes|=1u<<(unsigned)code;
+                    if(domain==ERROR_DOMAIN_RUNTIME && code==ERROR_RUNTIME_INDEX)codes|=FC_RUNTIME_INDEX;
+                    if(domain==ERROR_DOMAIN_RUNTIME && code==ERROR_RUNTIME_FAILURE)codes|=FC_RUNTIME_FAILURE;
+                }
                 codes&=rest;if(!codes)continue;rest&=~codes;ctx->caught_codes=codes;
                 handled=fc_append(handled,fc_run(ctx,fc_clone(f->state),arm->then),n->tok);
             }
             ctx->caught_codes=saved;
             if(rest){FcFlow *copy=fc_copy_flow(f);copy->error_codes=rest;handled=fc_append(handled,copy,n->tok);}
-        }else handled=fc_copy_flow(f);
+        }else if(!f->kind && n->els && n->els->try_success)handled=fc_run(ctx,f->state,n->els->then);
+        else handled=fc_copy_flow(f);
         for(h=handled;h;h=h->next){
             FcFlow *cleanup=fc_run(ctx,h->state,n->rhs),*c;
             for(c=cleanup;c;c=c->next){

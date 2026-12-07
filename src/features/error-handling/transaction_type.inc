@@ -1,0 +1,86 @@
+typedef struct TransactionCall {
+    const struct TransactionCall *parent;
+    Function *function;
+} TransactionCall;
+
+static Var *transaction_root(Node *place)
+{
+    while (place && place->kind == ND_INDEX) place = place->lhs;
+    return place && place->kind == ND_VAR ? place->var : NULL;
+}
+
+static int transaction_owned(Var *var)
+{
+    if (!var || var->is_ref || var->is_global || var->is_capture) return 0;
+    Type ty = array_base(var->ty);
+    return is_number(ty) || type_is_text(ty) || ty == TY_BOOL || ty == TY_VOID || type_is_enum(ty);
+}
+
+static int transaction_builtin(Builtin b)
+{
+    const char *ns = builtin_namespace(b);
+    return !ns || !strcmp(ns,"math") || b == BI_LIB_SIZE || b == BI_LIB_LENGTH || builtin_is_aggregate(b) ||
+        b == BI_CSV_PARSE || b == BI_TSV_PARSE || b == BI_CSV_FORMAT || b == BI_TSV_FORMAT ||
+        b == BI_TABLE_COLUMN || b == BI_TABLE_GROUP_BY;
+}
+
+static Token *transaction_untracked(Node *list, const TransactionCall *calls, int *remaining)
+{
+    for (Node *n = list; n; n = n->next) {
+        if (--*remaining < 0) return n->tok;
+        switch (n->kind) {
+        case ND_GROUP: case ND_AWAIT: case ND_TASK_CANCEL: case ND_GROUP_CANCEL:
+        case ND_PRINT: case ND_INPUT: case ND_ADDR: case ND_ADDR_ASSIGN: case ND_REFARG:
+        case ND_INVOKE: case ND_CONSTRUCT: case ND_MODEL_NEW:
+            return n->tok;
+        case ND_ASSIGN:
+            if (!transaction_owned(n->var)) return n->tok;
+            break;
+        case ND_STORE: case ND_METHOD:
+            if (!transaction_owned(transaction_root(n->lhs))) return n->tok;
+            break;
+        case ND_BUILTIN:
+            if (!transaction_builtin((Builtin)n->val)) return n->tok;
+            break;
+        case ND_CALL: {
+            Function *fn = n->func;
+            if (!fn || fn->is_async) return n->tok;
+            for (const TransactionCall *f = calls; f; f = f->parent)
+                if (fn == f->function) return n->tok;
+            TransactionCall call = {calls, fn};
+            if (transaction_untracked(fn->body, &call, remaining)) return n->tok;
+            break;
+        }
+        default: break;
+        }
+        Node *children[] = {n->lhs, n->rhs, n->cond, n->then, n->els,
+                            n->init, n->step, n->inc, n->for_amount, n->end};
+        for (size_t i = 0; i < sizeof(children) / sizeof(*children); i++) {
+            Token *site = transaction_untracked(children[i], calls, remaining);
+            if (site) return site;
+        }
+    }
+    return NULL;
+}
+
+static void find_transactions(Node *list, Function *fn)
+{
+    for (Node *n = list; n; n = n->next) {
+        if (n->kind == ND_TRY && n->cond) {
+            int remaining = 65536;
+            TransactionCall call = {NULL, fn};
+            Token *site = transaction_untracked(n->cond, &call, &remaining);
+            if (!site) site = transaction_untracked(n->then, &call, &remaining);
+            if (site) error_tok(site, QMSG_0990);
+        }
+        find_transactions(n->then, fn);
+        find_transactions(n->els, fn);
+        if (n->kind == ND_TRY) find_transactions(n->rhs, fn);
+    }
+}
+
+static void check_transactions(Ast *ast)
+{
+    for (Function *fn = ast->funcs; fn; fn = fn->next)
+        if (!fn->is_template && fn->has_transaction) find_transactions(fn->body, fn);
+}

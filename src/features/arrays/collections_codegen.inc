@@ -3,15 +3,45 @@
  * 全要素は8バイト。配列の要素は独立した子配列、文字列のバッファは不変。
  */
 #define COLLECTION_CONTEXT 256
+#define COLLECTION_SOURCE ASYNC_STATE_SIZE
+#define COLLECTION_LINE (ASYNC_STATE_SIZE + 8)
+#define COLLECTION_COLUMN (ASYNC_STATE_SIZE + 16)
 
 static void collection_context(Token *tok)
 {
     x64_lea_data(R11,diagnostic_context_data(tok,NULL,NULL));
     x64_store(R14, COLLECTION_CONTEXT, R11);
+    x64_lea_data(R11,prog_add_str(prog,tok->source->filename,strlen(tok->source->filename)));
+    x64_store(R14,COLLECTION_SOURCE,R11);
+    x64_store_imm(R14,COLLECTION_LINE,tok->line);
+    x64_store_imm(R14,COLLECTION_COLUMN,tok->col);
+}
+
+static void collection_raise(const char *reason, int status)
+{
+    x64_load(RCX,R14,COLLECTION_CONTEXT);x64_store(R14,FILE_CONTEXT,RCX);
+    x64_load(RCX,R14,COLLECTION_SOURCE);x64_store(R14,IO_SOURCE,RCX);
+    x64_load(RCX,R14,COLLECTION_LINE);x64_store(R14,IO_LINE,RCX);
+    x64_load(RCX,R14,COLLECTION_COLUMN);x64_store(R14,IO_COLUMN,RCX);
+    x64_store_imm(R14,FILE_PATH,0);
+    x64_lea_data(RCX,empty_str_offset);x64_store(R14,IO_OPERATION,RCX);
+    size_t length=strlen(reason);
+    if(length && reason[length-1]=='\n')length--;
+    x64_lea_data(RAX,prog_add_str(prog,reason,length));
+    x64_mov_imm(RDI,reason==QMSG_0762 || reason==QMSG_0676 ? ERROR_RUNTIME_INDEX : ERROR_RUNTIME_FAILURE);
+    x64_mov_imm(RSI,status);
+    x64_call(runtime_raise_label);
+}
+
+static void collection_runtime_fail(const char *reason)
+{
+    collection_raise(reason,EX_SOFTWARE);
+    rt_leave();
 }
 
 static void collection_fail(const char *reason)
 {
+    if(emitting_function){collection_raise(reason,EX_SOFTWARE);gen_pending_check();return;}
     x64_load(RAX, R14, COLLECTION_CONTEXT);
     x64_load(RDX, RAX, 0);
     x64_lea(RSI, RAX, 8);
@@ -24,15 +54,20 @@ static void collection_fail(const char *reason)
 }
 
 /* rax=配列。要素参照が生存する間は構造・所有元を変更しない。 */
-static void array_require_unborrowed(void)
+static void array_check_unborrowed(int runtime_frame)
 {
     int ok = rt_label("array.unborrowed");
     x64_load(RCX, RAX, 32);
     x64_test(RCX, RCX);
     x64_jcc(CC_Z, ok);
-    collection_fail(QMSG_0738);
+    if(runtime_frame>=0){
+        collection_raise(QMSG_0738,EX_SOFTWARE);
+        if(runtime_frame)rt_leave();else x64_ret();
+    }else collection_fail(QMSG_0738);
     x64_bind(ok);
 }
+
+static void array_require_unborrowed(void) { array_check_unborrowed(-1); }
 
 static void collection_shape(Type type, ArrayDim *dims, Reg to)
 {
@@ -68,7 +103,13 @@ static void gen_slot_address(Node *access)
         if (access->field->index) x64_lea(RAX, RAX, access->field->index * 8);
         return;
     }
-    if (!access || access->opt_bounds != 1 || access->opt_proof_owner != emitting_function) array_bounds();
+    if (!access) array_bounds();
+    else if (access->opt_bounds != 1 || access->opt_proof_owner != emitting_function) {
+        int ok=rt_label("array.index.valid");
+        x64_load(RCX,RAX,0); x64_cmp(RDI,RCX); x64_jcc(CC_B,ok);
+        gen_fail(access->tok,QMSG_0761,EX_SOFTWARE);
+        x64_bind(ok);
+    }
     x64_load(RAX, RAX, 24);
     x64_lea_index(RAX, RAX, RDI, 3);
 }
@@ -81,10 +122,11 @@ static void gen_array_access_runtime(void)
     x64_ret();
     x64_bind(array_get_label);
     x64_call(array_slot_label);
+    {int ok=rt_label("array.get.valid");x64_load(R11,R14,IO_PENDING);x64_test(R11,R11);x64_jcc(CC_Z,ok);x64_ret();x64_bind(ok);}
     x64_load(RAX, RAX, 0);
     x64_ret();
     x64_provide(array_bounds_failure_label);x64_bind(array_bounds_failure_label);
-    collection_fail(QMSG_0762);
+    collection_raise(QMSG_0762,EX_SOFTWARE);x64_ret();
 }
 
 enum { ARRAY_NO_PAD, ARRAY_PAD, ARRAY_PAD_TASKS };
@@ -126,7 +168,7 @@ static void gen_array_copy_runtime(Type array_ty,int entry)
     x64_jcc(CC_S, unbounded);
     x64_cmp(RCX, RDX);
     x64_jcc(CC_BE, length_ok);
-    collection_fail(QMSG_0766);
+    collection_runtime_fail(QMSG_0766);
     x64_bind(length_ok);
     rt_load(RSI, 8);
     x64_test(RSI, RSI);
@@ -138,14 +180,14 @@ static void gen_array_copy_runtime(Type array_ty,int entry)
             x64_load(RAX, RDI, 0); rt_cmp(RAX, 1); x64_jcc(CC_NZ, can_pad);
         }
         x64_cmp(RCX, RDX); x64_jcc(CC_Z, can_pad);
-        collection_fail(QMSG_0929);
+        collection_runtime_fail(QMSG_0929);
         x64_bind(can_pad);
     }
     x64_mov(RCX, RDX);
     x64_bind(unbounded);
     rt_cmp(RCX, 0x0FFFFFFFFFFFFFF7LL);
     x64_jcc(CC_BE, allocate);
-    collection_fail(QMSG_0750);
+    collection_runtime_fail(QMSG_0750);
     x64_bind(allocate);
     rt_save(3, RCX);
     x64_mov_imm(RDI, 40);
@@ -254,9 +296,9 @@ static void gen_array_adopt_runtime(void)
     x64_load(RCX,RAX,0);x64_load(RDX,RDI,16);
     x64_test(RDX,RDX);x64_jcc(CC_S,length_ok);
     x64_cmp(RCX,RDX);x64_jcc(CC_BE,length_ok);
-    collection_fail(QMSG_0766);
+    collection_runtime_fail(QMSG_0766);
     x64_bind(length_ok);rt_cmp(RCX,0x0FFFFFFFFFFFFFF7LL);x64_jcc(CC_BE,size_ok);
-    collection_fail(QMSG_0750);
+    collection_runtime_fail(QMSG_0750);
     x64_bind(size_ok);rt_load(RAX,1);rt_load(RDI,2);
     x64_store(RAX,8,RCX);x64_store(RAX,16,RDI);rt_leave();
 }
@@ -274,7 +316,7 @@ static void gen_array_append_runtime(Type array_ty,int entry)
     int append = rt_label("append.append");
     int model_done = rt_label("append.model.done");
     rt_enter(entry, 6);
-    array_require_unborrowed();
+    array_check_unborrowed(1);
     rt_save(1, RAX); rt_save(2, RDI);
     x64_load(RCX, RAX, 0);
     x64_load(RDX, RAX, 16);
@@ -283,7 +325,7 @@ static void gen_array_append_runtime(Type array_ty,int entry)
     x64_jcc(CC_S, allowed);
     x64_cmp(RCX, RSI);
     x64_jcc(CC_B, allowed);
-    collection_fail(QMSG_0769);
+    collection_runtime_fail(QMSG_0769);
     x64_bind(allowed);
     if(array_ty){
         if(type_is_array(element)){
@@ -327,7 +369,7 @@ static void gen_array_append_runtime(Type array_ty,int entry)
     x64_bind(grow);
     rt_cmp(RDX, 0x07FFFFFFFFFFFFFBLL);
     x64_jcc(CC_BE, capacity);
-    collection_fail(QMSG_0755);
+    collection_runtime_fail(QMSG_0755);
     x64_bind(capacity);
     x64_add(RDX, RDX);
     x64_bind(limited);
@@ -376,7 +418,7 @@ static void gen_array_delete_runtime(void)
     int clear_loop = rt_label("clear.loop");
     int clear_done = rt_label("clear.done");
     x64_bind(array_remove_label);
-    array_require_unborrowed();
+    array_check_unborrowed(0);
     array_bounds();
     x64_load(RDX, RAX, 24);
     x64_shl_imm(RDI, 3);
@@ -400,7 +442,7 @@ static void gen_array_delete_runtime(void)
     x64_xor(RAX, RAX);
     x64_ret();
     x64_bind(array_clear_label);
-    array_require_unborrowed();
+    array_check_unborrowed(0);
     x64_load(RCX, RAX, 0);
     x64_load(RDX, RAX, 24);
     x64_store_imm(RAX, 0, 0);
@@ -526,7 +568,7 @@ static void gen_array_ref_runtime(void)
     x64_bind(next);
     x64_add_imm(RDI, 24); x64_add_imm(RDX, 24); x64_sub_imm(RCX, 1); x64_jmp(loop);
     x64_bind(bad);
-    collection_fail(QMSG_0327);
+    collection_runtime_fail(QMSG_0327);
     x64_bind(done); rt_load(RAX, 1); rt_leave();
 }
 
@@ -536,15 +578,15 @@ static void gen_string_get_runtime(void)
     int found = rt_label("string.get.found");
     rt_enter(string_get_label, 3);
     x64_test(RDI, RDI); x64_jcc(CC_NS, valid);
-    collection_fail(QMSG_0676);
+    collection_runtime_fail(QMSG_0676);
     x64_bind(valid);
     x64_call(string_scan_label);
     x64_test(R8, R8); x64_jcc(CC_Z, found);
-    collection_fail(QMSG_0487);
+    collection_runtime_fail(QMSG_0487);
     x64_bind(found);
     found = rt_label("string.get.present");
     x64_test(RDX, RDX); x64_jcc(CC_NZ, found);
-    collection_fail(QMSG_0676);
+    collection_runtime_fail(QMSG_0676);
     x64_bind(found);
     rt_save(1, RDX); rt_save(2, RCX);
     x64_lea(RDI, RCX, 8); x64_call(alloc_label); rt_save(3, RAX);
@@ -562,22 +604,22 @@ static void gen_string_replace_runtime(void)
     rt_enter(string_replace_label, 9);
     rt_save(1, RAX); rt_save(2, RDI); rt_save(3, RSI);
     x64_test(RDI, RDI); x64_jcc(CC_NS, valid);
-    collection_fail(QMSG_0676);
+    collection_runtime_fail(QMSG_0676);
     x64_bind(valid);
     x64_call(string_scan_label);
     x64_test(R8, R8); x64_jcc(CC_Z, found);
-    collection_fail(QMSG_0487);
+    collection_runtime_fail(QMSG_0487);
     x64_bind(found);
     found = rt_label("string.replace.present");
     x64_test(RDX, RDX); x64_jcc(CC_NZ, found);
-    collection_fail(QMSG_0676);
+    collection_runtime_fail(QMSG_0676);
     x64_bind(found);
     rt_save(4, RDX); rt_save(5, RCX);
     rt_load(RAX, 1); x64_load(RAX, RAX, 0);
     x64_sub(RAX, RCX);
     rt_load(RSI, 3); x64_load(RCX, RSI, 0); x64_add(RAX, RCX);
     rt_cmp(RAX, 0x7FFFFFFFFFFFFFD0LL); x64_jcc(CC_BE, size_ok);
-    collection_fail(QMSG_0729);
+    collection_runtime_fail(QMSG_0729);
     x64_bind(size_ok);
     rt_save(6, RAX); x64_lea(RDI, RAX, 8); x64_call(alloc_label); rt_save(7, RAX);
     rt_load(RCX, 6); x64_store(RAX, 0, RCX);

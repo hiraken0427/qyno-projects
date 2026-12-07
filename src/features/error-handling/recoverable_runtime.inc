@@ -55,12 +55,19 @@ static void gen_recoverable_runtime(void)
     }
     x64_bind(empty);x64_bind(classified);io_emit_error_fields(1);rt_leave();
     rt_enter(io_empty_label,4);io_emit_error_fields(0);rt_leave();
+    rt_enter(runtime_raise_label,4);rt_save(1,RAX);rt_save(2,RDI);
+    x64_store(R14,FILE_OS_ERROR,RSI);
+    io_emit_error_fields(1);
+    x64_store_imm(RAX,ERROR_DOMAIN_SLOT,ERROR_DOMAIN_RUNTIME);
+    rt_leave();
 
     /* Unhandled propagated error and any superseded cleanup errors. */
     {int loop=rt_label("io.report.loop"),done=rt_label("io.report.done"),io=rt_label("error.exit.io"),exit_ready=rt_label("error.exit.ready");
      rt_enter(io_unhandled_label,5);x64_load(RAX,R14,IO_PENDING);rt_save(1,RAX);rt_set(3,EX_IOERR);
      x64_mov_imm(RDI,2064);x64_call(alloc_label);rt_save(5,RAX);rt_load(RAX,1);
      x64_load(RCX,RAX,ERROR_DOMAIN_SLOT);x64_test(RCX,RCX);x64_jcc(CC_Z,io);
+     {int task=rt_label("error.exit.task");rt_cmp(RCX,ERROR_DOMAIN_RUNTIME);x64_jcc(CC_NZ,task);
+      x64_load(RCX,RAX,24);x64_load(RCX,RCX,32);rt_save(3,RCX);x64_jmp(io);x64_bind(task);}
      x64_load(RCX,RAX,24);x64_load(RCX,RCX,0);rt_set(3,EX_SOFTWARE);
      rt_cmp(RCX,1);x64_jcc(CC_NZ,exit_ready);rt_set(3,130);x64_jmp(io);
      x64_bind(exit_ready);rt_cmp(RCX,2);x64_jcc(CC_NZ,io);rt_set(3,124);x64_bind(io);
@@ -117,17 +124,19 @@ static void gen_common_error_runtime(void)
     rt_load(RCX,1);x64_load(RDX,RCX,24);rt_save(4,RDX);x64_load(RCX,RCX,ERROR_DOMAIN_SLOT);rt_save(5,RCX);
     x64_load(R8,RDX,0);x64_shl_imm(RCX,ERROR_CODE_SHIFT);x64_or(R8,RCX);x64_store(RAX,0,R8);
     x64_load(RCX,RDX,8);x64_store(RAX,8,RCX);
-    rt_load(RCX,5);x64_test(RCX,RCX);x64_jcc(CC_NZ,task);
+    rt_load(RCX,5);rt_cmp(RCX,ERROR_DOMAIN_TASK);x64_jcc(CC_Z,task);
     for(i=0;i<3;i++){x64_load(RCX,RDX,(i+5)*8);x64_store(RAX,(i+2)*8,RCX);}
-    x64_lea_data(RCX,prog_add_str(prog,"io",2));x64_store(RAX,40,RCX);
+    {int io=rt_label("error.wrap.io");rt_load(RCX,5);x64_test(RCX,RCX);x64_jcc(CC_Z,io);
+     x64_lea_data(RCX,prog_add_str(prog,"runtime",7));x64_store(RAX,40,RCX);x64_jmp(fields);
+     x64_bind(io);x64_lea_data(RCX,prog_add_str(prog,"io",2));x64_store(RAX,40,RCX);}
     x64_jmp(fields);x64_bind(task);
     for(i=0;i<3;i++){x64_load(RCX,RDX,(i+2)*8);x64_store(RAX,(i+2)*8,RCX);}
     x64_lea_data(RCX,prog_add_str(prog,"task",4));x64_store(RAX,40,RCX);
     x64_bind(fields);
     x64_mov_imm(RDI,40);x64_call(alloc_label);rt_save(6,RAX);
     rt_load(RCX,3);x64_store(RCX,48,RAX);
-    rt_load(RCX,5);x64_test(RCX,RCX);
-    {int done=rt_label("error.wrap.done");x64_jcc(CC_Z,done);
+    rt_load(RCX,5);rt_cmp(RCX,ERROR_DOMAIN_TASK);
+    {int done=rt_label("error.wrap.done");x64_jcc(CC_NZ,done);
      rt_load(RDX,4);x64_load(RAX,RDX,40);rt_load(RCX,3);x64_store(RCX,48,RAX);x64_bind(done);}
     {int no_meta=rt_label("error.wrap.no.meta");rt_load(RAX,1);x64_load(RAX,RAX,72);x64_test(RAX,RAX);x64_jcc(CC_Z,no_meta);x64_load(RAX,RAX,0);x64_test(RAX,RAX);x64_jcc(CC_Z,no_meta);rt_load(RCX,3);x64_store(RCX,48,RAX);x64_bind(no_meta);}
     rt_load(RAX,2);rt_leave();
