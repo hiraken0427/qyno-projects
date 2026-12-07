@@ -1,4 +1,4 @@
-# QYNO 0.30.17
+# QYNO 0.30.18
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -49,6 +49,8 @@ make clean
 modulesはモジュールの登録と名前解決、i18nは英日表示、utilsは共通処理である。共有ヘッダーはinclude、生成済みのコードとデータはgenerated、Visual Studio Code拡張機能はvscodeに置く。binとbuildはビルド時に作成する。
 
 ## 新機能
+
+0.30.18では、io.Table.group_byでCSVやTSVの行を列の値ごとにまとめられる。
 
 0.30.17では、io.printの文字列リテラル内に [] で数式を書ける。根号、分数、上下の添字を標準出力に表示する。
 
@@ -727,6 +729,24 @@ int main();
 `lib.sum` は整数の符号を保ち、32bit以下は64bit、64bit以上は128bitで結果を返す。小数は `double` または `quadruple` で返す。`lib.min` と `lib.max` は要素型と同じ型を返す。`lib.mean` は通常 `double`、64bit以上の整数と `quadruple` の配列では `quadruple` を返す。
 
 空配列の合計は0である。最小値、最大値、平均に空配列を渡すと実行時エラーになる。非有限値を含む配列や、集計結果が戻り値の型の範囲を超える場合も実行時エラーとなる。
+
+### 行のグループ化
+
+`table.group_by` に列名か0始まりの列番号を指定すると、`io.TableGroup[]` が返る。各要素の `key` は列の値、`table` は同じ値を持つ行を集めた表である。
+
+~~~text
+int main();
+	auto table = io.tsv.read("measurements.tsv")
+	for group in table.group_by("station");
+		auto values = group.table.column("temperature", type=double, missing="skip")
+		if values.length > 0;
+			io.print("{group.key}: {lib.mean(values):.2} °C（{values.length}件）")
+	return 0
+~~~
+
+グループはキーが最初に現れた順に並び、グループ内も元の行順を保つ。キーはセルの文字列をそのまま比較し、空欄は空文字列のグループにまとめる。返した表には元の見出しと全列が含まれる。行や見出しを変更しても元の表には反映されない。
+
+見出しのない表は列番号で指定する。見出しだけの表で有効な列を指定すると空配列が返る。指定された列名がない場合は `io.ErrorCode.not_found`、列番号が範囲外の場合は `out_of_range`、同名の列が複数ある場合や行の列数が異なる場合は `invalid_data` となる。エラーのレコード番号は元の表を基準とする。
 
 ## 開発状況
 

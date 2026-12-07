@@ -68,7 +68,7 @@ static const BuiltinInfo builtins[BI_COUNT] = {
     { "io.file", "remove" }, { "io.file", "copy" }, { "io.file", "move" }, { "io.path", "info" },
     { "io.csv", "read" }, { "io.csv", "parse" }, { "io.csv", "format" }, { "io.csv", "write" },
     { "io.tsv", "read" }, { "io.tsv", "parse" }, { "io.tsv", "format" }, { "io.tsv", "write" },
-    { "io.Table", "column" }
+    { "io.Table", "column" }, { "io.Table", "group_by" }
 };
 
 static int token_is(Token *t, const char *s)
@@ -126,6 +126,10 @@ int builtin_returns_fresh_table(const Node *node)
     return node->kind == ND_BUILTIN &&
         (node->val == BI_CSV_READ || node->val == BI_CSV_PARSE ||
          node->val == BI_TSV_READ || node->val == BI_TSV_PARSE);
+}
+int builtin_returns_fresh_table_groups(const Node *node)
+{
+    return node->kind == ND_BUILTIN && node->val == BI_TABLE_GROUP_BY;
 }
 int builtin_is_aggregate(int b){return b>=BI_LIB_SUM&&b<=BI_LIB_MEAN;}
 int builtin_is_random(int b){return b>=BI_RANDOM_INT8&&b<=BI_RANDOM_INIT;}

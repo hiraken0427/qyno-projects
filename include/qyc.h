@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.30.17"
+#define QYC_VERSION "0.30.18"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -236,7 +236,7 @@ typedef enum {
     BI_FILE_READ_TEXT, BI_FILE_WRITE_TEXT, BI_FILE_APPEND_TEXT, BI_FILE_READ_LINES, BI_FILE_WRITE_LINES,
     BI_FILE_REMOVE, BI_FILE_COPY, BI_FILE_MOVE, BI_PATH_INFO,
     BI_CSV_READ, BI_CSV_PARSE, BI_CSV_FORMAT, BI_CSV_WRITE,
-    BI_TSV_READ, BI_TSV_PARSE, BI_TSV_FORMAT, BI_TSV_WRITE, BI_TABLE_COLUMN,
+    BI_TSV_READ, BI_TSV_PARSE, BI_TSV_FORMAT, BI_TSV_WRITE, BI_TABLE_COLUMN, BI_TABLE_GROUP_BY,
     BI_COUNT
 } Builtin;
 
@@ -248,6 +248,7 @@ int builtin_is_time(int b);
 int builtin_is_directory(int b);
 int builtin_is_file_async(int b);
 int builtin_returns_fresh_table(const Node *node);
+int builtin_returns_fresh_table_groups(const Node *node);
 int builtin_is_aggregate(int b);
 int builtin_is_random(int b);
 int random_builtin_find(const char *name,int length);

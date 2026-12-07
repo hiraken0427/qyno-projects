@@ -284,6 +284,7 @@ static void format_table(TableRequest *q)
 }
 
 #include "column_runtime.inc"
+#include "group_runtime.inc"
 
 static void message_text(TableString *out, const unsigned char *text, uint64_t length)
 {
@@ -348,6 +349,7 @@ static void table_execute(TableRequest *q)
     }
     q->data_line = q->data_column = q->record = q->field = 0;
     if (q->operation == TABLE_COLUMN) select_column(q);
+    else if (q->operation == TABLE_GROUP_BY) group_table(q);
     else if (q->operation == TABLE_PARSE) parse_table(q);
     else format_table(q);
 }

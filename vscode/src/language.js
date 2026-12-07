@@ -72,7 +72,7 @@ function environment(project, line, character, headerEnvironments = new Map()) {
         const target = resolve(u.path);
         if (target?.kind === 'namespace' && !target.implicit) for (const item of members(target.path)) {
             if(['lib','task'].includes(target.path)&&['Error','ErrorCode'].includes(item.name))continue;
-            if (item.path === 'io.Table') continue;
+            if (item.path === 'io.Table' || item.path === 'io.TableGroup') continue;
             names.set(item.name, item);
         }
         else if (target) names.set(u.path.split('.').at(-1), target);
@@ -419,7 +419,7 @@ function complete(project, line, character) {
         const enumeration=enumContext(project,env,line,character,text);
         if(enumeration)for(const member of enumeration.members)if(!env.names.has(member.name))items.push(completion(member));
         for(const symbol of STANDARD) if(symbol.path.includes('.') && env.names.get(symbol.name)?.path!==symbol.path) items.push(completion(symbol,symbol.path));
-        for (const keyword of KEYWORD_COMPLETIONS) if (!env.names.has(keyword)) items.push({ label: keyword, kind: TYPES.has(keyword) ? 'type' : 'keyword', insertText: keyword, detail: 'QYNO 0.30.17' });
+        for (const keyword of KEYWORD_COMPLETIONS) if (!env.names.has(keyword)) items.push({ label: keyword, kind: TYPES.has(keyword) ? 'type' : 'keyword', insertText: keyword, detail: 'QYNO 0.30.18' });
         if (/^\s*for\s*\(?\s*(?:[A-Za-z_]\w*\s*,\s*)?(?:ref\s+)?[A-Za-z_]\w*\s+$/.test(before))
             items.unshift({label:'in',kind:'keyword',insertText:'in ',detail:'配列を走査'});
     }

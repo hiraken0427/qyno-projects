@@ -78,10 +78,41 @@ static Node *table_metadata(Node *call, long long number, const char *text)
     return arg;
 }
 
+static void check_table_group_by(Node *node)
+{
+    Node *table = node->lhs, *key = node->rhs;
+    if (!key || key->next || key->arg_name) error_tok(node->tok, QMSG_0986);
+    if (key->kind == ND_REFARG) error_tok(key->tok, QMSG_0842);
+    check_expr(key);
+    int selector = TABLE_NAME;
+    if (!type_is_text(key->ty)) {
+        if (!type_is_integer(key->ty)) error_tok(key->tok, QMSG_0964);
+        if (type_is_boxed(key->ty)) selector = TABLE_WIDE_INDEX;
+        else {
+            selector = TABLE_INDEX;
+            key = coerce(key, integer_unsigned(key->ty) ? TY_U64 : TY_I64, key->tok, QMSG_0964);
+        }
+    }
+    if (key->kind != ND_VAR && !is_const_expr(key)) table = copy_model(table);
+    table->next = key;
+    key->next = table_metadata(node, selector, NULL);
+    node->kind = ND_BUILTIN;
+    node->val = BI_TABLE_GROUP_BY;
+    node->lhs = table;
+    node->rhs = NULL;
+    node->nargs = 3;
+    node->ty = array_type(standard_type(cur_ast, "io", "TableGroup"));
+}
+
 static int check_table_method(Node *node)
 {
-    if (strcmp(node->name, "column") != 0 ||
+    int group_by = strcmp(node->name, "group_by") == 0;
+    if ((!group_by && strcmp(node->name, "column") != 0) ||
         node->lhs->ty != standard_type(cur_ast, "io", "Table")) return 0;
+    if (group_by) {
+        check_table_group_by(node);
+        return 1;
+    }
     Type output = TY_STR;
     Node *table = node->lhs, *key = node->rhs, *arg, *missing = NULL, *target = NULL;
     if (!key || key->arg_name || node->nargs > 3) error_tok(node->tok, QMSG_0962);
@@ -126,7 +157,7 @@ static int check_table_method(Node *node)
     int tag = output == TY_STR ? TABLE_STR :
               output == TY_CHAR ? TABLE_CHAR :
               output == TY_BOOL ? TABLE_BOOL : wide_tag(output);
-    long long metadata[] = {named, output, tag};
+    long long metadata[] = {named ? TABLE_NAME : TABLE_INDEX, output, tag};
     Node **tail = &missing->next;
     for (int i = 0; i < 3; i++) {
         *tail = table_metadata(node, metadata[i], NULL);

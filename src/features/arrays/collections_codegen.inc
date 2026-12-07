@@ -245,7 +245,7 @@ static void gen_array_copy_runtime(Type array_ty,int entry)
     rt_leave();
 }
 
-/* Only proven private, one-dimensional scalar literals call this helper.
+/* The caller owns a fresh one-dimensional array and its mutable elements.
  * Keep the copy's shape checks and logical capacity, without allocating. */
 static void gen_array_adopt_runtime(void)
 {

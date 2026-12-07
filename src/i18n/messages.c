@@ -987,6 +987,7 @@ char qyno_message_0982[73] = "A math symbol can have one subscript and one super
 char qyno_message_0983[52] = "Unclosed math group";
 char qyno_message_0984[55] = "Math expression is too long or too deeply nested";
 char qyno_message_0985[50] = "Invalid UTF-8 in a math expression";
+char qyno_message_0986[] = "Table.group_by requires exactly one positional column argument";
 static const Message messages[] = {
     {qyno_message_0000, "\tInput | ", "\t入力 | "},
     {qyno_message_0001, "(Default is input name.exe for Windows, no extension for Linux) \n", "                       （既定は Windows 向けなら 入力名.exe、Linux 向けなら拡張子なし）\n"},
@@ -1974,6 +1975,7 @@ static const Message messages[] = {
     {qyno_message_0983, "Unclosed math group", "数式のグループが閉じられていません"},
     {qyno_message_0984, "Math expression is too long or too deeply nested", "数式が長すぎるか、入れ子が深すぎます"},
     {qyno_message_0985, "Invalid UTF-8 in a math expression", "数式に不正な UTF-8 が含まれています"},
+    {qyno_message_0986, "Table.group_by requires exactly one positional column argument", "Table.group_by には列名か列番号を1つ指定してください"},
 };
 void messages_select(int japanese)
 {

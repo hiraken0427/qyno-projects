@@ -60,20 +60,22 @@ static void gen_table_error_runtime(void)
     rt_leave();
 }
 
+static void gen_table_step(int request, int fail)
+{
+    x64_lea(RDI, RBP, request);
+    x64_call(table_engine_label);
+    x64_load(RAX, RBP, request + (int)offsetof(TableRequest, status));
+    x64_test(RAX, RAX);
+    x64_jcc(CC_NZ, fail);
+}
+
 static void gen_table_fill(int request, int fail)
 {
-    for (int phase = 0; phase < 2; phase++) {
-        x64_lea(RDI, RBP, request);
-        x64_call(table_engine_label);
-        x64_load(RAX, RBP, request + (int)offsetof(TableRequest, status));
-        x64_test(RAX, RAX);
-        x64_jcc(CC_NZ, fail);
-        if (!phase) {
-            x64_load(RDI, RBP, request + (int)offsetof(TableRequest, size));
-            x64_call(alloc_label);
-            x64_store(RBP, request + (int)offsetof(TableRequest, storage), RAX);
-        }
-    }
+    gen_table_step(request, fail);
+    x64_load(RDI, RBP, request + (int)offsetof(TableRequest, size));
+    x64_call(alloc_label);
+    x64_store(RBP, request + (int)offsetof(TableRequest, storage), RAX);
+    gen_table_step(request, fail);
 }
 
 static void gen_table_entry(Builtin builtin)
@@ -162,7 +164,7 @@ static void gen_table_column_runtime(void)
     int request = -frame, fail = rt_label("table.column.failed");
     const int offsets[] = {
         offsetof(TableRequest, table), offsetof(TableRequest, column_key),
-        offsetof(TableRequest, missing), offsetof(TableRequest, named),
+        offsetof(TableRequest, missing), offsetof(TableRequest, selector_kind),
         offsetof(TableRequest, column_type), offsetof(TableRequest, target),
         offsetof(TableRequest, type_name)
     };
@@ -182,6 +184,40 @@ static void gen_table_column_runtime(void)
     rt_leave();
 }
 
+static void gen_table_group_runtime(void)
+{
+    int frame = ((int)sizeof(TableRequest) + 15) & ~15;
+    int request = -frame, fail = rt_label("table.group_by.failed");
+    const int offsets[] = {
+        offsetof(TableRequest, table), offsetof(TableRequest, column_key), offsetof(TableRequest, selector_kind)
+    };
+    rt_enter(file_labels[BI_TABLE_GROUP_BY - BI_FILE_OPEN], frame / 8);
+    for (int i = request; i < 0; i += 8) x64_store_imm(RBP, i, 0);
+    x64_store_imm(RBP, request + (int)offsetof(TableRequest, operation), TABLE_GROUP_BY);
+    for (int i = 0; i < 3; i++) {
+        x64_load(RAX, RBP, 32 - i * 8);
+        x64_store(RBP, request + offsets[i], RAX);
+    }
+    collection_shape(array_type(TY_STR), NULL, RAX);
+    x64_store(RBP, request + (int)offsetof(TableRequest, row_shape), RAX);
+    collection_shape(array_type(array_type(TY_STR)), NULL, RAX);
+    x64_store(RBP, request + (int)offsetof(TableRequest, rows_shape), RAX);
+    collection_shape(array_type(standard_type(emitting_ast, "io", "TableGroup")), NULL, RAX);
+    x64_store(RBP, request + (int)offsetof(TableRequest, groups_shape), RAX);
+
+    gen_table_step(request, fail);
+    x64_load(RDI, RBP, request + (int)offsetof(TableRequest, size));
+    x64_call(alloc_label);
+    x64_store(RBP, request + (int)offsetof(TableRequest, scratch), RAX);
+    gen_table_fill(request, fail);
+    x64_load(RAX, RBP, request + (int)offsetof(TableRequest, storage));
+    rt_leave();
+    x64_bind(fail);
+    x64_lea(RDI, RBP, request);
+    x64_call(table_error_label);
+    rt_leave();
+}
+
 static void gen_table_runtime(void)
 {
     table_engine_label = rt_label("table.engine");
@@ -191,4 +227,5 @@ static void gen_table_runtime(void)
     for (int builtin = BI_CSV_READ; builtin <= BI_TSV_WRITE; builtin++)
         gen_table_entry((Builtin)builtin);
     gen_table_column_runtime();
+    gen_table_group_runtime();
 }

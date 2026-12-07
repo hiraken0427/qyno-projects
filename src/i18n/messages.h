@@ -1973,4 +1973,6 @@ extern char qyno_message_0984[55];
 #define QMSG_0984 qyno_message_0984
 extern char qyno_message_0985[50];
 #define QMSG_0985 qyno_message_0985
+extern char qyno_message_0986[];
+#define QMSG_0986 qyno_message_0986
 #endif

@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.30.17. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.30.18. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -53,10 +53,21 @@ const TABLE_COLUMN = {
     ], '列を値の配列として返す。missing="skip" は空欄を除く。'),
     rank:1, readonly:true, visibility:'public', namedOptions:true, tableColumn:true
 };
+const TABLE_GROUP_BY = {
+    ...callable('io.Table.group_by', 'io.TableGroup', [
+        {name:'column', type:'str / int_64', placeholder:'"name"'}
+    ], '指定した列の値ごとに行をまとめ、キーが最初に現れた順に返す。'),
+    rank:1, readonly:true, visibility:'public'
+};
+const TABLE_GROUP = { name: 'TableGroup', path: 'io.TableGroup', type: 'io.TableGroup', kind: 'model', builtin: true,
+    members: [['key', 'str'], ['table', 'io.Table']].map(([name, type]) => ({
+        name, type, rank: 0, kind: 'field', visibility: 'public', builtin: true
+    }))
+};
 const TABLE = { name: 'Table', path: 'io.Table', type: 'io.Table', kind: 'model', builtin: true,
     members: [...[['header', 1], ['rows', 2]].map(([name, rank]) => ({
         name, type: 'str', rank, kind: 'field', visibility: 'public', builtin: true
-    })), TABLE_COLUMN]
+    })), TABLE_COLUMN, TABLE_GROUP_BY]
 };
 const TABLE_FUNCTIONS = ['io.csv', 'io.tsv'].flatMap(ns => {
     const path = { name: 'path', type: 'str' };
@@ -118,7 +129,7 @@ const STANDARD = [
     callable('time.try_parse', "bool", [{"name": "text", "type": "str"}, {"name": "destination", "type": "quadruple", "ref": true}], "ISO日時を解析。失敗時falseで出力先を保持します。出力先はref quadruple。"),
     callable('time.format_duration', "str", [{"name": "seconds", "type": "quadruple"}, {"name": "digits", "type": "int", "optional": true, "default": "3"}], "[-][Dd ]HH:MM:SSの形式で期間を表示。digitsは0〜9。"),
     ...['NANOSECOND','MICROSECOND','MILLISECOND','SECOND','MINUTE','HOUR','DAY','WEEK'].map(name=>({name,path:'time.'+name,type:'quadruple',kind:'constant',readonly:true,builtin:true,documentation:'秒単位の時間定数'})),
-    IO_ERROR_CODE, IO_ERROR, TABLE, ...TABLE_FUNCTIONS,
+    IO_ERROR_CODE, IO_ERROR, TABLE, TABLE_GROUP, ...TABLE_FUNCTIONS,
     ...['sum', 'min', 'max', 'mean'].map(name => ({
         ...callable('lib.' + name, 'auto', [{name:'values', type:'number', rank:1}],
             {sum:'配列の合計を求める。',min:'配列の最小値を返す。',max:'配列の最大値を返す。',mean:'配列の算術平均を求める。'}[name]),

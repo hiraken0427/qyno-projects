@@ -6289,6 +6289,7 @@ static void gen_stmt(Node *node)
             push(); gen_load_var(node->var, node->tok); x64_load(RDI, RAX, 16); pop(RAX);
             collection_context(node->tok); x64_xor(RSI, RSI);
             if(node->opt_transfer){x64_comment("adopt fresh scalar array");x64_call(array_adopt_label);}
+            else if (builtin_returns_fresh_table_groups(node->lhs)) x64_call(array_adopt_label);
             else x64_call(array_runtime_label(node->var->ty,AR_COPY));
             gen_copy_check(node->var->ty);
         }

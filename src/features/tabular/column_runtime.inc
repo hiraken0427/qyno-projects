@@ -89,9 +89,14 @@ static int column_value(TableRequest *q, const TableString *cell, const unsigned
 
 static uint64_t find_column(TableRequest *q, const TableArray *header, uint64_t width)
 {
-    if (!q->named) {
-        if (q->column_key >= width) q->status = TABLE_COLUMN_RANGE;
-        return q->column_key;
+    if (q->selector_kind != TABLE_NAME) {
+        uint64_t index = q->column_key;
+        if (q->selector_kind == TABLE_WIDE_INDEX) {
+            const WideBits *value = (const WideBits *)(uintptr_t)q->column_key;
+            index = value->hi ? UINT64_MAX : value->lo;
+        }
+        if (index >= width) q->status = TABLE_COLUMN_RANGE;
+        return index;
     }
     const TableString *key = (const TableString *)(uintptr_t)q->column_key;
     uint64_t found = UINT64_MAX;
@@ -110,10 +115,16 @@ static uint64_t find_column(TableRequest *q, const TableArray *header, uint64_t 
     return found;
 }
 
+static uint64_t table_width(const TableArray *header, const TableArray *rows)
+{
+    if (!header->length && rows->length) return ((const TableArray *)rows->items[0])->length;
+    return header->length;
+}
+
 static void select_column(TableRequest *q)
 {
     const TableArray *header = q->table->items[0], *rows = q->table->items[1];
-    uint64_t width = header->length, count = 0;
+    uint64_t count = 0;
     int skip = table_text_equals(q->missing, (const unsigned char *)"skip", 4);
     int boxed = q->target == 128 || q->target == -128 || q->target == W_QUAD;
     if (!skip && !table_text_equals(q->missing, (const unsigned char *)"error", 5)) {
@@ -121,7 +132,7 @@ static void select_column(TableRequest *q)
         q->cell = q->missing;
         return;
     }
-    if (!width && rows->length) width = ((const TableArray *)rows->items[0])->length;
+    uint64_t width = table_width(header, rows);
     uint64_t column = find_column(q, header, width);
     if (q->status) return;
     if (header->length) q->column_name = header->items[column];

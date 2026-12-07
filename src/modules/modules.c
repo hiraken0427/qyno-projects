@@ -240,7 +240,7 @@ Ast *load_program(const char *path, const char **roots, int root_count)
     load_depth = 0;
     for (i = 0; i < BI_COUNT; i++) {
         const char *name = builtin_namespace((Builtin)i);
-        if (i == BI_TABLE_COLUMN) continue;
+        if (i == BI_TABLE_COLUMN || i == BI_TABLE_GROUP_BY) continue;
         if (name != NULL && standard_module(name) == NULL) {
             Module *standard = allocate(sizeof(*standard));
             standard->name = copy_name(name, strlen(name));
@@ -265,7 +265,8 @@ Ast *load_program(const char *path, const char **roots, int root_count)
             "model Error;\n\tErrorCode code\n\tstr message\n\tstr operation\n\tstr path\n"
             "\tint_64 os_code\n\tstr source\n\tint line\n\tint column\n"
             "\tint_64 data_line\n\tint_64 data_column\n\tint record\n\tint field\n"
-            "model Table;\n\tstr[] header\n\tstr[][] rows\n";
+            "model Table;\n\tstr[] header\n\tstr[][] rows\n"
+            "model TableGroup;\n\tstr key\n\tTable table\n";
         io->source = allocate(sizeof(*io->source));
         io->source->module = io; io->source->filename = "<standard:io>";
         io->source->canonical_path = "<standard:io>";
@@ -463,7 +464,7 @@ static int symbol_accessible(Symbol symbol,Module *owner);
 static int qualified_standard_name(Module *module,const char *name)
 {
     if (!module->builtin) return 0;
-    if (!strcmp(module->name, "io") && !strcmp(name, "Table")) return 1;
+    if (!strcmp(module->name, "io") && (!strcmp(name, "Table") || !strcmp(name, "TableGroup"))) return 1;
     return (!strcmp(module->name,"lib")||!strcmp(module->name,"task"))&&
         (!strcmp(name,"Error")||!strcmp(name,"ErrorCode"));
 }
