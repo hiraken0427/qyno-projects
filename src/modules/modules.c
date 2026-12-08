@@ -266,6 +266,12 @@ Ast *load_program(const char *path, const char **roots, int root_count)
             "\tint_64 os_code\n\tstr source\n\tint line\n\tint column\n"
             "\tint_64 data_line\n\tint_64 data_column\n\tint record\n\tint field\n"
             "model Table;\n\tstr[] header\n\tstr[][] rows\n"
+            "\tpublic readonly Table filter_rows(func bool(str[]) predicate);\n"
+            "\t\tTable result = {header=this.header}\n"
+            "\t\tfor 0 <= i < this.rows.length;\n"
+            "\t\t\tif predicate(this.rows[i]);\n"
+            "\t\t\t\tresult.rows.append(this.rows[i])\n"
+            "\t\treturn result\n"
             "model TableGroup;\n\tstr key\n\tTable table\n";
         io->source = allocate(sizeof(*io->source));
         io->source->module = io; io->source->filename = "<standard:io>";

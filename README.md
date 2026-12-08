@@ -780,6 +780,17 @@ int main();
 
 `table.sort_by("temperature", type=double, descending=true)` は列の値で行を並べ替える。既定では文字列をUTF-8のバイト順で比較する。数値などへの変換は `table.column` と同じ規則で行う。同じ値を持つ行の順序と元のセルの表記は保たれる。
 
+`table.filter_rows(predicate)` は、条件に合う行を元の順序で選ぶ。条件には文字列配列を受け取って真偽値を返す関数を指定する。結果の表には見出しが残る。
+
+~~~text
+int main();
+	auto table = io.csv.read("measurements.csv")
+	auto valid = table.filter_rows(func(str[] row) = row[1] != "")
+	auto projected = valid.select(["station", "temperature"])
+	io.tsv.write("measurements.tsv", projected.sort_by("temperature", type=double))
+	return 0
+~~~
+
 ### 行のグループ化
 
 `table.group_by` に列名か0始まりの列番号を指定すると、`io.TableGroup[]` が返る。各要素の `key` は列の値、`table` は同じ値を持つ行を集めた表である。
