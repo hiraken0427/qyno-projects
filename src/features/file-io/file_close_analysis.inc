@@ -554,8 +554,8 @@ static FcMap *fc_eval(FcContext *ctx, FcState *s, Node *n)
         } else if (builtin_node_may_raise(n) && n->val != BI_FILE_CLOSE) {
             unsigned codes = FC_IO_SYSTEM_ERRORS;
             if (n->val >= BI_CSV_READ) {
-                if (n->val == BI_CSV_PARSE || n->val == BI_TSV_PARSE ||
-                    n->val == BI_CSV_FORMAT || n->val == BI_TSV_FORMAT)
+                int table = builtin_table_operation((int)n->val);
+                if (table == TABLE_BUILTIN_PARSE || table == TABLE_BUILTIN_FORMAT)
                     codes = 1u << ERROR_IO_OUT_OF_RANGE;
                 if (n->val >= BI_TABLE_COLUMN)
                     codes = (1u << ERROR_IO_NOT_FOUND) | (1u << ERROR_IO_OUT_OF_RANGE);
@@ -644,14 +644,42 @@ static FcFlow *fc_copy_flow(FcFlow *f)
 {
     FcFlow *copy = fc_flow(f->state, f->kind, f->value); copy->truth = f->truth; copy->error_codes=f->error_codes;return copy;
 }
+
+static int fc_same_error_state(const FcState *a, const FcState *b)
+{
+    if (a->predicates != b->predicates || a->counter != b->counter ||
+        memcmp(a->live, b->live, sizeof(a->live)) || memcmp(a->known, b->known, sizeof(a->known))) return 0;
+    const FcEnv *left = a->env, *right = b->env;
+    while (left && right) {
+        if (left->var != right->var || left->value != right->value ||
+            left->alias != right->alias || left->element != right->element) return 0;
+        left = left->next;
+        right = right->next;
+    }
+    return !left && !right;
+}
+
 static FcFlow *fc_append(FcFlow *a, FcFlow *b, Token *site)
 {
-    FcFlow *p; int count = 0;
     if (!a) return b;
-    for (p = a; p->next; p = p->next) count++;
-    p->next = b;
-    for (p = b; p; p = p->next) count++;
-    if (count >= FC_MAX_PATHS) error_tok(site, QMSG_0115);
+    FcFlow **tail = &a;
+    int count = 0;
+    while (*tail) { count++; tail = &(*tail)->next; }
+    while (b) {
+        FcFlow *flow = b, *merged = NULL;
+        b = b->next;
+        /* Distinct failure sites with the same ownership state need only one path. */
+        if (flow->kind == 4) for (FcFlow *p = a; p; p = p->next) {
+            if (p->kind == 4 && fc_same_error_state(p->state, flow->state)) { merged = p; break; }
+        }
+        if (merged) merged->error_codes |= flow->error_codes;
+        else {
+            if (count++ >= FC_MAX_PATHS) error_tok(site, QMSG_0115);
+            flow->next = NULL;
+            *tail = flow;
+            tail = &flow->next;
+        }
+    }
     return a;
 }
 static FcFlow *fc_try(FcContext *ctx,FcState *s,Node *n)

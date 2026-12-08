@@ -3,20 +3,26 @@
 
 #include <stdint.h>
 
-enum { TABLE_PARSE, TABLE_FORMAT, TABLE_MESSAGE, TABLE_COLUMN, TABLE_GROUP_BY, TABLE_SELECT, TABLE_SORT_BY };
+enum { TABLE_PARSE, TABLE_FORMAT, TABLE_MESSAGE, TABLE_COLUMN, TABLE_GROUP_BY, TABLE_SELECT, TABLE_SORT_BY,
+       TABLE_VALIDATE_DELIMITER };
 enum { TABLE_INDEX, TABLE_NAME, TABLE_WIDE_INDEX };
 enum {
     TABLE_OK, TABLE_BAD_UTF8, TABLE_BAD_QUOTE, TABLE_OPEN_QUOTE,
     TABLE_COLUMN_COUNT, TABLE_BYTE_LIMIT, TABLE_ROW_LIMIT, TABLE_CELL_LIMIT,
     TABLE_BAD_NEWLINE, TABLE_BAD_LIMIT, TABLE_COLUMN_NOT_FOUND, TABLE_COLUMN_AMBIGUOUS,
     TABLE_COLUMN_RANGE, TABLE_MISSING_VALUE, TABLE_INVALID_VALUE, TABLE_VALUE_RANGE,
-    TABLE_MISSING_MODE, TABLE_EMPTY_SELECTION
+    TABLE_MISSING_MODE, TABLE_EMPTY_SELECTION, TABLE_BAD_DELIMITER
 };
 
 enum { TABLE_STR, TABLE_CHAR = 1, TABLE_BOOL = 2 };
 #define TABLE_DEFAULT_BYTES INT64_C(67108864)
 #define TABLE_MAX_BYTES (INT64_MAX - 32)
 #define TABLE_MESSAGE_BYTES 512
+
+static inline int valid_table_delimiter(const unsigned char *text, uint64_t length)
+{
+    return length == 1 && (text[0] == '\t' || (text[0] >= ' ' && text[0] <= '~' && text[0] != '"'));
+}
 
 typedef struct {
     uint64_t length;
@@ -52,6 +58,7 @@ typedef struct {
     const TableArray *columns;
     uint64_t descending;
     const uint32_t *sort_order;
+    const TableString *delimiter_text;
 } TableRequest;
 
 #endif

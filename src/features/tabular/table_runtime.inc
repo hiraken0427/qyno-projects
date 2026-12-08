@@ -336,6 +336,12 @@ static void message_value(TableString *out, const TableString *name, const Table
 static void table_execute(TableRequest *q)
 {
     q->status = TABLE_OK;
+    if (q->operation == TABLE_VALIDATE_DELIMITER) {
+        const TableString *text = q->delimiter_text;
+        if (!valid_table_delimiter(text->bytes, text->length)) { q->status = TABLE_BAD_DELIMITER; return; }
+        q->delimiter = text->bytes[0];
+        return;
+    }
     if (q->operation == TABLE_MESSAGE) {
         TableString *out = q->storage;
         out->length = 0;

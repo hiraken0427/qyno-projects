@@ -7,6 +7,8 @@ function canonicalRandomOperation(name) {
     return name.replace(/^unsigned_int(?=_(?:8|16|32|64|128)$|$)/, 'uint');
 }
 
+const ioSubmodules = ['file','path','dir','csv','tsv','dsv'];
+
 function environment(project, line, character, headerEnvironments = new Map()) {
     const model = project.model;
     const imports = model.imports.map(i => i.path);
@@ -15,7 +17,8 @@ function environment(project, line, character, headerEnvironments = new Map()) {
     const names = new Map();
     const namespace = path => ({ name: path.split('.').at(-1), path, kind: 'namespace', documentation: `${path} 名前空間` });
     const exported = (path) => {
-        if (['io', 'io.file', 'io.path', 'io.dir', 'io.csv', 'io.tsv', 'math', 'lib', 'lib.random', 'time', 'task'].includes(path)) return namespace(path);
+        if (['io', 'math', 'lib', 'lib.random', 'time', 'task'].includes(path) ||
+            (path.startsWith('io.') && ioSubmodules.includes(path.slice(3)))) return namespace(path);
         const randomPrefix = 'lib.random.';
         const builtinPath = path.startsWith(randomPrefix)
             ? randomPrefix + canonicalRandomOperation(path.slice(randomPrefix.length)) : path;
@@ -52,7 +55,7 @@ function environment(project, line, character, headerEnvironments = new Map()) {
         const full = resolved.path, result = new Map();
         for (const item of STANDARD) if (item.path.startsWith(full + '.') && !item.path.slice(full.length + 1).includes('.')) result.set(item.name, item);
         if (full === 'lib') result.set('random',namespace('lib.random'));
-        if (full === 'io') for(const child of ['file','path','dir','csv','tsv']) result.set(child, namespace('io.'+child));
+        if (full === 'io') for(const child of ioSubmodules) result.set(child, namespace('io.'+child));
         for (const imported of imports) if (imported.startsWith(full + '.')) {
             const child = imported.slice(full.length + 1).split('.')[0];
             result.set(child, namespace(full + '.' + child));
@@ -484,7 +487,7 @@ function complete(project, line, character) {
         for (const keyword of KEYWORD_COMPLETIONS) {
             const type = TYPES.has(keyword);
             if (env.names.has(keyword) && !(type && typePosition)) continue;
-            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.30.20',
+            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.30.21',
                 insertText:type && typePosition && !/^(?:\s|\[)/.test(after) ? keyword+' ' : keyword,
                 ...(type && typePosition ? {sortText:'00'+keyword,preselect:keyword===word} : {})});
         }

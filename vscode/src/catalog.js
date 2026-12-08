@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.30.20. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.30.21. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -7,7 +7,7 @@ const NAMED_OPTION_CALLS = new Set([
     'math.round', 'math.ceil', 'math.floor',
     'time.to_datetime', 'time.iso_format', 'time.format', 'time.format_duration',
     'lib.random.char', 'lib.random.str',
-    ...['io.csv', 'io.tsv'].flatMap(ns => ['read', 'parse', 'format', 'write'].map(name => ns + '.' + name))
+    ...['io.csv', 'io.tsv', 'io.dsv'].flatMap(ns => ['read', 'parse', 'format', 'write'].map(name => ns + '.' + name))
 ]);
 const callable = (path, type, params, documentation) => ({
     kind: 'function', name: path.split('.').at(-1), path, type, rank: 0,
@@ -89,9 +89,10 @@ const TABLE = { name: 'Table', path: 'io.Table', type: 'io.Table', kind: 'model'
         readonly:true, visibility:'public'
     }]
 };
-const TABLE_FUNCTIONS = ['io.csv', 'io.tsv'].flatMap(ns => {
+const TABLE_FUNCTIONS = ['io.csv', 'io.tsv', 'io.dsv'].flatMap(ns => {
     const path = { name: 'path', type: 'str' };
     const table = { name: 'table', type: 'io.Table' };
+    const delimiter = ns === 'io.dsv' ? [{ name: 'delimiter', type: 'str', placeholder: '";"' }] : [];
     const readOptions = [
         { name: 'header', type: 'bool', optional: true, defaultText: 'true' },
         { name: 'max_bytes', type: 'int_64', optional: true, defaultText: '67108864' }
@@ -101,10 +102,10 @@ const TABLE_FUNCTIONS = ['io.csv', 'io.tsv'].flatMap(ns => {
         { name: 'bom', type: 'bool', optional: true, defaultText: 'false' }
     ];
     return [
-        callable(ns + '.read', 'io.Table', [path, ...readOptions], 'UTF-8のファイルから表を読み取る。'),
-        callable(ns + '.parse', 'io.Table', [{ name: 'text', type: 'str' }, ...readOptions], '文字列を表として読み取る。'),
-        callable(ns + '.format', 'str', [table, ...writeOptions], '表を文字列に変換する。'),
-        callable(ns + '.write', 'int_64', [path, table, ...writeOptions], '表を書き込み、バイト数を返す。')
+        callable(ns + '.read', 'io.Table', [path, ...delimiter, ...readOptions], 'UTF-8のファイルから表を読み取る。'),
+        callable(ns + '.parse', 'io.Table', [{ name: 'text', type: 'str' }, ...delimiter, ...readOptions], '文字列を表として読み取る。'),
+        callable(ns + '.format', 'str', [table, ...delimiter, ...writeOptions], '表を文字列に変換する。'),
+        callable(ns + '.write', 'int_64', [path, table, ...delimiter, ...writeOptions], '表を書き込み、バイト数を返す。')
     ];
 });
 const STANDARD = [

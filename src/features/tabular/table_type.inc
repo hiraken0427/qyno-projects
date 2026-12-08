@@ -2,10 +2,10 @@ static void check_table_builtin(Node *node)
 {
     Builtin builtin = (Builtin)node->val;
     const BuiltinOptionSpec *options = builtin_options(builtin);
-    int input = builtin == BI_CSV_READ || builtin == BI_CSV_PARSE ||
-                builtin == BI_TSV_READ || builtin == BI_TSV_PARSE;
-    int path = builtin == BI_CSV_READ || builtin == BI_TSV_READ ||
-               builtin == BI_CSV_WRITE || builtin == BI_TSV_WRITE;
+    int operation = builtin_table_operation(builtin);
+    int input = operation == TABLE_BUILTIN_READ || operation == TABLE_BUILTIN_PARSE;
+    int path = operation == TABLE_BUILTIN_READ || operation == TABLE_BUILTIN_WRITE;
+    int custom = builtin >= BI_DSV_READ;
     Type table = standard_type(cur_ast, "io", "Table");
     Node **tail = &node->lhs, **slot;
     int max = options->required + 2, index = 0;
@@ -20,20 +20,29 @@ static void check_table_builtin(Node *node)
 
     for (slot = &node->lhs; *slot; slot = &(*slot)->next, index++) {
         Node *arg = *slot, *next = arg->next;
+        int option = index - options->required;
         if (path && index == 0) {
             check_expr(arg);
             if (!type_is_text(arg->ty)) error_tok(arg->tok, QMSG_0843, builtin_name(builtin));
             file_bulk_const_text(arg, 1, 0);
-        } else if (input && index == 2) {
+        } else if (custom && option == -1) {
+            check_expected(arg, TY_STR);
+            arg = coerce(arg, TY_STR, arg->tok, QMSG_0994);
+            if (is_const_expr(arg)) {
+                Value delimiter = eval_const(arg);
+                if (!valid_table_delimiter((const unsigned char *)delimiter.s, (uint64_t)delimiter.len))
+                    error_tok(arg->tok, QMSG_0994);
+            }
+        } else if (input && option == 1) {
             check_expected(arg, TY_I64);
             if (!type_is_integer(arg->ty)) error_tok(arg->tok, QMSG_0829);
             arg = coerce(arg, TY_I64, arg->tok, QMSG_0830);
             if (is_const_expr(arg) && (eval_const(arg).i < 0 || eval_const(arg).i > INT64_MAX - 32))
                 error_tok(arg->tok, QMSG_0792);
-        } else if (index == max - 1 || (input && index == 1)) {
+        } else if (input ? option == 0 : option == 1) {
             check_expr(arg);
             if (arg->ty != TY_BOOL) error_tok(arg->tok, QMSG_0945);
-        } else if (input || index == max - 2) {
+        } else if (input || option == 0) {
             check_expected(arg, TY_STR);
             arg = coerce(arg, TY_STR, arg->tok, QMSG_0946);
             if (!input && is_const_expr(arg)) {
@@ -51,11 +60,11 @@ static void check_table_builtin(Node *node)
     }
     if (!input) {
         Node **value = path ? &node->lhs->next : &node->lhs;
-        Node *newline = (*value)->next;
+        Node *next = (*value)->next, *newline = custom ? next->next : next;
         /* Later arguments may change the original through a ref. */
-        if (!is_const_expr(newline) || !is_const_expr(newline->next)) {
+        if ((custom && !is_const_expr(next)) || !is_const_expr(newline) || !is_const_expr(newline->next)) {
             *value = copy_model(*value);
-            (*value)->next = newline;
+            (*value)->next = next;
         }
     }
     node->ty = input ? table : path ? TY_I64 : TY_STR;
