@@ -1,6 +1,6 @@
 'use strict';
 const { STANDARD, KEYWORD_COMPLETIONS, properties, TEXT_METHODS } = require('./catalog');
-const { TYPES, codeContext, visibleSymbols, visibleUsings, functionLabel, typeLabel, scopeContains, lexLine, closing, split, callableOf } = require('./analysis');
+const { TYPES, codeContext, visibleSymbols, visibleUsings, functionLabel, typeLabel, scopeContains, lexLine, closing, split, callableOf, indentationColumns } = require('./analysis');
 const { initializationContext } = require('./initialization');
 
 function canonicalRandomOperation(name) {
@@ -128,8 +128,8 @@ function environment(project, line, character, headerEnvironments = new Map()) {
 
 function snippetCall(symbol, name = symbol.name) {
     if (symbol.builtin && /^complex(?:_(?:64|128))?$/.test(symbol.path)) return `${name}(real=\${1:0.0}, imag=\${2:0.0})`;
-    // Call snippets use the argument names alone, without declaration dimensions.
-    const params=symbol.tableColumn || symbol.builtin && /^(?:(?:(?:unsigned )?int|uint)(?:_(?:8|16|32|64|128))?|str|complex(?:_(?:64|128))?)$/.test(symbol.path) ? symbol.params.filter(p=>!p.optional) : symbol.params;
+    const params=symbol.builtin ? symbol.params.filter(p=>!p.optional) : symbol.params;
+    if (!params.length && symbol.params.length) return `${name}($0)`;
     return `${name}(${params.map((p, i) => `${p.ref ? p.view ? 'view ' : 'ref ' : ''}\${${i + 1}:${p.placeholder || p.default || p.name}}`).join(', ')})`;
 }
 function completion(symbol, label = symbol.name) {
@@ -376,21 +376,79 @@ function enumContext(project,env,line,character,text){
     const target=comparison&&receiverSymbol(env,comparison[1]);
     const compared=env.modelType(target);return compared?.kind==='enum'?compared:undefined;
 }
+
+const typeQualifiers = new Set(['public','private','const','readonly','ref','view','val','async','unsigned']);
+function declarationTypeContext(model, line, context, before, after) {
+    if (context.start || /^\s*\(/.test(after)) return false;
+    const tokens = lexLine(before);
+    if (tokens.every(t => typeQualifiers.has(t.value))) return true;
+    const header = model.scopes.some(s => s.kind === 'function' && s.headerLine === line);
+    const begin = tokens.findIndex(t => t.value === '(');
+    if (!header || begin < 0 || closing(tokens, begin) >= 0) return false;
+    return split(tokens.slice(begin + 1)).at(-1).every(t => typeQualifiers.has(t.value));
+}
+
+function tryCaseContext(model, line) {
+    const depth = text => indentationColumns(/^[ \t]*/.exec(text)[0], model.tabSize || 4);
+    const current = depth(model.lines[line]);
+    let hasCase = false, fallback = false;
+    for (let row = line - 1; row >= 0; row--) {
+        const tokens = model.tokens[row].filter(t => t.kind !== 'comment');
+        if (!tokens.length || depth(model.lines[row]) > current) continue;
+        if (depth(model.lines[row]) < current) return undefined;
+        if (tokens[0].value === 'try') return {hasCase, fallback};
+        if (tokens[0].value !== 'case') return undefined;
+        hasCase = true;
+        const header = tokens.slice(1).map(t => t.value).join('');
+        if (/^(?:\(error\)|\(\))(?=;|as)|^(?:;|as)/.test(header)) fallback = true;
+    }
+    return undefined;
+}
+
+function caseCompletions(model, env, line, before, word) {
+    const head = /^\s*case\s*\(\s*$/.test(before);
+    const statement = /^\s*$/.test(before) && /^ca(?:s(?:e)?)?$/.test(word);
+    const code = /^\s*case\s*\(\s*error\s*\.\s*code\s*==\s*$/.test(before);
+    if (!head && !statement && !code) return [];
+    const context = tryCaseContext(model,line);
+    if (!context || context.fallback) return [];
+    if (code) return ['lib','io','task'].flatMap(ns =>
+        (env.resolve(`${ns}.ErrorCode`)?.members || []).filter(m => m.name !== 'no_error').map(m => ({
+            ...completion(m), insertText:m.path, sortText:`0${ns === 'lib' ? 0 : 1}${m.name}`
+        })));
+    const paths = context.hasCase ? ['error'] : ['success','error'];
+    return paths.filter(name => !head || name.startsWith(word)).map((name,index) => ({
+        label:head ? name : `case(${name})`, kind:'keyword',
+        insertText:head ? name : `case(${name});`, sortText:`0${index}`,
+        detail:name === 'success' ? '正常終了時の処理' : '回復可能なエラーを処理'
+    }));
+}
+
 function complete(project, line, character) {
     const context = codeContext(project.model, line, character);
     if (!context) return [];
     const env = environment(project, line, character), text = context.text;
     if (context.format) {
-        const word=/[A-Za-z0-9]*$/.exec(text)[0];
-        return [['0b','2進'],['0o','8進'],['0d','10進'],['0x','16進']].filter(([code])=>code.startsWith(word)).map(([code,label])=>({
-            label:code,kind:'property',detail:label+'の整数書式',insertText:code,snippet:false,range:{start:character-word.length,end:character}}));
+        const word=/\S*$/.exec(text)[0];
+        const end=character+(/^[^\s{}"']*/.exec(project.model.lines[line].slice(character))[0].length);
+        const formats=[['0b','2進数'],['0o','8進数'],['0d','10進数'],['0x','16進数']];
+        const string=project.model.tokens[line].find(t=>t.kind==='string' && t.start<character && t.end>=character);
+        const call=string && callAt(project.model,line,string.start);
+        if(!call || env.resolve(call.path)?.path!=='io.input')
+            formats.push(['02','2桁に0埋め'],['.2','小数点以下2桁'],['<8','幅8で左寄せ'],
+                ['>8','幅8で右寄せ'],['^8','幅8で中央寄せ']);
+        return formats.filter(([code])=>code.startsWith(word)).map(([code,detail])=>({
+            label:code,kind:'property',detail,insertText:code,snippet:false,range:{start:character-word.length,end}}));
     }
     const word = /[A-Za-z_0-9]*$/.exec(text)[0];
     const before = text.slice(0, text.length - word.length);
-    const range = { start: character - word.length, end: character };
+    const suffix = project.model.lines[line].slice(character);
+    const tail = (word || /^[A-Za-z_]/.test(suffix)) ? /^[A-Za-z_0-9]*/.exec(suffix)[0] : '';
+    const range = { start: character - word.length, end: character + tail.length };
+    const after = suffix.slice(tail.length);
     const init = context.start === 0 && initializationContext(project, env, line, character, receiverSymbol);
     if (init?.stage === 'key') {
-        const equal = project.model.lines[line].slice(character).match(/^\s*=/);
+        const equal = /^\s*=/.test(after);
         return init.candidates.filter(p => (!init.used.has(p.name) || p.name === init.key?.value) && p.name.startsWith(word)).map(p => ({
             ...completion(p), kind: 'property', range, insertText: p.name + (equal ? '' : '='), snippet: false,
             documentation: init.model.initializer ? `${init.model.name}.init の${p.defaultText === undefined ? '必須' : '省略可能な'}引数` : 'モデルのフィールド初期値'
@@ -416,22 +474,33 @@ function complete(project, line, character) {
         if (!items.length) items = receiverMembers(project, env, before).map(s => completion(s));
     } else {
         items = [...env.names].map(([label, s]) => completion(s, label));
+        const typePosition = declarationTypeContext(project.model,line,context,before,after);
         const enumeration=enumContext(project,env,line,character,text);
-        if(enumeration)for(const member of enumeration.members)if(!env.names.has(member.name))items.push(completion(member));
+        const cases = !context.start ? caseCompletions(project.model,env,line,before,word) : [];
+        if(enumeration && !cases.some(item=>item.symbol))
+            for(const member of enumeration.members)if(!env.names.has(member.name))items.push(completion(member));
         for(const symbol of STANDARD) if(symbol.path.includes('.') && env.names.get(symbol.name)?.path!==symbol.path) items.push(completion(symbol,symbol.path));
-        for (const keyword of KEYWORD_COMPLETIONS) if (!env.names.has(keyword)) items.push({ label: keyword, kind: TYPES.has(keyword) ? 'type' : 'keyword', insertText: keyword, detail: 'QYNO 0.30.19' });
+        if (typePosition) items = items.filter(item => !TYPES.has(item.label));
+        for (const keyword of KEYWORD_COMPLETIONS) {
+            const type = TYPES.has(keyword);
+            if (env.names.has(keyword) && !(type && typePosition)) continue;
+            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.30.20',
+                insertText:type && typePosition && !/^(?:\s|\[)/.test(after) ? keyword+' ' : keyword,
+                ...(type && typePosition ? {sortText:'00'+keyword,preselect:keyword===word} : {})});
+        }
+        items.unshift(...cases);
         if (/^\s*for\s*\(?\s*(?:[A-Za-z_]\w*\s*,\s*)?(?:ref\s+)?[A-Za-z_]\w*\s+$/.test(before))
             items.unshift({label:'in',kind:'keyword',insertText:'in ',detail:'配列を走査'});
     }
     // A completion immediately before '(' must not insert a second argument list.
-    const next = project.model.lines[line].slice(character).match(/^\s*\(/);
+    const next = /^\s*\(/.test(after);
     const assignment=/^\s*(?:const\s+)?func\b.*=\s*(?:[A-Za-z_]\w*\.)*$/.test(before);
     const call = callAt(project.model, line, character);
     const callSignature = signature(project, line, character, call);
     const symbol = callSignature?.symbol;
     if ((symbol?.namedOptions || symbol?.inputForms) && /^\s*\w*$/.test(project.model.lines[line].slice(call.argStart, character))) {
         const positional = call.argument - call.namedArgs.size;
-        const equal = /^\s*=/.test(project.model.lines[line].slice(character));
+        const equal = /^\s*=/.test(after);
         if (symbol.inputForms) {
             if (call.argument === 0) items.unshift({label:'prompt', kind:'property',
                 insertText:equal ? 'prompt' : 'prompt=', detail:'入力を促すメッセージ'});

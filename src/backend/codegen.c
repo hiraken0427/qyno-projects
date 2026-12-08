@@ -85,6 +85,7 @@ static void lineedit_labels(void);
 static int edit_line_label;
 static void gen_fail(Token *tok, const char *text, int code);
 static void gen_runtime_raise(Token *tok, const char *message, int kind, int status);
+static int runtime_error_can_propagate(void);
 static void gen_transaction_record(Var *root, Reg place, int slots);
 static void gen_store_var(Var *v, Token *tok);
 static void gen_var_addr(Var *v, Token *tok, int check);
@@ -1365,7 +1366,7 @@ static void gen_integer_checked(Type from, Type to, Token *tok)
     if(type_is_wide(from)||type_is_wide(to)){gen_wide(W_CONVERT,to,from,0,tok);return;}
     int bad = new_label("integer.cast.range"), done = new_label("integer.cast.done");
     gen_integer_range(from, to, bad); x64_jmp(done);
-    x64_bind(bad); gen_fail(tok, QMSG_0665, EX_SOFTWARE);
+    x64_bind(bad); gen_runtime_raise(tok,QMSG_0665,ERROR_RUNTIME_CONVERSION,EX_SOFTWARE);
     x64_bind(done);
 }
 static void gen_format_integer(Type ty)
@@ -1450,7 +1451,7 @@ static void gen_text_measure_preserving(void)
     x64_pop(RAX);
 }
 
-static void gen_char_check(Token *tok, int code)
+static void gen_char_check(Token *tok, int code, int kind)
 {
     int utf8_ok = new_label("char.utf8.ok");
     int one = new_label("char.one");
@@ -1458,12 +1459,12 @@ static void gen_char_check(Token *tok, int code)
     gen_text_measure_preserving();
     x64_test(R8, R8);
     x64_jcc(CC_Z, utf8_ok);
-    gen_fail(tok, QMSG_0486, code);
+    gen_runtime_raise(tok,QMSG_0486,kind,code);
     x64_bind(utf8_ok);
     x64_mov_imm(RCX, 1);
     x64_cmp(R9, RCX);
     x64_jcc(CC_Z, one);
-    gen_fail(tok, QMSG_0112, code);
+    gen_runtime_raise(tok,QMSG_0112,kind,code);
     x64_bind(one);
 }
 
@@ -1484,7 +1485,9 @@ static void gen_cast(Node *node)
     }
     gen_expr(node->lhs);
     if (node->ty == TY_CHAR && node->lhs->ty != TY_CHAR) {
-        gen_char_check(node->tok, node->lhs->kind == ND_INPUT ? EX_DATAERR : EX_SOFTWARE);
+        int input = node->lhs->kind == ND_INPUT;
+        gen_char_check(node->tok,input?EX_DATAERR:EX_SOFTWARE,
+                       input?ERROR_RUNTIME_INVALID_INPUT:ERROR_RUNTIME_CONVERSION);
         return;
     }
     if (type_is_integer(node->lhs->ty) && type_is_integer(node->ty)) {
@@ -1599,7 +1602,7 @@ static void gen_div_check(Node *node)
     ok = new_label("div.ok");
     x64_test(RDI, RDI);
     x64_jcc(CC_NZ, nonzero);
-    gen_fail(node->tok, node->kind == ND_MOD ? QMSG_0074 : QMSG_0076, EX_SOFTWARE);
+    gen_runtime_raise(node->tok,node->kind==ND_MOD?QMSG_0074:QMSG_0076,ERROR_RUNTIME_DIVISION_BY_ZERO,EX_SOFTWARE);
     x64_bind(nonzero);
     if (integer_unsigned(node->ty)) return;
     x64_mov_imm(RCX, -1);
@@ -1942,7 +1945,7 @@ static void gen_real_to_integer(Type from, Type to, Token *tok)
         x64_ucomisd(0, 1); x64_jcc(CC_B, low); x64_sse_sd(SSE_SUB, 0, 1); x64_cvttsd2si(RAX, 0); x64_btc(RAX, 63); x64_jmp(done);
     }
     x64_bind(low); x64_cvttsd2si(RAX, 0); x64_jmp(done);
-    x64_bind(bad); gen_fail(tok, QMSG_0665, EX_SOFTWARE);
+    x64_bind(bad); gen_runtime_raise(tok,QMSG_0665,ERROR_RUNTIME_CONVERSION,EX_SOFTWARE);
     x64_bind(done);
 }
 static void gen_builtin(Node *node)
@@ -1960,7 +1963,7 @@ static void gen_builtin(Node *node)
         int bad=new_label("wide.text.bad"),done=new_label("wide.text.done");
         gen_expr(x);x64_load(RDX,RAX,0);x64_lea(RSI,RAX,8);x64_add(RDX,RSI);x64_xor(RDI,RDI);gen_wide_parse(node->ty);
         x64_test(RCX,RCX);x64_jcc(CC_NZ,bad);push();x64_call(skip_ws_label);x64_cmp(RSI,RDX);pop(RAX);x64_jcc(CC_Z,done);
-        x64_bind(bad);gen_fail(node->tok,QMSG_0681,EX_DATAERR);x64_bind(done);return;
+        x64_bind(bad);gen_runtime_raise(node->tok,QMSG_0681,ERROR_RUNTIME_CONVERSION,EX_DATAERR);x64_bind(done);return;
     }
     if(type_is_wide(ty)||type_is_wide(node->ty)){
         if(b==BI_INT||b==BI_FLOAT||b==BI_DOUBLE||b==BI_HALF||b==BI_QUAD){gen_expr(x);gen_wide(W_CONVERT,node->ty,ty,0,node->tok);return;}
@@ -1974,7 +1977,7 @@ static void gen_builtin(Node *node)
     case BI_CHAR:
         gen_expr(x);
         if (ty != TY_CHAR) {
-            gen_char_check(node->tok, EX_SOFTWARE);
+            gen_char_check(node->tok,EX_SOFTWARE,ERROR_RUNTIME_CONVERSION);
         }
         return;
     case BI_STR:
@@ -4882,6 +4885,10 @@ static void gen_input_fail(Node *node, size_t head, int head_len, const char *re
     size_t offset;
     int len;
 
+    if(runtime_error_can_propagate()) {
+        gen_runtime_raise(node->tok,reason,ERROR_RUNTIME_INVALID_INPUT,EX_DATAERR);
+        return;
+    }
     len = (int)strlen(reason);
     offset = prog_add_data(prog, reason, (size_t)len);
     x64_mov(RCX, RSI);
@@ -4990,7 +4997,7 @@ static void gen_input_value(Node *node)
         x64_load(RAX, RBP, -node->in_line->offset);
         x64_jmp(done);
         x64_bind(eof);
-        gen_fail(node->tok, QMSG_0526, EX_DATAERR);
+        gen_runtime_raise(node->tok,QMSG_0526,ERROR_RUNTIME_END_OF_INPUT,EX_DATAERR);
         x64_bind(done);
         return;
     }
@@ -5029,7 +5036,7 @@ static void gen_input_value(Node *node)
 
     head = input_head(node->tok, &head_len);
     x64_bind(eof);
-    gen_fail(node->tok, QMSG_0526, EX_DATAERR);
+    gen_runtime_raise(node->tok,QMSG_0526,ERROR_RUNTIME_END_OF_INPUT,EX_DATAERR);
     x64_bind(missing);
     gen_input_fail(node, head, head_len, QMSG_0523);
     x64_bind(type_err);
@@ -5318,7 +5325,7 @@ static void gen_input_pattern(Node *node)
 
     head = input_head(node->tok, &head_len);
     x64_bind(eof);
-    gen_fail(node->tok, QMSG_0526, EX_DATAERR);
+    gen_runtime_raise(node->tok,QMSG_0526,ERROR_RUNTIME_END_OF_INPUT,EX_DATAERR);
     x64_bind(destination_err);
     gen_input_fail(node,head,head_len,QMSG_0669);
     x64_bind(extra);
@@ -5453,9 +5460,14 @@ static void gen_pending_check(void)
     x64_bind(ok);
 }
 
+static int runtime_error_can_propagate(void)
+{
+    return emitting_function && (io_scope || emitting_function->io_caught);
+}
+
 static void gen_runtime_raise(Token *tok, const char *message, int kind, int status)
 {
-    if(!io_scope && !emitting_function->io_caught) {
+    if(!tok || !runtime_error_can_propagate()) {
         gen_fatal_runtime(tok,message,status);
         return;
     }

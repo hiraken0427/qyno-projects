@@ -10,7 +10,16 @@ static void gen_wide(int op,Type ty,Type from,int aux,Token *tok)
 {
     x64_mov_imm(R8,op);x64_mov_imm(R9,wide_tag(ty));x64_mov_imm(R10,wide_tag(from));x64_mov_imm(R11,aux);
     x64_call(wide_call_label);
-    if(tok){int ok=new_label("wide.ok");x64_test(R8,R8);x64_jcc(CC_Z,ok);gen_fail(tok,QMSG_0650,EX_SOFTWARE);x64_bind(ok);}
+    if(tok){
+        int ok=new_label("wide.ok");x64_test(R8,R8);x64_jcc(CC_Z,ok);
+        if(type_is_integer(ty)&&(op==W_DIV||op==W_MOD)){
+            int other=new_label("wide.div.other");rt_cmp(R8,3);x64_jcc(CC_NZ,other);
+            gen_runtime_raise(tok,QMSG_0650,ERROR_RUNTIME_DIVISION_BY_ZERO,EX_SOFTWARE);
+            x64_bind(other);
+        }
+        gen_runtime_raise(tok,QMSG_0650,op==W_CONVERT?ERROR_RUNTIME_CONVERSION:ERROR_RUNTIME_FAILURE,EX_SOFTWARE);
+        x64_bind(ok);
+    }
 }
 static void wide_unpack(Reg value,Reg tag,int offset)
 {

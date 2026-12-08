@@ -5,6 +5,15 @@ const KEYWORDS = new Set(['auto', 'unsigned', 'async', 'await', 'with', 'func', 
 const identifierStart = c => /[A-Za-z_]/.test(c || '');
 const identifierPart = c => /[A-Za-z0-9_]/.test(c || '');
 
+function indentationColumns(prefix, tabSize) {
+    let column = 0;
+    for (const char of prefix) {
+        if (char === '\t') column += tabSize - column % tabSize;
+        else if (char === ' ') column++;
+    }
+    return column;
+}
+
 function interpolationEnd(text, open) {
     let depth=1, quote=null;
     for (let i=open+1;i<text.length;i++) {
@@ -245,7 +254,7 @@ function arrayShape(type, suffix) {
         bounds: type.bounds?.map((bound, i) => bound || bounds[i] || '')};
 }
 
-function analyze(text, uri = '', legacyTaskTypes = false) {
+function analyze(text, uri = '', legacyTaskTypes = false, tabSize = 4) {
     const declarationShape = (type, suffix) => {
         if (!type.task) return arrayShape(type, suffix);
         const suffixRank = rankOf(suffix);
@@ -287,7 +296,7 @@ function analyze(text, uri = '', legacyTaskTypes = false) {
         if (!ts.length) continue;
         // Space indentation is tolerated while editing; the compiler still requires tabs.
         const whitespace = lines[line].match(/^[\t \uFEFF]*/)[0];
-        const indent = (whitespace.match(/\t/g) || []).length + Math.floor((whitespace.match(/ /g) || []).length / 4);
+        const indent = Math.floor(indentationColumns(whitespace, tabSize) / tabSize);
         while (stack.length > 1 && stack.at(-1).depth > indent) stack.pop().endLine = line - 1;
         const scope = stack.at(-1);
         if (['import', 'using'].includes(ts[0].value)) {
@@ -449,7 +458,7 @@ function analyze(text, uri = '', legacyTaskTypes = false) {
             stack.push(newScope(line, indent + 1, ts[0].value, scope));
         }
     }
-    const result={ uri, text, lines, tokens, scopes, symbols, imports, usings };
+    const result={ uri, text, lines, tokens, scopes, symbols, imports, usings, tabSize };
     indexLambdas(result);return result;
 }
 
@@ -524,4 +533,4 @@ function visibleUsings(model, line, character) {
     return model.usings.filter(u => scopeContains(model, u.scopeId, line, character) &&
         (u.scopeId === 0 || u.line < line || u.line === line && u.visibleAfter <= character));
 }
-module.exports = { TYPES, KEYWORDS, lexLine, codeContext, analyze, split, closing, visibleSymbols, visibleUsings, scopeContains, typeLabel, functionLabel, readCallableType, callableOf };
+module.exports = { TYPES, KEYWORDS, lexLine, codeContext, analyze, split, closing, visibleSymbols, visibleUsings, scopeContains, typeLabel, functionLabel, readCallableType, callableOf, indentationColumns };

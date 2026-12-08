@@ -280,7 +280,8 @@ Ast *load_program(const char *path, const char **roots, int root_count)
         "\tio_read_only\n\tio_broken_pipe\n\tio_resource_busy\n\tio_io_error\n\tio_unsupported_operation\n"
         "\tio_out_of_range\n\tio_system_error\n\tio_not_directory\n\tio_directory_not_empty\n\tio_invalid_data\n"
         "\ttask_cancelled=65537\n\ttask_timed_out\n\ttask_group_failed\n\ttask_invalid_state\n"
-        "\tindex_out_of_range=131073\n\truntime_failure\n"
+        "\tindex_out_of_range=131073\n\truntime_failure\n\tdivision_by_zero\n\tconversion_failed\n"
+        "\tinvalid_input\n\tend_of_input\n"
         "model Error;\n\tErrorCode code\n\tstr message\n\tstr source\n\tint line\n\tint column\n\tstr domain\n\tError errors[]\n" QYNO_COLLECTIONS_SOURCE);
     standard_source("task",
         "enum State;\n\tpending\n\trunning\n\twaiting\n\tcancelling\n\tcompleted\n\tfailed\n\tcancelled\n"

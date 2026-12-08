@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.30.19"
+#define QYC_VERSION "0.30.20"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -258,7 +258,8 @@ int builtin_may_raise(int b);
 int builtin_node_may_raise(Node *n);
 /* Tagged common error codes; nominal io/task enums keep their own values. */
 enum { ERROR_DOMAIN_IO, ERROR_DOMAIN_TASK, ERROR_DOMAIN_RUNTIME };
-enum { ERROR_RUNTIME_INDEX = 1, ERROR_RUNTIME_FAILURE = 2 };
+enum { ERROR_RUNTIME_INDEX = 1, ERROR_RUNTIME_FAILURE, ERROR_RUNTIME_DIVISION_BY_ZERO,
+       ERROR_RUNTIME_CONVERSION, ERROR_RUNTIME_INVALID_INPUT, ERROR_RUNTIME_END_OF_INPUT };
 enum { ERROR_IO_NOT_FOUND = 1, ERROR_IO_OUT_OF_RANGE = 13, ERROR_IO_INVALID_DATA = 17 };
 enum { ERROR_CODE_SHIFT=16, ERROR_CODE_MASK=65535, ERROR_DOMAIN_SLOT=56,
        ERROR_TASK_CANCELLED=(ERROR_DOMAIN_TASK<<ERROR_CODE_SHIFT)|1 };

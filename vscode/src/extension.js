@@ -5,6 +5,7 @@ const os = require('node:os');
 const { analyze, typeLabel, functionLabel } = require('./analysis');
 const language = require('./language');
 const { registerDiagnostics } = require('./diagnostics');
+const { editorTabSize, registerIndentation } = require('./indentation');
 
 class Index {
     constructor() { this.cache = new Map(); }
@@ -16,11 +17,12 @@ class Index {
     legacyTaskTypes(uri) { return vscode.workspace.getConfiguration('qyno', uri).get('legacyTaskTypes', false); }
     async model(uri, legacyTaskTypes = this.legacyTaskTypes(uri)) {
         const key = uri.toString();
+        const tabSize = editorTabSize(vscode, uri);
         const open = vscode.workspace.textDocuments.find(d => d.uri.toString() === key);
-        if (open) return analyze(open.getText(), key, legacyTaskTypes);
+        if (open) return analyze(open.getText(), key, legacyTaskTypes, tabSize);
         const cached = this.cache.get(key);
-        if (cached?.legacyTaskTypes === legacyTaskTypes) return cached.model;
-        const model = analyze(new TextDecoder().decode(await vscode.workspace.fs.readFile(uri)), key, legacyTaskTypes);
+        if (cached?.legacyTaskTypes === legacyTaskTypes && cached.model.tabSize === tabSize) return cached.model;
+        const model = analyze(new TextDecoder().decode(await vscode.workspace.fs.readFile(uri)), key, legacyTaskTypes, tabSize);
         this.cache.set(key, {model, legacyTaskTypes});
         return model;
     }
@@ -35,7 +37,7 @@ class Index {
     }
     async project(document, discover, token) {
         const legacyTaskTypes = this.legacyTaskTypes(document.uri);
-        const model = analyze(document.getText(), document.uri.toString(), legacyTaskTypes);
+        const model = analyze(document.getText(), document.uri.toString(), legacyTaskTypes, editorTabSize(vscode, document.uri));
         const roots = this.roots(document), modules = new Map(), moduleNames = [];
         const visited = new Set();
         const loadImports = async source => {
@@ -80,6 +82,7 @@ function markdown(symbol) {
 }
 function activate(context) {
     const index = new Index(), selector = { language: 'qyno' };
+    registerIndentation(vscode, context);
     const watch = vscode.workspace.createFileSystemWatcher('**/*.qy');
     context.subscriptions.push(watch, watch.onDidChange(uri => index.cache.delete(uri.toString())), watch.onDidDelete(uri => index.cache.delete(uri.toString())));
     const diagnostics = registerDiagnostics(vscode, context, index);
@@ -93,6 +96,7 @@ function activate(context) {
             return language.complete(project, position.line, position.character).map(item => {
                 const result = new vscode.CompletionItem(item.label, kinds[item.kind]);
                 result.detail = item.detail; result.documentation = item.documentation;
+                result.sortText = item.sortText; result.preselect = item.preselect; result.filterText = item.filterText;
                 result.insertText = item.snippet ? new vscode.SnippetString(item.insertText) : item.insertText;
                 result.range = new vscode.Range(position.line, item.range.start, position.line, item.range.end);
                 return result;
@@ -134,7 +138,7 @@ function activate(context) {
     }, '(', ',', '='));
     context.subscriptions.push(vscode.languages.registerDocumentSymbolProvider(selector, {
         provideDocumentSymbols(document) {
-            const model = analyze(document.getText(), document.uri.toString(), index.legacyTaskTypes(document.uri));
+            const model = analyze(document.getText(), document.uri.toString(), index.legacyTaskTypes(document.uri), editorTabSize(vscode, document.uri));
             const outline = s => {
                 const selection = new vscode.Range(s.line, s.start, s.line, s.end);
                 const end = s.bodyScopeId ? model.scopes[s.bodyScopeId].endLine : s.line;

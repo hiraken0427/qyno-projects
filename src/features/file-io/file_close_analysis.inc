@@ -7,8 +7,7 @@
 #define FC_MAX_PATHS 128
 #define FC_MAX_LOOP_STEPS 4096
 #define FC_IO_INVALID_DATA (1u << ERROR_IO_INVALID_DATA)
-#define FC_RUNTIME_INDEX (1u << 18)
-#define FC_RUNTIME_FAILURE (1u << 19)
+#define FC_RUNTIME_CODE(code) (1u << (ERROR_IO_INVALID_DATA + (unsigned)(code)))
 #define FC_IO_SYSTEM_ERRORS (FC_IO_INVALID_DATA - 2u)
 #define FC_IO_ERROR_CODES (FC_IO_SYSTEM_ERRORS | FC_IO_INVALID_DATA)
 
@@ -530,7 +529,7 @@ static FcMap *fc_eval(FcContext *ctx, FcState *s, Node *n)
         if(!n->field){
             long long index;
             if(!fc_integer(s,n->rhs,&index) || index<0 || index>=m->length)
-                fc_error(ctx,s,n,FC_RUNTIME_INDEX);
+                fc_error(ctx,s,n,FC_RUNTIME_CODE(ERROR_RUNTIME_INDEX));
         }
         if (!key) { FcMap *u = fc_empty(); u->origin = -1; return u; }
         m = fc_slice(m, key);
@@ -560,6 +559,8 @@ static FcMap *fc_eval(FcContext *ctx, FcState *s, Node *n)
         if (n->val == BI_FILE_OPEN) { int id = fc_id(ctx, n, 0, ""); s->known[id] = s->live[id] = 1; return fc_scalar(id); }
         if (n->val == BI_FILE_CLOSE) { int id = fc_get(ctx, m, ""); if (id > 0) { s->known[id] = 1; s->live[id] = 0; } }
         if(n->val==BI_FILE_CLOSE)fc_error(ctx,s,n,FC_IO_SYSTEM_ERRORS);
+        if(builtin_conversion_may_raise(n) && !is_const_expr(n))
+            fc_error(ctx,s,n,FC_RUNTIME_CODE(ERROR_RUNTIME_CONVERSION));
         return fc_empty();
     }
     if(n->kind==ND_TEXT_METHOD){fc_eval(ctx,s,n->lhs);for(p=n->rhs;p;p=p->next)fc_eval(ctx,s,p);return fc_empty();}
@@ -602,6 +603,11 @@ static FcMap *fc_eval(FcContext *ctx, FcState *s, Node *n)
         InputField *field;
         fc_eval(ctx, s, n->lhs);
         for (field = n->fields; field; field = field->next) fc_eval(ctx, s, field->var);
+        if (!n->input_pattern || n->input_stmt) {
+            unsigned codes=FC_RUNTIME_CODE(ERROR_RUNTIME_END_OF_INPUT);
+            if(n->ty!=TY_STR || n->input_pattern)codes|=FC_RUNTIME_CODE(ERROR_RUNTIME_INVALID_INPUT);
+            fc_error(ctx,s,n,codes);
+        }
         return fc_empty();
     }
     if (n->kind == ND_INT_PARSE || n->kind == ND_INT_FORMAT || n->kind == ND_FORMAT || n->kind == ND_PRINT) {
@@ -615,6 +621,12 @@ static FcMap *fc_eval(FcContext *ctx, FcState *s, Node *n)
             for(p=n->end;p;p=p->next)fc_eval(ctx,s,p);
         }
     } else { fc_eval(ctx, s, n->lhs); fc_eval(ctx, s, n->rhs); }
+    if ((n->kind==ND_DIV || n->kind==ND_MOD) && type_is_integer(n->ty)) {
+        long long divisor;
+        if (!fc_integer(s,n->rhs,&divisor) || !divisor)
+            fc_error(ctx,s,n,FC_RUNTIME_CODE(ERROR_RUNTIME_DIVISION_BY_ZERO));
+    } else if (n->kind==ND_INT_PARSE || n->kind==ND_ENUM_CONVERT)
+        fc_error(ctx,s,n,FC_RUNTIME_CODE(ERROR_RUNTIME_CONVERSION));
     return fc_empty();
 }
 static FcFlow *fc_flow(FcState *s, int kind, FcMap *value)
@@ -656,8 +668,8 @@ static FcFlow *fc_try(FcContext *ctx,FcState *s,Node *n)
                 for(p=arm->lhs;p;p=p->next){
                     long long domain=p->val>>ERROR_CODE_SHIFT, code=p->val&ERROR_CODE_MASK;
                     if(domain==ERROR_DOMAIN_IO && code<32)codes|=1u<<(unsigned)code;
-                    if(domain==ERROR_DOMAIN_RUNTIME && code==ERROR_RUNTIME_INDEX)codes|=FC_RUNTIME_INDEX;
-                    if(domain==ERROR_DOMAIN_RUNTIME && code==ERROR_RUNTIME_FAILURE)codes|=FC_RUNTIME_FAILURE;
+                    if(domain==ERROR_DOMAIN_RUNTIME && code>0 && code<=ERROR_RUNTIME_END_OF_INPUT)
+                        codes|=FC_RUNTIME_CODE(code);
                 }
                 codes&=rest;if(!codes)continue;rest&=~codes;ctx->caught_codes=codes;
                 handled=fc_append(handled,fc_run(ctx,fc_clone(f->state),arm->then),n->tok);

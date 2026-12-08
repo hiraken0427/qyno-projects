@@ -1,4 +1,4 @@
-# QYNO 0.30.19
+# QYNO 0.30.20
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -49,6 +49,8 @@ make clean
 modulesはモジュールの登録と名前解決、i18nは英日表示、utilsは共通処理である。共有ヘッダーはinclude、生成済みのコードとデータはgenerated、Visual Studio Code拡張機能はvscodeに置く。binとbuildはビルド時に作成する。
 
 ## 新機能
+
+0.30.20では、整数のゼロ除算、実行時の型変換、コンソール入力のエラーを個別に捕捉できる。VS Codeでは型名の補完と保存時のタブ変換に対応した。
 
 0.30.19では、tryの成功時の分岐と、ローカル変数の変更を反映または破棄するtryを追加した。配列と文字列の範囲外アクセスはcaseで処理できる。
 
@@ -751,6 +753,26 @@ int main();
 真偽値付きのtryでは、本文を一度実行する。正常終了時はtrueで変更を反映し、falseで試行前の値に戻す。エラーやreturnなどで途中終了した場合は、どちらも変更を戻す。変更の反映または取り消しはcaseやfinallyの前に行う。
 
 対象は通常のローカル変数と、その配列要素である。本文からの入出力、非同期処理、参照経由の書き込みは許可しない。ファイル操作などは通常のtryで扱う。従来のtry;、case(エラーコード)、case()も使用できる。従来の真偽値リテラルを捨てるためにtry(false)と書いていた箇所はtry()に変更する。
+
+### 数値と入力のエラー
+
+整数を0で割るか、0で割った余りを求めた場合は lib.ErrorCode.division_by_zero となる。実行時の型変換で形式や範囲に問題がある場合は conversion_failed となる。
+
+io.inputで指定した形式に合わない入力を読んだ場合は invalid_input、入力が終わった場合は end_of_input となる。条件で使う入力パターンは、どちらの場合もfalseを返す。複数の入力先への代入は全項目の読み取りが成功した時点で行う。
+
+~~~text
+int main();
+	try();
+		int divisor = io.input("整数 > ")
+		io.print(100 / divisor)
+	case(error.code == lib.ErrorCode.division_by_zero);
+		io.print("0では割れません")
+	case(error.code == lib.ErrorCode.invalid_input);
+		io.print(error.message)
+	case(error.code == lib.ErrorCode.end_of_input);
+		io.print("入力終了")
+	return 0
+~~~
 
 ### 行のグループ化
 
