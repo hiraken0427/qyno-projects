@@ -93,7 +93,7 @@ static uint64_t find_column(TableRequest *q, const TableArray *header, uint64_t 
         uint64_t index = q->column_key;
         if (q->selector_kind == TABLE_WIDE_INDEX) {
             const WideBits *value = (const WideBits *)(uintptr_t)q->column_key;
-            index = value->hi ? UINT64_MAX : value->lo;
+            index = value ? (value->hi ? UINT64_MAX : value->lo) : 0;
         }
         if (index >= width) q->status = TABLE_COLUMN_RANGE;
         return index;

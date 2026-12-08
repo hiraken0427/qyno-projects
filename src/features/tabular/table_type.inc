@@ -2,7 +2,8 @@ static void check_table_builtin(Node *node)
 {
     Builtin builtin = (Builtin)node->val;
     const BuiltinOptionSpec *options = builtin_options(builtin);
-    int input = builtin_returns_fresh_table(node);
+    int input = builtin == BI_CSV_READ || builtin == BI_CSV_PARSE ||
+                builtin == BI_TSV_READ || builtin == BI_TSV_PARSE;
     int path = builtin == BI_CSV_READ || builtin == BI_TSV_READ ||
                builtin == BI_CSV_WRITE || builtin == BI_TSV_WRITE;
     Type table = standard_type(cur_ast, "io", "Table");
@@ -107,8 +108,31 @@ static void check_table_group_by(Node *node)
 static int check_table_method(Node *node)
 {
     int group_by = strcmp(node->name, "group_by") == 0;
-    if ((!group_by && strcmp(node->name, "column") != 0) ||
+    int select = strcmp(node->name, "select") == 0;
+    if ((!group_by && !select && strcmp(node->name, "column") != 0) ||
         node->lhs->ty != standard_type(cur_ast, "io", "Table")) return 0;
+    if (select) {
+        Node *columns = node->rhs, *table = node->lhs;
+        if (!columns || columns->next || columns->arg_name || columns->kind == ND_REFARG)
+            error_tok(node->tok, QMSG_0991);
+        if (columns->kind == ND_ARRAY_LITERAL && !columns->lhs) check_expected(columns, array_type(TY_STR));
+        else check_expr(columns);
+        if (!type_is_array(columns->ty) || array_rank(columns->ty) != 1)
+            error_tok(columns->tok, QMSG_0991);
+        Type element = array_element(columns->ty);
+        if (!type_is_integer(element) && !type_is_text(element)) error_tok(columns->tok, QMSG_0991);
+        int selector = type_is_text(element) ? TABLE_NAME : type_is_boxed(element) ? TABLE_WIDE_INDEX : TABLE_INDEX;
+        if (columns->kind != ND_VAR && !is_const_expr(columns)) table = copy_model(table);
+        table->next = columns;
+        columns->next = table_metadata(node, selector, NULL);
+        node->kind = ND_BUILTIN;
+        node->val = BI_TABLE_SELECT;
+        node->lhs = table;
+        node->rhs = NULL;
+        node->nargs = 3;
+        node->ty = table->ty;
+        return 1;
+    }
     if (group_by) {
         check_table_group_by(node);
         return 1;

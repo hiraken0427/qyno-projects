@@ -70,7 +70,12 @@ const TABLE_GROUP = { name: 'TableGroup', path: 'io.TableGroup', type: 'io.Table
 const TABLE = { name: 'Table', path: 'io.Table', type: 'io.Table', kind: 'model', builtin: true,
     members: [...[['header', 1], ['rows', 2]].map(([name, rank]) => ({
         name, type: 'str', rank, kind: 'field', visibility: 'public', builtin: true
-    })), TABLE_COLUMN, TABLE_GROUP_BY]
+    })), TABLE_COLUMN, TABLE_GROUP_BY, {
+        ...callable('io.Table.select','io.Table',[
+            {name:'columns',type:'str[] / int[]',placeholder:'["name"]'}
+        ], '指定した順に列を選び、新しい表を返す。'),
+        readonly:true, visibility:'public'
+    }]
 };
 const TABLE_FUNCTIONS = ['io.csv', 'io.tsv'].flatMap(ns => {
     const path = { name: 'path', type: 'str' };

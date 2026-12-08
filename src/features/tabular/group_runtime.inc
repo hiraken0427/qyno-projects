@@ -4,7 +4,7 @@ typedef struct {
     uint64_t hash, count;
 } TableGroupPlan;
 
-static uint64_t group_hash(const TableString *key)
+static uint64_t table_text_hash(const TableString *key)
 {
     uint64_t hash = UINT64_C(14695981039346656037);
     for (uint64_t i = 0; i < key->length; i++)
@@ -12,12 +12,10 @@ static uint64_t group_hash(const TableString *key)
     return hash;
 }
 
-static int validate_group_table(TableRequest *q, const TableArray *header, const TableArray *rows)
+static int validate_table_shape(TableRequest *q, const TableArray *header, const TableArray *rows,
+                                uint64_t width)
 {
-    uint64_t width = table_width(header, rows), cells = header->length;
-    q->group_column = find_column(q, header, width);
-    if (q->status) return 0;
-    if (header->length) q->column_name = header->items[q->group_column];
+    uint64_t cells = header->length;
     if (rows->length > TABLE_MAX_RECORDS - (header->length != 0)) {
         q->record = TABLE_MAX_RECORDS + 1;
         q->status = TABLE_ROW_LIMIT;
@@ -56,7 +54,7 @@ static void plan_groups(TableRequest *q, const TableArray *rows, TableGroupPlan 
     for (uint64_t i = 0; i < rows->length; i++) {
         const TableArray *row = rows->items[i];
         TableString *key = row->items[q->group_column];
-        uint64_t hash = group_hash(key), slot = hash & mask;
+        uint64_t hash = table_text_hash(key), slot = hash & mask;
         while (slots[slot]) {
             const TableGroupPlan *plan = &plans[slots[slot] - 1];
             if (plan->hash == hash && table_text_equals(plan->key, key->bytes, key->length)) break;
@@ -115,7 +113,13 @@ static void group_table(TableRequest *q)
     const TableArray *header = q->table->items[0], *rows = q->table->items[1];
     TableGroupPlan *plans = q->scratch;
     if (!q->storage) {
-        if (!plans && !validate_group_table(q, header, rows)) return;
+        if (!plans) {
+            uint64_t width = table_width(header, rows);
+            q->group_column = find_column(q, header, width);
+            if (q->status) return;
+            if (header->length) q->column_name = header->items[q->group_column];
+            if (!validate_table_shape(q, header, rows, width)) return;
+        }
         uint64_t slot_count = 1;
         while (slot_count < 2 * rows->length) slot_count *= 2;
         if (!plans) {

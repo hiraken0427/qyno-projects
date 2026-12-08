@@ -240,7 +240,7 @@ Ast *load_program(const char *path, const char **roots, int root_count)
     load_depth = 0;
     for (i = 0; i < BI_COUNT; i++) {
         const char *name = builtin_namespace((Builtin)i);
-        if (i == BI_TABLE_COLUMN || i == BI_TABLE_GROUP_BY) continue;
+        if (i >= BI_TABLE_COLUMN) continue;
         if (name != NULL && standard_module(name) == NULL) {
             Module *standard = allocate(sizeof(*standard));
             standard->name = copy_name(name, strlen(name));
