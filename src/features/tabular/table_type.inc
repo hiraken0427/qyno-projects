@@ -79,21 +79,26 @@ static Node *table_metadata(Node *call, long long number, const char *text)
     return arg;
 }
 
+static Node *check_table_key(Node *key, int *selector)
+{
+    if (key->kind == ND_REFARG) error_tok(key->tok, QMSG_0842);
+    check_expr(key);
+    if (type_is_text(key->ty)) *selector = TABLE_NAME;
+    else if (!type_is_integer(key->ty)) error_tok(key->tok, QMSG_0964);
+    else if (type_is_boxed(key->ty)) *selector = TABLE_WIDE_INDEX;
+    else {
+        *selector = TABLE_INDEX;
+        key = coerce(key, integer_unsigned(key->ty) ? TY_U64 : TY_I64, key->tok, QMSG_0964);
+    }
+    return key;
+}
+
 static void check_table_group_by(Node *node)
 {
     Node *table = node->lhs, *key = node->rhs;
     if (!key || key->next || key->arg_name) error_tok(node->tok, QMSG_0986);
-    if (key->kind == ND_REFARG) error_tok(key->tok, QMSG_0842);
-    check_expr(key);
-    int selector = TABLE_NAME;
-    if (!type_is_text(key->ty)) {
-        if (!type_is_integer(key->ty)) error_tok(key->tok, QMSG_0964);
-        if (type_is_boxed(key->ty)) selector = TABLE_WIDE_INDEX;
-        else {
-            selector = TABLE_INDEX;
-            key = coerce(key, integer_unsigned(key->ty) ? TY_U64 : TY_I64, key->tok, QMSG_0964);
-        }
-    }
+    int selector;
+    key = check_table_key(key, &selector);
     if (key->kind != ND_VAR && !is_const_expr(key)) table = copy_model(table);
     table->next = key;
     key->next = table_metadata(node, selector, NULL);
@@ -105,12 +110,71 @@ static void check_table_group_by(Node *node)
     node->ty = array_type(standard_type(cur_ast, "io", "TableGroup"));
 }
 
+static Type table_value_type(Node *target)
+{
+    if (!target) return TY_STR;
+    if (target->kind != ND_NUM) error_tok(target->tok, QMSG_0961);
+    Type type = (Type)target->val;
+    if (!type_is_text(type) && type != TY_BOOL && !is_numeric(type)) error_tok(target->tok, QMSG_0961);
+    return type;
+}
+
+static int table_value_tag(Type type)
+{
+    return type == TY_STR ? TABLE_STR : type == TY_CHAR ? TABLE_CHAR :
+           type == TY_BOOL ? TABLE_BOOL : wide_tag(type);
+}
+
+static void check_table_sort_by(Node *node)
+{
+    Node *table = node->lhs, *key = node->rhs, *target = NULL, *descending = NULL;
+    if (!key || key->arg_name) error_tok(node->tok, QMSG_0993);
+    for (Node *arg = key->next; arg; arg = arg->next) {
+        Token *name = arg->arg_name;
+        Node **option;
+        if (!name) error_tok(arg->tok, QMSG_0993);
+        if (same_name(name->loc, name->len, "type", 4)) option = &target;
+        else if (same_name(name->loc, name->len, "descending", 10)) option = &descending;
+        else error_tok(name, QMSG_0934, name->len, name->loc);
+        if (*option) error_tok(name, QMSG_0935, name->len, name->loc);
+        *option = arg;
+    }
+    Type order_type = table_value_type(target);
+    key->next = NULL;
+    int selector;
+    key = check_table_key(key, &selector);
+    if (descending) {
+        descending->next = NULL;
+        if (descending->kind == ND_REFARG) error_tok(descending->tok, QMSG_0842);
+        check_expr(descending);
+        if (descending->ty != TY_BOOL) error_tok(descending->tok, QMSG_0945);
+    } else descending = table_metadata(node, 0, NULL);
+    if ((key->kind != ND_VAR && !is_const_expr(key)) ||
+        (descending->kind != ND_VAR && !is_const_expr(descending))) table = copy_model(table);
+    table->next = key;
+    key->next = descending;
+    descending->next = table_metadata(node, selector, NULL);
+    descending->next->next = table_metadata(node, table_value_tag(order_type), NULL);
+    descending->next->next->next = table_metadata(node, 0, type_name(order_type));
+    node->kind = ND_BUILTIN;
+    node->val = BI_TABLE_SORT_BY;
+    node->lhs = table;
+    node->rhs = NULL;
+    node->nargs = 6;
+    node->ty = table->ty;
+}
+
 static int check_table_method(Node *node)
 {
     int group_by = strcmp(node->name, "group_by") == 0;
     int select = strcmp(node->name, "select") == 0;
-    if ((!group_by && !select && strcmp(node->name, "column") != 0) ||
+    int sort = strcmp(node->name, "sort_by") == 0;
+    if ((!group_by && !select && !sort && strcmp(node->name, "column") != 0) ||
         node->lhs->ty != standard_type(cur_ast, "io", "Table")) return 0;
+    if (sort) {
+        check_table_sort_by(node);
+        return 1;
+    }
     if (select) {
         Node *columns = node->rhs, *table = node->lhs;
         if (!columns || columns->next || columns->arg_name || columns->kind == ND_REFARG)
@@ -137,7 +201,6 @@ static int check_table_method(Node *node)
         check_table_group_by(node);
         return 1;
     }
-    Type output = TY_STR;
     Node *table = node->lhs, *key = node->rhs, *arg, *missing = NULL, *target = NULL;
     if (!key || key->arg_name || node->nargs > 3) error_tok(node->tok, QMSG_0962);
     if (key->kind == ND_REFARG) error_tok(key->tok, QMSG_0842);
@@ -151,12 +214,7 @@ static int check_table_method(Node *node)
         if (*option) error_tok(name, QMSG_0935, name->len, name->loc);
         *option = arg;
     }
-    if (target) {
-        if (target->kind != ND_NUM) error_tok(target->tok, QMSG_0961);
-        output = (Type)target->val;
-        if (!type_is_text(output) && output != TY_BOOL && !is_numeric(output))
-            error_tok(target->tok, QMSG_0961);
-    }
+    Type output = table_value_type(target);
     if (!missing) missing = table_metadata(node, 0, "error");
     key->next = missing->next = NULL;
     check_expr(key);
@@ -178,10 +236,7 @@ static int check_table_method(Node *node)
 
     table->next = key;
     key->next = missing;
-    int tag = output == TY_STR ? TABLE_STR :
-              output == TY_CHAR ? TABLE_CHAR :
-              output == TY_BOOL ? TABLE_BOOL : wide_tag(output);
-    long long metadata[] = {named ? TABLE_NAME : TABLE_INDEX, output, tag};
+    long long metadata[] = {named ? TABLE_NAME : TABLE_INDEX, output, table_value_tag(output)};
     Node **tail = &missing->next;
     for (int i = 0; i < 3; i++) {
         *tail = table_metadata(node, metadata[i], NULL);

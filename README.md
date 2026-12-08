@@ -774,9 +774,13 @@ int main();
 	return 0
 ~~~
 
-### 列の選択と行のグループ化
+### 列の選択と行の並べ替え
 
 `table.select(["station", "temperature"])` は指定した順に列を選び、新しい表を返す。列番号は0から数える。見出しのない表は `table.select([2, 0])` のように指定する。行順と空欄は保たれる。同じ列の複数回の指定も可能である。列を一つ以上指定する。
+
+`table.sort_by("temperature", type=double, descending=true)` は列の値で行を並べ替える。既定では文字列をUTF-8のバイト順で比較する。数値などへの変換は `table.column` と同じ規則で行う。同じ値を持つ行の順序と元のセルの表記は保たれる。
+
+### 行のグループ化
 
 `table.group_by` に列名か0始まりの列番号を指定すると、`io.TableGroup[]` が返る。各要素の `key` は列の値、`table` は同じ値を持つ行を集めた表である。
 

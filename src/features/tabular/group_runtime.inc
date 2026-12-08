@@ -53,7 +53,7 @@ static void plan_groups(TableRequest *q, const TableArray *rows, TableGroupPlan 
     for (uint64_t i = 0; i < slot_count; i++) slots[i] = 0;
     for (uint64_t i = 0; i < rows->length; i++) {
         const TableArray *row = rows->items[i];
-        TableString *key = row->items[q->group_column];
+        TableString *key = row->items[q->selected_column];
         uint64_t hash = table_text_hash(key), slot = hash & mask;
         while (slots[slot]) {
             const TableGroupPlan *plan = &plans[slots[slot] - 1];
@@ -69,7 +69,7 @@ static void plan_groups(TableRequest *q, const TableArray *rows, TableGroupPlan 
     }
 }
 
-static TableArray *copy_group_row(TableReader *storage, const TableArray *source, const void *shape)
+static TableArray *copy_table_row(TableReader *storage, const TableArray *source, const void *shape)
 {
     TableArray *copy = new_array(storage, source->length, shape);
     if (copy) for (uint64_t i = 0; i < source->length; i++) copy->items[i] = source->items[i];
@@ -85,7 +85,7 @@ static void write_groups(TableRequest *q, const TableArray *header, const TableA
         TableGroupPlan *plan = &plans[i];
         TableArray *group = new_array(&storage, 2, 0);
         TableArray *table = new_array(&storage, 2, 0);
-        TableArray *copy_header = copy_group_row(&storage, header, q->row_shape);
+        TableArray *copy_header = copy_table_row(&storage, header, q->row_shape);
         TableArray *copy_rows = new_array(&storage, plan->count, q->rows_shape);
         if (groups) {
             groups->items[i] = group;
@@ -98,7 +98,7 @@ static void write_groups(TableRequest *q, const TableArray *header, const TableA
         }
     }
     for (uint64_t i = 0; i < rows->length; i++) {
-        TableArray *row = copy_group_row(&storage, rows->items[i], q->row_shape);
+        TableArray *row = copy_table_row(&storage, rows->items[i], q->row_shape);
         if (groups) {
             TableGroupPlan *plan = &plans[membership[i]];
             plan->output_rows->items[plan->count++] = row;
@@ -115,9 +115,9 @@ static void group_table(TableRequest *q)
     if (!q->storage) {
         if (!plans) {
             uint64_t width = table_width(header, rows);
-            q->group_column = find_column(q, header, width);
+            q->selected_column = find_column(q, header, width);
             if (q->status) return;
-            if (header->length) q->column_name = header->items[q->group_column];
+            if (header->length) q->column_name = header->items[q->selected_column];
             if (!validate_table_shape(q, header, rows, width)) return;
         }
         uint64_t slot_count = 1;

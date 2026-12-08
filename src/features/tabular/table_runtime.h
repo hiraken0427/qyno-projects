@@ -3,7 +3,7 @@
 
 #include <stdint.h>
 
-enum { TABLE_PARSE, TABLE_FORMAT, TABLE_MESSAGE, TABLE_COLUMN, TABLE_GROUP_BY, TABLE_SELECT };
+enum { TABLE_PARSE, TABLE_FORMAT, TABLE_MESSAGE, TABLE_COLUMN, TABLE_GROUP_BY, TABLE_SELECT, TABLE_SORT_BY };
 enum { TABLE_INDEX, TABLE_NAME, TABLE_WIDE_INDEX };
 enum {
     TABLE_OK, TABLE_BAD_UTF8, TABLE_BAD_QUOTE, TABLE_OPEN_QUOTE,
@@ -48,8 +48,10 @@ typedef struct {
     const TableString *missing, *type_name, *column_name, *cell, *value_names[3];
     const void *groups_shape;
     void *scratch;
-    uint64_t group_column, group_count;
+    uint64_t selected_column, group_count;
     const TableArray *columns;
+    uint64_t descending;
+    const uint32_t *sort_order;
 } TableRequest;
 
 #endif

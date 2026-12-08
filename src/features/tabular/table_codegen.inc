@@ -230,6 +230,10 @@ static void gen_table_runtime(void)
                               offsetof(TableRequest, selector_kind)};
     const int select_args[] = {offsetof(TableRequest, table), offsetof(TableRequest, columns),
                                offsetof(TableRequest, selector_kind)};
+    const int sort_args[] = {offsetof(TableRequest, table), offsetof(TableRequest, column_key),
+                             offsetof(TableRequest, descending), offsetof(TableRequest, selector_kind),
+                             offsetof(TableRequest, target), offsetof(TableRequest, type_name)};
     gen_table_transform_runtime(BI_TABLE_GROUP_BY, TABLE_GROUP_BY, group_args, 3);
     gen_table_transform_runtime(BI_TABLE_SELECT, TABLE_SELECT, select_args, 3);
+    gen_table_transform_runtime(BI_TABLE_SORT_BY, TABLE_SORT_BY, sort_args, 6);
 }

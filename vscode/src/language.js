@@ -498,6 +498,11 @@ function complete(project, line, character) {
     const call = callAt(project.model, line, character);
     const callSignature = signature(project, line, character, call);
     const symbol = callSignature?.symbol;
+    if (symbol?.namedOptions && call.argName === 'type' && symbol.params.some(p=>p.name==='type' && p.type==='type')) {
+        const types = ['str','char','bool','half','float','double','quadruple',
+            ...['int','uint'].flatMap(type=>['','_8','_16','_32','_64','_128'].map(width=>type+width))];
+        return types.filter(type=>type.startsWith(word)).map(type=>({label:type,kind:'type',insertText:type,range}));
+    }
     if ((symbol?.namedOptions || symbol?.inputForms) && /^\s*\w*$/.test(project.model.lines[line].slice(call.argStart, character))) {
         const positional = call.argument - call.namedArgs.size;
         const equal = /^\s*=/.test(after);
@@ -578,7 +583,7 @@ function signature(project, line, character, call = callAt(project.model, line, 
     let symbol = env.resolve(call.path) || env.names.get(call.path) || receiverSymbol(env, call.path);
     if (!symbol && call.path.includes('.')) {
         const last = call.path.split('.').at(-1);
-        if (properties[last]?.kind === 'function' || last === 'column')
+        if (properties[last]?.kind === 'function' || last === 'column' || last === 'sort_by')
             symbol = receiverMembers(project, env, call.path.slice(0, -last.length)).find(s => s.name === last);
     }
     if(symbol?.kind!=='function'&&callableOf(symbol))symbol={...callableOf(symbol),expression:symbol.expression,name:symbol.name};

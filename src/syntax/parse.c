@@ -607,8 +607,8 @@ static void call_args(Node *node)
     Node head;
     Node *cur;
     const char *member = node->name ? strrchr(node->name, '.') : NULL;
-    int column = (node->kind == ND_MODEL_METHOD && equal(node->tok, "column")) ||
-                 (node->kind == ND_CALL && member && strcmp(member + 1, "column") == 0);
+    int type_option = (node->kind == ND_MODEL_METHOD && (equal(node->tok, "column") || equal(node->tok, "sort_by"))) ||
+        (node->kind == ND_CALL && member && (!strcmp(member + 1, "column") || !strcmp(member + 1, "sort_by")));
 
     memset(&head, 0, sizeof(head));
     cur = &head;
@@ -621,7 +621,7 @@ static void call_args(Node *node)
                 tok = tok->next->next;
             }
             mark = tok;
-            if (name && equal(name, "type") && column) {
+            if (name && equal(name, "type") && type_option) {
                 Type type = standard_type_name(tok);
                 if (type == TY_NONE) error_tok(tok, QMSG_0961);
                 arg = new_num(type, tok);

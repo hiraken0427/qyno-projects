@@ -75,6 +75,13 @@ const TABLE = { name: 'Table', path: 'io.Table', type: 'io.Table', kind: 'model'
             {name:'columns',type:'str[] / int[]',placeholder:'["name"]'}
         ], '指定した順に列を選び、新しい表を返す。'),
         readonly:true, visibility:'public'
+    }, {
+        ...callable('io.Table.sort_by','io.Table',[
+            {name:'column',type:'str / int_64',placeholder:'"name"'},
+            {name:'type',type:'type',optional:true,defaultText:'str'},
+            {name:'descending',type:'bool',optional:true,defaultText:'false'}
+        ], '列の値で行を並べ替える。同じ値の行は元の順序を保つ。'),
+        readonly:true, visibility:'public', namedOptions:true
     }]
 };
 const TABLE_FUNCTIONS = ['io.csv', 'io.tsv'].flatMap(ns => {
