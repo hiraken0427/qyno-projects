@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.30.20. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.30.21. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -7,7 +7,7 @@ const NAMED_OPTION_CALLS = new Set([
     'math.round', 'math.ceil', 'math.floor',
     'time.to_datetime', 'time.iso_format', 'time.format', 'time.format_duration',
     'lib.random.char', 'lib.random.str',
-    ...['io.csv', 'io.tsv'].flatMap(ns => ['read', 'parse', 'format', 'write'].map(name => ns + '.' + name))
+    ...['io.csv', 'io.tsv', 'io.dsv'].flatMap(ns => ['read', 'parse', 'format', 'write'].map(name => ns + '.' + name))
 ]);
 const callable = (path, type, params, documentation) => ({
     kind: 'function', name: path.split('.').at(-1), path, type, rank: 0,
@@ -23,7 +23,8 @@ const enumType=(path,names)=>({name:path.split('.').at(-1),path,type:path,kind:'
 const TASK_STATE=enumType('task.State',['pending','running','waiting','cancelling','completed','failed','cancelled']);
 const TASK_ERROR_CODE=enumType('task.ErrorCode',['no_error','cancelled','timed_out','group_failed','invalid_state']);
 const COMMON_ERROR_CODE=enumType('lib.ErrorCode',['no_error','index_out_of_range','runtime_failure',
-    'division_by_zero','conversion_failed','invalid_input','end_of_input']);
+    'division_by_zero','conversion_failed','invalid_input','end_of_input',
+    'empty_collection','non_finite_value','arithmetic_overflow']);
 for (const member of COMMON_ERROR_CODE.members.slice(1)) member.enumValue += 131072;
 const COMMON_ERROR={name:'Error',path:'lib.Error',type:'lib.Error',kind:'model',builtin:true,
     members:[['code','lib.ErrorCode',0],['message','str',0],['source','str',0],['line','int',0],['column','int',0],['domain','str',0],['errors','lib.Error',1]].map(([name,type,rank])=>({name,type,rank,kind:'field',visibility:'public',readonly:true,builtin:true}))};
@@ -69,11 +70,29 @@ const TABLE_GROUP = { name: 'TableGroup', path: 'io.TableGroup', type: 'io.Table
 const TABLE = { name: 'Table', path: 'io.Table', type: 'io.Table', kind: 'model', builtin: true,
     members: [...[['header', 1], ['rows', 2]].map(([name, rank]) => ({
         name, type: 'str', rank, kind: 'field', visibility: 'public', builtin: true
-    })), TABLE_COLUMN, TABLE_GROUP_BY]
+    })), TABLE_COLUMN, TABLE_GROUP_BY, {
+        ...callable('io.Table.select','io.Table',[
+            {name:'columns',type:'str[] / int[]',placeholder:'["name"]'}
+        ], '指定した順に列を選び、新しい表を返す。'),
+        readonly:true, visibility:'public'
+    }, {
+        ...callable('io.Table.sort_by','io.Table',[
+            {name:'column',type:'str / int_64',placeholder:'"name"'},
+            {name:'type',type:'type',optional:true,defaultText:'str'},
+            {name:'descending',type:'bool',optional:true,defaultText:'false'}
+        ], '列の値で行を並べ替える。同じ値の行は元の順序を保つ。'),
+        readonly:true, visibility:'public', namedOptions:true
+    }, {
+        ...callable('io.Table.filter_rows','io.Table',[
+            {name:'predicate',type:'func bool(str[])'}
+        ], '条件がtrueになる行を元の順序で返す。'),
+        readonly:true, visibility:'public'
+    }]
 };
-const TABLE_FUNCTIONS = ['io.csv', 'io.tsv'].flatMap(ns => {
+const TABLE_FUNCTIONS = ['io.csv', 'io.tsv', 'io.dsv'].flatMap(ns => {
     const path = { name: 'path', type: 'str' };
     const table = { name: 'table', type: 'io.Table' };
+    const delimiter = ns === 'io.dsv' ? [{ name: 'delimiter', type: 'str', placeholder: '";"' }] : [];
     const readOptions = [
         { name: 'header', type: 'bool', optional: true, defaultText: 'true' },
         { name: 'max_bytes', type: 'int_64', optional: true, defaultText: '67108864' }
@@ -83,10 +102,10 @@ const TABLE_FUNCTIONS = ['io.csv', 'io.tsv'].flatMap(ns => {
         { name: 'bom', type: 'bool', optional: true, defaultText: 'false' }
     ];
     return [
-        callable(ns + '.read', 'io.Table', [path, ...readOptions], 'UTF-8のファイルから表を読み取る。'),
-        callable(ns + '.parse', 'io.Table', [{ name: 'text', type: 'str' }, ...readOptions], '文字列を表として読み取る。'),
-        callable(ns + '.format', 'str', [table, ...writeOptions], '表を文字列に変換する。'),
-        callable(ns + '.write', 'int_64', [path, table, ...writeOptions], '表を書き込み、バイト数を返す。')
+        callable(ns + '.read', 'io.Table', [path, ...delimiter, ...readOptions], 'UTF-8のファイルから表を読み取る。'),
+        callable(ns + '.parse', 'io.Table', [{ name: 'text', type: 'str' }, ...delimiter, ...readOptions], '文字列を表として読み取る。'),
+        callable(ns + '.format', 'str', [table, ...delimiter, ...writeOptions], '表を文字列に変換する。'),
+        callable(ns + '.write', 'int_64', [path, table, ...delimiter, ...writeOptions], '表を書き込み、バイト数を返す。')
     ];
 });
 const STANDARD = [

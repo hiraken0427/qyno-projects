@@ -285,6 +285,8 @@ static void format_table(TableRequest *q)
 
 #include "column_runtime.inc"
 #include "group_runtime.inc"
+#include "select_runtime.inc"
+#include "sort_runtime.inc"
 
 static void message_text(TableString *out, const unsigned char *text, uint64_t length)
 {
@@ -334,6 +336,12 @@ static void message_value(TableString *out, const TableString *name, const Table
 static void table_execute(TableRequest *q)
 {
     q->status = TABLE_OK;
+    if (q->operation == TABLE_VALIDATE_DELIMITER) {
+        const TableString *text = q->delimiter_text;
+        if (!valid_table_delimiter(text->bytes, text->length)) { q->status = TABLE_BAD_DELIMITER; return; }
+        q->delimiter = text->bytes[0];
+        return;
+    }
     if (q->operation == TABLE_MESSAGE) {
         TableString *out = q->storage;
         out->length = 0;
@@ -350,6 +358,8 @@ static void table_execute(TableRequest *q)
     q->data_line = q->data_column = q->record = q->field = 0;
     if (q->operation == TABLE_COLUMN) select_column(q);
     else if (q->operation == TABLE_GROUP_BY) group_table(q);
+    else if (q->operation == TABLE_SELECT) project_table(q);
+    else if (q->operation == TABLE_SORT_BY) sort_table(q);
     else if (q->operation == TABLE_PARSE) parse_table(q);
     else format_table(q);
 }

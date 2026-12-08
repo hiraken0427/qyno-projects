@@ -19,9 +19,10 @@ static int transaction_owned(Var *var)
 static int transaction_builtin(Builtin b)
 {
     const char *ns = builtin_namespace(b);
+    int table = builtin_table_operation(b);
     return !ns || !strcmp(ns,"math") || b == BI_LIB_SIZE || b == BI_LIB_LENGTH || builtin_is_aggregate(b) ||
-        b == BI_CSV_PARSE || b == BI_TSV_PARSE || b == BI_CSV_FORMAT || b == BI_TSV_FORMAT ||
-        b == BI_TABLE_COLUMN || b == BI_TABLE_GROUP_BY;
+        table == TABLE_BUILTIN_PARSE || table == TABLE_BUILTIN_FORMAT ||
+        (b >= BI_TABLE_COLUMN && b <= BI_TABLE_SORT_BY);
 }
 
 static Token *transaction_untracked(Node *list, const TransactionCall *calls, int *remaining)

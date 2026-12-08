@@ -68,7 +68,9 @@ static const BuiltinInfo builtins[BI_COUNT] = {
     { "io.file", "remove" }, { "io.file", "copy" }, { "io.file", "move" }, { "io.path", "info" },
     { "io.csv", "read" }, { "io.csv", "parse" }, { "io.csv", "format" }, { "io.csv", "write" },
     { "io.tsv", "read" }, { "io.tsv", "parse" }, { "io.tsv", "format" }, { "io.tsv", "write" },
-    { "io.Table", "column" }, { "io.Table", "group_by" }
+    { "io.dsv", "read" }, { "io.dsv", "parse" }, { "io.dsv", "format" }, { "io.dsv", "write" },
+    { "io.Table", "column" }, { "io.Table", "group_by" }, { "io.Table", "select" },
+    { "io.Table", "sort_by" }
 };
 
 static int token_is(Token *t, const char *s)
@@ -121,11 +123,18 @@ const char *builtin_namespace_of(const char *name, int len)
 }
 
 int builtin_is_file_async(int b){return b>=BI_FILE_READ_TEXT_ASYNC&&b<=BI_FILE_APPEND_BYTES_ASYNC;}
+int builtin_table_operation(int b)
+{
+    /* The delimiter families declare read, parse, format and write in this order. */
+    if (b < BI_CSV_READ || b > BI_DSV_WRITE) return TABLE_BUILTIN_NONE;
+    return TABLE_BUILTIN_READ + (b - BI_CSV_READ) % 4;
+}
 int builtin_returns_fresh_table(const Node *node)
 {
-    return node->kind == ND_BUILTIN &&
-        (node->val == BI_CSV_READ || node->val == BI_CSV_PARSE ||
-         node->val == BI_TSV_READ || node->val == BI_TSV_PARSE);
+    if (node->kind != ND_BUILTIN) return 0;
+    int operation = builtin_table_operation((int)node->val);
+    return operation == TABLE_BUILTIN_READ || operation == TABLE_BUILTIN_PARSE ||
+        node->val == BI_TABLE_SELECT || node->val == BI_TABLE_SORT_BY;
 }
 int builtin_returns_fresh_table_groups(const Node *node)
 {
@@ -175,7 +184,7 @@ const TimeSpec *time_spec(int op)
 }
 int builtin_may_raise(int b)
 {
-    return builtin_is_file_async(b) || b==BI_TASK_YIELD || b==BI_TIME_SLEEP_ASYNC || b==BI_TASK_ALL || b==BI_TASK_TIMEOUT || (builtin_is_random(b)&&random_operation(b)!=0)||builtin_is_directory(b)||(b>=BI_FILE_OPEN&&b!=BI_FILE_IS_OPEN&&b!=BI_FILE_TRY_OPEN)||
+    return builtin_is_aggregate(b) || builtin_is_file_async(b) || b==BI_TASK_YIELD || b==BI_TIME_SLEEP_ASYNC || b==BI_TASK_ALL || b==BI_TASK_TIMEOUT || (builtin_is_random(b)&&random_operation(b)!=0)||builtin_is_directory(b)||(b>=BI_FILE_OPEN&&b!=BI_FILE_IS_OPEN&&b!=BI_FILE_TRY_OPEN)||
         (builtin_is_time(b)&&(b<=BI_TIME_SLEEP_UNTIL||b>=BI_TIME_TICKS));
 }
 int builtin_node_may_raise(Node *n)

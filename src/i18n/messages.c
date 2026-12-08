@@ -992,6 +992,10 @@ char qyno_message_0987[68] = "case(success) must be the first case of the try st
 char qyno_message_0988[58] = "This case provides its own binding and does not accept as";
 char qyno_message_0989[84] = "A transactional try requires a bool expression";
 char qyno_message_0990[81] = "This operation cannot be rolled back in a transactional try";
+char qyno_message_0991[128] = "Table.select requires one array of column names or column indexes";
+char qyno_message_0992[96] = "Select at least one column";
+char qyno_message_0993[128] = "Table.sort_by requires one column and accepts type= and descending=";
+char qyno_message_0994[144] = "The delimiter must be a tab or one printable ASCII character other than a double quote";
 static const Message messages[] = {
     {qyno_message_0000, "\tInput | ", "\t入力 | "},
     {qyno_message_0001, "(Default is input name.exe for Windows, no extension for Linux) \n", "                       （既定は Windows 向けなら 入力名.exe、Linux 向けなら拡張子なし）\n"},
@@ -1984,6 +1988,10 @@ static const Message messages[] = {
     {qyno_message_0988, "This case provides its own binding and does not accept as", "この case には as を指定できません"},
     {qyno_message_0989, "A transactional try requires a bool expression", "変更を保存・破棄する try には bool 型の式を指定してください"},
     {qyno_message_0990, "This operation cannot be rolled back in a transactional try", "この操作は変更を保存・破棄する try の中で使用できません"},
+    {qyno_message_0991, "Table.select requires one array of column names or column indexes", "Table.select には列名または列番号の配列を1つ指定してください"},
+    {qyno_message_0992, "Select at least one column", "列を1つ以上指定してください"},
+    {qyno_message_0993, "Table.sort_by requires one column and accepts type= and descending=", "Table.sort_by には列を1つ指定し、必要に応じて type= と descending= を指定してください"},
+    {qyno_message_0994, "The delimiter must be a tab or one printable ASCII character other than a double quote", "区切り文字にはタブまたは二重引用符を除く印字可能な ASCII 1文字を指定してください"},
 };
 void messages_select(int japanese)
 {

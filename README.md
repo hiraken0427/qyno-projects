@@ -1,4 +1,4 @@
-# QYNO 0.30.20
+# QYNO 0.30.21
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -49,6 +49,8 @@ make clean
 modulesはモジュールの登録と名前解決、i18nは英日表示、utilsは共通処理である。共有ヘッダーはinclude、生成済みのコードとデータはgenerated、Visual Studio Code拡張機能はvscodeに置く。binとbuildはビルド時に作成する。
 
 ## 新機能
+
+0.30.21では、表の列選択、並べ替え、行の絞り込みを追加した。区切り文字を指定して表を読み書きできる。数値集計のエラーを個別に捕捉できる。
 
 0.30.20では、整数のゼロ除算、実行時の型変換、コンソール入力のエラーを個別に捕捉できる。VS Codeでは型名の補完と保存時のタブ変換に対応した。
 
@@ -714,6 +716,8 @@ int main();
 
 引用符の誤り、列数の不一致、不正なUTF-8は `io.ErrorCode.invalid_data` となる。`io.Error` の `data_line` と `data_column` は入力位置、`record` と `field` は表の位置を表す。値は1から数え、位置のない項目は0となる。
 
+`io.dsv` では区切り文字を指定する。`io.dsv.read("measurements.txt", ";")` はセミコロン区切りを読み、`io.dsv.write("output.txt", table, "|")` はパイプ区切りで書き出す。文字列を扱う `parse` と `format` にも区切り文字を指定する。使える区切りはタブか、二重引用符を除く印字可能なASCII 1文字である。読み書きのオプションはCSV・TSVと同じである。
+
 ### 列の型変換と集計
 
 `table.column` には列名か0始まりの添字を指定する。同名の列がある場合は添字で指定する。`type` の既定値は `str` であり、整数、小数、真偽値、一書記素にも変換できる。整数は10進表記とし、数値と真偽値は前後の空白を除いて変換する。
@@ -732,7 +736,7 @@ int main();
 
 `lib.sum` は整数の符号を保ち、32bit以下は64bit、64bit以上は128bitで結果を返す。小数は `double` または `quadruple` で返す。`lib.min` と `lib.max` は要素型と同じ型を返す。`lib.mean` は通常 `double`、64bit以上の整数と `quadruple` の配列では `quadruple` を返す。
 
-空配列の合計は0である。最小値、最大値、平均に空配列を渡すと実行時エラーになる。非有限値を含む配列や、集計結果が戻り値の型の範囲を超える場合も実行時エラーとなる。
+空配列の合計は0である。最小値、最大値、平均に空配列を渡すと `lib.ErrorCode.empty_collection` となる。非有限値を含む配列は `non_finite_value`、結果が戻り値の型に収まらない場合は `arithmetic_overflow` となる。いずれも `try` と `case` で捕捉できる。
 
 ### tryの成功分岐と変更の取り消し
 
@@ -771,6 +775,23 @@ int main();
 		io.print(error.message)
 	case(error.code == lib.ErrorCode.end_of_input);
 		io.print("入力終了")
+	return 0
+~~~
+
+### 列の選択と行の並べ替え
+
+`table.select(["station", "temperature"])` は指定した順に列を選び、新しい表を返す。列番号は0から数える。見出しのない表は `table.select([2, 0])` のように指定する。行順と空欄は保たれる。同じ列の複数回の指定も可能である。列を一つ以上指定する。
+
+`table.sort_by("temperature", type=double, descending=true)` は列の値で行を並べ替える。既定では文字列をUTF-8のバイト順で比較する。数値などへの変換は `table.column` と同じ規則で行う。同じ値を持つ行の順序と元のセルの表記は保たれる。
+
+`table.filter_rows(predicate)` は、条件に合う行を元の順序で選ぶ。条件には文字列配列を受け取って真偽値を返す関数を指定する。結果の表には見出しが残る。
+
+~~~text
+int main();
+	auto table = io.csv.read("measurements.csv")
+	auto valid = table.filter_rows(func(str[] row) = row[1] != "")
+	auto projected = valid.select(["station", "temperature"])
+	io.tsv.write("measurements.tsv", projected.sort_by("temperature", type=double))
 	return 0
 ~~~
 

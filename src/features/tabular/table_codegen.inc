@@ -6,7 +6,7 @@ static void gen_table_error_runtime(void)
     const char *messages[] = {
         NULL, QMSG_0948, QMSG_0949, QMSG_0950, QMSG_0951, QMSG_0952,
         QMSG_0953, QMSG_0954, QMSG_0955, QMSG_0956, QMSG_0966, QMSG_0967,
-        QMSG_0968, QMSG_0969, QMSG_0970, QMSG_0971, QMSG_0965
+        QMSG_0968, QMSG_0969, QMSG_0970, QMSG_0971, QMSG_0965, QMSG_0992, QMSG_0994
     };
     const char *positions[] = {QMSG_0957, QMSG_0958, QMSG_0959, QMSG_0960};
     const char *values[] = {QMSG_0972, QMSG_0973, QMSG_0974};
@@ -15,7 +15,7 @@ static void gen_table_error_runtime(void)
     rt_save(1, RDI);
     rt_set(2, ERROR_IO_INVALID_DATA);
     x64_load(RCX, RDI, (int)offsetof(TableRequest, status));
-    for (int status = TABLE_BAD_UTF8; status <= TABLE_MISSING_MODE; status++) {
+    for (int status = TABLE_BAD_UTF8; status <= TABLE_BAD_DELIMITER; status++) {
         int next = rt_label("table.error.next");
         rt_cmp(RCX, status);
         x64_jcc(CC_NZ, next);
@@ -82,21 +82,26 @@ static void gen_table_entry(Builtin builtin)
 {
     int frame = ((int)sizeof(TableRequest) + 15) & ~15;
     int request = -frame - 32;
-    int input = builtin == BI_CSV_READ || builtin == BI_TSV_READ ||
-                builtin == BI_CSV_PARSE || builtin == BI_TSV_PARSE;
-    int read = builtin == BI_CSV_READ || builtin == BI_TSV_READ;
-    int write = builtin == BI_CSV_WRITE || builtin == BI_TSV_WRITE;
+    int operation = builtin_table_operation(builtin);
+    int read = operation == TABLE_BUILTIN_READ, write = operation == TABLE_BUILTIN_WRITE;
+    int input = read || operation == TABLE_BUILTIN_PARSE;
+    int custom = builtin >= BI_DSV_READ, value_offset = custom ? 40 : 32;
     int fail = rt_label("table.failed");
 #define TABLE_OFFSET(field) (request + (int)offsetof(TableRequest, field))
     rt_enter(file_labels[builtin - BI_FILE_OPEN], -request / 8);
     for (int i = request; i < -32; i += 8) x64_store_imm(RBP, i, 0);
-    x64_store_imm(RBP, TABLE_OFFSET(operation), input ? TABLE_PARSE : TABLE_FORMAT);
-    x64_store_imm(RBP, TABLE_OFFSET(delimiter), builtin >= BI_TSV_READ ? '\t' : ',');
     if (read || write) {
-        x64_load(RAX, RBP, write ? 40 : 32);
+        x64_load(RAX, RBP, value_offset + (write ? 8 : 0));
         rt_save(1, RAX);
         x64_store(R14, FILE_PATH, RAX);
     }
+    if (custom) {
+        x64_load(RAX, RBP, 32);
+        x64_store(RBP, TABLE_OFFSET(delimiter_text), RAX);
+        x64_store_imm(RBP, TABLE_OFFSET(operation), TABLE_VALIDATE_DELIMITER);
+        gen_table_step(request, fail);
+    } else x64_store_imm(RBP, TABLE_OFFSET(delimiter), builtin >= BI_TSV_READ ? '\t' : ',');
+    x64_store_imm(RBP, TABLE_OFFSET(operation), input ? TABLE_PARSE : TABLE_FORMAT);
     if (input) {
         x64_load(RDI, RBP, 16);
         x64_store(RBP, TABLE_OFFSET(max_bytes), RDI);
@@ -115,7 +120,7 @@ static void gen_table_entry(Builtin builtin)
             io_rt_check();
             x64_load(RCX, RAX, 16);
         } else {
-            x64_load(RAX, RBP, 32);
+            x64_load(RAX, RBP, value_offset);
             x64_lea(RCX, RAX, 8);
         }
         x64_store(RBP, TABLE_OFFSET(input), RCX);
@@ -128,7 +133,7 @@ static void gen_table_entry(Builtin builtin)
         collection_shape(array_type(array_type(TY_STR)), NULL, RAX);
         x64_store(RBP, TABLE_OFFSET(rows_shape), RAX);
     } else {
-        x64_load(RAX, RBP, 32);
+        x64_load(RAX, RBP, value_offset);
         x64_store(RBP, TABLE_OFFSET(table), RAX);
         x64_load(RAX, RBP, 24);
         x64_store(RBP, TABLE_OFFSET(newline), RAX);
@@ -184,26 +189,25 @@ static void gen_table_column_runtime(void)
     rt_leave();
 }
 
-static void gen_table_group_runtime(void)
+static void gen_table_transform_runtime(Builtin builtin, int operation, const int *offsets, int nargs)
 {
     int frame = ((int)sizeof(TableRequest) + 15) & ~15;
-    int request = -frame, fail = rt_label("table.group_by.failed");
-    const int offsets[] = {
-        offsetof(TableRequest, table), offsetof(TableRequest, column_key), offsetof(TableRequest, selector_kind)
-    };
-    rt_enter(file_labels[BI_TABLE_GROUP_BY - BI_FILE_OPEN], frame / 8);
+    int request = -frame, fail = rt_label("table.transform.failed");
+    rt_enter(file_labels[builtin - BI_FILE_OPEN], frame / 8);
     for (int i = request; i < 0; i += 8) x64_store_imm(RBP, i, 0);
-    x64_store_imm(RBP, request + (int)offsetof(TableRequest, operation), TABLE_GROUP_BY);
-    for (int i = 0; i < 3; i++) {
-        x64_load(RAX, RBP, 32 - i * 8);
+    x64_store_imm(RBP, request + (int)offsetof(TableRequest, operation), operation);
+    for (int i = 0; i < nargs; i++) {
+        x64_load(RAX, RBP, 16 + (nargs - 1 - i) * 8);
         x64_store(RBP, request + offsets[i], RAX);
     }
     collection_shape(array_type(TY_STR), NULL, RAX);
     x64_store(RBP, request + (int)offsetof(TableRequest, row_shape), RAX);
     collection_shape(array_type(array_type(TY_STR)), NULL, RAX);
     x64_store(RBP, request + (int)offsetof(TableRequest, rows_shape), RAX);
-    collection_shape(array_type(standard_type(emitting_ast, "io", "TableGroup")), NULL, RAX);
-    x64_store(RBP, request + (int)offsetof(TableRequest, groups_shape), RAX);
+    if (operation == TABLE_GROUP_BY) {
+        collection_shape(array_type(standard_type(emitting_ast, "io", "TableGroup")), NULL, RAX);
+        x64_store(RBP, request + (int)offsetof(TableRequest, groups_shape), RAX);
+    }
 
     gen_table_step(request, fail);
     x64_load(RDI, RBP, request + (int)offsetof(TableRequest, size));
@@ -224,8 +228,17 @@ static void gen_table_runtime(void)
     table_error_label = rt_label("table.error");
     gen_wide_request_runtime(table_engine_label, W_TABLE);
     gen_table_error_runtime();
-    for (int builtin = BI_CSV_READ; builtin <= BI_TSV_WRITE; builtin++)
+    for (int builtin = BI_CSV_READ; builtin <= BI_DSV_WRITE; builtin++)
         gen_table_entry((Builtin)builtin);
     gen_table_column_runtime();
-    gen_table_group_runtime();
+    const int group_args[] = {offsetof(TableRequest, table), offsetof(TableRequest, column_key),
+                              offsetof(TableRequest, selector_kind)};
+    const int select_args[] = {offsetof(TableRequest, table), offsetof(TableRequest, columns),
+                               offsetof(TableRequest, selector_kind)};
+    const int sort_args[] = {offsetof(TableRequest, table), offsetof(TableRequest, column_key),
+                             offsetof(TableRequest, descending), offsetof(TableRequest, selector_kind),
+                             offsetof(TableRequest, target), offsetof(TableRequest, type_name)};
+    gen_table_transform_runtime(BI_TABLE_GROUP_BY, TABLE_GROUP_BY, group_args, 3);
+    gen_table_transform_runtime(BI_TABLE_SELECT, TABLE_SELECT, select_args, 3);
+    gen_table_transform_runtime(BI_TABLE_SORT_BY, TABLE_SORT_BY, sort_args, 6);
 }

@@ -41,6 +41,15 @@ static const BuiltinOptionSpec *builtin_options(Builtin builtin)
     static const BuiltinOptionSpec write_table = {2, {
         {"newline", TY_STR, 0, "\n"}, {"bom", TY_BOOL, 0, NULL}
     }};
+    static const BuiltinOptionSpec read_dsv = {2, {
+        {"header", TY_BOOL, 1, NULL}, {"max_bytes", TY_I64, 67108864, NULL}
+    }};
+    static const BuiltinOptionSpec format_dsv = {2, {
+        {"newline", TY_STR, 0, "\n"}, {"bom", TY_BOOL, 0, NULL}
+    }};
+    static const BuiltinOptionSpec write_dsv = {3, {
+        {"newline", TY_STR, 0, "\n"}, {"bom", TY_BOOL, 0, NULL}
+    }};
 
     switch (builtin) {
     case BI_FILE_READ_TEXT: case BI_FILE_READ_TEXT_ASYNC: case BI_FILE_READ_BYTES_ASYNC:
@@ -55,6 +64,9 @@ static const BuiltinOptionSpec *builtin_options(Builtin builtin)
         return &read_table;
     case BI_CSV_FORMAT: case BI_TSV_FORMAT: return &format_table;
     case BI_CSV_WRITE: case BI_TSV_WRITE: return &write_table;
+    case BI_DSV_READ: case BI_DSV_PARSE: return &read_dsv;
+    case BI_DSV_FORMAT: return &format_dsv;
+    case BI_DSV_WRITE: return &write_dsv;
     case BI_FILE_OPEN: return &mode;
     case BI_FILE_TRY_OPEN: return &try_mode;
     case BI_FILE_SEEK: return &seek;

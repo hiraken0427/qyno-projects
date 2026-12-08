@@ -240,7 +240,7 @@ Ast *load_program(const char *path, const char **roots, int root_count)
     load_depth = 0;
     for (i = 0; i < BI_COUNT; i++) {
         const char *name = builtin_namespace((Builtin)i);
-        if (i == BI_TABLE_COLUMN || i == BI_TABLE_GROUP_BY) continue;
+        if (i >= BI_TABLE_COLUMN) continue;
         if (name != NULL && standard_module(name) == NULL) {
             Module *standard = allocate(sizeof(*standard));
             standard->name = copy_name(name, strlen(name));
@@ -266,6 +266,12 @@ Ast *load_program(const char *path, const char **roots, int root_count)
             "\tint_64 os_code\n\tstr source\n\tint line\n\tint column\n"
             "\tint_64 data_line\n\tint_64 data_column\n\tint record\n\tint field\n"
             "model Table;\n\tstr[] header\n\tstr[][] rows\n"
+            "\tpublic readonly Table filter_rows(func bool(str[]) predicate);\n"
+            "\t\tTable result = {header=this.header}\n"
+            "\t\tfor 0 <= i < this.rows.length;\n"
+            "\t\t\tif predicate(this.rows[i]);\n"
+            "\t\t\t\tresult.rows.append(this.rows[i])\n"
+            "\t\treturn result\n"
             "model TableGroup;\n\tstr key\n\tTable table\n";
         io->source = allocate(sizeof(*io->source));
         io->source->module = io; io->source->filename = "<standard:io>";
@@ -281,7 +287,7 @@ Ast *load_program(const char *path, const char **roots, int root_count)
         "\tio_out_of_range\n\tio_system_error\n\tio_not_directory\n\tio_directory_not_empty\n\tio_invalid_data\n"
         "\ttask_cancelled=65537\n\ttask_timed_out\n\ttask_group_failed\n\ttask_invalid_state\n"
         "\tindex_out_of_range=131073\n\truntime_failure\n\tdivision_by_zero\n\tconversion_failed\n"
-        "\tinvalid_input\n\tend_of_input\n"
+        "\tinvalid_input\n\tend_of_input\n\tempty_collection\n\tnon_finite_value\n\tarithmetic_overflow\n"
         "model Error;\n\tErrorCode code\n\tstr message\n\tstr source\n\tint line\n\tint column\n\tstr domain\n\tError errors[]\n" QYNO_COLLECTIONS_SOURCE);
     standard_source("task",
         "enum State;\n\tpending\n\trunning\n\twaiting\n\tcancelling\n\tcompleted\n\tfailed\n\tcancelled\n"
