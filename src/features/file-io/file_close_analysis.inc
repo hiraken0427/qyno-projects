@@ -544,7 +544,14 @@ static FcMap *fc_eval(FcContext *ctx, FcState *s, Node *n)
             int id=fc_id(ctx,n,0,"");FcMap *result=fc_empty();
             s->known[id]=s->live[id]=1;fc_store(ctx,s,n->lhs->next->lhs,fc_scalar(id));result->success_id=id;return result;
         }
-        if (builtin_node_may_raise(n) && n->val != BI_FILE_CLOSE) {
+        if (builtin_is_aggregate((int)n->val)) {
+            unsigned codes = n->val == BI_LIB_SUM ? 0 : FC_RUNTIME_CODE(ERROR_RUNTIME_EMPTY_COLLECTION);
+            if (type_is_real(array_element(n->lhs->ty)))
+                codes |= FC_RUNTIME_CODE(ERROR_RUNTIME_NON_FINITE_VALUE);
+            if (n->val == BI_LIB_SUM || n->val == BI_LIB_MEAN)
+                codes |= FC_RUNTIME_CODE(ERROR_RUNTIME_ARITHMETIC_OVERFLOW);
+            if (codes) fc_error(ctx, s, n, codes);
+        } else if (builtin_node_may_raise(n) && n->val != BI_FILE_CLOSE) {
             unsigned codes = FC_IO_SYSTEM_ERRORS;
             if (n->val >= BI_CSV_READ) {
                 if (n->val == BI_CSV_PARSE || n->val == BI_TSV_PARSE ||
@@ -668,7 +675,7 @@ static FcFlow *fc_try(FcContext *ctx,FcState *s,Node *n)
                 for(p=arm->lhs;p;p=p->next){
                     long long domain=p->val>>ERROR_CODE_SHIFT, code=p->val&ERROR_CODE_MASK;
                     if(domain==ERROR_DOMAIN_IO && code<32)codes|=1u<<(unsigned)code;
-                    if(domain==ERROR_DOMAIN_RUNTIME && code>0 && code<=ERROR_RUNTIME_END_OF_INPUT)
+                    if(domain==ERROR_DOMAIN_RUNTIME && code>0 && code<=ERROR_RUNTIME_ARITHMETIC_OVERFLOW)
                         codes|=FC_RUNTIME_CODE(code);
                 }
                 codes&=rest;if(!codes)continue;rest&=~codes;ctx->caught_codes=codes;

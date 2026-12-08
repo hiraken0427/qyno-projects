@@ -23,7 +23,8 @@ const enumType=(path,names)=>({name:path.split('.').at(-1),path,type:path,kind:'
 const TASK_STATE=enumType('task.State',['pending','running','waiting','cancelling','completed','failed','cancelled']);
 const TASK_ERROR_CODE=enumType('task.ErrorCode',['no_error','cancelled','timed_out','group_failed','invalid_state']);
 const COMMON_ERROR_CODE=enumType('lib.ErrorCode',['no_error','index_out_of_range','runtime_failure',
-    'division_by_zero','conversion_failed','invalid_input','end_of_input']);
+    'division_by_zero','conversion_failed','invalid_input','end_of_input',
+    'empty_collection','non_finite_value','arithmetic_overflow']);
 for (const member of COMMON_ERROR_CODE.members.slice(1)) member.enumValue += 131072;
 const COMMON_ERROR={name:'Error',path:'lib.Error',type:'lib.Error',kind:'model',builtin:true,
     members:[['code','lib.ErrorCode',0],['message','str',0],['source','str',0],['line','int',0],['column','int',0],['domain','str',0],['errors','lib.Error',1]].map(([name,type,rank])=>({name,type,rank,kind:'field',visibility:'public',readonly:true,builtin:true}))};

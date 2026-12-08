@@ -732,7 +732,7 @@ int main();
 
 `lib.sum` は整数の符号を保ち、32bit以下は64bit、64bit以上は128bitで結果を返す。小数は `double` または `quadruple` で返す。`lib.min` と `lib.max` は要素型と同じ型を返す。`lib.mean` は通常 `double`、64bit以上の整数と `quadruple` の配列では `quadruple` を返す。
 
-空配列の合計は0である。最小値、最大値、平均に空配列を渡すと実行時エラーになる。非有限値を含む配列や、集計結果が戻り値の型の範囲を超える場合も実行時エラーとなる。
+空配列の合計は0である。最小値、最大値、平均に空配列を渡すと `lib.ErrorCode.empty_collection` となる。非有限値を含む配列は `non_finite_value`、結果が戻り値の型に収まらない場合は `arithmetic_overflow` となる。いずれも `try` と `case` で捕捉できる。
 
 ### tryの成功分岐と変更の取り消し
 

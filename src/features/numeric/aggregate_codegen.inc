@@ -16,14 +16,14 @@ static void gen_aggregate_builtin(Node *node)
     int nonempty = rt_label("aggregate.nonempty");
     rt_cmp(R8, AGG_EMPTY);
     x64_jcc(CC_NZ, nonempty);
-    gen_fail(node->tok, QMSG_0975, EX_SOFTWARE);
+    gen_runtime_raise(node->tok, QMSG_0975, ERROR_RUNTIME_EMPTY_COLLECTION, EX_SOFTWARE);
     x64_bind(nonempty);
     int finite = rt_label("aggregate.finite");
     rt_cmp(R8, AGG_NONFINITE);
     x64_jcc(CC_NZ, finite);
-    gen_fail(node->tok, QMSG_0976, EX_SOFTWARE);
+    gen_runtime_raise(node->tok, QMSG_0976, ERROR_RUNTIME_NON_FINITE_VALUE, EX_SOFTWARE);
     x64_bind(finite);
-    gen_fail(node->tok, QMSG_0977, EX_SOFTWARE);
+    gen_runtime_raise(node->tok, QMSG_0977, ERROR_RUNTIME_ARITHMETIC_OVERFLOW, EX_SOFTWARE);
     x64_bind(ready);
 }
 
