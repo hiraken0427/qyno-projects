@@ -264,7 +264,7 @@ static int build(Graph *g, Node *list, int next, int stop, int again)
         case ND_RETURN: case ND_THROW: next=block(g,n,NULL,-1,-1);break;
         default:
             next=block(g,n,NULL,next,-1);
-            if(next>=0&&(n->kind==ND_TRY||n->kind==ND_MATCH))g->blocks[next].barrier=1;
+            if(next>=0&&(n->kind==ND_TRY||n->kind==ND_MATCH||n->kind==ND_FOREACH))g->blocks[next].barrier=1;
             break;
         }
     }

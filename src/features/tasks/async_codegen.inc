@@ -47,9 +47,9 @@ static void gen_async_init(void)
     x64_lea_data(RCX,empty_str_offset);x64_store(RAX,(int)offsetof(AsyncRuntime,empty_string),RCX);
     {const char *message=QMSG_0879;
      x64_lea_data(RCX,prog_add_str(prog,message,strlen(message)));x64_store(RAX,(int)offsetof(AsyncRuntime,invalid_message),RCX);}
-    {int offsets[]={(int)offsetof(AsyncRuntime,cancel_message),(int)offsetof(AsyncRuntime,group_message),(int)offsetof(AsyncRuntime,timeout_message),(int)offsetof(AsyncRuntime,io_domain),(int)offsetof(AsyncRuntime,task_domain)};
-     const char *messages[]={QMSG_0890,QMSG_0891,QMSG_0892,"io","task"};
-     for(i=0;i<5;i++){x64_lea_data(RCX,prog_add_str(prog,messages[i],strlen(messages[i])));x64_store(RAX,offsets[i],RCX);}}
+    {int offsets[]={(int)offsetof(AsyncRuntime,cancel_message),(int)offsetof(AsyncRuntime,group_message),(int)offsetof(AsyncRuntime,timeout_message),(int)offsetof(AsyncRuntime,io_domain),(int)offsetof(AsyncRuntime,task_domain),(int)offsetof(AsyncRuntime,runtime_domain)};
+     const char *messages[]={QMSG_0890,QMSG_0891,QMSG_0892,"io","task","runtime"};
+     for(i=0;i<6;i++){x64_lea_data(RCX,prog_add_str(prog,messages[i],strlen(messages[i])));x64_store(RAX,offsets[i],RCX);}}
     collection_shape(array_type(standard_type(emitting_ast,"lib","Error")),NULL,RCX);x64_store(RAX,(int)offsetof(AsyncRuntime,error_shape),RCX);
     x64_mov_imm(RCX,target==TARGET_WINDOWS);x64_store(RAX,(int)offsetof(AsyncRuntime,io_windows),RCX);
     x64_lea_label(RCX,async_file_error_label);x64_store(RAX,(int)offsetof(AsyncRuntime,file_error),RCX);
@@ -78,8 +78,7 @@ static void gen_async_await(Node *node)
 static void gen_async_builtin(Node *node)
 {
     if(builtin_is_file_async((int)node->val)){
-        Node *a;
-        for(a=node->lhs;a;a=a->next){gen_expr(a);push();}
+        gen_push_arguments(node);
         gen_os_context(node->tok,"io.file",builtin_name((Builtin)node->val));
         x64_load(RAX,RSP,(node->nargs-1)*8);x64_call(file_validate_label);
         {int loop=rt_label("async.file.path.nul"),valid=rt_label("async.file.path.valid"),next=rt_label("async.file.path.next");
@@ -152,7 +151,7 @@ static void gen_async_group_close(Node *node)
 static void gen_async_group(Node *node)
 {
     int failed=rt_label("async.group.failure"),done=rt_label("async.group.done");
-    IoScope *outer=io_scope,body={outer,node,failed,depth,loop_depth};
+    IoScope *outer=io_scope,body={outer,node,failed,depth,loop_depth,0};
     gen_os_context(node->tok,"task","group");x64_call(async_group_enter_label);x64_store(RBP,-node->var->offset,RAX);
     io_scope=&body;gen_stmts(node->then);io_scope=outer;gen_async_group_close(node);x64_jmp(done);
     x64_bind(failed);gen_async_group_close(node);x64_bind(done);

@@ -21,6 +21,7 @@ static void async_regions(Node *n)
 {
     for(;n;n=n->next){
         if((n->kind==ND_DECL||n->kind==ND_ASSIGN)&&type_is_task(array_base(n->var->ty)))async_region_store(NULL,n->lhs,n->var,n->tok);
+        if(n->kind==ND_FOREACH&&type_is_task(array_base(n->var->ty)))async_region_store(NULL,n->lhs,n->var,n->tok);
         if(n->kind==ND_STORE && type_is_task(array_base(n->lhs->ty)))async_region_store(n->lhs,n->rhs,NULL,n->tok);
         if(n->kind==ND_METHOD&&n->val==AM_APPEND&&type_is_task(array_base(n->lhs->ty)))async_region_store(n->lhs,n->rhs,NULL,n->tok);
         async_regions(n->then);async_regions(n->els);async_regions(n->rhs);

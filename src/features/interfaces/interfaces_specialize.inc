@@ -30,6 +30,9 @@ static Node *clone_interface_node(Node *old, InterfaceClone **map)
     n = clone_lookup(*map, old); if (n) return n;
     n = interface_alloc(sizeof(*n)); *n = *old; clone_register(map, old, n);
     n->var = clone_var_use(*map, old->var); n->ref_temp = clone_var_use(*map, old->ref_temp);
+    n->foreach_index = clone_var_use(*map, old->foreach_index);
+    n->foreach_source = clone_var_use(*map, old->foreach_source);
+    n->foreach_length = clone_var_use(*map, old->foreach_length);
     n->in_line = clone_var_use(*map, old->in_line); n->in_cur = clone_var_use(*map, old->in_cur); n->in_end = clone_var_use(*map, old->in_end);
 #define CLONE_NODE(member) n->member = clone_interface_node(old->member, map)
     CLONE_NODE(next); CLONE_NODE(lhs); CLONE_NODE(rhs); CLONE_NODE(cond); CLONE_NODE(then); CLONE_NODE(els);

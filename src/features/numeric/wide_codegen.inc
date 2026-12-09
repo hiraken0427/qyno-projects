@@ -10,7 +10,16 @@ static void gen_wide(int op,Type ty,Type from,int aux,Token *tok)
 {
     x64_mov_imm(R8,op);x64_mov_imm(R9,wide_tag(ty));x64_mov_imm(R10,wide_tag(from));x64_mov_imm(R11,aux);
     x64_call(wide_call_label);
-    if(tok){int ok=new_label("wide.ok");x64_test(R8,R8);x64_jcc(CC_Z,ok);gen_fail(tok,QMSG_0650,EX_SOFTWARE);x64_bind(ok);}
+    if(tok){
+        int ok=new_label("wide.ok");x64_test(R8,R8);x64_jcc(CC_Z,ok);
+        if(type_is_integer(ty)&&(op==W_DIV||op==W_MOD)){
+            int other=new_label("wide.div.other");rt_cmp(R8,3);x64_jcc(CC_NZ,other);
+            gen_runtime_raise(tok,QMSG_0650,ERROR_RUNTIME_DIVISION_BY_ZERO,EX_SOFTWARE);
+            x64_bind(other);
+        }
+        gen_runtime_raise(tok,QMSG_0650,op==W_CONVERT?ERROR_RUNTIME_CONVERSION:ERROR_RUNTIME_FAILURE,EX_SOFTWARE);
+        x64_bind(ok);
+    }
 }
 static void wide_unpack(Reg value,Reg tag,int offset)
 {
@@ -75,3 +84,22 @@ static void gen_wide_parse(Type ty)
 
 static void gen_grapheme_call(void)
 { x64_mov_imm(R8,W_TEXT);x64_mov_imm(R9,64);x64_xor(R10,R10);x64_xor(R11,R11);x64_call(wide_call_label); }
+
+static void gen_wide_request_runtime(int label, int operation)
+{
+    int frame = ((int)sizeof(WideRequest) + 15) & ~15;
+    rt_enter(label, frame / 8);
+    for (int i = 0; i < frame; i += 8) x64_store_imm(RBP, -frame + i, 0);
+    x64_store_imm(RBP, -frame + (int)offsetof(WideRequest, op), operation);
+    x64_store(RBP, -frame + (int)offsetof(WideRequest, input), RDI);
+    /* The shared C engine uses the same stack probe as other wide calls. */
+    for (int i = 0; i < 16; i++) {
+        x64_sub_imm(RSP, 4096);
+        x64_store_imm(RSP, 0, 0);
+    }
+    x64_add_imm(RSP, 65536);
+    x64_and_imm(RSP, -16);
+    x64_lea(RDI, RBP, -frame);
+    x64_call(wide_engine_label);
+    rt_leave();
+}

@@ -139,6 +139,8 @@ static void validate_const_array(Node *where, Value source, ArrayDim *dims)
 
 static Node *copy_array(Node *source, ArrayDim *dims, int pad)
 {
+    if (builtin_returns_fresh_table_groups(source) &&
+        (!dims || (!dims->bound && dims->limit < 0 && !dims->next))) return source;
     Node *node = calloc(1, sizeof(*node));
     if (node == NULL) fatal(QMSG_0751);
     node->kind = ND_ARRAY_COPY;

@@ -28,9 +28,7 @@ int type_is_array(Type ty)
 Type array_type(Type element)
 {
     int i;
-    size_t n;
     DynamicType *grown;
-    const char *name;
     for (i = 0; i < count; i++) {
         if (!types[i].is_task && !types[i].signature && !types[i].enumeration && !types[i].model && !types[i].contract && !types[i].path && types[i].element == element) {
             return (Type)(TY_ARRAY + i);
@@ -42,14 +40,6 @@ Type array_type(Type element)
     }
     types = grown;
     memset(&types[count], 0, sizeof(types[count]));
-    name = type_name(element);
-    n = strlen(name);
-    types[count].name = malloc(n + (type_is_task(element) ? 5 : 3));
-    if (types[count].name == NULL) {
-        fatal(QMSG_0772);
-    }
-    if (type_is_task(element)) snprintf(types[count].name, n + 5, "(%s)[]", name);
-    else snprintf(types[count].name, n + 3, "%s[]", name);
     types[count].element = element;
     types[count].rank = array_rank(element) + 1;
     return (Type)(TY_ARRAY + count++);
@@ -73,11 +63,6 @@ int array_rank(Type array)
     return type_is_array(array) ? types[(int)array - TY_ARRAY].rank : 0;
 }
 
-const char *array_type_name(Type array)
-{
-    return types[(int)array - TY_ARRAY].name;
-}
-
 int type_is_model(Type ty)
 {
     return (int)ty >= TY_ARRAY && types[(int)ty - TY_ARRAY].model != NULL;
@@ -93,14 +78,11 @@ static Type add_type(DynamicType entry)
 
 int type_is_task(Type ty) { return (int)ty >= TY_ARRAY && types[(int)ty-TY_ARRAY].is_task; }
 Type task_result(Type ty) { return types[(int)ty-TY_ARRAY].element; }
-const char *task_type_name(Type ty) { return types[(int)ty-TY_ARRAY].name; }
 Type task_type(Type result)
 {
-    DynamicType e = {0}; int i; size_t n;
+    DynamicType e = {0}; int i;
     for(i=0;i<count;i++)if(types[i].is_task && types[i].element==result)return (Type)(TY_ARRAY+i);
-    e.is_task=1;e.element=result;n=strlen(type_name(result))+7;e.name=malloc(n);
-    if(!e.name)fatal(QMSG_0589);
-    snprintf(e.name,n,"async %s",type_name(result));return add_type(e);
+    e.is_task=1;e.element=result;return add_type(e);
 }
 Type model_type(Model *model)
 {
@@ -122,6 +104,92 @@ Type named_type(Token *tok, const char *name, Using *scope)
     memcpy(e.path, name, n + 1); e.tok = tok; e.scope = scope;
     return add_type(e);
 }
+
+static void add_type_text(Buffer *out, const char *text)
+{
+    buf_add(out, (const unsigned char *)text, strlen(text));
+}
+
+/* Named types use their declaring module, regardless of local using aliases. */
+static void add_nominal_type(Buffer *out, Token *site, const char *name)
+{
+    const char *module = site->source->module->name;
+    if (*module) {
+        add_type_text(out, module);
+        buf_add_u8(out, '.');
+    }
+    add_type_text(out, name);
+}
+
+static void describe_type(Buffer *out, Type ty, const ArrayDim *dims, int *complete)
+{
+    const DynamicType *entry;
+    if ((int)ty < TY_ARRAY) {
+        add_type_text(out, type_name(ty));
+        return;
+    }
+    entry = &types[(int)ty - TY_ARRAY];
+    if (entry->path) {
+        if (entry->resolved) describe_type(out, entry->resolved, dims, complete);
+        else {
+            add_type_text(out, entry->path);
+            *complete = 0;
+        }
+    } else if (entry->model) {
+        add_nominal_type(out, entry->model->tok, entry->model->name);
+    } else if (entry->enumeration) {
+        add_nominal_type(out, entry->enumeration->tok, entry->enumeration->name);
+    } else if (entry->contract) {
+        add_nominal_type(out, entry->contract->tok, entry->contract->name);
+    } else if (entry->signature) {
+        const Function *sig = entry->signature;
+        add_type_text(out, "func ");
+        describe_type(out, sig->ret, sig->return_dims, complete);
+        buf_add_u8(out, '(');
+        for (const Var *p = sig->params; p; p = p->next) {
+            if (p != sig->params) add_type_text(out, ", ");
+            if (p->is_ref) add_type_text(out, p->is_readonly ? "view " : "ref ");
+            describe_type(out, p->ty, p->dims, complete);
+            if (p->ty == TY_VOID && sig->param_count == 1) add_type_text(out, " value");
+        }
+        buf_add_u8(out, ')');
+    } else if (entry->is_task) {
+        add_type_text(out, "async ");
+        describe_type(out, entry->element, NULL, complete);
+    } else {
+        Type base = array_base(ty);
+        int parens = type_is_function(base) || type_is_task(base);
+        if (parens) buf_add_u8(out, '(');
+        describe_type(out, base, NULL, complete);
+        if (parens) buf_add_u8(out, ')');
+        for (int rank = array_rank(ty); rank > 0; rank--) {
+            if (dims && dims->checked && dims->limit >= 0) {
+                char bound[32];
+                snprintf(bound, sizeof(bound), "[%lld]", dims->limit);
+                add_type_text(out, bound);
+            } else if (dims && !dims->checked && dims->bound) {
+                add_type_text(out, "[?]");
+                *complete = 0;
+            } else add_type_text(out, "[]");
+            if (dims) dims = dims->next;
+        }
+    }
+}
+
+const char *dynamic_type_name(Type ty)
+{
+    DynamicType *entry = &types[(int)ty - TY_ARRAY];
+    Buffer out;
+    int complete = 1;
+    if (entry->name) return entry->name;
+    buf_init(&out);
+    describe_type(&out, ty, NULL, &complete);
+    buf_add_u8(&out, 0);
+    /* Parser diagnostics can precede name resolution or bound evaluation. */
+    if (complete) entry->name = (char *)out.data;
+    return (char *)out.data;
+}
+
 Type resolve_type(Type ty)
 {
     int index;
@@ -256,7 +324,7 @@ EnumDef *type_enum(Type ty) { return types[(int)ty-TY_ARRAY].enumeration; }
 Type enum_type(EnumDef *definition) { DynamicType e={0};e.enumeration=definition;return add_type(e); }
 EnumMember *enum_find(EnumDef *definition,const char *name) {
     EnumMember *m;
-    if(error_common_code(definition->ty)&&strcmp(name,"no_error"))return NULL;
+    if(error_common_code(definition->ty)&&strchr(name,'.'))return NULL;
     for(m=definition->members;m;m=m->next)if(!strcmp(m->name,name))return m;
     return NULL;
 }

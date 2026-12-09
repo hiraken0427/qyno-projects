@@ -1,8 +1,8 @@
 {
   "name": "qyno-vscode",
-  "displayName": "QYNO 0.30.7",
+  "displayName": "QYNO 0.30.21",
   "description": "QYNOの構文表示、補完、定義参照とコンパイラ診断を行う拡張機能。",
-  "version": "0.30.7",
+  "version": "0.30.21",
   "publisher": "hiraken0427",
   "author": "hiraken0427",
   "license": "BSD-2-Clause",
@@ -103,12 +103,18 @@
           "default": true,
           "description": "信頼済みのローカルワークスペースでqycによる検査を行う。"
         },
+        "qyno.indentation.enforceTabs": {
+          "type": "boolean",
+          "default": false,
+          "scope": "resource",
+          "description": "QYNOの編集にタブを使い、保存時に行頭のブロックインデントをタブへ変換する。"
+        },
         "qyno.compilerPath": {
           "type": "string",
           "default": "qyc",
           "scope": "machine-overridable",
           "restricted": true,
-          "description": "QYNO 0.30.7のqyc実行ファイルのパス。相対パスはワークスペースを基準とする。"
+          "description": "QYNO 0.30.21のqyc実行ファイルのパス。相対パスはワークスペースを基準とする。"
         },
         "qyno.legacyTaskTypes": {
           "type": "boolean",
@@ -129,12 +135,17 @@
       {
         "command": "qyno.checkDocument",
         "title": "QYNO: 現在のファイルを検査"
+      },
+      {
+        "command": "qyno.convertIndentationToTabs",
+        "title": "QYNO: インデントをタブに変換",
+        "enablement": "editorLangId == qyno"
       }
     ]
   },
   "scripts": {
-    "check": "node --check src/extension.js && node --check src/analysis.js && node --check src/catalog.js && node --check src/language.js && node --check src/initialization.js && node --check src/diagnostics.js",
-    "package": "vsce package --no-dependencies --out QYNO-0.30.7.vsix"
+    "check": "node --check src/extension.js && node --check src/analysis.js && node --check src/catalog.js && node --check src/language.js && node --check src/initialization.js && node --check src/diagnostics.js && node --check src/indentation.js",
+    "package": "vsce package --no-dependencies --out QYNO-0.30.21.vsix"
   },
   "devDependencies": {
     "@vscode/vsce": "4.0.0"

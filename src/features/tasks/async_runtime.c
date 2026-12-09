@@ -57,7 +57,7 @@ static uint64_t *related(AsyncRuntime *r,uint64_t error)
 {
     uint64_t *e=(uint64_t *)error,*meta=(uint64_t *)e[9];
     if(meta&&meta[0])return (uint64_t *)meta[0];
-    if(e[7])return (uint64_t *)((uint64_t *)e[3])[5];
+    if(e[7]==1)return (uint64_t *)((uint64_t *)e[3])[5];
     return array_new(r,0,r->error_shape);
 }
 static uint64_t common_error(AsyncRuntime *r,uint64_t error)
@@ -65,8 +65,9 @@ static uint64_t common_error(AsyncRuntime *r,uint64_t error)
     uint64_t *e=(uint64_t *)error,*source=(uint64_t *)e[3],*v=r->allocate(r,48),*f;int i;
     v[0]=v[1]=7;v[5]=e[9]?((uint64_t *)e[9])[3]:error;f=r->allocate(r,56);v[3]=(uint64_t)f;
     f[0]=source[0]|(e[7]<<16);f[1]=source[1];
-    for(i=0;i<3;i++)f[2+i]=source[(e[7]?2:5)+i];
-    f[5]=(uint64_t)(e[7]?r->task_domain:r->io_domain);f[6]=(uint64_t)related(r,error);return (uint64_t)v;
+    for(i=0;i<3;i++)f[2+i]=source[(e[7]==1?2:5)+i];
+    f[5]=(uint64_t)(e[7]==1?r->task_domain:e[7]==2?r->runtime_domain:r->io_domain);
+    f[6]=(uint64_t)related(r,error);return (uint64_t)v;
 }
 static int has_failure(uint64_t error)
 {
@@ -85,7 +86,7 @@ static uint64_t with_related(AsyncRuntime *r,uint64_t error,uint64_t *raw,uint64
     meta[3]=copy;meta[4]=has_failure(error);
     for(i=0;i<count;i++)if(has_failure(raw[i]))meta[4]=1;
     meta[0]=(uint64_t)a;e[9]=(uint64_t)meta;
-    if(e[7]){fields=r->allocate(r,48);for(i=0;i<6;i++)fields[i]=((uint64_t *)e[3])[i];fields[5]=(uint64_t)a;e[3]=(uint64_t)fields;}
+    if(e[7]==1){fields=r->allocate(r,48);for(i=0;i<6;i++)fields[i]=((uint64_t *)e[3])[i];fields[5]=(uint64_t)a;e[3]=(uint64_t)fields;}
     return copy;
 }
 static void enqueue(AsyncRuntime *r,AsyncTask *t)

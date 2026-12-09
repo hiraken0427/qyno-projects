@@ -240,6 +240,7 @@ Ast *load_program(const char *path, const char **roots, int root_count)
     load_depth = 0;
     for (i = 0; i < BI_COUNT; i++) {
         const char *name = builtin_namespace((Builtin)i);
+        if (i >= BI_TABLE_COLUMN) continue;
         if (name != NULL && standard_module(name) == NULL) {
             Module *standard = allocate(sizeof(*standard));
             standard->name = copy_name(name, strlen(name));
@@ -260,9 +261,18 @@ Ast *load_program(const char *path, const char **roots, int root_count)
         static const char declarations[] =
             "enum ErrorCode;\n\tno_error\n\tnot_found\n\tpermission_denied\n\talready_exists\n"
             "\tinvalid_path\n\tnot_regular_file\n\ttoo_many_open_files\n\tno_space\n"
-            "\tread_only\n\tbroken_pipe\n\tresource_busy\n\tio_error\n\tunsupported_operation\n\tout_of_range\n\tsystem_error\n\tnot_directory\n\tdirectory_not_empty\n"
+            "\tread_only\n\tbroken_pipe\n\tresource_busy\n\tio_error\n\tunsupported_operation\n\tout_of_range\n\tsystem_error\n\tnot_directory\n\tdirectory_not_empty\n\tinvalid_data\n"
             "model Error;\n\tErrorCode code\n\tstr message\n\tstr operation\n\tstr path\n"
-            "\tint_64 os_code\n\tstr source\n\tint line\n\tint column\n";
+            "\tint_64 os_code\n\tstr source\n\tint line\n\tint column\n"
+            "\tint_64 data_line\n\tint_64 data_column\n\tint record\n\tint field\n"
+            "model Table;\n\tstr[] header\n\tstr[][] rows\n"
+            "\tpublic readonly Table filter_rows(func bool(str[]) predicate);\n"
+            "\t\tTable result = {header=this.header}\n"
+            "\t\tfor 0 <= i < this.rows.length;\n"
+            "\t\t\tif predicate(this.rows[i]);\n"
+            "\t\t\t\tresult.rows.append(this.rows[i])\n"
+            "\t\treturn result\n"
+            "model TableGroup;\n\tstr key\n\tTable table\n";
         io->source = allocate(sizeof(*io->source));
         io->source->module = io; io->source->filename = "<standard:io>";
         io->source->canonical_path = "<standard:io>";
@@ -274,8 +284,10 @@ Ast *load_program(const char *path, const char **roots, int root_count)
         "enum ErrorCode;\n\tno_error\n\tio_not_found=1\n\tio_permission_denied\n\tio_already_exists\n"
         "\tio_invalid_path\n\tio_not_regular_file\n\tio_too_many_open_files\n\tio_no_space\n"
         "\tio_read_only\n\tio_broken_pipe\n\tio_resource_busy\n\tio_io_error\n\tio_unsupported_operation\n"
-        "\tio_out_of_range\n\tio_system_error\n\tio_not_directory\n\tio_directory_not_empty\n"
+        "\tio_out_of_range\n\tio_system_error\n\tio_not_directory\n\tio_directory_not_empty\n\tio_invalid_data\n"
         "\ttask_cancelled=65537\n\ttask_timed_out\n\ttask_group_failed\n\ttask_invalid_state\n"
+        "\tindex_out_of_range=131073\n\truntime_failure\n\tdivision_by_zero\n\tconversion_failed\n"
+        "\tinvalid_input\n\tend_of_input\n\tempty_collection\n\tnon_finite_value\n\tarithmetic_overflow\n"
         "model Error;\n\tErrorCode code\n\tstr message\n\tstr source\n\tint line\n\tint column\n\tstr domain\n\tError errors[]\n" QYNO_COLLECTIONS_SOURCE);
     standard_source("task",
         "enum State;\n\tpending\n\trunning\n\twaiting\n\tcancelling\n\tcompleted\n\tfailed\n\tcancelled\n"
@@ -294,9 +306,15 @@ Ast *load_program(const char *path, const char **roots, int root_count)
     standard_source("io.path","enum PathKind;\n\tother\n\tregular_file\n\tdirectory\n\tlink\n"
         "model PathInfo;\n\tPathKind kind\n\tbool has_size\n\tint_64 size_bytes\n\tquadruple modified_at\n");
     standard_source("time",standard_time_source);
-    standard_source("lib.random","model Random;\n\tprivate unsigned int_64 a\n\tprivate unsigned int_64 b\n\tprivate unsigned int_64 c\n\tprivate unsigned int_64 d\n\tvoid init(unsigned int_64 seed=0);\n\t\tlib.random._seed(ref this,seed)\n");
+    standard_source("lib.random","model Random;\n\tprivate uint_64 a\n\tprivate uint_64 b\n\tprivate uint_64 c\n\tprivate uint_64 d\n\tvoid init(uint_64 seed=0);\n\t\tlib.random._seed(ref this,seed)\n");
     program->entry = load_module("", path, canonical, NULL);
     program->modules = modules;
+    for (module = modules; module != NULL; module = module->next) {
+        if (module->ast && module->ast->print_literals) {
+            select_source(module->source);
+            finish_print_literals(module->ast);
+        }
+    }
     /* 所有モジュールは Token.source に残す。リストだけを出力単位へ連結する。 */
     for (module = modules; module != NULL; module = module->next) {
         if (!module->ast) continue;
@@ -450,11 +468,12 @@ static int same_symbol(Symbol a, Symbol b)
 static void resolve_using(Using *u);
 static int symbol_accessible(Symbol symbol,Module *owner);
 
-/* General and task errors are qualified by default, keeping existing
- * `using io` + `using lib` programs and their Error/ErrorCode names valid. */
-static int qualified_error_name(Module *module,const char *name)
+/* These standard types are available by qualification or selective using. */
+static int qualified_standard_name(Module *module,const char *name)
 {
-    return module->builtin&&(!strcmp(module->name,"lib")||!strcmp(module->name,"task"))&&
+    if (!module->builtin) return 0;
+    if (!strcmp(module->name, "io") && (!strcmp(name, "Table") || !strcmp(name, "TableGroup"))) return 1;
+    return (!strcmp(module->name,"lib")||!strcmp(module->name,"task"))&&
         (!strcmp(name,"Error")||!strcmp(name,"ErrorCode"));
 }
 static Symbol using_symbol(Using *u, const char *name)
@@ -466,12 +485,19 @@ static Symbol using_symbol(Using *u, const char *name)
         length = (size_t)u->alias->len;
         if (strncmp(name, u->alias->loc, length) != 0 || (name[length] != '\0' && name[length] != '.')) return symbol;
         resolve_using(u);
-        if (name[length] == '\0') return namespace_symbol(u->target_module);
-        return exported_symbol(u->target_module, name + length + 1);
+        if (u->target_module) {
+            if (name[length] == '\0') return namespace_symbol(u->target_module);
+            return exported_symbol(u->target_module, name + length + 1);
+        }
+        if (name[length] == '\0' && u->target_builtin >= 0) {
+            symbol.kind = SYM_BUILTIN;
+            symbol.builtin = u->target_builtin;
+        }
+        return symbol;
     }
     resolve_using(u);
     if (u->target_module != NULL) {
-        if(qualified_error_name(u->target_module,name))return symbol;
+        if(qualified_standard_name(u->target_module,name))return symbol;
         Symbol candidate=exported_symbol(u->target_module,name);
         return symbol_accessible(candidate,u->tok->source->module)?candidate:symbol;
     }
@@ -585,7 +611,9 @@ static void resolve_using(Using *u)
     target = scoped_symbol(u->tok->source->module, u->path, u->scope, u, u->path_tok);
     if(target.kind==SYM_NONE)diagnose_renamed(u->tok->source->module,u->path,u->scope,u,u->path_tok);
     if (target.kind == SYM_NONE) error_tok(u->path_tok, QMSG_0364, u->path);
-    if (u->alias != NULL && target.kind != SYM_MODULE) error_tok(u->alias, QMSG_0095, u->path);
+    if (u->alias != NULL && target.kind != SYM_MODULE &&
+        !(target.kind == SYM_BUILTIN && (target.builtin == BI_IO_PRINT || target.builtin == BI_IO_INPUT)))
+        error_tok(u->alias, QMSG_0095, u->path);
     u->target_enum = target.enumeration;
     u->target_model = target.model;
     u->target_interface = target.contract;
@@ -654,7 +682,7 @@ static void validate_using(Using *u)
     Var *v;
     if (u->alias != NULL) {
         char *name = copy_name(u->alias->loc, (size_t)u->alias->len);
-        introduced_name(u, name, namespace_symbol(target));
+        introduced_name(u, name, using_symbol(u, name));
         free(name);
     } else if (target == NULL) {
         const char *name = strrchr(u->path, '.');
@@ -664,10 +692,10 @@ static void validate_using(Using *u)
         if (target->ast) {
             EnumDef *e; Model *m; Var *v;
             for(v=target->ast->global_vars;v;v=v->next)if(v->tok->source->module==target&&!v->is_private){symbol.kind=SYM_CONSTANT;symbol.constant=v;{char *name=copy_name(v->name,(size_t)v->name_len);introduced_name(u,name,symbol);free(name);}}
-            for (e=target->ast->enums;e;e=e->next) if(e->tok->source->module==target&&!qualified_error_name(target,e->name)) {
+            for (e=target->ast->enums;e;e=e->next) if(e->tok->source->module==target&&!qualified_standard_name(target,e->name)) {
                 symbol.kind=SYM_ENUM; symbol.enumeration=e; introduced_name(u,e->name,symbol);
             }
-            for (m=target->ast->models;m;m=m->next) if(m->tok->source->module==target&&!qualified_error_name(target,m->name)) {
+            for (m=target->ast->models;m;m=m->next) if(m->tok->source->module==target&&!qualified_standard_name(target,m->name)) {
                 symbol.kind=SYM_MODEL; symbol.model=m; introduced_name(u,m->name,symbol);
             }
         }
@@ -779,17 +807,18 @@ void validate_module_names(Ast *program)
     for (v = program->global_vars; v != NULL; v = v->next) validate_declaration(v->tok, NULL);
 }
 
+int is_standard_print(const Node *call)
+{
+    if (call->kind != ND_CALL || !call->call_stmt || call->var || !call->name) return 0;
+    Symbol symbol = scoped_symbol(call->tok->source->module, call->name, call->usings, NULL, call->tok);
+    return symbol.kind == SYM_BUILTIN && symbol.builtin == BI_IO_PRINT;
+}
+
 void resolve_module_name(Node *node)
 {
     Module *owner = node->tok->source->module;
     char *name = node->name != NULL ? node->name : copy_name(node->tok->loc, (size_t)node->tok->len);
     Symbol symbol = scoped_symbol(owner, name, node->usings, NULL, node->tok);
-    if (node->kind == ND_PRINT || node->kind == ND_INPUT) {
-        int expected = node->kind == ND_PRINT ? BI_IO_PRINT : BI_IO_INPUT;
-        if (symbol.kind == SYM_BUILTIN && symbol.builtin == expected) return;
-        error_tok(node->tok, QMSG_0045,
-                  name, builtin_name((Builtin)expected));
-    }
     /* Qualified constant aggregates (including forward declarations and using
      * aliases) share the ordinary field/method checker and its permissions. */
     if (symbol.kind == SYM_NONE && (node->kind == ND_VAR || node->kind == ND_CALL)) {
@@ -855,6 +884,15 @@ void resolve_module_name(Node *node)
             return;
         }
         if (symbol.kind == SYM_NONE) {
+            if (node->fallback_builtin) {
+                node->kind = ND_BUILTIN;
+                node->val = node->fallback_builtin - 1;
+                return;
+            }
+            const char *member = strrchr(name, '.');
+            member = member ? member + 1 : name;
+            if (!strcmp(member, "print") || !strcmp(member, "input"))
+                error_tok(node->tok, QMSG_0045, name, member);
             diagnose_renamed(owner,name,node->usings,NULL,node->tok);
             const char *ns = builtin_namespace_of(name, (int)strlen(name));
             if (ns != NULL) error_tok(node->tok, QMSG_0784, name, ns, name, ns, name);

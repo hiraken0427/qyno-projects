@@ -22,7 +22,7 @@ static void gen_enum_cast(Node *node)
     }else{
         gen_integer_checked(from,TY_I32,node->tok);x64_call(e->check_label);x64_test(RCX,RCX);x64_jcc(CC_NZ,bad);
     }
-    x64_jmp(done);x64_bind(bad);gen_fail(node->tok,QMSG_0152,EX_SOFTWARE);x64_bind(done);
+    x64_jmp(done);x64_bind(bad);gen_runtime_raise(node->tok,QMSG_0152,ERROR_RUNTIME_CONVERSION,EX_SOFTWARE);x64_bind(done);
 }
 static void gen_enum_runtime(void)
 {

@@ -6,6 +6,8 @@ static void check_model_definition(Model *m);
 static void check_field_initial(ModelField *f);
 static Node *copy_model(Node *source)
 {
+    /* A parsed table already owns its model and all collection slots. */
+    if (builtin_returns_fresh_table(source)) return source;
     Node *copy = calloc(1, sizeof(*copy));
     if (!copy) fatal(QMSG_0450);
     copy->kind = ND_MODEL_COPY; copy->lhs = source; copy->ty = source->ty; copy->tok = source->tok;
@@ -99,12 +101,15 @@ static void check_model_method(Node *node)
     if(node->lhs){
         ModelField *field;check_interface_receiver(node->lhs);
         if(type_is_model(node->lhs->ty)&&(field=find_model_field(type_model(node->lhs->ty),node->name))&&type_is_function(field->ty)){
+            reject_named_arguments(node->rhs);
             Node *callee=calloc(1,sizeof(*callee));if(!callee)fatal(QMSG_0437);
             *callee=*node;callee->next=NULL;callee->kind=ND_FIELD;callee->rhs=NULL;callee->nargs=0;callee->ty=TY_NONE;
             node->kind=ND_INVOKE;node->lhs=node->rhs;node->rhs=callee;check_invoke(node);return;
         }
     }
     allow_void = 0; check_interface_receiver(node->lhs); allow_void = allow;
+    if(check_random_method(node)||check_table_method(node))return;
+    reject_named_arguments(node->rhs);
     if(type_is_array(node->lhs->ty)){
         int count=0;Node *arg;
         if(!strcmp(node->name,"add"))error_tok(node->tok,QMSG_0757);
@@ -115,7 +120,6 @@ static void check_model_method(Node *node)
         for(arg=node->rhs;arg;arg=arg->next)count++;
         node->kind=ND_METHOD;node->nargs=count;check_method(node);return;
     }
-    if(check_random_method(node))return;
     if(check_text_method(node))return;
     if (type_is_interface(node->lhs->ty)) {
         for (fn = type_interface(node->lhs->ty)->methods; fn; fn = fn->next)

@@ -46,8 +46,11 @@ static InitState init_statements(Node *list, InitState s, Function *fn)
     for (n = list; n; n = n->next) {
         if(n->kind==ND_TRY){
             InitState entry=init_state_copy(s),normal=init_state_copy(s),merged;Node *arm;int i;
-            normal=init_statements(n->lhs,normal,fn);normal=init_statements(n->then,normal,fn);merged=normal;
+            normal=init_statements(n->lhs,normal,fn);normal=init_statements(n->then,normal,fn);
+            if(n->els && n->els->try_success)normal=init_statements(n->els->then,normal,fn);
+            merged=normal;
             for(arm=n->els;arm;arm=arm->next){
+                if(arm->try_success)continue;
                 InitState branch=init_statements(arm->then,init_state_copy(entry),fn);
                 if(merged.reachable&&branch.reachable)for(i=0;i<completion_model->field_count;i++)merged.ready[i]&=branch.ready[i];
                 else if(branch.reachable)memcpy(merged.ready,branch.ready,(size_t)completion_model->field_count);
@@ -66,8 +69,9 @@ static InitState init_statements(Node *list, InitState s, Function *fn)
             else if (b.reachable) memcpy(s.ready, b.ready, (size_t)completion_model->field_count);
             s.reachable = a.reachable || b.reachable;
             free(a.ready); free(b.ready);
-        } else if (n->kind == ND_FOR || n->kind == ND_WHILE) {
+        } else if (n->kind == ND_FOR || n->kind == ND_FOREACH || n->kind == ND_WHILE) {
             InitState body = init_state_copy(s);
+            if (n->kind == ND_FOREACH) init_expression(n->lhs, s, 0);
             if (n->init) init_expression(n->init->lhs, s, 0);
             init_expression(n->cond, s, 0);
             body = init_statements(n->then, body, fn); free(body.ready);

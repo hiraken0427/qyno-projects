@@ -36,6 +36,9 @@ static unsigned mutation(Node *n, Var **place)
         effects = OA_WRITE | ((type_is_array(n->var->ty) || type_is_model(n->var->ty)) ? OA_SHAPE | OA_REBIND : 0);
         break;
     case ND_ADDR_ASSIGN: *place = n->var; effects = OA_ALL; break;
+    case ND_FOREACH:
+        if (n->var->is_ref) { *place = root(n->lhs); effects = OA_WRITE | OA_SHAPE; }
+        break;
     case ND_METHOD: *place = root(n->lhs); effects = OA_WRITE | OA_SHAPE; break;
     case ND_STORE:
         *place = root(n->lhs); effects = target(n->lhs, OA_WRITE | OA_SHAPE); break;

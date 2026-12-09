@@ -29,7 +29,7 @@
   "Forward loop": {
     "prefix": "for",
     "body": [
-      "for 0 <= ${1:i} < ${2:count}, ${1:i}++;",
+      "for 0 <= ${1:i} < ${2:count};",
       "\t$0"
     ],
     "description": "半開区間の昇順ループ"
@@ -37,10 +37,18 @@
   "Reverse loop": {
     "prefix": "forrev",
     "body": [
-      "for ${1:count} > ${2:i} >= 0, ${2:i}--;",
+      "for ${1:count} > ${2:i} >= 0;",
       "\t$0"
     ],
     "description": "半開区間の降順ループ"
+  },
+  "Array loop": {
+    "prefix": "forin",
+    "body": [
+      "for ${1:value} in ${2:values};",
+      "\t$0"
+    ],
+    "description": "配列を先頭から走査"
   },
   "Function": {
     "prefix": "fn",
@@ -109,10 +117,10 @@
     ],
     "description": "値としてコピーされるモデル型"
   },
-  "Readonly method": {
-    "prefix": "readonlymethod",
+  "Const method": {
+    "prefix": ["constmethod", "readonlymethod"],
     "body": [
-      "public readonly ${1:double} ${2:distance}();",
+      "public const ${1:double} ${2:distance}();",
       "\treturn ${3:this.x}",
       "$0"
     ],
@@ -125,6 +133,14 @@
       "\t${0:return items.length}"
     ],
     "description": "配列をコピーせず読み取り専用で受け取る関数"
+  },
+  "Async task group": {
+    "prefix": "asyncgroup",
+    "body": [
+      "async task.group() as ${1:group};",
+      "\t$0"
+    ],
+    "description": "子タスクを管理するスコープ"
   },
   "Initializer": {
     "prefix": "init",
@@ -151,7 +167,7 @@
     "prefix": "interface",
     "body": [
       "interface ${1:Shape};",
-      "\treadonly ${2:double} ${3:area}();"
+      "\tconst ${2:double} ${3:area}();"
     ],
     "description": "Borrowed interface contract"
   },
@@ -188,6 +204,16 @@
       "\t${5:cleanup}"
     ],
     "description": "回復可能I/O、エラー処理と明示的な後処理"
+  },
+  "Try declaration": {
+    "prefix": "tryvalue",
+    "body": [
+      "try ${1:auto} ${2:value} = ${3:expression};",
+      "\t$0",
+      "case;",
+      "\tthrow;"
+    ],
+    "description": "tryの本文で使う変数を宣言"
   },
   "Model main": {
     "prefix": "modelmain",

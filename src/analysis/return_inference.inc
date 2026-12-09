@@ -25,7 +25,7 @@ static void infer_returns(Node *list, Type *result)
         else if(n->kind==ND_TRY){Node *arm;infer_returns(n->then,result);for(arm=n->els;arm;arm=arm->next)infer_returns(arm->then,result);}
         else if (n->kind == ND_IF) {
             infer_returns(n->then, result); infer_returns(n->els, result);
-        } else if (n->kind == ND_GROUP || n->kind == ND_FOR || n->kind == ND_WHILE) infer_returns(n->then, result);
+        } else if (n->kind == ND_GROUP || n->kind == ND_FOR || n->kind == ND_FOREACH || n->kind == ND_WHILE) infer_returns(n->then, result);
     }
 }
 
@@ -40,7 +40,7 @@ static void convert_inferred_returns(Node *list, Function *fn)
         } else if(n->kind==ND_TRY){Node *arm;convert_inferred_returns(n->then,fn);for(arm=n->els;arm;arm=arm->next)convert_inferred_returns(arm->then,fn);
         } else if (n->kind == ND_IF) {
             convert_inferred_returns(n->then, fn); convert_inferred_returns(n->els, fn);
-        } else if (n->kind == ND_GROUP || n->kind == ND_FOR || n->kind == ND_WHILE) convert_inferred_returns(n->then, fn);
+        } else if (n->kind == ND_GROUP || n->kind == ND_FOR || n->kind == ND_FOREACH || n->kind == ND_WHILE) convert_inferred_returns(n->then, fn);
     }
 }
 

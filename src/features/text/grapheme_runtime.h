@@ -7,6 +7,7 @@ typedef struct {
     unsigned prev,ri,ep,zwj_ep,indic,linker;
     int started,white;
 } GraphemeIterator;
+unsigned grapheme_utf8_width(const unsigned char *s, uint64_t length);
 void grapheme_begin(GraphemeIterator *it,const unsigned char *s,uint64_t length);
 /* 1: next cluster, 0: end, -1: malformed UTF-8. */
 int grapheme_next(GraphemeIterator *it,uint64_t *offset,uint64_t *width,int *white);

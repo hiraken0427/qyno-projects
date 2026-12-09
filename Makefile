@@ -30,7 +30,8 @@ SRCS = \
 	src/analysis/types.c \
 	src/features/numeric/integer_bases.c \
 	src/features/numeric/wide_runtime.c \
-	src/features/text/grapheme_runtime.c
+	src/features/text/grapheme_runtime.c \
+	src/features/text/math_render.c
 EXEEXT ?= $(if $(filter Windows_NT,$(OS)),.exe,)
 TARGET = bin/qyc$(EXEEXT)
 OBJS = $(patsubst %.c,build/%.o,$(SRCS))

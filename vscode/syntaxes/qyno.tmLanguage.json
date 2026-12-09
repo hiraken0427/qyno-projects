@@ -6,7 +6,7 @@
   ],
   "patterns": [
     {
-      "match": "\\b(lib)\\.(filter|count|any|all)(?=\\s*\\()",
+      "match": "\\b(lib)\\.(filter|count|any|all|sum|min|max|mean)(?=\\s*\\()",
       "captures": {
         "1": {
           "name": "entity.name.namespace.qyno"
@@ -85,6 +85,24 @@
       "include": "#embedded-strings"
     },
     {
+      "match": "^\\s*(try)\\b\\s*\\(?\\s*((?:(?:async|unsigned)\\s+)?[A-Za-z_]\\w*(?:\\s*\\.\\s*[A-Za-z_]\\w*)*(?:\\s*\\[[^\\[\\]\\r\\n]*\\])*)\\s+([A-Za-z_]\\w*)(?=\\s*(?:\\[[^\\[\\]\\r\\n]*\\]\\s*)*=)",
+      "captures": {
+        "1": {"name": "keyword.control.qyno"},
+        "2": {"name": "storage.type.qyno"},
+        "3": {"name": "variable.other.qyno"}
+      }
+    },
+    {
+      "match": "^\\s*(for)\\s*\\(?\\s*(?:([A-Za-z_]\\w*)\\s*,\\s*)?(?:(ref)\\s+)?([A-Za-z_]\\w*)\\s+(in)\\b",
+      "captures": {
+        "1": {"name": "keyword.control.qyno"},
+        "2": {"name": "variable.other.qyno"},
+        "3": {"name": "storage.modifier.qyno"},
+        "4": {"name": "variable.other.qyno"},
+        "5": {"name": "keyword.control.qyno"}
+      }
+    },
+    {
       "match": "^\\s*(?:(public|private)\\s+)?(async)\\s+((?:unsigned\\s+)?[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*(?:\\s*\\[[^\\[\\]\\r\\n]*\\])*)\\s+([A-Za-z_]\\w*)(?=\\s*\\()",
       "captures": {
         "1": {
@@ -106,7 +124,7 @@
       "name": "keyword.control.qyno"
     },
     {
-      "match": "^\\s*(?:(public|private)\\s+)?(?:(readonly)\\s+)?((?!(?:match|try|case|finally|throw|if|elif|while|for|print|input|return|(?:(?:unsigned\\s+)?int|uint)(?:_(?:8|16|32|64|128))?|half|float|double|quadruple|bool|str|char|file|void|Void|auto|complex(?:_(?:64|128))?)\\b)[A-Za-z_]\\w*)(?=\\s*\\([^\\n]*\\)\\s*(?:;|=))",
+      "match": "^\\s*(?:(public|private)\\s+)?(?:(readonly|const)\\s+)?((?!(?:match|try|case|finally|throw|if|elif|while|for|return|pass|(?:(?:unsigned\\s+)?int|uint)(?:_(?:8|16|32|64|128))?|half|float|double|quadruple|bool|str|char|file|void|Void|auto|complex(?:_(?:64|128))?)\\b)[A-Za-z_]\\w*)(?=\\s*\\([^\\n]*\\)\\s*(?:;|=))",
       "captures": {
         "1": {
           "name": "storage.modifier.qyno"
@@ -120,7 +138,7 @@
       }
     },
     {
-      "match": "^\\s*(?:(implements|public|private)\\s+)?(?:(readonly)\\s+)?((?:unsigned\\s+)?[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*(?:\\s*\\[[^\\[\\]\\r\\n]*\\])*)\\s+([A-Za-z_]\\w*)(?=\\s*\\()",
+      "match": "^\\s*(?:(implements|public|private)\\s+)?(?:(readonly|const)\\s+)?((?:unsigned\\s+)?[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*(?:\\s*\\[[^\\[\\]\\r\\n]*\\])*)\\s+([A-Za-z_]\\w*)(?=\\s*\\()",
       "captures": {
         "1": {
           "name": "storage.modifier.qyno"
@@ -173,7 +191,7 @@
       }
     },
     {
-      "match": "\\b(?:async|await|with|return|with|try|finally|throw|match|case|if|elif|else|for|while|break|continue)\\b",
+      "match": "\\b(?:async|await|with|return|pass|try|finally|throw|match|case|if|elif|else|for|while|break|continue)\\b",
       "name": "keyword.control.qyno"
     },
     {
@@ -185,7 +203,7 @@
       "name": "storage.modifier.qyno"
     },
     {
-      "match": "\\b(?:io|math|lib|time|file|dir|path)\\b(?=\\s*\\.)",
+      "match": "\\b(?:io|math|lib|time|file|dir|path|csv|tsv|dsv)\\b(?=\\s*\\.)",
       "name": "entity.name.namespace.qyno"
     },
     {
@@ -207,7 +225,7 @@
       "include": "#numbers"
     },
     {
-      "match": "(?<=\\.)\\b(?:int(?:_(?:8|16|32|64|128))?|unsigned_int(?:_(?:8|16|32|64|128))?|half|float|double|quadruple|bool|char|str|seed)\\b(?=\\s*\\()",
+      "match": "(?<=\\.)\\b(?:int(?:_(?:8|16|32|64|128))?|(?:uint|unsigned_int)(?:_(?:8|16|32|64|128))?|half|float|double|quadruple|bool|char|str|seed)\\b(?=\\s*\\()",
       "name": "support.function.qyno"
     },
     {
@@ -421,7 +439,7 @@
           }
         },
         {
-          "match": "\\b(?:io|math|lib|time|file|dir|path)\\b(?=\\s*\\.)",
+          "match": "\\b(?:io|math|lib|time|file|dir|path|csv|tsv|dsv)\\b(?=\\s*\\.)",
           "name": "entity.name.namespace.qyno"
         },
         {
@@ -432,7 +450,7 @@
           "include": "#numbers"
         },
         {
-          "match": "(?<=\\.)\\b(?:int(?:_(?:8|16|32|64|128))?|unsigned_int(?:_(?:8|16|32|64|128))?|half|float|double|quadruple|bool|char|str|seed)\\b(?=\\s*\\()",
+          "match": "(?<=\\.)\\b(?:int(?:_(?:8|16|32|64|128))?|(?:uint|unsigned_int)(?:_(?:8|16|32|64|128))?|half|float|double|quadruple|bool|char|str|seed)\\b(?=\\s*\\()",
           "name": "support.function.qyno"
         },
         {

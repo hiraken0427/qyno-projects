@@ -326,7 +326,7 @@ char qyno_message_0321[38] = "Cannot seek on readonly file";
 char qyno_message_0322[50] = "ref variable %.*s points to nothing";
 char qyno_message_0323[107] = "The destination of the ref argument %.*s cannot be changed (it is fixed to the caller's variable)";
 char qyno_message_0324[54] = "Unable to check close due to ref cycle";
-char qyno_message_0325[73] = "ref can only be written as an argument of a function defined by yourself";
+char qyno_message_0325[77] = "ref or view requires a call that accepts references";
 char qyno_message_0326[70] = "The upper bound of the ref array does not meet the declared condition";
 char qyno_message_0327[66] = "Upper bound of ref array does not meet declared condition\n";
 char qyno_message_0328[71] = "return requires a value (return type of function %.*s is %s)";
@@ -374,12 +374,12 @@ char qyno_message_0369[25] = "write does not proceed";
 char qyno_message_0370[70] = "Can be written to int, float, double, bool, str, char";
 char qyno_message_0371[28] = "write failed";
 char qyno_message_0372[88] = "Please use int, float, double, bool, str, char for write embedding.";
-char qyno_message_0373[78] = "data of write_bytes should be a one-dimensional array of unsigned int_8";
+char qyno_message_0373[78] = "data of write_bytes should be a one-dimensional array of uint_8";
 char qyno_message_0374[81] = "There is no } corresponding to { ({ itself is written as \\{)";
 char qyno_message_0375[79] = "A delimiter is required between {} and {} (e.g. {a}, {b})";
 char qyno_message_0376[82] = "Please write the formula inside {} ({ itself is written as \\{)";
 char qyno_message_0377[65] = "{field=value} requires model type context";
-char qyno_message_0378[65] = "Embedding {expression} is currently only allowed in print";
+char qyno_message_0378[91] = "String interpolation is available in output calls and input templates";
 char qyno_message_0379[74] = "|| has been deprecated. Please use or for logical sum";
 char qyno_message_0380[61] = "The value entered in \"%s\" exceeds the range of %s";
 char qyno_message_0381[42] = "There is no value to put in \"%s\"";
@@ -533,7 +533,7 @@ char qyno_message_0528[56] = "Specify exactly one input file";
 char qyno_message_0529[37] = "Could not allocate input destination";
 char qyno_message_0530[134] = "Private type %s cannot be used in a public definition. Please make the definition private or convert it to a public type.";
 char qyno_message_0531[65] = "Please write only one public/private public specification.";
-char qyno_message_0532[66] = "Please write only one readonly after the public specification";
+char qyno_message_0532[84] = "Use only one const or readonly method qualifier";
 char qyno_message_0533[61] = "Internal error: Conversion from %s to %s not supported";
 char qyno_message_0534[73] = "Internal error: 8-bit operations only support al~bl";
 char qyno_message_0535[46] = "Internal error: Import ID is out of range";
@@ -739,7 +739,7 @@ char qyno_message_0734[51] = "The components of a complex number are real / imag
 char qyno_message_0735[49] = "Compare complex numbers with == / !=";
 char qyno_message_0736[27] = "Complex update of elements";
 char qyno_message_0737[22] = "Assignment to element";
-char qyno_message_0738[88] = "Arrays whose elements are referenced by ref cannot be added, deleted, or reassigned\n";
+char qyno_message_0738[128] = "Cannot change the size of or reassign an array during iteration or while an element is borrowed\n";
 char qyno_message_0739[12] = "calculation";
 char qyno_message_0740[52] = "Could not allocate read-only reference";
 char qyno_message_0741[8] = "warning";
@@ -883,12 +883,12 @@ char qyno_message_0878[90] = "Appending a task requires an initialized task hand
 char qyno_message_0879[49] = "The task wait dependency is cyclic";
 char qyno_message_0880[58] = "Async task stack limit exceeded";
 char qyno_message_0881[27] = "Awaited from:\n";
-char qyno_message_0882[65] = "task.group() is only valid in an async with statement";
+char qyno_message_0882[72] = "task.group() requires an async group statement";
 char qyno_message_0883[52] = "Invalid arguments for the task operation";
 char qyno_message_0884[60] = "with_timeout requires a task";
 char qyno_message_0885[77] = "all requires tasks with the same completed value type";
 char qyno_message_0886[71] = "Use cancel() without arguments on a task or group";
-char qyno_message_0887[59] = "async with requires task.group()";
+char qyno_message_0887[75] = "An async group statement requires task.group()";
 char qyno_message_0888[67] = "A group cannot be copied, stored, or passed as a value";
 char qyno_message_0889[85] = "A task cannot escape the group where it was created";
 char qyno_message_0890[43] = "The task was cancelled";
@@ -897,7 +897,7 @@ char qyno_message_0892[37] = "The task timed out";
 char qyno_message_0893[18] = "Related error: ";
 char qyno_message_0894[47] = "Additional related errors omitted\n";
 char qyno_message_0895[64] = "Unable to initialize asynchronous file workers";
-char qyno_message_0896[77] = "io.file.%s requires a one-dimensional unsigned int_8 array";
+char qyno_message_0896[77] = "io.file.%s requires a one-dimensional uint_8 array";
 char qyno_message_0897[64] = "Function type requires explicit argument and return types";
 char qyno_message_0898[64] = "This function cannot be used as a value";
 char qyno_message_0899[82] = "Specify a func type to specialize this generic function";
@@ -933,6 +933,69 @@ char qyno_message_0928[111] = "Cannot await a multidimensional task array. Selec
 char qyno_message_0929[88] = "Task array initializer has too few tasks for the declared size";
 char qyno_message_0930[67] = "Specify the size of each array dimension only once";
 char qyno_message_0931[89] = "Use empty brackets for the result dimensions in a task declaration";
+char qyno_message_0932[70] = "A user-defined type cannot use a standard type name";
+char qyno_message_0933[67] = "This call does not support named arguments";
+char qyno_message_0934[64] = "Unknown named option '%.*s'";
+char qyno_message_0935[58] = "Option '%.*s' is already specified";
+char qyno_message_0936[79] = "Write all required positional arguments before named options";
+char qyno_message_0937[126] = "An omitted for step requires an integer counter. Specify the step for real numbers.";
+char qyno_message_0938[53] = "The source of for in must be an array";
+char qyno_message_0939[72] = "The address of a for ref binding cannot be taken or reassigned";
+char qyno_message_0940[77] = "A declaration in a try header requires an initializer";
+char qyno_message_0941[59] = "Declare only one variable in a try header";
+char qyno_message_0942[94] = "Use prompt=message to name the prompt for io.input";
+char qyno_message_0943[100] = "Use io.input(target) to read directly into a variable or array element";
+char qyno_message_0944[79] = "Use a message without interpolation for prompt= in io.input";
+char qyno_message_0945[55] = "Table options header and bom require bool values";
+char qyno_message_0946[16] = "Table text";
+char qyno_message_0947[12] = "Table value";
+char qyno_message_0948[59] = "Invalid UTF-8 in table data";
+char qyno_message_0949[67] = "Invalid quoting in a table field";
+char qyno_message_0950[52] = "Unclosed quoted field";
+char qyno_message_0951[61] = "Table record has an incorrect number of fields";
+char qyno_message_0952[61] = "Table data exceeds the byte limit";
+char qyno_message_0953[52] = "Table has too many records";
+char qyno_message_0954[46] = "Table has too many cells";
+char qyno_message_0955[65] = "Table newline must be LF or CRLF";
+char qyno_message_0956[36] = "Table max_bytes is out of range";
+char qyno_message_0957[20] = "; data line ";
+char qyno_message_0958[10] = ", column ";
+char qyno_message_0959[17] = "; record ";
+char qyno_message_0960[20] = ", field ";
+char qyno_message_0961[72] = "Choose a supported scalar type for column(type=...)";
+char qyno_message_0962[96] = "Specify a column name or index, followed by type= and missing= as needed";
+char qyno_message_0963[74] = "lib.%s requires a one-dimensional integer or real array";
+char qyno_message_0964[22] = "Column name or index";
+char qyno_message_0965[75] = "Table missing must be \"error\" or \"skip\"";
+char qyno_message_0966[43] = "Table column name was not found";
+char qyno_message_0967[70] = "Table column name is ambiguous; specify its index";
+char qyno_message_0968[37] = "Table column index is out of range";
+char qyno_message_0969[37] = "Table cell is missing";
+char qyno_message_0970[52] = "Table cell cannot be converted";
+char qyno_message_0971[46] = "Table cell is out of range for its type";
+char qyno_message_0972[15] = "; column name ";
+char qyno_message_0973[8] = "; type ";
+char qyno_message_0974[9] = "; value ";
+char qyno_message_0975[67] = "Cannot calculate the minimum, maximum, or mean of an empty array";
+char qyno_message_0976[55] = "An aggregate requires finite values";
+char qyno_message_0977[50] = "The aggregate result is out of range for its type";
+char qyno_message_0978[46] = "Unclosed math section; add a closing bracket";
+char qyno_message_0979[64] = "The math command requires an argument in braces";
+char qyno_message_0980[64] = "Expected a math symbol or group";
+char qyno_message_0981[37] = "Unknown math command";
+char qyno_message_0982[73] = "A math symbol can have one subscript and one superscript";
+char qyno_message_0983[52] = "Unclosed math group";
+char qyno_message_0984[55] = "Math expression is too long or too deeply nested";
+char qyno_message_0985[50] = "Invalid UTF-8 in a math expression";
+char qyno_message_0986[71] = "Table.group_by requires exactly one positional column argument";
+char qyno_message_0987[68] = "case(success) must be the first case of the try statement";
+char qyno_message_0988[58] = "This case provides its own binding and does not accept as";
+char qyno_message_0989[84] = "A transactional try requires a bool expression";
+char qyno_message_0990[81] = "This operation cannot be rolled back in a transactional try";
+char qyno_message_0991[128] = "Table.select requires one array of column names or column indexes";
+char qyno_message_0992[96] = "Select at least one column";
+char qyno_message_0993[128] = "Table.sort_by requires one column and accepts type= and descending=";
+char qyno_message_0994[144] = "The delimiter must be a tab or one printable ASCII character other than a double quote";
 static const Message messages[] = {
     {qyno_message_0000, "\tInput | ", "\t入力 | "},
     {qyno_message_0001, "(Default is input name.exe for Windows, no extension for Linux) \n", "                       （既定は Windows 向けなら 入力名.exe、Linux 向けなら拡張子なし）\n"},
@@ -1259,7 +1322,7 @@ static const Message messages[] = {
     {qyno_message_0322, "ref variable %.*s points to nothing", "ref の変数 %.*s が何も指していません"},
     {qyno_message_0323, "The destination of the ref argument %.*s cannot be changed (it is fixed to the caller's variable)", "ref の引数 %.*s の指す先は変えられません（呼び出し側の変数に固定されます）"},
     {qyno_message_0324, "Unable to check close due to ref cycle", "ref の循環により close を確認できません"},
-    {qyno_message_0325, "ref can only be written as an argument of a function defined by yourself", "ref は、自分で定義した関数の引数にだけ書けます"},
+    {qyno_message_0325, "ref or view requires a call that accepts references", "ref や view は参照を受け取る呼び出しで使用してください"},
     {qyno_message_0326, "The upper bound of the ref array does not meet the declared condition", "ref 配列の上限が宣言された条件を満たしません"},
     {qyno_message_0327, "Upper bound of ref array does not meet declared condition\n", "ref 配列の上限が宣言された条件を満たしません\n"},
     {qyno_message_0328, "return requires a value (return type of function %.*s is %s)", "return に値が必要です（関数 %.*s の戻り値の型は %s）"},
@@ -1307,12 +1370,12 @@ static const Message messages[] = {
     {qyno_message_0370, "Can be written to int, float, double, bool, str, char", "write できるのは int・float・double・bool・str・char です"},
     {qyno_message_0371, "write failed", "write に失敗しました"},
     {qyno_message_0372, "Please use int, float, double, bool, str, char for write embedding.", "write の埋め込みは int・float・double・bool・str・char にしてください"},
-    {qyno_message_0373, "data of write_bytes should be a one-dimensional array of unsigned int_8", "write_bytes の data は unsigned int_8 の1次元配列にしてください"},
+    {qyno_message_0373, "data of write_bytes should be a one-dimensional array of uint_8", "write_bytes の data は uint_8 の1次元配列にしてください"},
     {qyno_message_0374, "There is no } corresponding to { ({ itself is written as \\{)", "{ に対応する } がありません（{ そのものは \\{ と書きます）"},
     {qyno_message_0375, "A delimiter is required between {} and {} (e.g. {a}, {b})", "{} と {} の間には、区切りの文字が必要です（例：{a}, {b}）"},
     {qyno_message_0376, "Please write the formula inside {} ({ itself is written as \\{)", "{} の中に式を書いてください（{ そのものは \\{ と書きます）"},
     {qyno_message_0377, "{field=value} requires model type context", "{フィールド=値} にはモデル型の文脈が必要です"},
-    {qyno_message_0378, "Embedding {expression} is currently only allowed in print", "{式} の埋め込みは現在 print の中でのみ使えます"},
+    {qyno_message_0378, "String interpolation is available in output calls and input templates", "文字列の補間は出力の呼び出しや入力テンプレートで使用できます"},
     {qyno_message_0379, "|| has been deprecated. Please use or for logical sum", "|| は廃止されました。論理和には or を使ってください"},
     {qyno_message_0380, "The value entered in \"%s\" exceeds the range of %s", "「%s」に入れる値が %s の範囲を超えています"},
     {qyno_message_0381, "There is no value to put in \"%s\"", "「%s」に入れる値がありません"},
@@ -1466,7 +1529,7 @@ static const Message messages[] = {
     {qyno_message_0529, "Could not allocate input destination", "入力先を確保できません"},
     {qyno_message_0530, "Private type %s cannot be used in a public definition. Please make the definition private or convert it to a public type.", "公開する定義に private の型 %s を使用できません。定義を private にするか公開型へ変換してください"},
     {qyno_message_0531, "Please write only one public/private public specification.", "公開指定 public / private は1つだけ書いてください"},
-    {qyno_message_0532, "Please write only one readonly after the public specification", "公開指定の後に readonly を1つだけ書いてください"},
+    {qyno_message_0532, "Use only one const or readonly method qualifier", "メソッドには const または readonly を一つだけ指定してください"},
     {qyno_message_0533, "Internal error: Conversion from %s to %s not supported", "内部エラー: %s から %s への変換は未対応です"},
     {qyno_message_0534, "Internal error: 8-bit operations only support al~bl", "内部エラー: 8ビット演算は al〜bl のみ対応しています"},
     {qyno_message_0535, "Internal error: Import ID is out of range", "内部エラー: Import ID が範囲外です"},
@@ -1672,7 +1735,7 @@ static const Message messages[] = {
     {qyno_message_0735, "Compare complex numbers with == / !=", "複素数は == / != で比較してください"},
     {qyno_message_0736, "Complex update of elements", "要素の複合更新"},
     {qyno_message_0737, "Assignment to element", "要素への代入"},
-    {qyno_message_0738, "Arrays whose elements are referenced by ref cannot be added, deleted, or reassigned\n", "要素を ref で参照している配列は追加・削除・再代入できません\n"},
+    {qyno_message_0738, "Cannot change the size of or reassign an array during iteration or while an element is borrowed\n", "走査中または要素を ref で参照している配列は追加・削除・再代入できません\n"},
     {qyno_message_0739, "calculation", "計算"},
     {qyno_message_0740, "Could not allocate read-only reference", "読み取り専用の参照を確保できません"},
     {qyno_message_0741, "warning", "警告"},
@@ -1816,12 +1879,12 @@ static const Message messages[] = {
     {qyno_message_0879, "The task wait dependency is cyclic", "タスクの待機関係が循環しています"},
     {qyno_message_0880, "Async task stack limit exceeded", "非同期タスクのスタック上限を超えました"},
     {qyno_message_0881, "Awaited from:\n", "await の呼び出し元:\n"},
-    {qyno_message_0882, "task.group() is only valid in an async with statement", "task.group() は async with の宣言で使用してください"},
+    {qyno_message_0882, "task.group() requires an async group statement", "task.group() は async のグループ宣言で使用してください"},
     {qyno_message_0883, "Invalid arguments for the task operation", "タスク操作の引数が正しくありません"},
     {qyno_message_0884, "with_timeout requires a task", "with_timeout の第1引数はタスクにしてください"},
     {qyno_message_0885, "all requires tasks with the same completed value type", "all には完了値の型が一致するタスクを指定してください"},
     {qyno_message_0886, "Use cancel() without arguments on a task or group", "タスクとグループの cancel() に引数は指定できません"},
-    {qyno_message_0887, "async with requires task.group()", "async with には task.group() を指定してください"},
+    {qyno_message_0887, "An async group statement requires task.group()", "async のグループ宣言には task.group() を指定してください"},
     {qyno_message_0888, "A group cannot be copied, stored, or passed as a value", "グループのコピー、格納、引数渡しはできません"},
     {qyno_message_0889, "A task cannot escape the group where it was created", "タスクを作成元のグループの外側へ保存することはできません"},
     {qyno_message_0890, "The task was cancelled", "タスクがキャンセルされました"},
@@ -1830,7 +1893,7 @@ static const Message messages[] = {
     {qyno_message_0893, "Related error: ", "関連エラー: "},
     {qyno_message_0894, "Additional related errors omitted\n", "以降の関連エラーを省略しました\n"},
     {qyno_message_0895, "Unable to initialize asynchronous file workers", "非同期ファイルのワーカーを初期化できません"},
-    {qyno_message_0896, "io.file.%s requires a one-dimensional unsigned int_8 array", "io.file.%s の data は unsigned int_8 の1次元配列にしてください"},
+    {qyno_message_0896, "io.file.%s requires a one-dimensional uint_8 array", "io.file.%s の data は uint_8 の1次元配列にしてください"},
     {qyno_message_0897, "Function type requires explicit argument and return types", "関数型の引数と戻り値の型を明示してください"},
     {qyno_message_0898, "This function cannot be used as a value", "この関数を値として使用することはできません"},
     {qyno_message_0899, "Specify a func type to specialize this generic function", "この関数を値として扱う場合は func で型を指定してください"},
@@ -1866,6 +1929,69 @@ static const Message messages[] = {
     {qyno_message_0929, "Task array initializer has too few tasks for the declared size", "タスク配列の初期値に、指定したサイズ分のタスクがありません"},
     {qyno_message_0930, "Specify the size of each array dimension only once", "同じ配列の次元にサイズを二重に指定できません"},
     {qyno_message_0931, "Use empty brackets for the result dimensions in a task declaration", "タスク変数や引数の完了値の次元には空の [] を使用してください"},
+    {qyno_message_0932, "A user-defined type cannot use a standard type name", "標準型の名前をユーザー定義の型に使用できません"},
+    {qyno_message_0933, "This call does not support named arguments", "この呼び出しでは名前付き引数を使用できません"},
+    {qyno_message_0934, "Unknown named option '%.*s'", "名前付きオプション %.*s は定義されていません"},
+    {qyno_message_0935, "Option '%.*s' is already specified", "オプション %.*s はすでに指定されています"},
+    {qyno_message_0936, "Write all required positional arguments before named options", "必須引数は名前付きオプションより先に指定してください"},
+    {qyno_message_0937, "An omitted for step requires an integer counter. Specify the step for real numbers.", "刻みを省略する for では整数型を使用してください。小数の走査では刻みを指定してください"},
+    {qyno_message_0938, "The source of for in must be an array", "for in の走査対象は配列にしてください"},
+    {qyno_message_0939, "The address of a for ref binding cannot be taken or reassigned", "for ref の変数ではアドレスの取得や変更ができません"},
+    {qyno_message_0940, "A declaration in a try header requires an initializer", "try のヘッダーで変数を宣言する場合は初期値が必要です"},
+    {qyno_message_0941, "Declare only one variable in a try header", "try のヘッダーで宣言できる変数は一つです"},
+    {qyno_message_0942, "Use prompt=message to name the prompt for io.input", "io.input のプロンプトを名前で渡す場合は prompt=値 と記述してください"},
+    {qyno_message_0943, "Use io.input(target) to read directly into a variable or array element", "変数や配列要素に直接読み込む場合は io.input(入力先) と記述してください"},
+    {qyno_message_0944, "Use a message without interpolation for prompt= in io.input", "io.input の prompt= には補間を含まない値を指定してください"},
+    {qyno_message_0945, "Table options header and bom require bool values", "header と bom は bool 型で指定してください"},
+    {qyno_message_0946, "Table text", "表の文字列"},
+    {qyno_message_0947, "Table value", "表の値"},
+    {qyno_message_0948, "Invalid UTF-8 in table data", "表のデータに不正な UTF-8 が含まれています"},
+    {qyno_message_0949, "Invalid quoting in a table field", "フィールドの引用符の使い方が正しくありません"},
+    {qyno_message_0950, "Unclosed quoted field", "フィールドの引用符が閉じていません"},
+    {qyno_message_0951, "Table record has an incorrect number of fields", "表のレコードのフィールド数が一致しません"},
+    {qyno_message_0952, "Table data exceeds the byte limit", "表のデータがバイト数の上限を超えています"},
+    {qyno_message_0953, "Table has too many records", "表のレコード数が上限を超えています"},
+    {qyno_message_0954, "Table has too many cells", "表のセル数が上限を超えています"},
+    {qyno_message_0955, "Table newline must be LF or CRLF", "表の改行コードは LF または CRLF にしてください"},
+    {qyno_message_0956, "Table max_bytes is out of range", "表の max_bytes が範囲外です"},
+    {qyno_message_0957, "; data line ", "、データの行 "},
+    {qyno_message_0958, ", column ", "、列 "},
+    {qyno_message_0959, "; record ", "、レコード "},
+    {qyno_message_0960, ", field ", "、フィールド "},
+    {qyno_message_0961, "Choose a supported scalar type for column(type=...)", "column の type= には対応する基本型を指定してください"},
+    {qyno_message_0962, "Specify a column name or index, followed by type= and missing= as needed", "列名か添字を指定し、必要に応じて type= と missing= を指定してください"},
+    {qyno_message_0963, "lib.%s requires a one-dimensional integer or real array", "lib.%s には整数か小数の一次元配列を指定してください"},
+    {qyno_message_0964, "Column name or index", "列名または添字"},
+    {qyno_message_0965, "Table missing must be \"error\" or \"skip\"", "表の missing には \"error\" または \"skip\" を指定してください"},
+    {qyno_message_0966, "Table column name was not found", "指定した列名が表にありません"},
+    {qyno_message_0967, "Table column name is ambiguous; specify its index", "同名の列が複数あります。添字で指定してください"},
+    {qyno_message_0968, "Table column index is out of range", "表の列の添字が範囲外です"},
+    {qyno_message_0969, "Table cell is missing", "表のセルに値がありません"},
+    {qyno_message_0970, "Table cell cannot be converted", "表のセルを指定の型に変換できません"},
+    {qyno_message_0971, "Table cell is out of range for its type", "表のセルが指定の型の範囲外です"},
+    {qyno_message_0972, "; column name ", "、列名 "},
+    {qyno_message_0973, "; type ", "、型 "},
+    {qyno_message_0974, "; value ", "、値 "},
+    {qyno_message_0975, "Cannot calculate the minimum, maximum, or mean of an empty array", "空配列の最小値、最大値、平均は求められません"},
+    {qyno_message_0976, "An aggregate requires finite values", "集計する値は有限である必要があります"},
+    {qyno_message_0977, "The aggregate result is out of range for its type", "集計結果が戻り値の型の範囲外です"},
+    {qyno_message_0978, "Unclosed math section; add a closing bracket", "数式区間を閉じる ] がありません"},
+    {qyno_message_0979, "The math command requires an argument in braces", "数式コマンドの引数を中括弧で囲んでください"},
+    {qyno_message_0980, "Expected a math symbol or group", "数式の記号またはグループを指定してください"},
+    {qyno_message_0981, "Unknown math command", "未対応の数式コマンドです"},
+    {qyno_message_0982, "A math symbol can have one subscript and one superscript", "記号に指定できる下付きと上付きはそれぞれ一つです"},
+    {qyno_message_0983, "Unclosed math group", "数式のグループが閉じられていません"},
+    {qyno_message_0984, "Math expression is too long or too deeply nested", "数式が長すぎるか、入れ子が深すぎます"},
+    {qyno_message_0985, "Invalid UTF-8 in a math expression", "数式に不正な UTF-8 が含まれています"},
+    {qyno_message_0986, "Table.group_by requires exactly one positional column argument", "Table.group_by には列名か列番号を1つ指定してください"},
+    {qyno_message_0987, "case(success) must be the first case of the try statement", "case(success) は try の最初の case に記述してください"},
+    {qyno_message_0988, "This case provides its own binding and does not accept as", "この case には as を指定できません"},
+    {qyno_message_0989, "A transactional try requires a bool expression", "変更を保存・破棄する try には bool 型の式を指定してください"},
+    {qyno_message_0990, "This operation cannot be rolled back in a transactional try", "この操作は変更を保存・破棄する try の中で使用できません"},
+    {qyno_message_0991, "Table.select requires one array of column names or column indexes", "Table.select には列名または列番号の配列を1つ指定してください"},
+    {qyno_message_0992, "Select at least one column", "列を1つ以上指定してください"},
+    {qyno_message_0993, "Table.sort_by requires one column and accepts type= and descending=", "Table.sort_by には列を1つ指定し、必要に応じて type= と descending= を指定してください"},
+    {qyno_message_0994, "The delimiter must be a tab or one printable ASCII character other than a double quote", "区切り文字にはタブまたは二重引用符を除く印字可能な ASCII 1文字を指定してください"},
 };
 void messages_select(int japanese)
 {

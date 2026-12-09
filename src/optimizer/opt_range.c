@@ -202,6 +202,9 @@ static void statements(Context *c,Facts *s,Node *list,int depth)
         case ND_WHILE:
             a=*s;invalidate(c,&a,n->then,1);expression(c,&a,n->cond,0);assume(c,&a,n->cond,1);
             statements(c,&a,n->then,depth+1);invalidate(c,s,n,0);break;
+        case ND_FOREACH:
+            expression(c,s,n->lhs,0);initial(c,&a);statements(c,&a,n->then,depth+1);
+            invalidate(c,s,n,0);break;
         case ND_TRY: case ND_MATCH:
             initial(c,&a);expression(c,&a,n->lhs,0);statements(c,&a,n->then,depth+1);
             for(arm=n->els;arm;arm=arm->next){initial(c,&a);statements(c,&a,arm->then,depth+1);}

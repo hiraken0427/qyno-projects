@@ -1,4 +1,4 @@
-# QYNO 0.30.7
+# QYNO 0.30.21
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -49,6 +49,121 @@ make clean
 modulesはモジュールの登録と名前解決、i18nは英日表示、utilsは共通処理である。共有ヘッダーはinclude、生成済みのコードとデータはgenerated、Visual Studio Code拡張機能はvscodeに置く。binとbuildはビルド時に作成する。
 
 ## 新機能
+
+0.30.21では、表の列選択、並べ替え、行の絞り込みを追加した。区切り文字を指定して表を読み書きできる。数値集計のエラーを個別に捕捉できる。
+
+0.30.20では、整数のゼロ除算、実行時の型変換、コンソール入力のエラーを個別に捕捉できる。VS Codeでは型名の補完と保存時のタブ変換に対応した。
+
+0.30.19では、tryの成功時の分岐と、ローカル変数の変更を反映または破棄するtryを追加した。配列と文字列の範囲外アクセスはcaseで処理できる。
+
+0.30.18では、io.Table.group_byでCSVやTSVの行を列の値ごとにまとめられる。
+
+0.30.17では、io.printの文字列リテラル内に [] で数式を書ける。根号、分数、上下の添字を標準出力に表示する。
+
+0.30.16では、`io.Table.column` で列を型付き配列として取り出せる。配列の合計、最小値、最大値、平均を求める関数を `lib` に追加した。
+
+0.30.15では、標準モジュールの `io.csv` と `io.tsv` を追加した。CSVとTSVを共通の表として読み書きできる。
+
+0.30.14では、要素を追跡できるファイル配列をループで閉じられる。要素を直接走査する `for ref` と、添字で先頭または末尾から走査する `for` に対応した。途中で処理を抜ける場合も、開いたままのファイルがあればコンパイルエラーになる。
+
+0.30.13では、型の診断にモジュール名を表示する。int配列を返す関数型はfunc int[]()、intを返す関数の配列は(func int())[]と表示し、型の違いが分かるようにした。
+
+VSCodeでは、配列リテラルから推論した型を通常の宣言、for in、try autoの補完に使用する。io.inputのシグネチャでは、入力先を指定する形、プロンプトを指定して入力値を返す形、引数なしの形を表示する。
+
+0.30.12では、tryのヘッダーで変数を一つ宣言できる。型を明示するかautoを用い、初期値を指定する。
+
+```text
+int main();
+	try str text = io.file.read_text("settings.txt");
+		io.print(text)
+	case io.ErrorCode.not_found;
+		io.print("設定ファイルがありません")
+	return 0
+```
+
+初期化は一度だけ行い、変数は成功した場合の本文で使用できる。caseやfinallyと共有する変数はtryの前で宣言し、try text = 式で代入する。非同期関数では初期値にawaitを使用できる。
+
+fileを宣言した場合も明示的なcloseが必要である。ファイルを使用する処理は本文内のtryで囲み、そのfinallyで閉じることができる。
+
+0.30.11では、整数のforで刻みを省略できる。不等号が昇順なら1ずつ増やし、降順なら1ずつ減らす。小数や1以外の刻みは従来どおり指定する。
+
+配列の要素はfor value in valuesで先頭から順に走査できる。要素型は推論し、添字が必要なときは要素の前にint_64の添字名を記述する。二次元配列では外側の要素を一行ずつ読む。
+
+```text
+int main();
+	int[] values = [3, 5, 8]
+	for i, value in values;
+		io.print("{i} {value}")
+	for ref value in values;
+		value *= 2
+	for values.length > i >= 0;
+		io.print(values[i])
+	return 0
+```
+
+配列とその長さは開始時に一度だけ取得する。要素は順番が来た時点で読み取る。通常の変数は読み取り専用であり、元の要素を変更する場合は同期関数内でrefを指定する。走査中の配列を追加、削除、再代入で変更すると実行時エラーになる。
+
+0.30.10では、標準関数の省略可能な引数を名前で指定できるようにした。必須引数と位置で渡す引数を先に書き、その後に名前=値を記述する。途中のオプションを省略すると既定値が入る。
+
+```text
+using io.file as fs
+
+int main();
+	str[] lines = fs.read_lines("input.txt", max_lines=100)
+	fs.write_lines("output.txt", lines, final_newline=false)
+	io.print(math.round(3.14159, digits=2))
+	return 0
+```
+
+名前で指定するオプションの順序は自由である。引数の式は書いた順に一度ずつ評価する。同じ引数を位置と名前の両方で指定した場合や、同じ名前を繰り返した場合はコンパイルエラーとなる。
+
+| 関数 | 名前で指定できる引数 |
+| --- | --- |
+| io.file.read_text、read_text_async、read_bytes_async | max_bytes |
+| io.file.read_lines、read_lines_async | max_bytes、max_lines |
+| io.file.write_lines、write_lines_async | newline、final_newline |
+| io.file.open、try_open、seek | openとtry_openはmode、seekはorigin |
+| io.dir.list | max_entries、max_name_bytes |
+| io.path.info | follow_links |
+| math.round、ceil、floor、time.format_duration | digits |
+| time.to_datetime、iso_format、format | offset_minutes |
+| lib.random.char、strとRandomの対応メソッド | candidates |
+
+0.30.9では、符号なし整数の乱数APIを型名にそろえた。lib.randomの関数とRandomのメソッドにuint、uint_8、uint_16、uint_32、uint_64、uint_128を使用できる。従来のunsigned_int系も同じ乱数を生成する。診断と補完ではuint系を使用する。
+
+```text
+using io
+
+int main(void);
+	uint_16 sample = lib.random.uint_16(0 <= i < 10)
+	print(sample)
+	nothing()
+	return 0
+
+void nothing();
+	pass
+```
+
+passは実行時に何もしない文である。関数や条件分岐など、処理を記述しないブロックの本文に使用できる。
+
+0.30.8では、同期関数の直接再帰の検査で、値が確定するローカル変数を追跡する。int num = 0の直後のif num < 10が常に真であり、その分岐で正常終了より先に自分自身を呼ぶ場合はコンパイルエラーとなる。引数やmodelのフィールドを用いた終了条件がある再帰は使用できる。
+
+modelとinterfaceの読み取り専用メソッドにconstを使用できる。const int size()とreadonly int size()は同じ指定である。constの制約はthisに対するものであり、ローカル変数の代入やI/Oは通常どおり使用できる。
+
+```text
+interface Sized;
+	const int size();
+
+model Buffer implements Sized;
+	int[] values
+	const int size() = int(this.values.length)
+```
+
+async task.group()はasync with task.group()と同じスコープを作る。asによる名前の指定は任意である。どちらの記述でも、スコープを抜ける前に子タスクの終了と後始末を待つ。
+
+printとinputをユーザーが定義する名前にも使用できる。標準の出力と入力にはio.printとio.inputを使用する。using ioで名前を導入すれば省略形を、using io.print as showで別名を使用できる。usingで導入した名前と同じ範囲の宣言は、従来どおり衝突として扱う。
+
+intやstrなどの標準型名は、型の位置で組み込み型を表し、変数や関数の名前にも使用できる。int(x)では同じ名前の値があれば先にその値を解決し、なければ組み込みの型変換を行う。int intのように標準型名を引数名に使う場合は型を指定する。model、enum、interfaceの名前には標準型名を使用できない。
 
 0.30.7では、配列のサイズを型の直後にも記述できるようにした。int[3] valuesはint values[3]と同じであり、初期値を省くと0が3個入る。int[2][3] matrixは2行3列の配列である。サイズには非負の整数定数式を使用する。
 
@@ -166,7 +281,7 @@ model MyApp;
 
 auto a = 3, b = "text"の型はそれぞれ独立して推論する。autoとconstでは全変数に初期値が必要である。refの初期化や寿命、modelの初期化、fileのcloseは既存の規則に従う。関数引数の型指定は従来どおりであり、int f(int a, b)のbにaの型を引き継がせない。複数代入やカンマ演算子、末尾カンマによる行継続は追加していない。
 
-try source = io.file.open("data.txt", "r");のsourceは事前に宣言する。tryのヘッダーで新規宣言は行えない。エラー処理ではcase io.ErrorCode.not_found as error;と記述できる。その他のエラーにはcase;または従来のcase();を使用する。matchのその他の分岐にはelse;を使用し、列挙値の網羅性やエラーの捕捉規則は従来どおりとする。
+try source = io.file.open("data.txt", "r");は事前に宣言したsourceへ代入する。エラー処理ではcase io.ErrorCode.not_found as error;と記述できる。その他のエラーにはcase;または従来のcase();を使用する。matchのその他の分岐にはelse;を使用し、列挙値の網羅性やエラーの捕捉規則は従来どおりとする。
 
 0.30.1では、符号なし整数型にuint、uint_8、uint_16、uint_32、uint_64、uint_128の表記を追加した。uintとuint_32は32bitである。それぞれ従来のunsigned int系と同じ型であり、配列、ref引数、関数型、型変換にも使用できる。従来の表記も引き続き使用できる。
 
@@ -310,13 +425,13 @@ func int(int)はintを1つ受け取り、intを返す関数型である。引数
 
 関数値を経由したI/Oエラーにもtryとcaseを使用できる。同期の関数値はasync関数へ渡せるが、呼び出し自体は同期処理となる。async関数やmodelメソッドの取り出しは未対応である。組み込み関数を値として使う場合は通常の関数でラップする。関数型にfile、addr、interface、タスク、グループを含めることはできない。funcを予約語に追加した。
 
-0.29.6では、バイナリファイルの非同期読み書きを追加した。read_bytes_asyncはファイル全体をunsigned int_8の配列として読み込む。write_bytes_asyncは上書き、append_bytes_asyncは追記を行い、書き込んだバイト数をint_64で返す。パス指定で開閉まで行うため、利用者によるcloseは不要である。
+0.29.6では、バイナリファイルの非同期読み書きを追加した。read_bytes_asyncはファイル全体をuint_8の配列として読み込む。write_bytes_asyncは上書き、append_bytes_asyncは追記を行い、書き込んだバイト数をint_64で返す。パス指定で開閉まで行うため、利用者によるcloseは不要である。
 
 ```text
 using io
 
 async int main();
-	unsigned int_8 data[] = await io.file.read_bytes_async("input.bin")
+	uint_8[] data = await io.file.read_bytes_async("input.bin")
 	int_64 written = await io.file.write_bytes_async("copy.bin", data)
 	int_64 appended = await io.file.append_bytes_async("copy.bin", [0x00, 0xff])
 	print("{written + appended} bytes")
@@ -325,7 +440,7 @@ async int main();
 
 read_bytes_asyncの第2引数は読み取り上限であり、既定値は67108864である。上限を超えた場合はout_of_rangeとなり、途中までの配列は返さない。空ファイルは空配列となる。UTF-8の検査やBOMの除去、改行の変換は行わない。
 
-write_bytes_asyncとappend_bytes_asyncはunsigned int_8の1次元配列を受け取り、呼び出し時に内容をコピーする。空配列でもファイルを開閉する。相対パスの基準、キャンセル、タイムアウト、エラーの扱いは既存の非同期ファイルAPIに従う。書き込み済みの内容は巻き戻さない。既存のfileハンドルを用いるread_bytesとwrite_bytesの動作は維持する。
+write_bytes_asyncとappend_bytes_asyncはuint_8の1次元配列を受け取り、呼び出し時に内容をコピーする。空配列でもファイルを開閉する。相対パスの基準、キャンセル、タイムアウト、エラーの扱いは既存の非同期ファイルAPIに従う。書き込み済みの内容は巻き戻さない。既存のfileハンドルを用いるread_bytesとwrite_bytesの動作は維持する。
 
 現行の配列は内部で1要素に8バイトを使用する。読み取り上限はファイル内容のバイト数であり、メモリ使用量の上限ではない。
 
@@ -560,6 +675,143 @@ modified_atはquadrupleのUNIX時刻である。io.file.modified_atと同じ秒�
 相対パスは実行時の作業ディレクトリを基準とする。ルート、.、..も取得できる。末尾の区切りはルート以外で取り除くため、file/はfileと同じ対象を調べる。途中の階層にあるリンクは通常のパス解決に従う。
 
 結果は取得時点の値である。フィールドを書き換えてもファイルには反映されない。必要な情報を取得できない場合はio.Errorとなり、途中の結果は返さない。内部の開閉はライブラリが行う。
+
+### 数式の表示
+
+io.printに直接渡す文字列リテラルでは、[]で囲んだ部分を端末向けの数式に整形する。using ioで呼ぶprintも同じである。数式内の{}はグループを表し、数式の外では従来どおり文字列補間に使う。
+
+~~~text
+int main();
+	int count = 3
+	io.print("[\sqrt{x+1} + x_1]")
+	io.print("測定 {count} 件、式は [x_{n+1}^2]")
+	io.print("[\frac{a+b}{c}]")
+	io.print("\[ \sqrt{x+1} + x_1 \]")
+	io.print("\\[ \sqrt{x+1} + x_1 \\]")
+	return 0
+~~~
+
+最初の二行は「√(x+1) + x₁」と「測定 3 件、式は x₍ₙ₊₁₎²」を出力する。数式だけを出力する場合は分子と分母を罫線の上下に置く。文章中の分数は (a+b)/c と表示する。ギリシャ文字は \alpha や \pi、演算記号は \times や \leq などで記述できる。
+
+添字には _ と ^ を用いる。複数の文字を添字にする場合は x_{n+1} のように{}で囲む。上下それぞれ6文字、合計8文字までを小さい文字で表示する。付加する括弧も文字数に含む。対応するUnicode文字がない場合や、添字の中に分数、根号、別の添字がある場合は、同じ基底の上下をともに通常の大きさで表示する。たとえば x_{n+100} は x_(n+100) となる。
+
+角括弧と内側の文字をそのまま出すときは \[ と \] で囲む。バックスラッシュも出すときは \\[ と \\] で囲む。従来の "[INFO]" は数式として扱うため、括弧も表示する場合は "\[INFO\]" と書く。角括弧の間に変数の値を表示するときは io.print("[" + name + "]") のように文字列を連結する。
+
+### CSVとTSV
+
+`io.csv` と `io.tsv` は、ファイルを読み書きする `read` と `write`、文字列を読み書きする `parse` と `format` を持つ。いずれも `io.Table` を用いる。`header` は列名の配列、`rows` はセルを文字列で持つ二次元配列である。
+
+```text
+int main();
+	io.Table table = io.tsv.read("measurements.tsv")
+	for row in table.rows;
+		io.print(row)
+	io.csv.write("measurements.csv", table, newline="\r\n", bom=true)
+	return 0
+```
+
+先頭レコードを見出しとして読み、`header=false` で全レコードをデータとして扱う。入力はUTF-8とし、先頭のBOMとLF、CRLF、CRに対応する。引用符の中では区切り文字や改行をセルの値として扱い、引用符は二つ重ねて記述する。行末の空欄や空白も保持する。
+
+`read` と `parse` の上限は既定で64 MiBであり、`max_bytes` で指定できる。表の上限は見出しを含めて1048576レコード、4194304セルである。`write` は出力先を上書きし、書き込んだバイト数を返す。`write` と `format` は既定でLF・BOMなしとし、`newline` と `bom` で指定できる。
+
+引用符の誤り、列数の不一致、不正なUTF-8は `io.ErrorCode.invalid_data` となる。`io.Error` の `data_line` と `data_column` は入力位置、`record` と `field` は表の位置を表す。値は1から数え、位置のない項目は0となる。
+
+`io.dsv` では区切り文字を指定する。`io.dsv.read("measurements.txt", ";")` はセミコロン区切りを読み、`io.dsv.write("output.txt", table, "|")` はパイプ区切りで書き出す。文字列を扱う `parse` と `format` にも区切り文字を指定する。使える区切りはタブか、二重引用符を除く印字可能なASCII 1文字である。読み書きのオプションはCSV・TSVと同じである。
+
+### 列の型変換と集計
+
+`table.column` には列名か0始まりの添字を指定する。同名の列がある場合は添字で指定する。`type` の既定値は `str` であり、整数、小数、真偽値、一書記素にも変換できる。整数は10進表記とし、数値と真偽値は前後の空白を除いて変換する。
+
+```text
+int main();
+	auto table = io.tsv.read("measurements.tsv")
+	auto values = table.column("temperature", type=double, missing="skip")
+	io.print("有効 {values.length} 件、欠損 {table.rows.length - values.length} 件")
+	if values.length > 0;
+		io.print("最小 {lib.min(values):.2}、最大 {lib.max(values):.2}、平均 {lib.mean(values):.2}")
+	return 0
+```
+
+空欄は既定でエラーである。`missing="skip"` を指定すると空欄を除外し、残った値を元の順序で返す。数値と真偽値では空白だけのセルも欠損として扱う。変換エラーは `try` と `case` で捕捉できる。エラーの `record` は見出しを含むレコード番号、`field` は列番号である。
+
+`lib.sum` は整数の符号を保ち、32bit以下は64bit、64bit以上は128bitで結果を返す。小数は `double` または `quadruple` で返す。`lib.min` と `lib.max` は要素型と同じ型を返す。`lib.mean` は通常 `double`、64bit以上の整数と `quadruple` の配列では `quadruple` を返す。
+
+空配列の合計は0である。最小値、最大値、平均に空配列を渡すと `lib.ErrorCode.empty_collection` となる。非有限値を含む配列は `non_finite_value`、結果が戻り値の型に収まらない場合は `arithmetic_overflow` となる。いずれも `try` と `case` で捕捉できる。
+
+### tryの成功分岐と変更の取り消し
+
+try()では、本文が末尾まで実行されるとcase(success)に進む。case(error.code == lib.ErrorCode.index_out_of_range)は添字の範囲外、case(error)はその他の回復可能なエラーを扱う。エラーの節ではerrorで発生位置やメッセージを参照できる。finallyはブロックを抜ける際に実行する。
+
+~~~text
+int main();
+	int[] values = [10, 20, 30]
+	try(false);
+		values[0]++
+	case(success);
+		io.print(values)  // [10, 20, 30]
+	case(error);
+		io.print(error.message)
+	return 0
+~~~
+
+真偽値付きのtryでは、本文を一度実行する。正常終了時はtrueで変更を反映し、falseで試行前の値に戻す。エラーやreturnなどで途中終了した場合は、どちらも変更を戻す。変更の反映または取り消しはcaseやfinallyの前に行う。
+
+対象は通常のローカル変数と、その配列要素である。本文からの入出力、非同期処理、参照経由の書き込みは許可しない。ファイル操作などは通常のtryで扱う。従来のtry;、case(エラーコード)、case()も使用できる。従来の真偽値リテラルを捨てるためにtry(false)と書いていた箇所はtry()に変更する。
+
+### 数値と入力のエラー
+
+整数を0で割るか、0で割った余りを求めた場合は lib.ErrorCode.division_by_zero となる。実行時の型変換で形式や範囲に問題がある場合は conversion_failed となる。
+
+io.inputで指定した形式に合わない入力を読んだ場合は invalid_input、入力が終わった場合は end_of_input となる。条件で使う入力パターンは、どちらの場合もfalseを返す。複数の入力先への代入は全項目の読み取りが成功した時点で行う。
+
+~~~text
+int main();
+	try();
+		int divisor = io.input("整数 > ")
+		io.print(100 / divisor)
+	case(error.code == lib.ErrorCode.division_by_zero);
+		io.print("0では割れません")
+	case(error.code == lib.ErrorCode.invalid_input);
+		io.print(error.message)
+	case(error.code == lib.ErrorCode.end_of_input);
+		io.print("入力終了")
+	return 0
+~~~
+
+### 列の選択と行の並べ替え
+
+`table.select(["station", "temperature"])` は指定した順に列を選び、新しい表を返す。列番号は0から数える。見出しのない表は `table.select([2, 0])` のように指定する。行順と空欄は保たれる。同じ列の複数回の指定も可能である。列を一つ以上指定する。
+
+`table.sort_by("temperature", type=double, descending=true)` は列の値で行を並べ替える。既定では文字列をUTF-8のバイト順で比較する。数値などへの変換は `table.column` と同じ規則で行う。同じ値を持つ行の順序と元のセルの表記は保たれる。
+
+`table.filter_rows(predicate)` は、条件に合う行を元の順序で選ぶ。条件には文字列配列を受け取って真偽値を返す関数を指定する。結果の表には見出しが残る。
+
+~~~text
+int main();
+	auto table = io.csv.read("measurements.csv")
+	auto valid = table.filter_rows(func(str[] row) = row[1] != "")
+	auto projected = valid.select(["station", "temperature"])
+	io.tsv.write("measurements.tsv", projected.sort_by("temperature", type=double))
+	return 0
+~~~
+
+### 行のグループ化
+
+`table.group_by` に列名か0始まりの列番号を指定すると、`io.TableGroup[]` が返る。各要素の `key` は列の値、`table` は同じ値を持つ行を集めた表である。
+
+~~~text
+int main();
+	auto table = io.tsv.read("measurements.tsv")
+	for group in table.group_by("station");
+		auto values = group.table.column("temperature", type=double, missing="skip")
+		if values.length > 0;
+			io.print("{group.key}: {lib.mean(values):.2} °C（{values.length}件）")
+	return 0
+~~~
+
+グループはキーが最初に現れた順に並び、グループ内も元の行順を保つ。キーはセルの文字列をそのまま比較し、空欄は空文字列のグループにまとめる。返した表には元の見出しと全列が含まれる。行や見出しを変更しても元の表には反映されない。
+
+見出しのない表は列番号で指定する。見出しだけの表で有効な列を指定すると空配列が返る。指定された列名がない場合は `io.ErrorCode.not_found`、列番号が範囲外の場合は `out_of_range`、同名の列が複数ある場合や行の列数が異なる場合は `invalid_data` となる。エラーのレコード番号は元の表を基準とする。
 
 ## 開発状況
 

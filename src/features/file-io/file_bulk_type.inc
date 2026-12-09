@@ -1,4 +1,4 @@
-/* Path-based file APIs have positional arguments and own their handles. */
+/* Path-based file APIs own their handles. */
 static int file_bulk_builtin(int b)
 {return b>=BI_FILE_READ_TEXT&&b<=BI_FILE_WRITE_LINES;}
 static void file_bulk_const_text(Node *arg,int path,int line)
@@ -13,19 +13,13 @@ static void file_bulk_const_text(Node *arg,int path,int line)
         if(line&&(v.s[i]=='\r'||v.s[i]=='\n'))error_tok(arg->tok,QMSG_0797);
     }
 }
-static Node *file_bulk_default(Node *node,Type ty,long long value,const char *text)
-{
-    Node *arg=calloc(1,sizeof(*arg));if(!arg)fatal(QMSG_0827);
-    arg->tok=node->tok;arg->ty=ty;arg->kind=text?ND_STRLIT:ty==TY_BOOL?ND_BOOL:ND_NUM;
-    arg->val=value;if(text){arg->str=(char *)text;arg->str_len=(int)strlen(text);}return arg;
-}
 static void check_file_bytes_async(Node *node)
 {
     int read=node->val==BI_FILE_READ_BYTES_ASYNC,min=read?1:2;
     Node *arg,*data,*next;
     if(node->nargs<min||node->nargs>2)error_tok(node->tok,QMSG_0841,builtin_name((Builtin)node->val),min,2);
     for(arg=node->lhs;arg;arg=arg->next)if(arg->kind==ND_REFARG)error_tok(arg->tok,QMSG_0842);
-    if(node->nargs==1){node->lhs->next=file_bulk_default(node,TY_I64,67108864,NULL);node->nargs=2;}
+    if(node->nargs==1){node->lhs->next=builtin_option_default(node,builtin_options(BI_FILE_READ_BYTES_ASYNC),0);node->nargs=2;}
     arg=node->lhs;check_expr(arg);
     if(!type_is_text(arg->ty))error_tok(arg->tok,QMSG_0843,builtin_name((Builtin)node->val));
     file_bulk_const_text(arg,1,0);data=arg->next;next=data->next;
@@ -53,8 +47,7 @@ static void check_file_bulk_builtin(Node *node)
     for(arg=node->lhs;arg;arg=arg->next)if(arg->kind==ND_REFARG)error_tok(arg->tok,QMSG_0842);
     while(node->nargs<max){
         Node **tail=&node->lhs;while(*tail)tail=&(*tail)->next;
-        *tail=b==BI_FILE_WRITE_LINES?file_bulk_default(node,node->nargs==2?TY_STR:TY_BOOL,1,node->nargs==2?"\n":NULL):
-            file_bulk_default(node,TY_I64,node->nargs==1?67108864:1048576,NULL);
+        *tail=builtin_option_default(node,builtin_options((Builtin)b),node->nargs-min);
         node->nargs++;
     }
     for(;*slot;slot=&(*slot)->next,i++){

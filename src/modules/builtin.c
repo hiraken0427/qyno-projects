@@ -38,6 +38,7 @@ static const BuiltinInfo builtins[BI_COUNT] = {
 #include "../features/random/random_api.def"
 #undef RANDOM_API
     { "lib", "size" }, { "lib", "length" },
+    { "lib", "sum" }, { "lib", "min" }, { "lib", "max" }, { "lib", "mean" },
     { "io.path", "join" }, { "io.path", "basename" },
     { "io.path", "dirname" }, { "io.path", "extension" },
     { "io.path", "stem" }, { "io.path", "is_absolute" },
@@ -64,7 +65,12 @@ static const BuiltinInfo builtins[BI_COUNT] = {
     { "io.file", "size" }, { "io.file", "modified_at" },
     { "io.file", "read_text" }, { "io.file", "write_text" },
     { "io.file", "append_text" }, { "io.file", "read_lines" }, { "io.file", "write_lines" },
-    { "io.file", "remove" }, { "io.file", "copy" }, { "io.file", "move" }, { "io.path", "info" }
+    { "io.file", "remove" }, { "io.file", "copy" }, { "io.file", "move" }, { "io.path", "info" },
+    { "io.csv", "read" }, { "io.csv", "parse" }, { "io.csv", "format" }, { "io.csv", "write" },
+    { "io.tsv", "read" }, { "io.tsv", "parse" }, { "io.tsv", "format" }, { "io.tsv", "write" },
+    { "io.dsv", "read" }, { "io.dsv", "parse" }, { "io.dsv", "format" }, { "io.dsv", "write" },
+    { "io.Table", "column" }, { "io.Table", "group_by" }, { "io.Table", "select" },
+    { "io.Table", "sort_by" }
 };
 
 static int token_is(Token *t, const char *s)
@@ -87,6 +93,7 @@ int builtin_find(Token *ns, Token *name)
 {
     int i;
 
+    if (name && token_is(ns, "lib.random")) return random_builtin_find(name->loc, name->len);
     for (i = 0; i < BI_COUNT; i++) {
         if (ns == NULL) {
             if (builtins[i].ns == NULL && token_is(name, builtins[i].name)) {
@@ -111,12 +118,49 @@ const char *builtin_namespace_of(const char *name, int len)
             return builtins[i].ns;
         }
     }
+    if (random_builtin_find(name, len) >= 0) return "lib.random";
     return NULL;
 }
 
 int builtin_is_file_async(int b){return b>=BI_FILE_READ_TEXT_ASYNC&&b<=BI_FILE_APPEND_BYTES_ASYNC;}
+int builtin_table_operation(int b)
+{
+    /* The delimiter families declare read, parse, format and write in this order. */
+    if (b < BI_CSV_READ || b > BI_DSV_WRITE) return TABLE_BUILTIN_NONE;
+    return TABLE_BUILTIN_READ + (b - BI_CSV_READ) % 4;
+}
+int builtin_returns_fresh_table(const Node *node)
+{
+    if (node->kind != ND_BUILTIN) return 0;
+    int operation = builtin_table_operation((int)node->val);
+    return operation == TABLE_BUILTIN_READ || operation == TABLE_BUILTIN_PARSE ||
+        node->val == BI_TABLE_SELECT || node->val == BI_TABLE_SORT_BY;
+}
+int builtin_returns_fresh_table_groups(const Node *node)
+{
+    return node->kind == ND_BUILTIN && node->val == BI_TABLE_GROUP_BY;
+}
+int builtin_is_aggregate(int b){return b>=BI_LIB_SUM&&b<=BI_LIB_MEAN;}
 int builtin_is_random(int b){return b>=BI_RANDOM_INT8&&b<=BI_RANDOM_INIT;}
-int random_builtin_find(const char *name,int length){int b;for(b=BI_RANDOM_INT8;b<=BI_RANDOM_INIT;b++)if((int)strlen(builtin_name((Builtin)b))==length&&!memcmp(name,builtin_name((Builtin)b),(size_t)length))return b;return -1;}
+int random_builtin_find(const char *name, int length)
+{
+    static const struct { const char *name; Builtin operation; } aliases[] = {
+        {"unsigned_int_8", BI_RANDOM_UINT8},
+        {"unsigned_int_16", BI_RANDOM_UINT16},
+        {"unsigned_int", BI_RANDOM_UINT},
+        {"unsigned_int_32", BI_RANDOM_UINT32},
+        {"unsigned_int_64", BI_RANDOM_UINT64},
+        {"unsigned_int_128", BI_RANDOM_UINT128}
+    };
+    for (int b = BI_RANDOM_INT8; b <= BI_RANDOM_INIT; b++) {
+        const char *canonical = builtin_name((Builtin)b);
+        if ((int)strlen(canonical) == length && !memcmp(name, canonical, (size_t)length)) return b;
+    }
+    for (size_t i = 0; i < sizeof(aliases) / sizeof(*aliases); i++)
+        if ((int)strlen(aliases[i].name) == length && !memcmp(name, aliases[i].name, (size_t)length))
+            return aliases[i].operation;
+    return -1;
+}
 Type random_return_type(int b){static const Type types[]={
 #define RANDOM_API(id,name,ty,op) ty,
 #include "../features/random/random_api.def"
@@ -140,7 +184,7 @@ const TimeSpec *time_spec(int op)
 }
 int builtin_may_raise(int b)
 {
-    return builtin_is_file_async(b) || b==BI_TASK_YIELD || b==BI_TIME_SLEEP_ASYNC || b==BI_TASK_ALL || b==BI_TASK_TIMEOUT || (builtin_is_random(b)&&random_operation(b)!=0)||builtin_is_directory(b)||(b>=BI_FILE_OPEN&&b!=BI_FILE_IS_OPEN&&b!=BI_FILE_TRY_OPEN)||
+    return builtin_is_aggregate(b) || builtin_is_file_async(b) || b==BI_TASK_YIELD || b==BI_TIME_SLEEP_ASYNC || b==BI_TASK_ALL || b==BI_TASK_TIMEOUT || (builtin_is_random(b)&&random_operation(b)!=0)||builtin_is_directory(b)||(b>=BI_FILE_OPEN&&b!=BI_FILE_IS_OPEN&&b!=BI_FILE_TRY_OPEN)||
         (builtin_is_time(b)&&(b<=BI_TIME_SLEEP_UNTIL||b>=BI_TIME_TICKS));
 }
 int builtin_node_may_raise(Node *n)

@@ -3,6 +3,7 @@
  */
 typedef struct {
     Node *target;
+    Var *root;
     Node *indices[MAX_PLACE_DEPTH];
     Node *access[MAX_PLACE_DEPTH];
     int count;
@@ -35,6 +36,7 @@ static PlacePlan place_capture(Node *target)
         path[plan.count++] = root;
         root = root->lhs;
     }
+    plan.root = root->var;
     plan.bytes = ((plan.count + 4) * 8 + 15) / 16 * 16;
     plan.base = emitting_function->stack_size + depth * 8 + plan.bytes;
     x64_sub_imm(RSP, plan.bytes);
@@ -77,6 +79,7 @@ static void place_read(PlacePlan *plan)
     if (plan->text_last) {
         place_load(plan, RDI, plan->count);
         x64_call(string_get_label);
+        gen_pending_check();
     }
 }
 
@@ -123,6 +126,7 @@ static void gen_index_store(Node *node)
         place_load(&plan, RDI, plan.count);
         place_load(&plan, RSI, value);
         x64_call(string_replace_label);
+        gen_pending_check();
         place_save(&plan, value, RAX);
         place_resolve(&plan, plan.count - 1);
     } else {
@@ -162,6 +166,7 @@ static void gen_index_store(Node *node)
         }
     }
     place_load(&plan, RDX, value);
+    gen_transaction_record(plan.root,RAX,1);
     x64_store(RAX, 0, RDX);
     place_release(&plan);
 }
@@ -178,6 +183,8 @@ static void gen_array_method(Node *node)
     collection_context(node->tok);
     place_resolve(&plan, plan.count);
     x64_load(RAX, RAX, 0);
+    gen_transaction_record(plan.root,RAX,4);
+    gen_transaction_record(plan.root,RAX,node->val==AM_APPEND?-1:0);
     if (node->rhs != NULL) place_load(&plan, RDI, plan.count + 1);
     else if (node->val == AM_APPEND) {
         Type element = array_element(node->lhs->ty);
@@ -186,7 +193,7 @@ static void gen_array_method(Node *node)
         else x64_xor(RDI, RDI); /* 0 / false / 初期子配列 */
     }
     x64_call(node->val == AM_APPEND ? array_runtime_label(node->lhs->ty,AR_APPEND) : node->val == AM_REMOVE_AT ? array_remove_label : array_clear_label);
-    if (optimizer_local_effects(node) & OPT_RAISE) gen_io_check();
+    gen_pending_check();
     place_release(&plan);
 }
 

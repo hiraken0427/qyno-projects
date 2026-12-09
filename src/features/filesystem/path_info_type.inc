@@ -12,7 +12,7 @@ static void check_path_info_builtin(Node *node)
         wide_execute(&r);free(r.buffer);
         if(r.status||!v.len)error_tok(path->tok,QMSG_0833);
     }
-    if(!follow){follow=file_bulk_default(node,TY_BOOL,0,NULL);path->next=follow;node->nargs=2;}
+    if(!follow){follow=builtin_option_default(node,builtin_options(BI_PATH_INFO),0);path->next=follow;node->nargs=2;}
     if(follow->kind==ND_REFARG)error_tok(follow->tok,QMSG_0840);
     check_expr(follow);if(follow->ty!=TY_BOOL)error_tok(follow->tok,QMSG_0834);
     node->ty=standard_type(cur_ast,"io.path","PathInfo");

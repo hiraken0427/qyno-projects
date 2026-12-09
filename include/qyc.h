@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.30.7"
+#define QYC_VERSION "0.30.21"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -214,7 +214,7 @@ typedef enum {
 #define RANDOM_API(id,name,ty,op) BI_RANDOM_##id,
 #include "../src/features/random/random_api.def"
 #undef RANDOM_API
-    BI_LIB_SIZE, BI_LIB_LENGTH,
+    BI_LIB_SIZE, BI_LIB_LENGTH, BI_LIB_SUM, BI_LIB_MIN, BI_LIB_MAX, BI_LIB_MEAN,
     BI_PATH_JOIN, BI_PATH_BASENAME, BI_PATH_DIRNAME, BI_PATH_EXTENSION,
     BI_PATH_STEM, BI_PATH_IS_ABSOLUTE, BI_PATH_IS_RELATIVE,
     BI_PATH_NORMALIZE, BI_PATH_WITH_EXTENSION,
@@ -235,6 +235,10 @@ typedef enum {
     BI_FILE_TELL, BI_FILE_SEEK, BI_FILE_SIZE, BI_FILE_MODIFIED_AT,
     BI_FILE_READ_TEXT, BI_FILE_WRITE_TEXT, BI_FILE_APPEND_TEXT, BI_FILE_READ_LINES, BI_FILE_WRITE_LINES,
     BI_FILE_REMOVE, BI_FILE_COPY, BI_FILE_MOVE, BI_PATH_INFO,
+    BI_CSV_READ, BI_CSV_PARSE, BI_CSV_FORMAT, BI_CSV_WRITE,
+    BI_TSV_READ, BI_TSV_PARSE, BI_TSV_FORMAT, BI_TSV_WRITE,
+    BI_DSV_READ, BI_DSV_PARSE, BI_DSV_FORMAT, BI_DSV_WRITE,
+    BI_TABLE_COLUMN, BI_TABLE_GROUP_BY, BI_TABLE_SELECT, BI_TABLE_SORT_BY,
     BI_COUNT
 } Builtin;
 
@@ -245,6 +249,11 @@ const char *builtin_replacement(const char *ns,const char *name);
 int builtin_is_time(int b);
 int builtin_is_directory(int b);
 int builtin_is_file_async(int b);
+enum { TABLE_BUILTIN_NONE, TABLE_BUILTIN_READ, TABLE_BUILTIN_PARSE, TABLE_BUILTIN_FORMAT, TABLE_BUILTIN_WRITE };
+int builtin_table_operation(int b);
+int builtin_returns_fresh_table(const Node *node);
+int builtin_returns_fresh_table_groups(const Node *node);
+int builtin_is_aggregate(int b);
 int builtin_is_random(int b);
 int random_builtin_find(const char *name,int length);
 Type random_return_type(int b);
@@ -252,7 +261,11 @@ int random_operation(int b);
 int builtin_may_raise(int b);
 int builtin_node_may_raise(Node *n);
 /* Tagged common error codes; nominal io/task enums keep their own values. */
-enum { ERROR_DOMAIN_IO, ERROR_DOMAIN_TASK };
+enum { ERROR_DOMAIN_IO, ERROR_DOMAIN_TASK, ERROR_DOMAIN_RUNTIME };
+enum { ERROR_RUNTIME_INDEX = 1, ERROR_RUNTIME_FAILURE, ERROR_RUNTIME_DIVISION_BY_ZERO,
+       ERROR_RUNTIME_CONVERSION, ERROR_RUNTIME_INVALID_INPUT, ERROR_RUNTIME_END_OF_INPUT,
+       ERROR_RUNTIME_EMPTY_COLLECTION, ERROR_RUNTIME_NON_FINITE_VALUE, ERROR_RUNTIME_ARITHMETIC_OVERFLOW };
+enum { ERROR_IO_NOT_FOUND = 1, ERROR_IO_OUT_OF_RANGE = 13, ERROR_IO_INVALID_DATA = 17 };
 enum { ERROR_CODE_SHIFT=16, ERROR_CODE_MASK=65535, ERROR_DOMAIN_SLOT=56,
        ERROR_TASK_CANCELLED=(ERROR_DOMAIN_TASK<<ERROR_CODE_SHIFT)|1 };
 int error_code_domain(Type ty);
@@ -303,6 +316,7 @@ struct Var {
     int is_readonly;    /* read-only borrow; independent of nominal type */
     int is_ref;         /* ref の変数なら 1（置き場には値ではなく、使う場所が入る） */
     int is_loop;        /* for 文の繰り返しの変数なら 1 */
+    int is_iteration_ref; /* an element reference bound for one iteration */
     int depth;          /* 宣言したブロックの深さ（関数の引数は 0） */
     int is_global;      /* ファイル先頭の const なら 1 */
     int is_private;     /* module-private top-level constant */
@@ -374,8 +388,10 @@ typedef enum {
     ND_IF,      /* if 文（cond、then、els） */
     ND_WHILE,   /* while 文（cond、then） */
     ND_FOR,     /* for 文（init、cond、step、then） */
+    ND_FOREACH, /* for name in array: lhs is the source, var is the element */
     ND_EXPR_STMT, /* 式の文（関数呼び出しのみ。lhs） */
     ND_USING,   /* 関数の中の using（using_ref） */
+    ND_PASS,    /* 実行時に何もしない文 */
     ND_BREAK,   /* break() */
     ND_CONTINUE,/* continue() */
     ND_PRINT    /* lhs: first value, rhs: extra argument containers, cond: sep */
@@ -421,7 +437,11 @@ struct Node {
     int inc_sign;       /* ND_FOR の増分の向き（+= と ++ は 1、-= と -- は -1） */
     int for_infer;      /* omitted counter type: integer start, at least signed 32bit */
     int for_open;       /* ND_FOR：開始側の境界を含まない */
+    int for_unit_step;  /* omitted update, allowed for integer counters */
     Node *for_amount;   /* ND_FOR：ループ変数の型へ変換した定数の増分 */
+    Var *foreach_index;
+    Var *foreach_source;
+    Var *foreach_length;
     Function *func;     /* ND_CALL の呼び出し先（型検査で決まる） */
     Using *using_ref;   /* ND_USING の宣言リスト */
     int arg_view;       /* explicit readonly borrow at the call site */
@@ -439,8 +459,12 @@ struct Node {
     Presentation *presentation;
     Token *format_tok;
     int format_base;    /* interpolation only: 0 = ordinary rendering */
-    Token *arg_name;    /* conversion-only keyword argument */
+    Token *arg_name;    /* call keyword, validated after resolving the callee */
+    int arg_literal;     /* a string literal written directly as the argument */
+    int call_stmt;       /* direct call used as a statement */
+    int fallback_builtin; /* contextual conversion, encoded as Builtin + 1 */
     int option_index;   /* conversion slot or print keyword ordering */
+    int reversed_options; /* the last two arguments are in source order, reversed for the ABI */
     int nargs;          /* ND_CALL の引数の数 */
     Node *end;          /* ND_PRINT の end= の部分の並び（has_end が 0 なら改行） */
     int has_end;        /* ND_PRINT で end= を指定したら 1 */
@@ -459,6 +483,8 @@ struct Node {
     OptHoist *opt_hoists; /* loop entry initializations */
     OptHoist *opt_cached;
     Var *ref_temp;      /* const root materialized for a readonly ref call */
+    Var *try_journal, *try_flag;
+    int try_depth, try_success;
     ModelField *field;
     Model *access_model; /* lexical owner of user-written expressions; survives lowering */
     Using *usings;      /* 式の位置のブロック内 using */
@@ -501,6 +527,7 @@ struct Function {
     Var *locals;        /* ローカル変数（const を含み、引数は含まない） */
     int io_effect;     /* inferred recoverable I/O effect */
     int io_caught;     /* reachable through a recovering handler */
+    int has_transaction;
     unsigned opt_effects; /* typed operation effects, after static checks */
     int opt_ready;
     int opt_inline_cost;
@@ -584,6 +611,7 @@ struct InputField {
 };
 
 /* プログラム全体 */
+typedef struct PrintLiteral PrintLiteral;
 struct Ast {
     Function *entry_function; /* checked startup function; private adapter for a model main */
     EnumDef *enums;
@@ -595,6 +623,7 @@ struct Ast {
     Using *usings;      /* 関数の外の using */
     ModuleImport *imports;
     Using *all_usings;
+    PrintLiteral *print_literals;
     Module *modules;
     Module *entry;
     int check_only; /* semantic checks without requiring an executable entry */
@@ -668,6 +697,9 @@ int integer_read_typed(const char *s, size_t len, int base, Type ty, long long *
 char *integer_format_typed(long long value, int base, int prefix, Type ty, int *length);
 int integer_read(const char *s, size_t len, int base, long long *value);
 char *integer_format(long long value, int base, int prefix, int *length);
+void finish_print_literals(Ast *module);
+int is_standard_print(const Node *call);
+void render_math(Buffer *out, Token *where, const char *begin, const char *end, int block);
 Token *tokenize_fragment(const char *start, const char *end, int line, const char *line_start);
 
 /* parse.c */
@@ -676,22 +708,20 @@ Ast *parse(Token *tok);
 
 /* type.c：工程4 型検査（式の型を決め、必要な型変換を挿入する） */
 const char *type_name(Type ty);
+const char *dynamic_type_name(Type ty);
 int type_is_text(Type ty);
 int type_is_function(Type ty);
 Function *function_signature(Type ty);
 Type function_type(Function *signature);
-const char *function_type_name(Type ty);
 void check_function_shape(Function *signature);
 int type_is_task(Type ty);
 Type task_type(Type result);
 Type task_result(Type ty);
-const char *task_type_name(Type ty);
 int type_is_array(Type ty);
 Type array_type(Type element);
 Type array_element(Type array);
 Type array_base(Type array);
 int array_rank(Type array);
-const char *array_type_name(Type array);
 void typecheck(Ast *ast, Target target);
 int value_bit_width(Type ty);
 int type_is_enum(Type ty);
