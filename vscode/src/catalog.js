@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.30.21. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.30.22. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -87,6 +87,12 @@ const TABLE = { name: 'Table', path: 'io.Table', type: 'io.Table', kind: 'model'
             {name:'predicate',type:'func bool(str[])'}
         ], '条件がtrueになる行を元の順序で返す。'),
         readonly:true, visibility:'public'
+    }, {
+        ...callable('io.Table.join','io.Table',[
+            {name:'other',type:'io.Table'},
+            {name:'on',type:'str',named:true,placeholder:'"id"'}
+        ], '両方の表でキーが一致する行を結合する。列名は on= で指定する。'),
+        readonly:true, visibility:'public', namedOptions:true
     }]
 };
 const TABLE_FUNCTIONS = ['io.csv', 'io.tsv', 'io.dsv'].flatMap(ns => {

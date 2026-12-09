@@ -70,7 +70,7 @@ static const BuiltinInfo builtins[BI_COUNT] = {
     { "io.tsv", "read" }, { "io.tsv", "parse" }, { "io.tsv", "format" }, { "io.tsv", "write" },
     { "io.dsv", "read" }, { "io.dsv", "parse" }, { "io.dsv", "format" }, { "io.dsv", "write" },
     { "io.Table", "column" }, { "io.Table", "group_by" }, { "io.Table", "select" },
-    { "io.Table", "sort_by" }
+    { "io.Table", "sort_by" }, { "io.Table", "join" }
 };
 
 static int token_is(Token *t, const char *s)
@@ -134,7 +134,7 @@ int builtin_returns_fresh_table(const Node *node)
     if (node->kind != ND_BUILTIN) return 0;
     int operation = builtin_table_operation((int)node->val);
     return operation == TABLE_BUILTIN_READ || operation == TABLE_BUILTIN_PARSE ||
-        node->val == BI_TABLE_SELECT || node->val == BI_TABLE_SORT_BY;
+        node->val == BI_TABLE_SELECT || node->val == BI_TABLE_SORT_BY || node->val == BI_TABLE_JOIN;
 }
 int builtin_returns_fresh_table_groups(const Node *node)
 {

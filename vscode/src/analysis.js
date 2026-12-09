@@ -173,6 +173,7 @@ function visibilityLabel(symbol) { return symbol.declaringModelId ? `${symbol.vi
 function typeLabel(symbol) {
     if (symbol.range) return symbol.name;
     const {type, suffix} = displayedArrayType(symbol);
+    if (symbol.named) return `${symbol.name}=${type}${suffix}`;
     return `${visibilityLabel(symbol)}${symbol.kind === 'constant' ? 'const ' : ''}${symbol.ref ? symbol.view ? 'view ' : `ref ${symbol.readonly ? 'readonly ' : ''}` : ''}${type} ${symbol.name}${suffix}${symbol.kind === 'field' && symbol.readonly ? ' (readonly)' : ''}${symbol.defaultText !== undefined ? `=${symbol.defaultText}` : ''}`;
 }
 function functionLabel(symbol, name = symbol.name) {

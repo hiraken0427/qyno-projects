@@ -996,6 +996,12 @@ char qyno_message_0991[128] = "Table.select requires one array of column names o
 char qyno_message_0992[96] = "Select at least one column";
 char qyno_message_0993[128] = "Table.sort_by requires one column and accepts type= and descending=";
 char qyno_message_0994[144] = "The delimiter must be a tab or one printable ASCII character other than a double quote";
+char qyno_message_0995[144] = "Table.join requires a table followed by on=column_name";
+char qyno_message_0996[128] = "The column name in Table.join on= must be a string";
+char qyno_message_0997[96] = "Table.join requires a header";
+char qyno_message_0998[96] = "The column name occurs in both tables";
+char qyno_message_0999[32] = "Left table: ";
+char qyno_message_1000[32] = "Right table: ";
 static const Message messages[] = {
     {qyno_message_0000, "\tInput | ", "\t入力 | "},
     {qyno_message_0001, "(Default is input name.exe for Windows, no extension for Linux) \n", "                       （既定は Windows 向けなら 入力名.exe、Linux 向けなら拡張子なし）\n"},
@@ -1992,6 +1998,12 @@ static const Message messages[] = {
     {qyno_message_0992, "Select at least one column", "列を1つ以上指定してください"},
     {qyno_message_0993, "Table.sort_by requires one column and accepts type= and descending=", "Table.sort_by には列を1つ指定し、必要に応じて type= と descending= を指定してください"},
     {qyno_message_0994, "The delimiter must be a tab or one printable ASCII character other than a double quote", "区切り文字にはタブまたは二重引用符を除く印字可能な ASCII 1文字を指定してください"},
+    {qyno_message_0995, "Table.join requires a table followed by on=column_name", "Table.join には結合する表と on= で指定した列名が必要です"},
+    {qyno_message_0996, "The column name in Table.join on= must be a string", "Table.join の on= には列名を文字列で指定してください"},
+    {qyno_message_0997, "Table.join requires a header", "Table.join には見出しが必要です"},
+    {qyno_message_0998, "The column name occurs in both tables", "両方の表に同じ名前の列があります"},
+    {qyno_message_0999, "Left table: ", "左の表: "},
+    {qyno_message_1000, "Right table: ", "右の表: "},
 };
 void messages_select(int japanese)
 {

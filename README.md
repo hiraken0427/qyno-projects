@@ -1,4 +1,4 @@
-# QYNO 0.30.21
+# QYNO 0.30.22
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -49,6 +49,8 @@ make clean
 modulesはモジュールの登録と名前解決、i18nは英日表示、utilsは共通処理である。共有ヘッダーはinclude、生成済みのコードとデータはgenerated、Visual Studio Code拡張機能はvscodeに置く。binとbuildはビルド時に作成する。
 
 ## 新機能
+
+0.30.22では、`io.Table.join` でキーの値が一致する行を結合できる。
 
 0.30.21では、表の列選択、並べ替え、行の絞り込みを追加した。区切り文字を指定して表を読み書きできる。数値集計のエラーを個別に捕捉できる。
 
@@ -794,6 +796,23 @@ int main();
 	io.tsv.write("measurements.tsv", projected.sort_by("temperature", type=double))
 	return 0
 ~~~
+
+### 表の結合
+
+`table.join(other, on="station_id")` は両方の表でキーが一致した行を新しい表にまとめる。`on=` には両方の表にある列名を指定する。キーは文字列として比較し、空欄は照合から外す。
+
+~~~text
+int main();
+	auto measurements = io.csv.read("measurements.csv")
+	auto stations = io.tsv.read("stations.tsv")
+	auto report = measurements.join(stations, on="station_id")
+	io.csv.write("report.csv", report.select(["station_name", "temperature"]))
+	return 0
+~~~
+
+結果は左の表の行順を保つ。右の表に一致する行が複数あれば、右の表の順にすべて結合する。列は左の表の全列、右の表のキー以外の列の順となる。一致する行がない場合は、見出しを持つ空の表を返す。
+
+キー列が見つからない場合は `io.ErrorCode.not_found`、見出しがない場合や列名が重複する場合、行の列数が合わない場合は `invalid_data` となる。表の上限を超える場合は `out_of_range` となる。
 
 ### 行のグループ化
 

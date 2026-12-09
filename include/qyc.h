@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.30.21"
+#define QYC_VERSION "0.30.22"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -238,7 +238,7 @@ typedef enum {
     BI_CSV_READ, BI_CSV_PARSE, BI_CSV_FORMAT, BI_CSV_WRITE,
     BI_TSV_READ, BI_TSV_PARSE, BI_TSV_FORMAT, BI_TSV_WRITE,
     BI_DSV_READ, BI_DSV_PARSE, BI_DSV_FORMAT, BI_DSV_WRITE,
-    BI_TABLE_COLUMN, BI_TABLE_GROUP_BY, BI_TABLE_SELECT, BI_TABLE_SORT_BY,
+    BI_TABLE_COLUMN, BI_TABLE_GROUP_BY, BI_TABLE_SELECT, BI_TABLE_SORT_BY, BI_TABLE_JOIN,
     BI_COUNT
 } Builtin;
 

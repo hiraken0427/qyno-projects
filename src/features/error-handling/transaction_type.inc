@@ -22,7 +22,7 @@ static int transaction_builtin(Builtin b)
     int table = builtin_table_operation(b);
     return !ns || !strcmp(ns,"math") || b == BI_LIB_SIZE || b == BI_LIB_LENGTH || builtin_is_aggregate(b) ||
         table == TABLE_BUILTIN_PARSE || table == TABLE_BUILTIN_FORMAT ||
-        (b >= BI_TABLE_COLUMN && b <= BI_TABLE_SORT_BY);
+        (b >= BI_TABLE_COLUMN && b <= BI_TABLE_JOIN);
 }
 
 static Token *transaction_untracked(Node *list, const TransactionCall *calls, int *remaining)
