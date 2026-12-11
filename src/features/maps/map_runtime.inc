@@ -137,6 +137,7 @@ void map_execute(MapRequest *q)
         return;
     }
     if ((q->operation == MAP_REMOVE || q->operation == MAP_REPLACE) && !found) return;
+    if (q->operation == MAP_INSERT && found) return;
 
     int full = !map || (!found && map->used == capacity);
     if (full && map && map->length >= capacity / 2) {

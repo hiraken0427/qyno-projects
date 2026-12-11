@@ -111,7 +111,7 @@ static Value eval_const(Node *node);
 static int is_const_expr(Node *node);
 static void check_expr(Node *node);
 static void check_slice(Node *node, Type expected);
-static int contains_map_value(Type ty, int depth);
+static int contains_hash_collection(Type ty, int depth);
 static void const_error(Node *node, const char *msg);
 static Node *value_node(Value v, Token *tok);
 static void check_expected(Node *node, Type expected);
@@ -410,7 +410,7 @@ static void check_cmp(Node *cmp)
     r = cmp->rhs->ty;
     kind = (CmpKind)cmp->val;
     cmp->ty = TY_BOOL;
-    if (contains_map_value(l, 0) || contains_map_value(r, 0)) error_tok(cmp->tok, QMSG_1017);
+    if (contains_hash_collection(l, 0) || contains_hash_collection(r, 0)) error_tok(cmp->tok, QMSG_1017);
     if(type_is_function(l)||type_is_function(r)){if(l!=r||(kind!=CMP_EQ&&kind!=CMP_NE))error_tok(cmp->tok,QMSG_0902,type_name(l));cmp->cmp_ty=l;return;}
     if(type_is_enum(l)||type_is_enum(r)){if(l!=r||(kind!=CMP_EQ&&kind!=CMP_NE))error_tok(cmp->tok,QMSG_0163);cmp->cmp_ty=l;return;}
     if (type_is_model(l) || type_is_model(r)) {
@@ -1023,7 +1023,6 @@ static void check_expr(Node *node)
     case ND_MODEL_METHOD:
         if(node->lhs){
             check_interface_receiver(node->lhs);
-            if (type_is_map(node->lhs->ty)) { check_map_method(node); return; }
             if(type_is_task(node->lhs->ty) || node->lhs->ty==TY_GROUP){
                 if(strcmp(node->name,"cancel") || node->nargs)error_tok(node->tok,QMSG_0886);
                 node->kind=node->lhs->ty==TY_GROUP?ND_GROUP_CANCEL:ND_TASK_CANCEL;node->ty=TY_BOOL;return;
@@ -1045,9 +1044,10 @@ static void check_expr(Node *node)
     case ND_LENGTH:
     case ND_INDEX:
         check_expr(node->lhs);
-        if (type_is_map(node->lhs->ty)) {
+        if (type_is_hash_collection(node->lhs->ty)) {
             Model *map = type_model(node->lhs->ty);
             if (node->kind == ND_INDEX) {
+                if (map->map_value == TY_NONE) error_tok(node->tok, QMSG_1022);
                 node->rhs = check_map_argument(node->rhs, map->map_key, QMSG_1018);
                 node->kind = ND_MAP_OP;
                 node->val = MAP_INDEX;
@@ -1838,7 +1838,9 @@ static Value eval_const_inner(Node *node)
         return convert_value(node, eval_const(node->lhs), node->ty);
     case ND_LENGTH:
         l = eval_const(node->lhs);
-        v.i = type_is_array(l.ty) ? l.len : string_info(node, l, -1, &offset, &length);
+        /* Constant Map and Set initializers contain no entries. */
+        if (!type_is_hash_collection(l.ty))
+            v.i = type_is_array(l.ty) ? l.len : string_info(node, l, -1, &offset, &length);
         return v;
     case ND_INDEX:
         l = eval_const(node->lhs);
@@ -2562,7 +2564,7 @@ void typecheck(Ast *ast, Target out_target)
     generic_specs = NULL; generic_spec_count = 0;
     check_names(ast);
     resolve_model_types(ast);
-    for (Model *m = ast->models; m; m = m->next) if (m->map_key) check_map_type(m);
+    for (Model *m = ast->models; m; m = m->next) if (m->map_key) check_hash_collection_type(m);
     {Function *f;Var *v;Model *m;ModelField *field;
      for(f=ast->funcs;f;f=f->next){
         if(f->is_lambda&&f->is_template)continue;

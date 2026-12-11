@@ -2035,10 +2035,20 @@ extern char qyno_message_1015[41];
 #define QMSG_1015 qyno_message_1015
 extern char qyno_message_1016[125];
 #define QMSG_1016 qyno_message_1016
-extern char qyno_message_1017[47];
+extern char qyno_message_1017[64];
 #define QMSG_1017 qyno_message_1017
 extern char qyno_message_1018[14];
 #define QMSG_1018 qyno_message_1018
 extern char qyno_message_1019[11];
 #define QMSG_1019 qyno_message_1019
+extern char qyno_message_1020[59];
+#define QMSG_1020 qyno_message_1020
+extern char qyno_message_1021[103];
+#define QMSG_1021 qyno_message_1021
+extern char qyno_message_1022[100];
+#define QMSG_1022 qyno_message_1022
+extern char qyno_message_1023[64];
+#define QMSG_1023 qyno_message_1023
+extern char qyno_message_1024[14];
+#define QMSG_1024 qyno_message_1024
 #endif

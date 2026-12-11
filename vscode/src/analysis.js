@@ -218,21 +218,22 @@ function readBaseType(tokens, start, level) {
     if (tokens[end]?.kind !== 'id' || KEYWORDS.has(tokens[end].value) && !TYPES.has(tokens[end].value)) return null;
     while (tokens[end + 1]?.value === '.' && tokens[end + 2]?.kind === 'id') end += 2;
     let name = tokens.slice(start, end + 1).map(t => t.value).join(unsigned ? ' ' : '');
-    let map;
-    if (name === 'lib.Map' && tokens[end + 1]?.value === '(') {
+    let collection;
+    const set = name === 'lib.Set';
+    if ((set || name === 'lib.Map') && tokens[end + 1]?.value === '(') {
         const close = closing(tokens, end + 1);
         if (close < 0) return null;
         const args = split(tokens.slice(end + 2, close));
-        if (args.length !== 2) return null;
+        if (args.length !== (set ? 1 : 2)) return null;
         const parts = args.map(part => readCallableType(part, 0, level + 1));
         if (parts.some((part, i) => !part || part.end !== args[i].length)) return null;
         const argument = part => ({type:part.name, rank:part.typeRank || 0, typeRank:part.typeRank, callable:part.callable});
-        map = {key:argument(parts[0]), value:argument(parts[1])};
+        collection = {key:argument(parts[0]), value:set ? undefined : argument(parts[1])};
         name += '(' + parts.map(part => part.name + '[]'.repeat(part.typeRank || 0)).join(', ') + ')';
         end = close;
     }
     const shape = arrayDimensions(tokens, end + 1);
-    return {name, end: shape.end, typeRank: shape.rank, bounds: shape.bounds, map};
+    return {name, end: shape.end, typeRank: shape.rank, bounds: shape.bounds, collection};
 }
 
 function readCallableType(tokens, start = 0, level = 0) {
@@ -262,9 +263,9 @@ function readCallableType(tokens, start = 0, level = 0) {
 }
 function callableOf(symbol){if(!symbol)return undefined;if(symbol.kind==='function')return symbol;if(symbol.rank)return undefined;return symbol.callable||(/^(?:func)\b/.test(symbol.type||'')?readCallableType(lexLine(symbol.type))?.callable:undefined);}
 
-function mapShape(symbol) {
-    if (!symbol?.rank && symbol?.type?.startsWith('lib.Map('))
-        return readCallableType(lexLine(symbol.type))?.map;
+function hashCollectionShape(symbol) {
+    if (!symbol?.rank && /^lib\.(Map|Set)\(/.test(symbol?.type || ''))
+        return readCallableType(lexLine(symbol.type))?.collection;
 }
 function readType(tokens, start) {
     const task = tokens[start]?.value === 'async';
@@ -564,4 +565,4 @@ function visibleUsings(model, line, character) {
     return model.usings.filter(u => scopeContains(model, u.scopeId, line, character) &&
         (u.scopeId === 0 || u.line < line || u.line === line && u.visibleAfter <= character));
 }
-module.exports = { TYPES, KEYWORDS, lexLine, codeContext, analyze, split, closing, visibleSymbols, visibleUsings, scopeContains, typeLabel, functionLabel, readCallableType, callableOf, mapShape, indentationColumns, blockPrefix, bracketDepth };
+module.exports = { TYPES, KEYWORDS, lexLine, codeContext, analyze, split, closing, visibleSymbols, visibleUsings, scopeContains, typeLabel, functionLabel, readCallableType, callableOf, hashCollectionShape, indentationColumns, blockPrefix, bracketDepth };

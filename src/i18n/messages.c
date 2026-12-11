@@ -1018,9 +1018,14 @@ char qyno_message_1013[64] = "Map method %s expects %d positional arguments";
 char qyno_message_1014[44] = "Map key was not found";
 char qyno_message_1015[41] = "Map storage is too large";
 char qyno_message_1016[125] = "Map entries are values and cannot be borrowed or modified through a nested expression";
-char qyno_message_1017[47] = "Map values do not support equality comparison";
+char qyno_message_1017[64] = "Values containing Map or Set do not support equality comparison";
 char qyno_message_1018[14] = "Map key";
 char qyno_message_1019[11] = "Map value";
+char qyno_message_1020[59] = "Expected lib.Set(element type)";
+char qyno_message_1021[103] = "Set elements must be str, char, bool, an integer, or an enum (got %s)";
+char qyno_message_1022[100] = "Use contains(value) to check a Set, or values() to read its elements";
+char qyno_message_1023[64] = "Set method %s expects %d positional arguments";
+char qyno_message_1024[14] = "Set element";
 static const Message messages[] = {
     {qyno_message_0000, "\tInput | ", "\t入力 | "},
     {qyno_message_0001, "(Default is input name.exe for Windows, no extension for Linux) \n", "                       （既定は Windows 向けなら 入力名.exe、Linux 向けなら拡張子なし）\n"},
@@ -2039,9 +2044,14 @@ static const Message messages[] = {
     {qyno_message_1014, "Map key was not found", "Map に指定したキーがありません"},
     {qyno_message_1015, "Map storage is too large", "Map の格納領域が大きすぎます"},
     {qyno_message_1016, "Map entries are values and cannot be borrowed or modified through a nested expression", "Map の要素は値として読み出します。要素への参照や、要素の一部への直接代入はできません"},
-    {qyno_message_1017, "Map values do not support equality comparison", "Map を含む値は等値比較できません"},
+    {qyno_message_1017, "Values containing Map or Set do not support equality comparison", "Map や Set を含む値は等値比較できません"},
     {qyno_message_1018, "Map key", "Map のキー"},
     {qyno_message_1019, "Map value", "Map の値"},
+    {qyno_message_1020, "Expected lib.Set(element type)", "lib.Set(要素型) の形で型を指定してください"},
+    {qyno_message_1021, "Set elements must be str, char, bool, an integer, or an enum (got %s)", "Set の要素型には str、char、bool、整数、enum を使用してください（指定は %s）"},
+    {qyno_message_1022, "Use contains(value) to check a Set, or values() to read its elements", "Set の要素の有無は contains(value)、要素の取得は values() を使用してください"},
+    {qyno_message_1023, "Set method %s expects %d positional arguments", "Set の %s には位置引数を %d 個指定してください"},
+    {qyno_message_1024, "Set element", "Set の要素"},
 };
 void messages_select(int japanese)
 {

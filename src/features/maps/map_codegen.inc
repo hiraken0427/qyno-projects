@@ -5,7 +5,7 @@ static int map_key_kind(Type key)
     return type_is_text(key) ? MAP_TEXT_KEY : type_is_wide(key) ? MAP_WIDE_KEY : MAP_SCALAR_KEY;
 }
 
-/* RAX is the Map's model object. Its private slot owns the table state. */
+/* RAX is the Map or Set model object. Its private slot owns the table state. */
 static void gen_map_slot(void)
 {
     x64_load(RAX, RAX, 24);
@@ -96,7 +96,7 @@ static void gen_map_copy_runtime(Model *model)
 
     rt_enter(model->print_label, 2);
     rt_save(1, RAX);
-    gen_write_const("Map(length=");
+    gen_write_const(model->map_value == TY_NONE ? "Set(length=" : "Map(length=");
     rt_load(RAX, 1);
     gen_map_length();
     x64_call(print_int_label);
@@ -145,7 +145,7 @@ static int map_snapshots(Var *root)
     return 0;
 }
 
-static void gen_map_remove(Node *node, Type key)
+static void gen_map_key_update(Node *node, Type key, int operation)
 {
     PlacePlan plan = place_capture(node->lhs);
     int saved = plan.count + 1;
@@ -162,18 +162,19 @@ static void gen_map_remove(Node *node, Type key)
     x64_load(RAX, RAX, 0);
     place_load(&plan, RDI, saved);
     x64_xor(RSI, RSI);
-    gen_map_call(MAP_REMOVE, key, snapshot);
+    gen_map_call(operation, key, snapshot);
     pop(RDX);
     x64_store(RDX, 0, RAX);
     x64_mov(RAX, RDI);
+    if (operation == MAP_INSERT) x64_xor_imm(RAX, 1);
     place_release(&plan);
 }
 
 static void gen_map_operation(Node *node)
 {
     Model *map = type_model(node->lhs->ty);
-    if (node->val == MAP_DELETE) {
-        gen_map_remove(node, map->map_key);
+    if (node->val == MAP_DELETE || node->val == MAP_APPEND) {
+        gen_map_key_update(node, map->map_key, node->val == MAP_APPEND ? MAP_INSERT : MAP_REMOVE);
         return;
     }
     gen_expr(node->lhs);

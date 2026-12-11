@@ -281,7 +281,7 @@
     "calls": {
       "patterns": [
         {
-          "match": "\\blib\\s*\\.\\s*Map(?=\\s*\\()",
+          "match": "\\blib\\s*\\.\\s*(?:Map|Set)(?=\\s*\\()",
           "name": "support.type.qyno"
         },
         {

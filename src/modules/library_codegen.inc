@@ -21,7 +21,7 @@ static void gen_library_builtin(Node *node)
         gen_expr(node->lhs);collection_context(node->tok);x64_call(library_size_label(ty));return;
     }
     if(node->val==BI_LIB_LENGTH){
-        if(type_is_array(ty)||type_is_text(ty)||type_is_map(ty)){
+        if(type_is_array(ty)||type_is_text(ty)||type_is_hash_collection(ty)){
             Node length=*node;length.kind=ND_LENGTH;length.lhs=node->lhs;gen_expr(&length);return;
         }
         gen_expr(node->lhs);gen_wide(W_DIGITS,TY_I64,ty,0,NULL);

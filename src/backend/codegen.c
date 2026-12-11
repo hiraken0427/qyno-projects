@@ -5705,7 +5705,7 @@ static void gen_expr_inner(Node *node)
         return;
     case ND_INDEX:
     case ND_LENGTH:
-        if (type_is_map(node->lhs->ty)) {
+        if (type_is_hash_collection(node->lhs->ty)) {
             gen_expr(node->lhs);
             gen_map_length();
             return;

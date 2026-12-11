@@ -1,4 +1,4 @@
-/* lib.Map specializations are nominal values with hidden runtime storage. */
+/* Map and Set specializations are nominal values with hidden runtime storage. */
 static int map_value_type(Type ty, const Model **path, int depth)
 {
     ty = array_base(ty);
@@ -15,24 +15,24 @@ static int map_value_type(Type ty, const Model **path, int depth)
     return 1;
 }
 
-static void check_map_type(Model *model)
+static void check_hash_collection_type(Model *model)
 {
     const Model *path[MAX_PLACE_DEPTH];
     Type key = model->map_key, value = model->map_value;
     if (!type_is_integer(key) && !type_is_text(key) && key != TY_BOOL && !type_is_enum(key))
-        error_tok(model->tok, QMSG_1011, type_name(key));
-    if (!map_value_type(value, path, 0))
+        error_tok(model->tok, value == TY_NONE ? QMSG_1021 : QMSG_1011, type_name(key));
+    if (value != TY_NONE && !map_value_type(value, path, 0))
         error_tok(model->tok, QMSG_1012, type_name(value));
     model->state = 2;
 }
 
-static int contains_map_value(Type ty, int depth)
+static int contains_hash_collection(Type ty, int depth)
 {
     ty = array_base(ty);
-    if (type_is_map(ty)) return 1;
+    if (type_is_hash_collection(ty)) return 1;
     if (!type_is_model(ty) || error_common_model(ty) || depth == MAX_PLACE_DEPTH) return 0;
     for (ModelField *field = type_model(ty)->fields; field; field = field->next)
-        if (contains_map_value(field->ty, depth + 1)) return 1;
+        if (contains_hash_collection(field->ty, depth + 1)) return 1;
     return 0;
 }
 
@@ -43,25 +43,29 @@ static Node *check_map_argument(Node *arg, Type ty, const char *description)
     return coerce(arg, ty, arg->tok, description);
 }
 
-static void check_map_method(Node *node)
+static void check_hash_collection_method(Node *node)
 {
     Model *map = type_model(node->lhs->ty);
-    int operation, count;
-    if (!strcmp(node->name, "get")) { operation = MAP_GET; count = 2; }
-    else if (!strcmp(node->name, "contains")) { operation = MAP_CONTAINS; count = 1; }
-    else if (!strcmp(node->name, "remove")) { operation = MAP_DELETE; count = 1; }
-    else if (!strcmp(node->name, "keys")) { operation = MAP_KEY_ARRAY; count = 0; }
+    int set = map->map_value == TY_NONE;
+    int operation;
+    if (!set && !strcmp(node->name, "get")) operation = MAP_GET;
+    else if (!strcmp(node->name, "contains")) operation = MAP_CONTAINS;
+    else if (!strcmp(node->name, "remove")) operation = MAP_DELETE;
+    else if (set && !strcmp(node->name, "append")) operation = MAP_APPEND;
+    else if (!strcmp(node->name, set ? "values" : "keys")) operation = MAP_KEY_ARRAY;
     else error_tok(node->tok, QMSG_0022, type_name(map->ty), node->name);
 
-    if (node->nargs != count) error_tok(node->tok, QMSG_1013, node->name, count);
+    int count = operation == MAP_GET ? 2 : operation == MAP_KEY_ARRAY ? 0 : 1;
+    if (node->nargs != count)
+        error_tok(node->tok, set ? QMSG_1023 : QMSG_1013, node->name, count);
     reject_named_arguments(node->rhs);
-    if (operation == MAP_DELETE) check_place(node->lhs);
+    if (operation == MAP_DELETE || operation == MAP_APPEND) check_place(node->lhs);
     if (count) {
         Node *key = node->rhs;
         node->cond = key->next;
         key->next = NULL;
         if (key->kind == ND_REFARG) error_tok(key->tok, QMSG_0283);
-        node->rhs = check_map_argument(key, map->map_key, QMSG_1018);
+        node->rhs = check_map_argument(key, map->map_key, set ? QMSG_1024 : QMSG_1018);
     }
     if (node->cond) {
         if (node->cond->kind == ND_REFARG) error_tok(node->cond->tok, QMSG_0283);

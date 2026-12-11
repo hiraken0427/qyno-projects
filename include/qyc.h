@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.31.2"
+#define QYC_VERSION "0.31.3"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -352,7 +352,7 @@ typedef enum {
     ND_FNUM,    /* 小数リテラル */
     ND_BOOL,    /* true / false */
     ND_STRLIT,  /* 文字列リテラル（式の中。str・str_len） */
-    ND_MAP_OP,  /* lhs: map, rhs: key, cond: fallback */
+    ND_MAP_OP,  /* lhs: Map or Set, rhs: key, cond: fallback */
     ND_SLICE,   /* lhs: array, rhs: start, cond: end, val: end comparison */
     ND_INDEX,   /* 添字読み出し（lhs は配列・str・char、rhs は添字） */
     ND_LENGTH,  /* lhs.length（配列の要素数、またはUnicodeスカラー値の数） */
@@ -578,7 +578,7 @@ struct Implementation {
 };
 struct Model {
     Model *next;
-    Type map_key, map_value; /* synthetic specialization of lib.Map */
+    Type map_key, map_value; /* Map or Set specialization; TY_NONE value type for Set */
     int is_private;
     Token *tok;
     char *name;
@@ -734,8 +734,8 @@ int type_is_model(Type ty);
 Model *type_model(Type ty);
 Type model_type(Model *model);
 Type map_type_syntax(Token *site, Type key, Type value);
-int type_is_map(Type ty);
-enum { MAP_INDEX, MAP_GET, MAP_CONTAINS, MAP_DELETE, MAP_KEY_ARRAY };
+int type_is_hash_collection(Type ty);
+enum { MAP_INDEX, MAP_GET, MAP_CONTAINS, MAP_DELETE, MAP_KEY_ARRAY, MAP_APPEND };
 int type_is_interface(Type ty);
 Interface *type_interface(Type ty);
 Type interface_type(Interface *contract);

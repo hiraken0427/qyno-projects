@@ -90,7 +90,7 @@ Type model_type(Model *model)
 {
     DynamicType e = {0}; e.model = model; return add_type(e);
 }
-int type_is_map(Type ty)
+int type_is_hash_collection(Type ty)
 {
     return type_is_model(ty) && type_model(ty)->map_key != TY_NONE;
 }
@@ -172,10 +172,12 @@ static void describe_type(Buffer *out, Type ty, const ArrayDim *dims, int *compl
     } else if (entry->map_key || (entry->model && entry->model->map_key)) {
         Type key = entry->model ? entry->model->map_key : entry->map_key;
         Type value = entry->model ? entry->model->map_value : entry->map_value;
-        add_type_text(out, "lib.Map(");
+        add_type_text(out, value == TY_NONE ? "lib.Set(" : "lib.Map(");
         describe_type(out, key, NULL, complete);
-        add_type_text(out, ", ");
-        describe_type(out, value, NULL, complete);
+        if (value != TY_NONE) {
+            add_type_text(out, ", ");
+            describe_type(out, value, NULL, complete);
+        }
         buf_add_u8(out, ')');
     } else if (entry->model) {
         add_nominal_type(out, entry->model->tok, entry->model->name);
