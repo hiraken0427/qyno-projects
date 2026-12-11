@@ -178,7 +178,7 @@ static FcState *fc_clone(FcState *s)
 }
 static int fc_file_type(Type ty)
 {
-    if(error_common_model(ty))return 0;
+    if (error_common_model(ty) || option_value_type(ty)) return 0;
     ModelField *f;
     if (type_is_array(ty)) return fc_file_type(array_base(ty));
     if (type_is_model(ty)) {
@@ -196,7 +196,7 @@ static int fc_direct(Node *n, int calls)
     for (; n; n = n->next) {
         InputField *field;
         for (field = n->fields; field; field = field->next) if (fc_direct(field->var, calls)) return 1;
-        if(n->kind==ND_INVOKE)return 1;
+        if (n->kind == ND_INVOKE || (n->kind == ND_OPTION_ACCESS && n->val == OPTION_VALUE)) return 1;
         if (fc_file_type(n->ty) || (n->var && fc_file_type(n->var->ty)) ||
             (n->kind == ND_BUILTIN && (n->val >= BI_FILE_OPEN||builtin_node_may_raise(n)))) return 1;
         if (calls && (n->kind == ND_CALL || n->kind == ND_CONSTRUCT) && fc_info(n->func)->relevant) return 1;
@@ -582,6 +582,11 @@ static FcMap *fc_eval(FcContext *ctx, FcState *s, Node *n)
         return m;
     }
     if (n->kind == ND_SLICE) return fc_array_slice(ctx, s, n);
+    if (n->kind == ND_OPTION_ACCESS) {
+        fc_eval(ctx, s, n->lhs); fc_eval(ctx, s, n->rhs);
+        if (n->val == OPTION_VALUE) fc_error(ctx, s, n, FC_RUNTIME_CODE(ERROR_RUNTIME_EMPTY_OPTION));
+        return fc_empty();
+    }
     if (n->kind == ND_MAP_OP) {
         fc_eval(ctx, s, n->lhs); fc_eval(ctx, s, n->rhs); fc_eval(ctx, s, n->cond);
         if (n->val == MAP_INDEX) fc_error(ctx, s, n, FC_RUNTIME_CODE(ERROR_RUNTIME_KEY_NOT_FOUND));
@@ -766,7 +771,7 @@ static FcFlow *fc_try(FcContext *ctx,FcState *s,Node *n)
                 for(p=arm->lhs;p;p=p->next){
                     long long domain=p->val>>ERROR_CODE_SHIFT, code=p->val&ERROR_CODE_MASK;
                     if(domain==ERROR_DOMAIN_IO && code<32)codes|=1u<<(unsigned)code;
-                    if(domain==ERROR_DOMAIN_RUNTIME && code>0 && code<=ERROR_RUNTIME_KEY_NOT_FOUND)
+                    if(domain==ERROR_DOMAIN_RUNTIME && code>0 && code<=ERROR_RUNTIME_EMPTY_OPTION)
                         codes|=FC_RUNTIME_CODE(code);
                 }
                 codes&=rest;if(!codes)continue;rest&=~codes;ctx->caught_codes=codes;

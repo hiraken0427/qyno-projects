@@ -38,7 +38,7 @@ static const BuiltinInfo builtins[BI_COUNT] = {
 #include "../features/random/random_api.def"
 #undef RANDOM_API
     { "lib", "size" }, { "lib", "length" },
-    { "lib", "sum" }, { "lib", "min" }, { "lib", "max" }, { "lib", "mean" },
+    { "lib", "sum" }, { "lib", "min" }, { "lib", "max" }, { "lib", "mean" }, { "lib", "some" },
     { "io.path", "join" }, { "io.path", "basename" },
     { "io.path", "dirname" }, { "io.path", "extension" },
     { "io.path", "stem" }, { "io.path", "is_absolute" },

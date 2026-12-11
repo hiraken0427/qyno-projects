@@ -4,7 +4,7 @@
 
 typedef struct {
     int is_task;
-    Type map_key, map_value;
+    Type map_key, map_value, option_value;
     Function *signature;
     EnumDef *enumeration;
     Model *model;
@@ -24,7 +24,7 @@ static Ast *type_program;
 
 int type_is_array(Type ty)
 {
-    return (int)ty >= TY_ARRAY && !types[(int)ty - TY_ARRAY].map_key && !types[(int)ty - TY_ARRAY].is_task && !types[(int)ty - TY_ARRAY].signature && types[(int)ty - TY_ARRAY].enumeration == NULL && types[(int)ty - TY_ARRAY].model == NULL && types[(int)ty - TY_ARRAY].contract == NULL && types[(int)ty - TY_ARRAY].path == NULL;
+    return (int)ty >= TY_ARRAY && !types[(int)ty - TY_ARRAY].map_key && !types[(int)ty - TY_ARRAY].option_value && !types[(int)ty - TY_ARRAY].is_task && !types[(int)ty - TY_ARRAY].signature && types[(int)ty - TY_ARRAY].enumeration == NULL && types[(int)ty - TY_ARRAY].model == NULL && types[(int)ty - TY_ARRAY].contract == NULL && types[(int)ty - TY_ARRAY].path == NULL;
 }
 
 Type array_type(Type element)
@@ -32,7 +32,7 @@ Type array_type(Type element)
     int i;
     DynamicType *grown;
     for (i = 0; i < count; i++) {
-        if (!types[i].map_key && !types[i].is_task && !types[i].signature && !types[i].enumeration && !types[i].model && !types[i].contract && !types[i].path && types[i].element == element) {
+        if (!types[i].map_key && !types[i].option_value && !types[i].is_task && !types[i].signature && !types[i].enumeration && !types[i].model && !types[i].contract && !types[i].path && types[i].element == element) {
             return (Type)(TY_ARRAY + i);
         }
     }
@@ -127,6 +127,42 @@ static Type resolved_map(Token *site, Type key, Type value)
     return m->ty;
 }
 
+Type option_value_type(Type ty)
+{
+    return type_is_model(ty) ? type_model(ty)->option_value : TY_NONE;
+}
+
+Type option_type_syntax(Token *site, Type value)
+{
+    DynamicType entry = {0};
+    entry.tok = site;
+    entry.option_value = value;
+    return add_type(entry);
+}
+
+Type option_type(Token *site, Type value)
+{
+    for (Model *m = type_program->models; m; m = m->next)
+        if (m->option_value == value) return m->ty;
+    Model *m = calloc(1, sizeof(*m));
+    ModelField *fields = calloc(2, sizeof(*fields));
+    if (!m || !fields) fatal(QMSG_0589);
+    m->tok = site;
+    m->name = ".option";
+    m->option_value = value;
+    m->field_count = 2;
+    m->fields = fields;
+    m->state = 2;
+    m->ty = model_type(m);
+    fields[0] = (ModelField){.next = &fields[1], .model = m, .tok = site,
+                            .name = ".present", .ty = TY_BOOL, .is_private = 1};
+    fields[1] = (ModelField){.model = m, .tok = site, .name = ".value",
+                            .ty = value, .index = 1, .is_private = 1};
+    m->next = type_program->models;
+    type_program->models = m;
+    return m->ty;
+}
+
 int type_is_interface(Type ty)
 {
     return (int)ty >= TY_ARRAY && types[(int)ty - TY_ARRAY].contract != NULL;
@@ -183,6 +219,10 @@ static void describe_type(Buffer *out, Type ty, const ArrayDim *dims, int *compl
             add_type_text(out, ", ");
             describe_type(out, value, NULL, complete);
         }
+        buf_add_u8(out, ')');
+    } else if (entry->option_value || (entry->model && entry->model->option_value)) {
+        add_type_text(out, "lib.Option(");
+        describe_type(out, entry->model ? entry->model->option_value : entry->option_value, NULL, complete);
         buf_add_u8(out, ')');
     } else if (entry->model) {
         add_nominal_type(out, entry->model->tok, entry->model->name);
@@ -257,6 +297,9 @@ Type resolve_type(Type ty)
         Type key = resolve_type(types[index].map_key);
         Type value = resolve_type(types[index].map_value);
         result = resolved_map(site, key, value);
+    } else if (types[index].option_value) {
+        Token *site = types[index].tok;
+        result = option_type(site, resolve_type(types[index].option_value));
     } else if (types[index].path) result = resolve_module_type(types[index].tok, types[index].path, types[index].scope);
     else if (types[index].enumeration || types[index].model || types[index].contract) return ty;
     else { element = resolve_type(types[index].element); result = types[index].is_task ? task_type(element) : array_type(element); }

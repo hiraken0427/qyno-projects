@@ -193,7 +193,7 @@ static int is_keyword(Token *t)
 }
 
 static Type parse_function_type(Token *at,Token **end);
-static Type parse_hash_type(Token *at);
+static Type parse_parameterized_type(Token *at);
 static void skip_type(void);
 static int parsing_signature;
 int legacy_task_types;
@@ -258,28 +258,28 @@ static Type standard_type_name(Token *t)
     return TY_NONE;
 }
 
-static int hash_type_head(Token *t)
+static int standard_parameterized_head(Token *t)
 {
     return equal(t, "lib") && equal(t->next, ".") &&
-        (equal(t->next->next, "Map") || equal(t->next->next, "Set")) &&
+        (equal(t->next->next, "Map") || equal(t->next->next, "Set") || equal(t->next->next, "Option")) &&
         equal(t->next->next->next, "(");
 }
 
-static Token *after_hash_type(Token *t)
+static Token *after_parameterized_type(Token *t)
 {
     int depth = 1;
-    int set = equal(t->next->next, "Set");
+    Token *name = t->next->next;
     for (t = t->next->next->next->next; t->kind != TK_EOF; t = t->next) {
         if (equal(t, "(")) depth++;
         if (equal(t, ")") && --depth == 0) return t->next;
     }
-    error_tok(t, set ? QMSG_1020 : QMSG_1010);
+    error_tok(t, equal(name, "Map") ? QMSG_1010 : equal(name, "Option") ? QMSG_1027 : QMSG_1020);
 }
 
 /* Primitive names are contextual, and a qualified path may start with one. */
 static Type type_keyword(Token *t)
 {
-    if (hash_type_head(t)) return parse_hash_type(t);
+    if (standard_parameterized_head(t)) return parse_parameterized_type(t);
     if (equal(t,"func")) return equal(t->next,"(") ? TY_NONE : parse_function_type(t,NULL);
     if (!equal(t->next, ".")) {
         Type type = standard_type_name(t);
@@ -311,9 +311,9 @@ static Type declaration_type(Token *start)
     Token *end = start;
     Type type;
     if (start->kind != TK_IDENT) return TY_NONE;
-    if (hash_type_head(start)) {
-        end = after_dimensions(after_hash_type(start));
-        return end->kind == TK_IDENT && !is_keyword(end) ? parse_hash_type(start) : TY_NONE;
+    if (standard_parameterized_head(start)) {
+        end = after_dimensions(after_parameterized_type(start));
+        return end->kind == TK_IDENT && !is_keyword(end) ? parse_parameterized_type(start) : TY_NONE;
     }
     if (equal(start, "func")) {
         if (equal(start->next, "(")) return TY_NONE;
@@ -329,17 +329,17 @@ static Type declaration_type(Token *start)
 
 static void skip_type(void)
 {
-    if (hash_type_head(tok)) { tok = after_hash_type(tok); return; }
+    if (standard_parameterized_head(tok)) { tok = after_parameterized_type(tok); return; }
     if(equal(tok,"func")){Token *end;parse_function_type(tok,&end);tok=end;return;}
     if (equal(tok, "unsigned")) tok = tok->next;
     tok = tok->next;
     while (equal(tok, ".") && tok->next->kind == TK_IDENT) tok = tok->next->next;
 }
 
-static Type hash_type_argument(int set)
+static Type type_argument(const char *message)
 {
     Type type = type_keyword(tok);
-    if (type == TY_NONE) error_tok(tok, set ? QMSG_1020 : QMSG_1010);
+    if (type == TY_NONE) error_tok(tok, message);
     skip_type();
     int rank = 0;
     while (consume("[")) {
@@ -350,22 +350,24 @@ static Type hash_type_argument(int set)
     return type;
 }
 
-static Type parse_hash_type(Token *at)
+static Type parse_parameterized_type(Token *at)
 {
     Token *saved = tok;
     Type key, value = TY_NONE;
-    int set = equal(at->next->next, "Set");
+    int option = equal(at->next->next, "Option");
+    int map = equal(at->next->next, "Map");
+    const char *message = option ? QMSG_1027 : map ? QMSG_1010 : QMSG_1020;
     tok = at->next->next->next->next;
     if (++parsing_signature > 32) error_tok(at, QMSG_0905);
-    key = hash_type_argument(set);
-    if (!set) {
+    key = type_argument(message);
+    if (map) {
         expect(",");
-        value = hash_type_argument(set);
+        value = type_argument(message);
     }
     expect(")");
     parsing_signature--;
     tok = saved;
-    return map_type_syntax(at, key, value);
+    return option ? option_type_syntax(at, key) : map_type_syntax(at, key, value);
 }
 
 static ArrayDim *read_dimensions(void)
@@ -897,7 +899,6 @@ static Node *postfix(void)
     Node *node = primary();
     Token *op;
     Token *field;
-    int variable_member = 0;
 
     for (;;) {
         op = tok;
@@ -906,7 +907,6 @@ static Node *postfix(void)
         } else if (consume("[")) {
             node = subscript(node, op);
             expect("]");
-            variable_member = 0;
         } else if (consume(".")) {
             field = tok;
             if (field->kind == TK_IDENT && equal(field->next, "(")) {
@@ -920,20 +920,11 @@ static Node *postfix(void)
                 method->rhs = method->lhs;
                 method->lhs = receiver;
                 node = method;
-                variable_member = 0;
             } else if (consume("length")) {
                 node = new_unary(ND_LENGTH, node, field);
-                variable_member = 0;
-            } else if (equal(field, "value") || equal(field, "addr")) {
-                if (node->kind != ND_VAR || variable_member) {
-                    error_tok(field, QMSG_0072);
-                }
-                tok = tok->next;
-                if (equal(field, "addr")) {
-                    node = new_unary(ND_ADDR, node, field);
-                }
-                if (equal(field, "value")) node->explicit_value = 1;
-                variable_member = 1;
+            } else if (consume("addr")) {
+                if (node->kind != ND_VAR) error_tok(field, QMSG_0072);
+                node = new_unary(ND_ADDR, node, field);
             } else {
                 Node *access;
                 if (field->kind != TK_IDENT || is_keyword(field)) error_tok(field, QMSG_0430);
@@ -941,7 +932,7 @@ static Node *postfix(void)
                 access->name = calloc((size_t)field->len + 1, 1);
                 if (!access->name) fatal(QMSG_0431);
                 memcpy(access->name, field->loc, (size_t)field->len);
-                tok = tok->next; node = access; variable_member = 0;
+                tok = tok->next; node = access;
             }
         } else {
             return node;
@@ -2061,6 +2052,7 @@ static Node *stmt(void)
         Token *name = tok;
         tok = tok->next->next->next;
         node = update(name);
+        node->explicit_value = 1;
         expect_kind(TK_NEWLINE, QMSG_0668);
         return node;
     }

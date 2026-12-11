@@ -20,7 +20,8 @@ static Value constant_model(Node *node)
     if (contains_initializer(node->ty)) const_error(node, QMSG_0232);
     ModelField *f; Node *item, **values; Node head = {0}, *tail = &head;
     Value v = {0};
-    v.ty = node->ty; v.len = m->field_count;
+    v.ty = node->ty;
+    v.len = m->option_value && node->kind != ND_MODEL_NEW && !node->lhs ? 0 : m->field_count;
     if (node->constant_value) { v.items = node->lhs; return v; }
     if (node->kind == ND_MODEL_NEW) {
         Node initial = {0};
@@ -32,6 +33,7 @@ static Value constant_model(Node *node)
         m->constant_default = value_node(v, node->tok);
         return v;
     }
+    if (m->option_value && !node->lhs) return v;
     if ((const_model_budget -= m->field_count) < 0)
         const_error(node, QMSG_0134);
     values = calloc((size_t)m->field_count + 1, sizeof(*values));

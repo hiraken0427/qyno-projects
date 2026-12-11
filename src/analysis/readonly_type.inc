@@ -8,6 +8,7 @@ static int contains_file(Type ty)
     if (ty == TY_FILE) return 1;
     if (!type_is_model(ty)) return 0;
     m = type_model(ty);
+    if (m->option_value) return 0;
     if (m->file_state) return m->file_state != 2;
     m->file_state = 1;
     for (f = m->fields; f; f = f->next)

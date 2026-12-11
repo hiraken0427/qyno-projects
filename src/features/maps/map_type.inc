@@ -60,7 +60,7 @@ static void check_hash_collection_method(Node *node)
     Model *map = type_model(node->lhs->ty);
     int set = map->map_value == TY_NONE;
     int operation;
-    if (!set && !strcmp(node->name, "get")) operation = MAP_GET;
+    if (!set && !strcmp(node->name, "get")) operation = node->nargs == 1 ? MAP_GET_OPTION : MAP_GET;
     else if (!strcmp(node->name, "contains")) operation = MAP_CONTAINS;
     else if (!strcmp(node->name, "remove")) operation = MAP_DELETE;
     else if (set && !strcmp(node->name, "append")) operation = MAP_APPEND;
@@ -85,6 +85,7 @@ static void check_hash_collection_method(Node *node)
     }
     node->kind = ND_MAP_OP;
     node->val = operation;
-    node->ty = operation == MAP_GET ? map->map_value :
+    node->ty = operation == MAP_GET_OPTION ? checked_option_type(node->tok, map->map_value) :
+               operation == MAP_GET ? map->map_value :
                operation == MAP_KEY_ARRAY ? array_type(map->map_key) : TY_BOOL;
 }

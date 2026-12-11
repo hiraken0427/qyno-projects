@@ -287,7 +287,7 @@ Ast *load_program(const char *path, const char **roots, int root_count)
         "\tio_out_of_range\n\tio_system_error\n\tio_not_directory\n\tio_directory_not_empty\n\tio_invalid_data\n"
         "\ttask_cancelled=65537\n\ttask_timed_out\n\ttask_group_failed\n\ttask_invalid_state\n"
         "\tindex_out_of_range=131073\n\truntime_failure\n\tdivision_by_zero\n\tconversion_failed\n"
-        "\tinvalid_input\n\tend_of_input\n\tempty_collection\n\tnon_finite_value\n\tarithmetic_overflow\n\tkey_not_found\n"
+        "\tinvalid_input\n\tend_of_input\n\tempty_collection\n\tnon_finite_value\n\tarithmetic_overflow\n\tkey_not_found\n\tempty_option\n"
         "model Error;\n\tErrorCode code\n\tstr message\n\tstr source\n\tint line\n\tint column\n\tstr domain\n\tError errors[]\n" QYNO_COLLECTIONS_SOURCE);
     standard_source("task",
         "enum State;\n\tpending\n\trunning\n\twaiting\n\tcancelling\n\tcompleted\n\tfailed\n\tcancelled\n"
@@ -822,7 +822,7 @@ void resolve_module_name(Node *node)
             if (base_symbol.kind == SYM_CONSTANT) { has_constant = 1; break; }
         }
         if (has_constant && last && (node->kind == ND_CALL ||
-            (strcmp(last + 1, "length") && strcmp(last + 1, "addr") && strcmp(last + 1, "value")))) {
+            (strcmp(last + 1, "length") && strcmp(last + 1, "addr")))) {
             Node *base = allocate(sizeof(*base)); Token *member = node->tok;
             size_t component = 0; char *p;
             for (p = name; p <= last; p++) if (*p == '.') component++;

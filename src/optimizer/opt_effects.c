@@ -83,6 +83,8 @@ unsigned optimizer_local_effects(const Node *n)
         return function_effects(type_model(n->ty)->default_builder);
     case ND_MODEL_INIT: case ND_MODEL_SEED:
         return OPT_ALLOCATE | OPT_TRAP | optimizer_copy_effects(n->ty);
+    case ND_OPTION_ACCESS:
+        return OPT_READ | optimizer_copy_effects(n->ty) | (n->val == OPTION_VALUE ? OPT_RAISE : 0);
     case ND_MAP_OP:
         return OPT_READ | OPT_RAISE | OPT_TRAP | OPT_ALLOCATE | OPT_CONTEXT |
             (n->val == MAP_DELETE || n->val == MAP_APPEND ? OPT_WRITE : 0);

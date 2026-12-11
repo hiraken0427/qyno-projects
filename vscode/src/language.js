@@ -1,6 +1,6 @@
 'use strict';
 const { STANDARD, KEYWORD_COMPLETIONS, properties, TEXT_METHODS } = require('./catalog');
-const { TYPES, codeContext, visibleSymbols, visibleUsings, functionLabel, typeLabel, scopeContains, lexLine, closing, split, callableOf, hashCollectionShape } = require('./analysis');
+const { TYPES, codeContext, visibleSymbols, visibleUsings, functionLabel, typeLabel, scopeContains, lexLine, closing, split, callableOf, hashCollectionShape, optionShape } = require('./analysis');
 const { initializationContext } = require('./initialization');
 
 function canonicalRandomOperation(name) {
@@ -123,7 +123,7 @@ function environment(project, line, character, headerEnvironments = new Map()) {
         const initializerEnv = symbol.headerInitializer ? headerEnvironment(symbol.line) : env;
         const subscript = /^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*\s*\[/.test(initializer);
         const possibleSetOperation = /\b(?:or|and|xor)\b|-/.test(initializer);
-        if(!subscript && !possibleSetOperation && !initializer.startsWith('[') && !/\.(?:contains|starts_with|ends_with|find|trim|split|replace)\s*\(|^\s*(?:await\s+)?[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*\s*\(|^\s*await\b|^\s*[A-Za-z_]\w*(?:\[[^\]]+\])*\s*$/.test(initializer))continue;
+        if(!subscript && !possibleSetOperation && !initializer.startsWith('[') && !/\.(?:value|has_value)\s*$|\.(?:contains|starts_with|ends_with|find|trim|split|replace)\s*\(|^\s*(?:await\s+)?[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*\s*\(|^\s*await\b|^\s*[A-Za-z_]\w*(?:\[[^\]]+\])*\s*$/.test(initializer))continue;
         const inferred=receiverSymbol(initializerEnv,symbol.initializerText,false,subscript || possibleSetOperation);
         if(inferred?.kind==='function' && /^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*$/.test(initializer)){names.set(name,{...symbol,type:'func '+functionLabel({...inferred,name:'',moduleVisibility:undefined,declaringModelId:undefined}),rank:0,callable:inferred});continue;}
         if(inferred?.type && inferred.type!=='auto')names.set(name,{...symbol,type:inferred.type,rank:inferred.rank||0,callable:inferred.callable,taskArray:inferred.taskArray,resultRank:inferred.resultRank});
@@ -276,8 +276,9 @@ function hashCollectionMembers(symbol) {
         {...key,name:value ? 'keys' : 'values',rank:1,typeRank:1,params:[],documentation:'登録順の配列を返す。'},
     ];
     if (value)
-        methods.unshift({...value,name:'get',params:[parameter,{...value,name:'fallback'}],
-            documentation:'キーが未登録なら第2引数を返す。'});
+        methods.unshift({...optionSymbol(value),name:'get',params:[parameter],
+            mapFallback:{...value,name:'get',kind:'function',builtin:true,params:[parameter,{...value,name:'fallback'}]},
+            documentation:'キーが未登録なら空のOptionを返す。第2引数を指定した場合は、未登録時にその値を返す。'});
     if (!symbol.readonly && !symbol.temporary) {
         if (!value)
             methods.push({name:'append',type:'bool',rank:0,params:[parameter],documentation:'要素を新規登録できた場合にtrueを返す。'});
@@ -285,6 +286,21 @@ function hashCollectionMembers(symbol) {
     }
     return [properties.length, ...methods.map(method => ({...method,kind:'function',builtin:true}))];
 }
+function optionSymbol(payload) {
+    return {kind:'variable',type:'lib.Option(' + payload.type + '[]'.repeat(payload.rank || 0) + ')',rank:0};
+}
+
+function optionMembers(symbol) {
+    const payload = optionShape(symbol);
+    if (!payload) return undefined;
+    return [
+        {name:'has_value',type:'bool',kind:'field',readonly:true,builtin:true,documentation:'値が入っていればtrueを返す。'},
+        {...payload,name:'value',kind:'field',readonly:true,temporary:true,builtin:true,documentation:'入っている値を返す。空の場合はempty_optionが発生する。'},
+        {...payload,name:'value_or',kind:'function',temporary:true,builtin:true,params:[{...payload,name:'fallback'}],
+            documentation:'空の場合は引数を返す。引数は常に評価する。'},
+    ];
+}
+
 const setOperators = new Set(['or', 'and', 'xor', '-']);
 
 // All operands must have the same Set type, so splitting at the top-level
@@ -336,6 +352,8 @@ function receiverSymbol(env, text, includePrivate = false, requireStart = false)
     const memberOf = (symbol,name) => {
         if(symbol.kind==='enum')return symbol.members.find(m=>m.name===name);
         if(symbol.kind==='namespace')return env.resolve(symbol.path+'.'+name);
+        const optional = optionMembers(symbol);
+        if (optional && name !== 'addr') return optional.find(item => item.name === name);
         const collection = hashCollectionMembers(symbol);
         if(collection && name !== 'addr' && name !== 'value') return collection.find(item => item.name === name);
         if(symbol.type==='task.Group')return name==='cancel'?properties.cancel:undefined;
@@ -405,7 +423,17 @@ function receiverSymbol(env, text, includePrivate = false, requireStart = false)
             }else if(token.value==='('){
                 const end=closing(tokens,i);if(end<0 || !['function','model','enum'].includes(symbol.kind)&&!callableOf(symbol))break;
                 if(symbol.kind!=='function'&&callableOf(symbol))symbol={...callableOf(symbol),name:symbol.name};
-                if (symbol.tableColumn) {
+                if (symbol.mapFallback) {
+                    const args = split(tokens.slice(i + 1, end));
+                    symbol = valueOf(args.length === 2 ? symbol.mapFallback : symbol);
+                } else if (symbol.optionConstructor) {
+                    const args = split(tokens.slice(i + 1, end));
+                    const part = args[0];
+                    const literal = args.length === 1 && literalType(part);
+                    const payload = literal ? {type:literal} : args.length === 1 && part.length &&
+                        receiverSymbol(env, text.slice(part[0].start, part.at(-1).end), includePrivate, true);
+                    symbol = payload?.type && payload.type !== 'auto' ? optionSymbol(payload) : valueOf(symbol);
+                } else if (symbol.tableColumn) {
                     const args = split(tokens.slice(i + 1, end));
                     const type = args.find(part => part[0]?.value === 'type' && part[1]?.value === '=')?.slice(2)
                         .map(token => token.value).join(' ');
@@ -446,6 +474,11 @@ function receiverMembers(project, env, text) {
     if (!symbol || !['variable', 'constant', 'parameter', 'field'].includes(symbol.kind)) return [];
     if(symbol.type==='task.Group')return [properties.cancel];
     if(symbol.type?.startsWith('async ') && !symbol.taskArray)return [properties.cancel,{name:'done',type:'bool',kind:'field',rank:0,readonly:true},{name:'state',type:'task.State',kind:'field',rank:0,readonly:true}];
+    const optional = optionMembers(symbol);
+    if (optional) {
+        if (!symbol.readonly && /^[A-Za-z_]\w*\.$/.test(text.trim())) return [properties.addr, ...optional];
+        return optional;
+    }
     const rank = symbol.rank || 0, result = [];
     const contract = env.modelType(symbol)?.kind === 'interface';
     if (!contract && /^[A-Za-z_]\w*\.$/.test(text.trim())) {
@@ -593,7 +626,7 @@ function complete(project, line, character) {
         for (const keyword of KEYWORD_COMPLETIONS) {
             const type = TYPES.has(keyword);
             if (env.names.has(keyword) && !(type && typePosition)) continue;
-            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.31.4',
+            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.31.5',
                 insertText:type && typePosition && !/^(?:\s|\[)/.test(after) ? keyword+' ' : keyword,
                 ...(type && typePosition ? {sortText:'00'+keyword,preselect:keyword===word} : {})});
         }
@@ -698,6 +731,11 @@ function signature(project, line, character, call = callAt(project.model, line, 
     if(symbol?.kind!=='function'&&callableOf(symbol))symbol={...callableOf(symbol),expression:symbol.expression,name:symbol.name};
     if(symbol?.kind==='enum')return {symbol,label:call.path+(symbol.path==='lib.ErrorCode'?'(value: io.ErrorCode / task.ErrorCode / lib.ErrorCode)':'(value: integer / str / '+symbol.name+')'),activeParameter:0};
     if(symbol?.path==='io.print')return {symbol,label:functionLabel(symbol,call.path),activeParameter:call.argName==='sep'?1:call.argName==='end'?2:0};
+    if (symbol?.mapFallback) {
+        const signatures = [symbol, symbol.mapFallback].map(form => ({symbol:form,label:functionLabel(form,call.path)}));
+        const activeSignature = Number(call.argument > 0);
+        return {...signatures[activeSignature],signatures,activeSignature,activeParameter:activeSignature};
+    }
     if (symbol?.inputForms) {
         const signatures = symbol.inputForms.map(form => ({
             symbol:{...symbol, ...form},

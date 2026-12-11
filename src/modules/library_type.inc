@@ -1,7 +1,7 @@
 static int library_size_type(Type ty,Type *seen,int depth)
 {
     ModelField *f;int i;
-    if(type_is_hash_collection(ty))return 0;
+    if(type_is_hash_collection(ty)||option_value_type(ty))return 0;
     if(value_bit_width(ty)>=0||type_is_text(ty))return 1;
     for(i=0;i<depth;i++)if(seen[i]==ty)return 1;
     if(depth==MAX_PLACE_DEPTH)return 0;
@@ -23,6 +23,7 @@ static void check_library_builtin(Node *node)
         if(arg->kind==ND_REFARG)error_tok(arg->tok,QMSG_0283);
         check_expr(arg);
     }
+    if (b == BI_LIB_SOME) { check_option_some(node); return; }
     if(b==BI_LIB_SIZE){
         if(!library_size_type(node->lhs->ty,seen,0))error_tok(node->tok,QMSG_0289,type_name(node->lhs->ty));
         node->ty=TY_I64;

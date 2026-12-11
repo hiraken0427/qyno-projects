@@ -153,21 +153,6 @@ static void gen_set_operation(Node *node)
     x64_store(RCX, 0, RDX);
 }
 
-static void gen_map_value_copy(Type value, Token *site)
-{
-    if (type_is_model(value)) {
-        collection_context(site);
-        x64_call(type_model(value)->copy_label);
-        gen_copy_check(value);
-    } else if (type_is_array(value)) {
-        collection_context(site);
-        collection_shape(value, NULL, RDI);
-        x64_xor(RSI, RSI);
-        x64_call(array_runtime_label(value, AR_COPY));
-        gen_copy_check(value);
-    }
-}
-
 static void gen_map_require_key(Token *site)
 {
     int found = rt_label("map.key.found");
@@ -248,7 +233,8 @@ static void gen_map_operation(Node *node)
     x64_load(RAX, RAX, 0);
     x64_load(RDI, RSP, 8);
     gen_map_lookup(node->tok, map->map_key, node->val == MAP_INDEX);
-    if (node->val == MAP_CONTAINS) x64_mov(RAX, RDI);
+    if (node->val == MAP_GET_OPTION) gen_option_lookup_result(type_model(node->ty), node->tok);
+    else if (node->val == MAP_CONTAINS) x64_mov(RAX, RDI);
     else {
         x64_mov(RAX, RSI);
         if (node->val == MAP_GET) {
@@ -258,7 +244,7 @@ static void gen_map_operation(Node *node)
             x64_load(RAX, RSP, 0);
             x64_bind(found);
         }
-        gen_map_value_copy(map->map_value, node->tok);
+        gen_aggregate_copy(map->map_value, node->tok);
     }
     x64_add_imm(RSP, 24);
     depth -= 3;
@@ -287,7 +273,7 @@ static void gen_map_store(Node *node)
         node->init->val = plan.base - old * 8;
         gen_expr(node->cond);
     }
-    gen_map_value_copy(map->map_value, node->tok);
+    gen_aggregate_copy(map->map_value, node->tok);
     place_save(&plan, value, RAX);
     collection_context(node->tok);
     place_read(&plan);

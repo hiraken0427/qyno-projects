@@ -11,6 +11,10 @@ static void gen_model_allocate(Model *m)
     if (m->field_count) {
         push(); x64_mov_imm(RDI, m->field_count * 8); x64_call(alloc_label);
         x64_mov(RDX, RAX); pop(RAX); x64_store(RAX, 24, RDX);
+        if (m->option_value) {
+            x64_store_imm(RDX, 0, 0);
+            x64_store_imm(RDX, 8, 0);
+        }
     }
 }
 static void gen_model_init(Node *node)
@@ -74,29 +78,24 @@ static void gen_model_runtime(void)
         int printed = 0;
         int from_value = rt_label("model.copy.value");
         int unequal = rt_label("model.unequal");
+        int equal = m->option_value ? rt_label("option.equal") : -1;
         depth = 0;
         if (m->map_key) { gen_map_copy_runtime(m); continue; }
         rt_enter(m->copy_label, 4); rt_save(1, RAX);
         x64_test(RAX, RAX); x64_jcc(CC_NZ, from_value);
         collection_runtime_fail(QMSG_0703);
         x64_bind(from_value);
-        if(error_common_model(m->ty)){
-            /* Common errors are immutable values; sharing their tree avoids
-             * recursively copying diagnostic history on every transfer. */
-            rt_load(RAX,1);rt_leave();
-        }else{
-        if(error_common_model(m->ty)){
-            /* Common error trees are immutable, including through copies. */
-            rt_load(RAX,1);rt_leave();
-        }else{
-        gen_model_allocate(m); rt_save(2, RAX);
-        for (f = m->fields; f; f = f->next) {
-            rt_load(RAX, 1); x64_load(RAX, RAX, 24); x64_load(RAX, RAX, f->index * 8);
-            model_copy_field(f);
-            rt_load(RDX, 2); x64_load(RDX, RDX, 24); x64_store(RDX, f->index * 8, RAX);
-        }
-        rt_load(RAX, 2); rt_leave();
-        }
+        if (error_common_model(m->ty) || m->option_value) {
+            /* These values own immutable storage. Option access copies its payload. */
+            rt_load(RAX, 1); rt_leave();
+        } else {
+            gen_model_allocate(m); rt_save(2, RAX);
+            for (f = m->fields; f; f = f->next) {
+                rt_load(RAX, 1); x64_load(RAX, RAX, 24); x64_load(RAX, RAX, f->index * 8);
+                model_copy_field(f);
+                rt_load(RDX, 2); x64_load(RDX, RDX, 24); x64_store(RDX, f->index * 8, RAX);
+            }
+            rt_load(RAX, 2); rt_leave();
         }
         rt_enter(m->equal_label, 4); rt_save(1, RAX); rt_save(2, RDI);
         for (f = m->fields; f; f = f->next) {
@@ -114,15 +113,30 @@ static void gen_model_runtime(void)
                 } else { x64_movq_to_xmm(0, RAX); x64_movq_to_xmm(1, RDI); }
                 x64_ucomisd(0, 1); x64_jcc(CC_P, unequal); x64_jcc(CC_NZ, unequal);
             } else { x64_cmp(RAX, RDI); x64_jcc(CC_NZ, unequal); }
+            if (m->option_value && f == m->fields) {
+                x64_test(RAX, RAX); x64_jcc(CC_Z, equal);
+            }
         }
+        if (m->option_value) x64_bind(equal);
         x64_mov_imm(RAX, 1); rt_leave();
         x64_bind(unequal); x64_xor(RAX, RAX); rt_leave();
         rt_enter(m->print_label, 4); rt_save(1, RAX);
-        gen_write_const(m->name); gen_write_const("{");
-        for (f = m->fields; f; f = f->next) {
-            if (f->is_private) continue;
-            if (printed++) gen_write_const(", ");
-            gen_write_const(f->name); gen_write_const("=");
+        if (m->option_value) {
+            int present = rt_label("option.print.present");
+            x64_load(RAX, RAX, 24); x64_load(RAX, RAX, 0);
+            x64_test(RAX, RAX); x64_jcc(CC_NZ, present);
+            gen_write_const("none"); rt_leave();
+            x64_bind(present);
+            gen_write_const("some(");
+        } else {
+            gen_write_const(m->name); gen_write_const("{");
+        }
+        for (f = m->option_value ? m->fields->next : m->fields; f; f = f->next) {
+            if (!m->option_value) {
+                if (f->is_private) continue;
+                if (printed++) gen_write_const(", ");
+                gen_write_const(f->name); gen_write_const("=");
+            }
             rt_load(RAX, 1); x64_load(RAX, RAX, 24); x64_load(RAX, RAX, f->index * 8);
             if(type_is_enum(f->ty)){x64_call(type_enum(f->ty)->name_label);x64_call(print_str_label);}
             else if (type_is_model(f->ty)) x64_call(type_model(f->ty)->print_label);
@@ -137,7 +151,7 @@ static void gen_model_runtime(void)
                 x64_call(f->ty == TY_BOOL ? print_bool_label : f->ty == TY_FLOAT ? print_float_label : f->ty == TY_DOUBLE ? print_double_label : integer_unsigned(f->ty) ? print_uint_label : print_int_label);
             }
         }
-        gen_write_const("}"); rt_leave();
+        gen_write_const(m->option_value ? ")" : "}"); rt_leave();
     }
     emitting_function = NULL;
 }

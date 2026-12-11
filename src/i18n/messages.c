@@ -1028,6 +1028,10 @@ char qyno_message_1023[64] = "Set method %s expects %d positional arguments";
 char qyno_message_1024[14] = "Set element";
 char qyno_message_1025[112] = "Set operands must have the same element type (got %s and %s)";
 char qyno_message_1026[64] = "Compare Sets using == or !=";
+char qyno_message_1027[62] = "Expected lib.Option(value type)";
+char qyno_message_1028[48] = "Option cannot store values of type %s";
+char qyno_message_1029[38] = "Option has no value";
+char qyno_message_1030[14] = "Option value";
 static const Message messages[] = {
     {qyno_message_0000, "\tInput | ", "\t入力 | "},
     {qyno_message_0001, "(Default is input name.exe for Windows, no extension for Linux) \n", "                       （既定は Windows 向けなら 入力名.exe、Linux 向けなら拡張子なし）\n"},
@@ -2056,6 +2060,10 @@ static const Message messages[] = {
     {qyno_message_1024, "Set element", "Set の要素"},
     {qyno_message_1025, "Set operands must have the same element type (got %s and %s)", "集合演算・比較の両辺には同じ要素型の Set を指定してください（指定は %s と %s）"},
     {qyno_message_1026, "Compare Sets using == or !=", "Set の比較には == または != を使用してください"},
+    {qyno_message_1027, "Expected lib.Option(value type)", "lib.Option(値の型) の形で型を指定してください"},
+    {qyno_message_1028, "Option cannot store values of type %s", "Option に %s 型の値は格納できません"},
+    {qyno_message_1029, "Option has no value", "Option に値が入っていません"},
+    {qyno_message_1030, "Option value", "Option の値"},
 };
 void messages_select(int japanese)
 {

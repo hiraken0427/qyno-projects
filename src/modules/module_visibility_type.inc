@@ -11,6 +11,10 @@ static void check_export_type(Type ty,Token *site)
         if (value != TY_NONE) check_export_type(value, site);
         return;
     }
+    if (option_value_type(base)) {
+        check_export_type(option_value_type(base), site);
+        return;
+    }
     if(type_is_enum(base))hidden=type_enum(base)->is_private;
     else if(type_is_model(base))hidden=type_model(base)->is_private;
     else if(type_is_interface(base))hidden=type_interface(base)->is_private;

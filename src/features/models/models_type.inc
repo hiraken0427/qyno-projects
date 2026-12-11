@@ -55,6 +55,10 @@ static void check_model_init(Node *node, Type expected)
     m = type_model(expected);
     if (m->state == 0) check_model_definition(m);
     if (m->initializer) { check_construction(node, m); return; }
+    if (m->option_value && !node->lhs) {
+        node->ty = expected;
+        return;
+    }
     for (item = node->lhs; item; item = item->next) {
         Node *before;
         f = find_model_field(m, item->name);
@@ -109,6 +113,7 @@ static void check_model_method(Node *node)
     }
     allow_void = 0; check_interface_receiver(node->lhs); allow_void = allow;
     if (type_is_hash_collection(node->lhs->ty)) { check_hash_collection_method(node); return; }
+    if (option_value_type(node->lhs->ty)) { check_option_method(node); return; }
     if(check_random_method(node)||check_table_method(node))return;
     reject_named_arguments(node->rhs);
     if(type_is_array(node->lhs->ty)){
@@ -175,6 +180,7 @@ static int model_constant_default(Node *n)
             if (!model_constant_default(item->lhs) || !model_constant_default(item->rhs)) return 0;
         return 1;
     }
+    if (n->kind == ND_OPTION_ACCESS) return model_constant_default(n->lhs) && (!n->rhs || model_constant_default(n->rhs));
     if (n->kind == ND_INDEX || n->kind == ND_ADD || n->kind == ND_SUB || n->kind == ND_MUL ||
         n->kind == ND_DIV || n->kind == ND_MOD || n->kind == ND_POW || n->kind == ND_AND || n->kind == ND_OR ||
         n->kind == ND_XOR || n->kind == ND_SET_OP || n->kind == ND_BIT_AND || n->kind == ND_BIT_OR || n->kind == ND_BIT_XOR || n->kind == ND_SHL || n->kind == ND_SHR)

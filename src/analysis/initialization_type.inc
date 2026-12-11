@@ -17,6 +17,7 @@ static int contains_initializer(Type ty)
     if(error_common_model(ty))return 0;
     if (!type_is_model(ty)) return 0;
     m = type_model(ty);
+    if (m->option_value) return 0;
     if (m->init_state) return m->init_state != 2;
     m->init_state = 1;
     if (m->initializer) { m->init_state = 3; return 1; }
@@ -34,6 +35,7 @@ static int defaultable(Type ty, ArrayDim *dims)
     if (type_is_task(ty)) return 0;
     if (!type_is_model(ty)) return 1;
     m = type_model(ty);
+    if (m->option_value) return 1;
     if (m->initializer) {
         for (p = m->initializer->params->next; p; p = p->next) if (!p->default_arg) return 0;
         return 1;
@@ -98,20 +100,21 @@ static void builder_offsets(Function *fn)
     Var *p; int i = 0;
     for (p = fn->params; p; p = p->next, i++) p->offset = -(16 + 8 * (fn->param_count - 1 - i));
 }
+static void prepare_model_builder(Ast *ast, Model *m)
+{
+    Var *p, **end; int index = 1;
+    m->builder = new_builder(ast, m, ".build"); m->default_builder = new_builder(ast, m, ".default");
+    end = &m->builder->params->next;
+    for (p = m->initializer ? m->initializer->params->next : NULL; p; p = p->next) {
+        Var *copy = calloc(1, sizeof(*copy)); if (!copy) fatal(QMSG_0717);
+        *copy = *p; copy->next = copy->vnext = NULL; copy->parameter_index = index++;
+        *end = copy; end = &copy->next; m->builder->param_count++;
+    }
+    builder_offsets(m->builder); builder_offsets(m->default_builder);
+}
 static void prepare_builders(Ast *ast)
 {
-    Model *m;
-    for (m = ast->models; m; m = m->next) {
-        Var *p, **end; int index = 1;
-        m->builder = new_builder(ast, m, ".build"); m->default_builder = new_builder(ast, m, ".default");
-        end = &m->builder->params->next;
-        for (p = m->initializer ? m->initializer->params->next : NULL; p; p = p->next) {
-            Var *copy = calloc(1, sizeof(*copy)); if (!copy) fatal(QMSG_0717);
-            *copy = *p; copy->next = copy->vnext = NULL; copy->parameter_index = index++;
-            *end = copy; end = &copy->next; m->builder->param_count++;
-        }
-        builder_offsets(m->builder); builder_offsets(m->default_builder);
-    }
+    for (Model *m = ast->models; m; m = m->next) prepare_model_builder(ast, m);
 }
 static void check_initializer_defaults(Model *m)
 {
@@ -161,6 +164,7 @@ static void check_construction(Node *node, Model *m)
 static Node *model_seed(Model *m)
 {
     ModelField *f; Node *n = init_node(ND_MODEL_SEED, m->ty, m->tok), **end = &n->lhs;
+    if (m->option_value) return n;
     for (f = m->fields; f; f = f->next) {
         Node *item = init_node(ND_FIELD, TY_NONE, f->tok); item->field = f;
         if (f->pending) item->lhs = init_node(ND_NUM, f->ty, f->tok);
@@ -173,42 +177,44 @@ static Node *model_seed(Model *m)
     }
     return n;
 }
+static void finish_model_builder(Model *m)
+{
+    if (m->builder->body) return;
+    Function *fn = m->builder; Var *p, *object = calloc(1, sizeof(*object));
+    Node *decl, *ret, *body_call = NULL;
+    if (!object) fatal(QMSG_0715);
+    object->name = ""; object->tok = m->tok; object->ty = m->ty; object->offset = 8;
+    fn->locals = object; fn->stack_size = 16;
+    m->default_value = model_seed(m);
+    decl = init_node(ND_DECL, TY_NONE, m->tok); decl->var = object; decl->lhs = m->default_value;
+    ret = init_node(ND_RETURN, TY_NONE, m->tok); ret->lhs = init_var(object);
+    if (m->initializer) {
+        Node *call = init_node(ND_CALL, m->initializer->ret, m->initializer->tok), *self, **end;
+        call->func = m->initializer; call->nargs = m->initializer->param_count;
+        self = init_node(ND_REFARG, TY_ADDR, m->tok); self->lhs = init_var(object); call->lhs = self;
+        end = &self->next;
+        for (p = fn->params->next; p; p = p->next) { *end = init_var(p); end = &(*end)->next; }
+        if (call->ty == TY_BOOL) {
+            body_call = init_node(ND_IF, TY_NONE, m->tok);
+            body_call->cond = init_node(ND_NOT, TY_BOOL, m->tok); body_call->cond->lhs = call;
+            body_call->then = init_node(ND_BUILD_REJECT, TY_NONE, m->tok); body_call->then->val = m->ty;
+        } else { body_call = init_node(ND_EXPR_STMT, TY_NONE, m->tok); body_call->lhs = call; }
+        decl->next = body_call; body_call->next = ret;
+    } else decl->next = ret;
+    fn->body = decl;
+    if (defaultable(m->ty, NULL)) {
+        Node *value = init_node(ND_CONSTRUCT, m->ty, m->tok);
+        if (m->initializer) check_construction(value, m); else value->func = m->builder;
+        m->default_builder->body = init_node(ND_RETURN, TY_NONE, m->tok);
+        m->default_builder->body->lhs = value;
+    } else {
+        m->default_builder->body = init_node(ND_BUILD_REJECT, TY_NONE, m->tok);
+        m->default_builder->body->val = m->ty;
+    }
+}
 static void finish_builders(Ast *ast)
 {
-    Model *m;
-    for (m = ast->models; m; m = m->next) {
-        Function *fn = m->builder; Var *p, *object = calloc(1, sizeof(*object));
-        Node *decl, *ret, *body_call = NULL;
-        if (!object) fatal(QMSG_0715);
-        object->name = ""; object->tok = m->tok; object->ty = m->ty; object->offset = 8;
-        fn->locals = object; fn->stack_size = 16;
-        m->default_value = model_seed(m);
-        decl = init_node(ND_DECL, TY_NONE, m->tok); decl->var = object; decl->lhs = m->default_value;
-        ret = init_node(ND_RETURN, TY_NONE, m->tok); ret->lhs = init_var(object);
-        if (m->initializer) {
-            Node *call = init_node(ND_CALL, m->initializer->ret, m->initializer->tok), *self, **end;
-            call->func = m->initializer; call->nargs = m->initializer->param_count;
-            self = init_node(ND_REFARG, TY_ADDR, m->tok); self->lhs = init_var(object); call->lhs = self;
-            end = &self->next;
-            for (p = fn->params->next; p; p = p->next) { *end = init_var(p); end = &(*end)->next; }
-            if (call->ty == TY_BOOL) {
-                body_call = init_node(ND_IF, TY_NONE, m->tok);
-                body_call->cond = init_node(ND_NOT, TY_BOOL, m->tok); body_call->cond->lhs = call;
-                body_call->then = init_node(ND_BUILD_REJECT, TY_NONE, m->tok); body_call->then->val = m->ty;
-            } else { body_call = init_node(ND_EXPR_STMT, TY_NONE, m->tok); body_call->lhs = call; }
-            decl->next = body_call; body_call->next = ret;
-        } else decl->next = ret;
-        fn->body = decl;
-        if (defaultable(m->ty, NULL)) {
-            Node *value = init_node(ND_CONSTRUCT, m->ty, m->tok);
-            if (m->initializer) check_construction(value, m); else value->func = m->builder;
-            m->default_builder->body = init_node(ND_RETURN, TY_NONE, m->tok);
-            m->default_builder->body->lhs = value;
-        } else {
-            m->default_builder->body = init_node(ND_BUILD_REJECT, TY_NONE, m->tok);
-            m->default_builder->body->val = m->ty;
-        }
-    }
+    for (Model *m = ast->models; m; m = m->next) finish_model_builder(m);
 }
 static void visit_default_dependencies(Model *m);
 static int array_may_fill(Node *source, Type ty, ArrayDim *dims)

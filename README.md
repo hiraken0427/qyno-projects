@@ -1,4 +1,4 @@
-# QYNO 0.31.4
+# QYNO 0.31.5
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -49,6 +49,8 @@ make clean
 modulesはモジュールの登録と名前解決、i18nは英日表示、utilsは共通処理である。共有ヘッダーはinclude、生成済みのコードとデータはgenerated、Visual Studio Code拡張機能はvscodeに置く。binとbuildはビルド時に作成する。
 
 ## 新機能
+
+0.31.5では、値の有無を扱う `lib.Option` と、Optionを返す `Map.get(key)` を追加した。
 
 0.31.4では、`lib.Set` の和集合、積集合、差集合、対称差と等値比較を追加した。
 
@@ -667,6 +669,27 @@ int main();
 `keys()` は登録順のキーを配列として返す。値を更新しても順序は変わらない。削除したキーを登録し直すと末尾に入る。Mapの代入や値渡しではコピーを作り、`ref` ではMap全体を渡す。配列やmodelの値を読み出して変更した場合は、キーへ代入し直して反映する。fileやタスクなど、所有権の追跡が必要な値は格納できない。
 
 `try(false)` またはトランザクション内でエラーが発生したときは、キーの登録順と値が元に戻る。
+
+### Option
+
+`lib.Option(T)` は、型Tの値が入っているかどうかを表す。宣言時の初期値は空である。`lib.some(value)` は指定した値を保持する。`0`、`false`、空文字列、空配列も値として保持できる。
+
+`has_value` で有無を調べ、`value` で値を取り出す。空のOptionから `value` を読むと `lib.ErrorCode.empty_option` が発生する。`value_or(fallback)` は空の場合に既定値を返す。引数は値の有無にかかわらず1回評価する。
+
+`map.get(key)` はキーを検索し、未登録なら空のOptionを返す。従来の `map[key]` と `map.get(key, fallback)` も使用できる。取得した配列やmodelを変更する場合は、変数に受け取ってから変更する。
+
+~~~text
+int main();
+	lib.Map(str, int) stock
+	stock["A01"] = 0
+	for code in ["A01", "B02"];
+		auto quantity = stock.get(code)
+		if quantity.has_value;
+			io.print("{code}: 在庫 {quantity.value} 個")
+		else;
+			io.print("{code}: 未登録")
+	return 0
+~~~
 
 ### Set
 
