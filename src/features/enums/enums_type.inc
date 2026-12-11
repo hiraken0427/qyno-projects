@@ -56,7 +56,7 @@ static int enum_context_name(Node *node,Type expected)
     else{if(node->tok->len>=256)return 0;memcpy(name,node->tok->loc,(size_t)node->tok->len);name[node->tok->len]=0;text=name;}
     if(strchr(text,'.')||module_name_exists(node))return 0;
     m=enum_find(type_enum(expected),text);if(!m)return 0;
-    node->var=m->symbol;node->var->is_used=1;return 1;
+    node->var=m->symbol;return 1;
 }
 static int enum_unbound_name(Node *node)
 {return node->kind==ND_VAR&&!node->var&&!module_name_exists(node);}

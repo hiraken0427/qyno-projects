@@ -21,9 +21,12 @@ function utf16Column(text, bytes) {
 
 function parseDiagnostics(stderr, files) {
     const result = [];
+    let primary;
     for (const line of stderr.split(/\r?\n/)) {
-        const match = /^(.+):(\d+):(\d+): (エラー|警告|error|warning): (.*)$/.exec(line);
+        const match = /^(.+):(\d+):(\d+): (エラー|警告|補足|error|warning|note): (.*)$/.exec(line);
         if (!match) continue;
+        const isNote = /^(補足|note)$/.test(match[4]);
+        if (!isNote) primary = undefined;
         const source = files.get(key(match[1]));
         if (!source) continue;
         const lines = source.text.split(/\r?\n/);
@@ -31,8 +34,13 @@ function parseDiagnostics(stderr, files) {
         const bom = row === 0 && lines[0].startsWith('\uFEFF') ? 1 : 0;
         const start = bom + utf16Column(lines[row].slice(bom), Math.max(0, Number(match[3]) - 1));
         const word = /^:[^{}\r\n]*|^[A-Za-z_][A-Za-z0-9_]*|^(?:==|!=|<=|>=|<<|>>|\+\+|--)|^./u.exec(lines[row].slice(start));
-        result.push({ uri: source.uri, line: row, start, end: start + (word?.[0].length || 0),
-            severity: /^(警告|warning)$/.test(match[4]) ? 'warning' : 'error', message: match[5] });
+        const item = { uri: source.uri, line: row, start, end: start + (word?.[0].length || 0), message: match[5] };
+        if (isNote) {
+            if (primary) (primary.related ??= []).push(item);
+        } else {
+            primary = { ...item, severity: /^(警告|warning)$/.test(match[4]) ? 'warning' : 'error' };
+            result.push(primary);
+        }
     }
     return result;
 }
@@ -76,7 +84,7 @@ async function checkProject(command, project, signal) {
         let issue;
         if (execution.error && !diagnostics.some(d => d.severity === 'error')) {
             issue = execution.error.code === 'ENOENT'
-                ? 'qyc が見つかりません。QYNO 0.30.22 のコンパイラをインストールし、qyno.compilerPath に実行ファイルを指定してください。'
+                ? 'qyc が見つかりません。QYNO 0.31.0 のコンパイラをインストールし、qyno.compilerPath に実行ファイルを指定してください。'
                 : `qyc の検査を完了できません: ${execution.stderr.trim() || execution.error.message}`;
         }
         return { diagnostics, issue };
@@ -119,6 +127,9 @@ function registerDiagnostics(vscode, context, index) {
                 const diagnostic = new vscode.Diagnostic(new vscode.Range(item.line, item.start, item.line, item.end), item.message,
                     item.severity === 'error' ? vscode.DiagnosticSeverity.Error : vscode.DiagnosticSeverity.Warning);
                 diagnostic.source = 'QYNO';
+                if (item.related) diagnostic.relatedInformation = item.related.map(note =>
+                    new vscode.DiagnosticRelatedInformation(new vscode.Location(vscode.Uri.parse(note.uri),
+                        new vscode.Range(note.line, note.start, note.line, note.end)), note.message));
                 if (!grouped.has(item.uri)) grouped.set(item.uri, []);
                 grouped.get(item.uri).push(diagnostic);
             }

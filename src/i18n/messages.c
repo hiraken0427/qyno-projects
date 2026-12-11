@@ -1002,6 +1002,12 @@ char qyno_message_0997[96] = "Table.join requires a header";
 char qyno_message_0998[96] = "The column name occurs in both tables";
 char qyno_message_0999[32] = "Left table: ";
 char qyno_message_1000[32] = "Right table: ";
+char qyno_message_1001[92] = "Use either tabs or four spaces for indentation throughout the file";
+char qyno_message_1002[56] = "Space indentation must be a multiple of four";
+char qyno_message_1003[91] = "Variable \"%.*s\" is not declared. Use auto or a type to declare it";
+char qyno_message_1004[57] = "Variable \"%.*s\" is not declared. Did you mean \"%.*s\"?";
+char qyno_message_1005[31] = "Variable declared here";
+char qyno_message_1006[61] = "While specializing %s";
 static const Message messages[] = {
     {qyno_message_0000, "\tInput | ", "\t入力 | "},
     {qyno_message_0001, "(Default is input name.exe for Windows, no extension for Linux) \n", "                       （既定は Windows 向けなら 入力名.exe、Linux 向けなら拡張子なし）\n"},
@@ -2004,6 +2010,12 @@ static const Message messages[] = {
     {qyno_message_0998, "The column name occurs in both tables", "両方の表に同じ名前の列があります"},
     {qyno_message_0999, "Left table: ", "左の表: "},
     {qyno_message_1000, "Right table: ", "右の表: "},
+    {qyno_message_1001, "Use either tabs or four spaces for indentation throughout the file", "字下げはファイル内でタブか空白4つのいずれかに統一してください"},
+    {qyno_message_1002, "Space indentation must be a multiple of four", "字下げの空白は4つの倍数にしてください"},
+    {qyno_message_1003, "Variable \"%.*s\" is not declared. Use auto or a type to declare it", "変数 %.*s は未宣言です。宣言には auto または型名を使ってください"},
+    {qyno_message_1004, "Variable \"%.*s\" is not declared. Did you mean \"%.*s\"?", "変数 %.*s は未宣言です。%.*s のことですか"},
+    {qyno_message_1005, "Variable declared here", "変数の宣言はここです"},
+    {qyno_message_1006, "While specializing %s", "%s の型を確定するために呼び出した場所です"},
 };
 void messages_select(int japanese)
 {

@@ -21,6 +21,7 @@ int diagnostic_quiet;
 static int color_mode; /* 0=auto, 1=always, 2=never */
 static int phase;
 static char *input_name;
+static DiagnosticCall *diagnostic_call;
 
 static void append(Buffer *b,const char *fmt,...)
 {
@@ -216,12 +217,71 @@ static void report(SourceFile *source,int line,int col,int span,int warning,cons
     }
     fwrite(b.data,1,b.len,stderr);buf_free(&b);free(message);
 }
+static void note_at(Token *tok, const char *message)
+{
+    const char *path = diagnostic_path(tok->source);
+    const char *label = diagnostic_japanese ? "補足" : "note";
+    if (diagnostic_plain)
+        fprintf(stderr, "%s:%d:%d: %s: %s\n", path, tok->line, tok->col, label, message);
+    else
+        fprintf(stderr, "%s: %s (%s:%d:%d)\n", label, message, path, tok->line, tok->col);
+}
+
+void diagnostic_enter_call(DiagnosticCall *context, Function *function, Token *site)
+{
+    context->parent = diagnostic_call;
+    context->function = function;
+    context->site = site;
+    diagnostic_call = context;
+}
+
+void diagnostic_leave_call(DiagnosticCall *context)
+{
+    diagnostic_call = context->parent;
+}
+
+static void report_specializations(void)
+{
+    DiagnosticCall *call;
+    for (call = diagnostic_call; call; call = call->parent) {
+        Function *fn = call->function;
+        Buffer signature, message;
+        Var *param;
+        buf_init(&signature);
+        buf_init(&message);
+        append(&signature, "%.*s(", fn->name_len, fn->name);
+        for (param = fn->params; param; param = param->next) {
+            if (param != fn->params) append(&signature, ", ");
+            if (param->is_ref) append(&signature, "%s ", param->is_readonly ? "view" : "ref");
+            append(&signature, "%s", type_name(param->ty));
+        }
+        append(&signature, ")");
+        buf_add_u8(&signature, 0);
+        append(&message, QMSG_1006, (char *)signature.data);
+        buf_add_u8(&message, 0);
+        note_at(call->site, (char *)message.data);
+        buf_free(&message);
+        buf_free(&signature);
+    }
+}
+
+void error_tok_with_note(Token *tok, Token *related, const char *note, const char *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    report(tok->source, tok->line, tok->col, tok->len, 0, fmt, ap);
+    va_end(ap);
+    note_at(related, note);
+    report_specializations();
+    exit(1);
+}
+
 void fatal(const char *fmt,...)
 {va_list ap;va_start(ap,fmt);report(NULL,0,0,1,0,fmt,ap);va_end(ap);exit(1);}
 void error_at(int line,int col,const char *fmt,...)
-{va_list ap;va_start(ap,fmt);report(current_file,line,col,1,0,fmt,ap);va_end(ap);exit(1);}
+{va_list ap;va_start(ap,fmt);report(current_file,line,col,1,0,fmt,ap);va_end(ap);report_specializations();exit(1);}
 void error_tok(Token *tok,const char *fmt,...)
-{va_list ap;va_start(ap,fmt);report(tok->source,tok->line,tok->col,tok->len,0,fmt,ap);va_end(ap);exit(1);}
+{va_list ap;va_start(ap,fmt);report(tok->source,tok->line,tok->col,tok->len,0,fmt,ap);va_end(ap);report_specializations();exit(1);}
 void warning_tok(Token *tok,const char *fmt,...)
 {va_list ap;va_start(ap,fmt);report(tok->source,tok->line,tok->col,tok->len,1,fmt,ap);va_end(ap);}
 void diagnostic_success(void)

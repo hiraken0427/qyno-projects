@@ -403,6 +403,34 @@ static Var *find_var(Token *t)
     return NULL;
 }
 
+static int similar_local_name(Token *name, Var *candidate)
+{
+    int i = 0, n = name->len, m = candidate->name_len;
+    const char *x = name->loc, *y = candidate->name;
+    if (n < 3 || m < 3 || n - m > 1 || m - n > 1) return 0;
+    while (i < n && i < m && x[i] == y[i]) i++;
+    if (n == m) {
+        if (i == n) return 0;
+        if (!memcmp(x + i + 1, y + i + 1, (size_t)(n - i - 1))) return 1;
+        return i + 1 < n && x[i] == y[i + 1] && x[i + 1] == y[i] &&
+            !memcmp(x + i + 2, y + i + 2, (size_t)(n - i - 2));
+    }
+    if (n > m) return !memcmp(x + i + 1, y + i, (size_t)(m - i));
+    return !memcmp(x + i, y + i + 1, (size_t)(n - i));
+}
+
+static void undeclared_assignment(Token *name)
+{
+    Var *candidate;
+    for (candidate = visible; candidate; candidate = candidate->vnext) {
+        if (similar_local_name(name, candidate)) {
+            error_tok_with_note(name, candidate->tok, QMSG_1005, QMSG_1004,
+                               name->len, name->loc, candidate->name_len, candidate->name);
+        }
+    }
+    error_tok(name, QMSG_1003, name->len, name->loc);
+}
+
 static Var *new_var(Token *t, Type ty)
 {
     Var *v;
@@ -774,7 +802,6 @@ static Node *primary(void)
         if (v != NULL && !equal(start->next, "(")) {
             node = new_node(ND_VAR, start);
             node->var = v;
-            v->is_used = 1;
             tok = tok->next;
             return node;
         }
@@ -1323,6 +1350,7 @@ static Node *update(Token *name, Node **inc, int *inc_sign)
 
     v = find_var(name);
     if (v == NULL) {
+        if (name->next == tok && equal(tok, "=")) undeclared_assignment(name);
         error_tok(name, QMSG_0608, name->len, name->loc);
     }
     if (v->is_const) {
@@ -1360,7 +1388,6 @@ static Node *update(Token *name, Node **inc, int *inc_sign)
     } else {
         error_tok(tok, QMSG_0082);
     }
-    if (!equal(op, "=")) v->is_used = 1;
     if (inc != NULL) {
         *inc = amount;
     }
@@ -1378,17 +1405,7 @@ static Node *assignment(void)
 
     name = tok;
     tok = tok->next;
-    if (equal(tok, "=") && find_var(name) == NULL) {
-        node = new_node(ND_DECL, name);
-        tok = tok->next;
-        node->lhs = expr();
-        node->var = declare_var(name, TY_NONE, 0);
-        node->var->is_inferred = 1;
-        node->var->is_implicit = 1;
-        node->var->decl = node;
-    } else {
-        node = update(name, NULL, NULL);
-    }
+    node = update(name, NULL, NULL);
     expect_kind(TK_NEWLINE, QMSG_0668);
     return node;
 }

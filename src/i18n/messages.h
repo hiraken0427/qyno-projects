@@ -2003,4 +2003,16 @@ extern char qyno_message_0999[32];
 #define QMSG_0999 qyno_message_0999
 extern char qyno_message_1000[32];
 #define QMSG_1000 qyno_message_1000
+extern char qyno_message_1001[92];
+#define QMSG_1001 qyno_message_1001
+extern char qyno_message_1002[56];
+#define QMSG_1002 qyno_message_1002
+extern char qyno_message_1003[91];
+#define QMSG_1003 qyno_message_1003
+extern char qyno_message_1004[57];
+#define QMSG_1004 qyno_message_1004
+extern char qyno_message_1005[31];
+#define QMSG_1005 qyno_message_1005
+extern char qyno_message_1006[61];
+#define QMSG_1006 qyno_message_1006
 #endif
