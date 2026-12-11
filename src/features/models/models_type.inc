@@ -6,8 +6,8 @@ static void check_model_definition(Model *m);
 static void check_field_initial(ModelField *f);
 static Node *copy_model(Node *source)
 {
-    /* A parsed table already owns its model and all collection slots. */
-    if (builtin_returns_fresh_table(source)) return source;
+    /* A parsed table or a Set operation owns its result. */
+    if (source->kind == ND_SET_OP || builtin_returns_fresh_table(source)) return source;
     Node *copy = calloc(1, sizeof(*copy));
     if (!copy) fatal(QMSG_0450);
     copy->kind = ND_MODEL_COPY; copy->lhs = source; copy->ty = source->ty; copy->tok = source->tok;
@@ -177,7 +177,7 @@ static int model_constant_default(Node *n)
     }
     if (n->kind == ND_INDEX || n->kind == ND_ADD || n->kind == ND_SUB || n->kind == ND_MUL ||
         n->kind == ND_DIV || n->kind == ND_MOD || n->kind == ND_POW || n->kind == ND_AND || n->kind == ND_OR ||
-        n->kind == ND_XOR || n->kind == ND_BIT_AND || n->kind == ND_BIT_OR || n->kind == ND_BIT_XOR || n->kind == ND_SHL || n->kind == ND_SHR)
+        n->kind == ND_XOR || n->kind == ND_SET_OP || n->kind == ND_BIT_AND || n->kind == ND_BIT_OR || n->kind == ND_BIT_XOR || n->kind == ND_SHL || n->kind == ND_SHR)
         return model_constant_default(n->lhs) && model_constant_default(n->rhs);
     return n->kind == ND_MODEL_NEW || n->kind == ND_ARRAY_NEW || is_const_expr(n);
 }

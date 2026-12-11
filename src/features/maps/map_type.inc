@@ -26,6 +26,18 @@ static void check_hash_collection_type(Model *model)
     model->state = 2;
 }
 
+/* The caller has already checked both operands. */
+static int check_set_operation(Node *node)
+{
+    Type lhs = node->lhs->ty, rhs = node->rhs->ty;
+    if (!type_is_set(lhs) && !type_is_set(rhs)) return 0;
+    if (lhs != rhs) error_tok(node->tok, QMSG_1025, type_name(lhs), type_name(rhs));
+    node->val = node->kind;
+    node->kind = ND_SET_OP;
+    node->ty = lhs;
+    return 1;
+}
+
 static int contains_hash_collection(Type ty, int depth)
 {
     ty = array_base(ty);

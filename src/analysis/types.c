@@ -95,6 +95,11 @@ int type_is_hash_collection(Type ty)
     return type_is_model(ty) && type_model(ty)->map_key != TY_NONE;
 }
 
+int type_is_set(Type ty)
+{
+    return type_is_hash_collection(ty) && type_model(ty)->map_value == TY_NONE;
+}
+
 Type map_type_syntax(Token *site, Type key, Type value)
 {
     DynamicType entry = {0};

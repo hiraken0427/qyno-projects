@@ -410,6 +410,12 @@ static void check_cmp(Node *cmp)
     r = cmp->rhs->ty;
     kind = (CmpKind)cmp->val;
     cmp->ty = TY_BOOL;
+    if (type_is_set(l) || type_is_set(r)) {
+        if (l != r) error_tok(cmp->tok, QMSG_1025, type_name(l), type_name(r));
+        if (kind != CMP_EQ && kind != CMP_NE) error_tok(cmp->tok, QMSG_1026);
+        cmp->cmp_ty = l;
+        return;
+    }
     if (contains_hash_collection(l, 0) || contains_hash_collection(r, 0)) error_tok(cmp->tok, QMSG_1017);
     if(type_is_function(l)||type_is_function(r)){if(l!=r||(kind!=CMP_EQ&&kind!=CMP_NE))error_tok(cmp->tok,QMSG_0902,type_name(l));cmp->cmp_ty=l;return;}
     if(type_is_enum(l)||type_is_enum(r)){if(l!=r||(kind!=CMP_EQ&&kind!=CMP_NE))error_tok(cmp->tok,QMSG_0163);cmp->cmp_ty=l;return;}
@@ -1137,6 +1143,7 @@ static void check_expr(Node *node)
     case ND_OR:
     case ND_XOR:
         check_expr(node->lhs); check_expr(node->rhs);
+        if (check_set_operation(node)) return;
         if (type_is_integer(node->lhs->ty) && type_is_integer(node->rhs->ty)) {
             ty = binary_type(node->lhs, node->rhs);
             node->lhs = coerce(node->lhs, ty, node->tok, QMSG_0409);
@@ -1212,6 +1219,7 @@ static void check_expr(Node *node)
     case ND_DIV:
         check_expr(node->lhs);
         check_expr(node->rhs);
+        if (node->kind == ND_SUB && check_set_operation(node)) return;
         if (type_is_text(node->lhs->ty) || type_is_text(node->rhs->ty)) {
             if (node->kind == ND_ADD && type_is_text(node->lhs->ty) && type_is_text(node->rhs->ty)) {
                 node->ty = TY_STR;
@@ -1881,6 +1889,11 @@ static Value eval_const_inner(Node *node)
         l = eval_const(node->lhs);
         r = eval_const(node->rhs);
         return eval_binary(node, l, r);
+    case ND_SET_OP:
+        /* Both operands can only be empty in constant expressions. */
+        l = eval_const(node->lhs);
+        (void)eval_const(node->rhs);
+        return l;
     case ND_POW:
         l = eval_const(node->lhs);
         r = eval_const(node->rhs);
@@ -1992,6 +2005,7 @@ static int is_const_expr(Node *node)
     case ND_MOD:
     case ND_POW:
     case ND_INDEX:
+    case ND_SET_OP:
     case ND_AND:
     case ND_OR:
     case ND_XOR:

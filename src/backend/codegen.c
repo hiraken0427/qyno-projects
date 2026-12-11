@@ -95,6 +95,7 @@ static void gen_print_value(Node *expr);
 static void gen_map_length(void);
 static void gen_map_copy_runtime(Model *model);
 static void gen_map_operation(Node *node);
+static void gen_set_operation(Node *node);
 static void gen_map_store(Node *node);
 static int map_call_label, map_engine_label;
 
@@ -5654,6 +5655,9 @@ static void gen_expr_inner(Node *node)
         gen_model_init(node); return;
     case ND_MODEL_COPY:
         gen_expr(node->lhs); x64_call(type_model(node->ty)->copy_label); gen_copy_check(node->ty); return;
+    case ND_SET_OP:
+        gen_set_operation(node);
+        return;
     case ND_MAP_OP:
         gen_map_operation(node);
         return;

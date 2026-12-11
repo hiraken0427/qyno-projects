@@ -86,6 +86,7 @@ unsigned optimizer_local_effects(const Node *n)
     case ND_MAP_OP:
         return OPT_READ | OPT_RAISE | OPT_TRAP | OPT_ALLOCATE | OPT_CONTEXT |
             (n->val == MAP_DELETE || n->val == MAP_APPEND ? OPT_WRITE : 0);
+    case ND_SET_OP:
     case ND_SLICE:
         return OPT_RAISE | optimizer_copy_effects(n->ty);
     case ND_MODEL_COPY: case ND_ARRAY_NEW: case ND_ARRAY_COPY: case ND_ARRAY_LITERAL:

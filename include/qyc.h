@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.31.3"
+#define QYC_VERSION "0.31.4"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -352,6 +352,7 @@ typedef enum {
     ND_FNUM,    /* 小数リテラル */
     ND_BOOL,    /* true / false */
     ND_STRLIT,  /* 文字列リテラル（式の中。str・str_len） */
+    ND_SET_OP,  /* binary Set operation; val stores the original operator kind */
     ND_MAP_OP,  /* lhs: Map or Set, rhs: key, cond: fallback */
     ND_SLICE,   /* lhs: array, rhs: start, cond: end, val: end comparison */
     ND_INDEX,   /* 添字読み出し（lhs は配列・str・char、rhs は添字） */
@@ -735,6 +736,7 @@ Model *type_model(Type ty);
 Type model_type(Model *model);
 Type map_type_syntax(Token *site, Type key, Type value);
 int type_is_hash_collection(Type ty);
+int type_is_set(Type ty);
 enum { MAP_INDEX, MAP_GET, MAP_CONTAINS, MAP_DELETE, MAP_KEY_ARRAY, MAP_APPEND };
 int type_is_interface(Type ty);
 Interface *type_interface(Type ty);

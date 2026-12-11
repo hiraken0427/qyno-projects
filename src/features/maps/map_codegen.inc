@@ -22,14 +22,19 @@ static void gen_map_length(void)
     x64_bind(empty);
 }
 
-/* RAX: state, RDI: key, RSI: value or key-array shape.
+/* RAX: state, RDI: key, RSI: value, key-array shape or right-hand Set state.
  * On return RAX is the resulting state, RDI the presence flag, RSI the result. */
-static void gen_map_call(int operation, Type key, int snapshot)
+static void gen_map_call_raw(int operation, Type key, int snapshot)
 {
     x64_mov_imm(RDX, operation);
     x64_mov_imm(R8, map_key_kind(key));
     x64_mov_imm(R9, snapshot);
     x64_call(map_call_label);
+}
+
+static void gen_map_call(int operation, Type key, int snapshot)
+{
+    gen_map_call_raw(operation, key, snapshot);
     gen_pending_check();
 }
 
@@ -89,10 +94,17 @@ static void gen_map_copy_runtime(Model *model)
     x64_store(RDX, 0, RCX);
     rt_leave();
 
-    x64_provide(model->equal_label);
-    x64_bind(model->equal_label);
-    x64_xor(RAX, RAX);
-    x64_ret();
+    rt_enter(model->equal_label, 0);
+    if (type_is_set(model->ty)) {
+        gen_map_slot();
+        x64_load(RAX, RAX, 0);
+        x64_load(RSI, RDI, 24);
+        x64_load(RSI, RSI, 0);
+        x64_xor(RDI, RDI);
+        gen_map_call_raw(MAP_SET_EQUAL, model->map_key, 0);
+        x64_mov(RAX, RSI);
+    } else x64_xor(RAX, RAX);
+    rt_leave();
 
     rt_enter(model->print_label, 2);
     rt_save(1, RAX);
@@ -102,6 +114,43 @@ static void gen_map_copy_runtime(Model *model)
     x64_call(print_int_label);
     gen_write_const(")");
     rt_leave();
+}
+
+static void gen_set_operation(Node *node)
+{
+    Model *model = type_model(node->ty);
+    int operation;
+    switch ((NodeKind)node->val) {
+    case ND_OR: operation = MAP_SET_UNION; break;
+    case ND_AND: operation = MAP_SET_INTERSECTION; break;
+    case ND_SUB: operation = MAP_SET_DIFFERENCE; break;
+    default: operation = MAP_SET_XOR; break;
+    }
+
+    /* Keep the left operand as it was before the right expression runs. */
+    gen_expr(node->lhs);
+    gen_map_slot();
+    x64_load(RAX, RAX, 0);
+    if (node->lhs->kind != ND_SET_OP) {
+        x64_xor(RDI, RDI);
+        x64_xor(RSI, RSI);
+        collection_context(node->tok);
+        gen_map_call(MAP_CLONE, model->map_key, 0);
+    }
+    push();
+    gen_expr(node->rhs);
+    gen_map_slot();
+    x64_load(RSI, RAX, 0);
+    pop(RAX);
+    x64_xor(RDI, RDI);
+    collection_context(node->tok);
+    gen_map_call(operation, model->map_key, 0);
+
+    push();
+    gen_model_allocate(model);
+    pop(RDX);
+    x64_load(RCX, RAX, 24);
+    x64_store(RCX, 0, RDX);
 }
 
 static void gen_map_value_copy(Type value, Token *site)

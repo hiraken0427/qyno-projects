@@ -1,4 +1,4 @@
-# QYNO 0.31.3
+# QYNO 0.31.4
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -49,6 +49,8 @@ make clean
 modulesはモジュールの登録と名前解決、i18nは英日表示、utilsは共通処理である。共有ヘッダーはinclude、生成済みのコードとデータはgenerated、Visual Studio Code拡張機能はvscodeに置く。binとbuildはビルド時に作成する。
 
 ## 新機能
+
+0.31.4では、`lib.Set` の和集合、積集合、差集合、対称差と等値比較を追加した。
 
 0.31.3では、重複しない値を登録順に保持する `lib.Set` を追加した。
 
@@ -683,6 +685,26 @@ int main();
 `append(value)` は新規登録できたときに `true` を返す。登録済みの値はその位置に残る。`contains(value)` は登録の有無、`remove(value)` は削除できたかどうかを返す。削除した値を登録し直すと末尾に入る。
 
 `values()` は登録順のコピーを配列として返す。`seen.length` と `lib.length(seen)` は登録件数である。代入と通常の引数渡しでは集合をコピーし、`ref` では元の集合を渡す。トランザクションで変更を破棄すると、登録順と内容が元に戻る。
+
+#### 集合演算
+
+同じ要素型のSet同士で `a or b` は和集合、`a and b` は積集合、`a - b` は差集合、`a xor b` は片方にだけ含まれる要素の集合を返す。
+
+```text
+int main();
+	lib.Set(str) incoming
+	lib.Set(str) processed
+	for code in ["A01", "B02", "C03"];
+		incoming.append(code)
+	processed.append("B02")
+	auto pending = incoming - processed
+	io.print(pending.values()) // ["A01", "C03"]
+	return 0
+```
+
+和集合は左の登録順を保ち、右にしかない要素を末尾に足す。積集合と差集合は左の順序を保つ。対称差は左にしかない要素、右にしかない要素の順に並べる。左右はそれぞれ一度だけ左から評価し、結果は独立したSetとなる。
+
+`==` と `!=` は、登録順にかかわらず要素の一致で判定する。
 
 ioはコンソールとファイルの入出力を扱う。io.pathはパスの操作、io.dirはディレクトリの取得、移動、作成、一覧取得、削除に使用する。パスはstrで扱う。
 

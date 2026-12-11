@@ -122,8 +122,9 @@ function environment(project, line, character, headerEnvironments = new Map()) {
         const initializer=(symbol.initializerText||'').trim();
         const initializerEnv = symbol.headerInitializer ? headerEnvironment(symbol.line) : env;
         const subscript = /^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*\s*\[/.test(initializer);
-        if(!subscript && !initializer.startsWith('[') && !/\.(?:contains|starts_with|ends_with|find|trim|split|replace)\s*\(|^\s*(?:await\s+)?[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*\s*\(|^\s*await\b|^\s*[A-Za-z_]\w*(?:\[[^\]]+\])*\s*$/.test(initializer))continue;
-        const inferred=receiverSymbol(initializerEnv,symbol.initializerText,false,subscript);
+        const possibleSetOperation = /\b(?:or|and|xor)\b|-/.test(initializer);
+        if(!subscript && !possibleSetOperation && !initializer.startsWith('[') && !/\.(?:contains|starts_with|ends_with|find|trim|split|replace)\s*\(|^\s*(?:await\s+)?[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*\s*\(|^\s*await\b|^\s*[A-Za-z_]\w*(?:\[[^\]]+\])*\s*$/.test(initializer))continue;
+        const inferred=receiverSymbol(initializerEnv,symbol.initializerText,false,subscript || possibleSetOperation);
         if(inferred?.kind==='function' && /^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*$/.test(initializer)){names.set(name,{...symbol,type:'func '+functionLabel({...inferred,name:'',moduleVisibility:undefined,declaringModelId:undefined}),rank:0,callable:inferred});continue;}
         if(inferred?.type && inferred.type!=='auto')names.set(name,{...symbol,type:inferred.type,rank:inferred.rank||0,callable:inferred.callable,taskArray:inferred.taskArray,resultRank:inferred.resultRank});
     }
@@ -284,15 +285,53 @@ function hashCollectionMembers(symbol) {
     }
     return [properties.length, ...methods.map(method => ({...method,kind:'function',builtin:true}))];
 }
+const setOperators = new Set(['or', 'and', 'xor', '-']);
+
+// All operands must have the same Set type, so splitting at the top-level
+// operators suffices to infer the result type regardless of their precedence.
+function setOperationSymbol(env, text, tokens, includePrivate) {
+    const starts = [0];
+    let depth = 0;
+    for (let i = 0; i < tokens.length; i++) {
+        const {kind, value} = tokens[i];
+        if (kind === 'punct' && ['(', '[', '{'].includes(value)) depth++;
+        else if (kind === 'punct' && [')', ']', '}'].includes(value)) depth--;
+        else if (depth === 0 && kind !== 'string' && kind !== 'comment' && setOperators.has(value)) {
+            if (starts.at(-1) === i) return undefined;
+            starts.push(i + 1);
+        }
+    }
+    if (starts.length === 1 || starts.at(-1) === tokens.length) return undefined;
+
+    let result, element;
+    for (let i = 0; i < starts.length; i++) {
+        const start = tokens[starts[i]].start;
+        const end = i + 1 < starts.length ? tokens[starts[i + 1] - 1].start : text.length;
+        const operand = receiverSymbol(env, text.slice(start, end), includePrivate, true);
+        const shape = hashCollectionShape(operand);
+        if (!shape || shape.value) return undefined;
+        const integer = integerShape(shape.key.type);
+        const type = integer ? `${integer.unsigned ? 'uint' : 'int'}_${integer.width}` : shape.key.type;
+        if (result && element !== type) return undefined;
+        if (!result) {
+            result = operand;
+            element = type;
+        }
+    }
+    return {...result,kind:'variable',ref:false,view:false,readonly:false,temporary:true,expression:text};
+}
+
 function receiverSymbol(env, text, includePrivate = false, requireStart = false) {
-    text=text.trim();
+    text=text.trim().replace(/\.\s*$/, '');
+    const tokens=lexLine(text);
+    const algebra = setOperationSymbol(env, text, tokens, includePrivate);
+    if (algebra) return algebra;
     if(text.startsWith('await ')) {
-        const value=receiverSymbol(env,text.slice(6),includePrivate);
+        const value=receiverSymbol(env,text.slice(6),includePrivate,requireStart);
         if (!value?.type?.startsWith('async ') || value.taskArray) return undefined;
         const rank = value.resultRank ?? value.rank ?? 0;
         return {...value,type:value.type.slice(6),kind:'variable',rank,typeRank:rank,resultRank:undefined};
     }
-    const tokens=lexLine(text.replace(/\.\s*$/, ''));
     const valueOf = symbol => ({...symbol,kind:'variable',readonly:false,type:symbol.async?'async '+symbol.type:symbol.type,async:false});
     const memberOf = (symbol,name) => {
         if(symbol.kind==='enum')return symbol.members.find(m=>m.name===name);
@@ -325,7 +364,7 @@ function receiverSymbol(env, text, includePrivate = false, requireStart = false)
         if (tokens[i].value === '(') {
             const end = closing(tokens, i);
             if (end < 0) continue;
-            symbol = receiverSymbol(env, text.slice(tokens[i].end, tokens[end].start), includePrivate);
+            symbol = receiverSymbol(env, text.slice(tokens[i].end, tokens[end].start), includePrivate, requireStart);
             i = end + 1;
         } else if (tokens[i].value === '[') {
             if (i && (['id','number','string'].includes(tokens[i-1].kind) || [')',']'].includes(tokens[i-1].value))) continue;
@@ -554,7 +593,7 @@ function complete(project, line, character) {
         for (const keyword of KEYWORD_COMPLETIONS) {
             const type = TYPES.has(keyword);
             if (env.names.has(keyword) && !(type && typePosition)) continue;
-            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.31.3',
+            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.31.4',
                 insertText:type && typePosition && !/^(?:\s|\[)/.test(after) ? keyword+' ' : keyword,
                 ...(type && typePosition ? {sortText:'00'+keyword,preselect:keyword===word} : {})});
         }
