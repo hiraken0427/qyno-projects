@@ -1,6 +1,6 @@
 'use strict';
 const { STANDARD, KEYWORD_COMPLETIONS, properties, TEXT_METHODS } = require('./catalog');
-const { TYPES, codeContext, visibleSymbols, visibleUsings, functionLabel, typeLabel, scopeContains, lexLine, closing, split, callableOf } = require('./analysis');
+const { TYPES, codeContext, visibleSymbols, visibleUsings, functionLabel, typeLabel, scopeContains, lexLine, closing, split, callableOf, mapShape } = require('./analysis');
 const { initializationContext } = require('./initialization');
 
 function canonicalRandomOperation(name) {
@@ -74,7 +74,7 @@ function environment(project, line, character, headerEnvironments = new Map()) {
     for (const u of usings) if (!u.alias) {
         const target = resolve(u.path);
         if (target?.kind === 'namespace' && !target.implicit) for (const item of members(target.path)) {
-            if(['lib','task'].includes(target.path)&&['Error','ErrorCode'].includes(item.name))continue;
+            if(['lib','task'].includes(target.path)&&['Error','ErrorCode','Map'].includes(item.name))continue;
             if (item.path === 'io.Table' || item.path === 'io.TableGroup') continue;
             names.set(item.name, item);
         }
@@ -137,6 +137,10 @@ function snippetCall(symbol, name = symbol.name) {
     return `${name}(${params.map((p, i) => `${p.named ? p.name+'=' : p.ref ? p.view ? 'view ' : 'ref ' : ''}\${${i + 1}:${p.placeholder || p.default || p.name}}`).join(', ')})`;
 }
 function completion(symbol, label = symbol.name) {
+    if (symbol.mapType) {
+        return {label,kind:'type',detail:'lib.Map(キー型, 値型)',documentation:symbol.documentation,
+            insertText:label+'(${1:str}, ${2:int}) ',snippet:true,symbol};
+    }
     return { label, kind: symbol.kind, detail: ['model', 'interface', 'enum'].includes(symbol.kind) ? `${symbol.kind} ${label}` : symbol.kind === 'function' ? functionLabel(symbol, label) : symbol.type ? typeLabel({ ...symbol, name: label }) : symbol.path,
         documentation: symbol.documentation || (symbol.visibility === 'private' ? 'private: 宣言元のモデル内からのみアクセスできます' : symbol.kind === 'function' ? 'ユーザー定義関数' : symbol.kind === 'constant' ? '定数' : 'ユーザー定義の変数'),
         insertText: symbol.kind === 'function' ? snippetCall(symbol, label) : label,
@@ -258,6 +262,21 @@ function sliceSelector(tokens) {
     return false;
 }
 
+function mapMembers(symbol) {
+    const shape = mapShape(symbol);
+    if (!shape) return undefined;
+    const {key,value} = shape;
+    const parameter = {...key,name:'key'};
+    const methods = [
+        {...value, name:'get', params:[parameter,{...value,name:'fallback'}],
+            documentation:'キーが未登録なら第2引数を返す。'},
+        {name:'contains',type:'bool',rank:0,params:[parameter],documentation:'キーが登録済みか調べる。'},
+        {name:'keys',...key,rank:1,typeRank:1,params:[],documentation:'登録順のキーを配列で返す。'},
+    ];
+    if (!symbol.readonly && !symbol.temporary)
+        methods.push({name:'remove',type:'bool',rank:0,params:[parameter],documentation:'キーを削除した場合にtrueを返す。'});
+    return [properties.length, ...methods.map(method => ({...method,kind:'function',builtin:true}))];
+}
 function receiverSymbol(env, text, includePrivate = false, requireStart = false) {
     text=text.trim();
     if(text.startsWith('await ')) {
@@ -271,6 +290,8 @@ function receiverSymbol(env, text, includePrivate = false, requireStart = false)
     const memberOf = (symbol,name) => {
         if(symbol.kind==='enum')return symbol.members.find(m=>m.name===name);
         if(symbol.kind==='namespace')return env.resolve(symbol.path+'.'+name);
+        const map = mapMembers(symbol);
+        if(map && name !== 'addr' && name !== 'value') return map.find(item => item.name === name);
         if(symbol.type==='task.Group')return name==='cancel'?properties.cancel:undefined;
         if(symbol.type?.startsWith('async ') && !symbol.taskArray)return name==='cancel'?properties.cancel:name==='done'?{name,type:'bool',kind:'field',rank:0,readonly:true}:name==='state'?{name,type:'task.State',kind:'field',rank:0,readonly:true}:undefined;
         if(name==='value')return env.modelType(symbol)?.kind==='interface'?undefined:symbol;
@@ -319,7 +340,14 @@ function receiverSymbol(env, text, includePrivate = false, requireStart = false)
                 symbol=memberOf(symbol,tokens[i+1].value);i+=2;
             }else if(token.value==='['){
                 const end=closing(tokens,i,'[',']');
-                if(end<0 || symbol.type?.startsWith('async ') && !symbol.taskArray || !symbol.rank && !['str','char'].includes(symbol.type))break;
+                if(end<0)break;
+                const map = mapShape(symbol);
+                if (map) {
+                    symbol = {...map.value,kind:'variable',temporary:true,uri:symbol.uri};
+                    i = end + 1;
+                    continue;
+                }
+                if(symbol.type?.startsWith('async ') && !symbol.taskArray || !symbol.rank && !['str','char'].includes(symbol.type))break;
                 if (sliceSelector(tokens.slice(i + 1, end))) {
                     if (!symbol.rank) break;
                     symbol = {...valueOf(symbol), ref:false, view:false, temporary:true};
@@ -377,6 +405,8 @@ function receiverMembers(project, env, text) {
         if (!symbol.readonly) result.push(properties.addr);
         result.push({ ...properties.value, type: symbol.type });
     }
+    const map = mapMembers(symbol);
+    if (map) return [...result, ...map];
     const model = env.modelType(symbol);
     if (model && model.kind!=='enum') result.push(...model.members.filter(m => !m.initializer && env.canAccess(m) && (!symbol.readonly || m.kind !== 'function' || m.readonly)).map(m => m.kind === 'field' && symbol.readonly ? { ...m, readonly: true } : m));
     if (!rank && /^complex(?:_(?:64|128))?$/.test(symbol.type)) {
@@ -498,7 +528,7 @@ function complete(project, line, character) {
             const label = (base ? path.slice(base.length + 1) : path).split('.')[0];
             if (label) moduleItems.set(label, completion({ name: label, path: base ? base + '.' + label : label, kind: 'namespace' }));
         }
-        if (clause[1] === 'using' && base) for (const member of env.members(base)) moduleItems.set(member.name, completion(member));
+        if (clause[1] === 'using' && base) for (const member of env.members(base)) if (!member.mapType) moduleItems.set(member.name, completion(member));
         items = [...moduleItems.values()];
     } else if (before.endsWith('.')) {
         const qualified = /([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\.$/.exec(before);
@@ -516,7 +546,7 @@ function complete(project, line, character) {
         for (const keyword of KEYWORD_COMPLETIONS) {
             const type = TYPES.has(keyword);
             if (env.names.has(keyword) && !(type && typePosition)) continue;
-            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.31.1',
+            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.31.2',
                 insertText:type && typePosition && !/^(?:\s|\[)/.test(after) ? keyword+' ' : keyword,
                 ...(type && typePosition ? {sortText:'00'+keyword,preselect:keyword===word} : {})});
         }

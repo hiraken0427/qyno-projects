@@ -13,7 +13,7 @@ static int transaction_owned(Var *var)
 {
     if (!var || var->is_ref || var->is_global || var->is_capture) return 0;
     Type ty = array_base(var->ty);
-    return is_number(ty) || type_is_text(ty) || ty == TY_BOOL || ty == TY_VOID || type_is_enum(ty);
+    return type_is_map(ty) || is_number(ty) || type_is_text(ty) || ty == TY_BOOL || ty == TY_VOID || type_is_enum(ty);
 }
 
 static int transaction_builtin(Builtin b)
@@ -37,8 +37,16 @@ static Token *transaction_untracked(Node *list, const TransactionCall *calls, in
         case ND_ASSIGN:
             if (!transaction_owned(n->var)) return n->tok;
             break;
-        case ND_STORE: case ND_METHOD:
+        case ND_STORE:
+            if (n->lhs->kind == ND_MAP_OP) {
+                if (!transaction_root(n->lhs->lhs)) return n->tok;
+            } else if (!transaction_owned(transaction_root(n->lhs))) return n->tok;
+            break;
+        case ND_METHOD:
             if (!transaction_owned(transaction_root(n->lhs))) return n->tok;
+            break;
+        case ND_MAP_OP:
+            if (n->val == MAP_DELETE && !transaction_root(n->lhs)) return n->tok;
             break;
         case ND_BUILTIN:
             if (!transaction_builtin((Builtin)n->val)) return n->tok;

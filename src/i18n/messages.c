@@ -1011,6 +1011,16 @@ char qyno_message_1006[61] = "While specializing %s";
 char qyno_message_1007[97] = "Array slicing requires an array (got %s)";
 char qyno_message_1008[79] = "The slice bounds, index, and step must be integers";
 char qyno_message_1009[112] = "Update %.*s with ++, --, +=, -=, or an equivalent addition or subtraction assignment";
+char qyno_message_1010[67] = "Expected lib.Map(key type, value type)";
+char qyno_message_1011[103] = "Map keys must be str, char, bool, an integer, or an enum (got %s)";
+char qyno_message_1012[88] = "A Map cannot store values of type %s because it includes a resource, task, or interface";
+char qyno_message_1013[64] = "Map method %s expects %d positional arguments";
+char qyno_message_1014[44] = "Map key was not found";
+char qyno_message_1015[41] = "Map storage is too large";
+char qyno_message_1016[125] = "Map entries are values and cannot be borrowed or modified through a nested expression";
+char qyno_message_1017[47] = "Map values do not support equality comparison";
+char qyno_message_1018[14] = "Map key";
+char qyno_message_1019[11] = "Map value";
 static const Message messages[] = {
     {qyno_message_0000, "\tInput | ", "\t入力 | "},
     {qyno_message_0001, "(Default is input name.exe for Windows, no extension for Linux) \n", "                       （既定は Windows 向けなら 入力名.exe、Linux 向けなら拡張子なし）\n"},
@@ -2022,6 +2032,16 @@ static const Message messages[] = {
     {qyno_message_1007, "Array slicing requires an array (got %s)", "スライスの対象には配列を指定してください（%s が指定されています）"},
     {qyno_message_1008, "The slice bounds, index, and step must be integers", "スライスの境界、添字、刻みには整数を指定してください"},
     {qyno_message_1009, "Update %.*s with ++, --, +=, -=, or an equivalent addition or subtraction assignment", "刻みには %.*s を ++、--、+=、-=、または同じ意味の加減算の代入で更新してください"},
+    {qyno_message_1010, "Expected lib.Map(key type, value type)", "lib.Map(キー型, 値型) の形で型を指定してください"},
+    {qyno_message_1011, "Map keys must be str, char, bool, an integer, or an enum (got %s)", "Map のキー型には str、char、bool、整数、enum を使用してください（指定は %s）"},
+    {qyno_message_1012, "A Map cannot store values of type %s because it includes a resource, task, or interface", "リソース、タスク、interface を含む型 %s は Map の値にできません"},
+    {qyno_message_1013, "Map method %s expects %d positional arguments", "Map の %s には位置引数を %d 個指定してください"},
+    {qyno_message_1014, "Map key was not found", "Map に指定したキーがありません"},
+    {qyno_message_1015, "Map storage is too large", "Map の格納領域が大きすぎます"},
+    {qyno_message_1016, "Map entries are values and cannot be borrowed or modified through a nested expression", "Map の要素は値として読み出します。要素への参照や、要素の一部への直接代入はできません"},
+    {qyno_message_1017, "Map values do not support equality comparison", "Map を含む値は等値比較できません"},
+    {qyno_message_1018, "Map key", "Map のキー"},
+    {qyno_message_1019, "Map value", "Map の値"},
 };
 void messages_select(int japanese)
 {

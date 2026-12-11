@@ -1,4 +1,4 @@
-# QYNO 0.31.1
+# QYNO 0.31.2
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -49,6 +49,8 @@ make clean
 modulesはモジュールの登録と名前解決、i18nは英日表示、utilsは共通処理である。共有ヘッダーはinclude、生成済みのコードとデータはgenerated、Visual Studio Code拡張機能はvscodeに置く。binとbuildはビルド時に作成する。
 
 ## 新機能
+
+0.31.2では、キーから値を引ける `lib.Map` を追加した。
 
 0.31.1では、不等式で添字の範囲を指定して配列を切り出せる。降順と刻みを指定でき、選んだ要素を走査順にコピーする。
 
@@ -640,6 +642,27 @@ int main();
 ## 標準モジュール
 
 io、math、lib、time、taskはimportなしで使用できる。名前を省略する場合はusingが必要である。using ioを記述した場合はprintとinputを使用でき、記述しない場合はio.printとio.inputを使用する。
+
+### Map
+
+`lib.Map(str, int) counts` で空のMapを作る。キーには文字列、文字、整数、真偽値、列挙型を使用できる。
+
+```text
+int main();
+	str[] words = ["apple", "pear", "apple"]
+	lib.Map(str, int) counts
+	for word in words;
+		counts[word] = counts.get(word, 0) + 1
+	for word in counts.keys();
+		io.print("{word}: {counts[word]}")
+	return 0
+```
+
+`counts[key] = value` で追加または更新する。`counts[key]` で未登録のキーを読むと `lib.ErrorCode.key_not_found` が発生する。`get(key, fallback)` は未登録の場合に第2引数を返す。どちらの引数も一度ずつ評価する。`contains(key)` はキーの有無、`remove(key)` は削除できたかどうかを返す。`counts.length` と `lib.length(counts)` は登録件数を返す。
+
+`keys()` は登録順のキーを配列として返す。値を更新しても順序は変わらない。削除したキーを登録し直すと末尾に入る。Mapの代入や値渡しではコピーを作り、`ref` ではMap全体を渡す。配列やmodelの値を読み出して変更した場合は、キーへ代入し直して反映する。fileやタスクなど、所有権の追跡が必要な値は格納できない。
+
+`try(false)` またはトランザクション内でエラーが発生したときは、キーの登録順と値が元に戻る。
 
 ioはコンソールとファイルの入出力を扱う。io.pathはパスの操作、io.dirはディレクトリの取得、移動、作成、一覧取得、削除に使用する。パスはstrで扱う。
 

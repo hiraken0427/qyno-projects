@@ -582,6 +582,11 @@ static FcMap *fc_eval(FcContext *ctx, FcState *s, Node *n)
         return m;
     }
     if (n->kind == ND_SLICE) return fc_array_slice(ctx, s, n);
+    if (n->kind == ND_MAP_OP) {
+        fc_eval(ctx, s, n->lhs); fc_eval(ctx, s, n->rhs); fc_eval(ctx, s, n->cond);
+        if (n->val == MAP_INDEX) fc_error(ctx, s, n, FC_RUNTIME_CODE(ERROR_RUNTIME_KEY_NOT_FOUND));
+        return fc_empty();
+    }
     if (n->kind == ND_INDEX) {
         char *key; m = fc_eval(ctx, s, n->lhs); fc_eval(ctx, s, n->rhs); key = fc_index(s, n->rhs);
         if(!n->field){
@@ -761,7 +766,7 @@ static FcFlow *fc_try(FcContext *ctx,FcState *s,Node *n)
                 for(p=arm->lhs;p;p=p->next){
                     long long domain=p->val>>ERROR_CODE_SHIFT, code=p->val&ERROR_CODE_MASK;
                     if(domain==ERROR_DOMAIN_IO && code<32)codes|=1u<<(unsigned)code;
-                    if(domain==ERROR_DOMAIN_RUNTIME && code>0 && code<=ERROR_RUNTIME_ARITHMETIC_OVERFLOW)
+                    if(domain==ERROR_DOMAIN_RUNTIME && code>0 && code<=ERROR_RUNTIME_KEY_NOT_FOUND)
                         codes|=FC_RUNTIME_CODE(code);
                 }
                 codes&=rest;if(!codes)continue;rest&=~codes;ctx->caught_codes=codes;
@@ -999,7 +1004,10 @@ static FcFlow *fc_step(FcContext *ctx, FcState *s, Node *n)
         else { FcMap *m = fc_eval(ctx, s, n->lhs); if (fc_file_type(n->var->ty)||n->var->ty==TY_BOOL) fc_set(ctx, s, n->var, m); }
     } else if (n->kind == ND_ASSIGN) { FcMap *m = fc_eval(ctx, s, n->lhs); if (fc_file_type(n->var->ty)||n->var->ty==TY_BOOL) fc_set(ctx, s, n->var, m); }
     else if (n->kind == ND_STORE) {
-        fc_eval(ctx, s, n->lhs); { FcMap *m = fc_eval(ctx, s, n->rhs); if (fc_file_type(n->lhs->ty)) fc_store(ctx, s, n->lhs, m); }
+        if (n->lhs->kind == ND_MAP_OP && n->val == UPDATE_SET) {
+            fc_eval(ctx, s, n->lhs->lhs); fc_eval(ctx, s, n->lhs->rhs);
+        } else fc_eval(ctx, s, n->lhs);
+        { FcMap *m = fc_eval(ctx, s, n->rhs); if (fc_file_type(n->lhs->ty)) fc_store(ctx, s, n->lhs, m); }
     } else if (n->kind == ND_ADDR_ASSIGN) {
         if (n->lhs->kind == ND_ADDR) fc_env(s, n->var)->alias = fc_reference_target(s, n->lhs->lhs->var);
         else { fc_env(s, n->var)->alias = NULL; fc_set(ctx, s, n->var, fc_empty()); }

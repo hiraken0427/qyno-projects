@@ -37,7 +37,7 @@ static int io_effect_nodes(Node *n,int caught,int mark)
         }
         if(n->kind==ND_BUILTIN&&(builtin_node_may_raise(n)||builtin_conversion_may_raise(n)))effect=1;
         if(n->kind==ND_INVOKE || n->kind==ND_THROW || n->kind==ND_AWAIT || n->kind==ND_GROUP)effect=1;
-        if((n->kind==ND_INDEX && !n->field) || n->kind==ND_SLICE || n->kind==ND_METHOD || n->kind==ND_TEXT_METHOD ||
+        if((n->kind==ND_INDEX && !n->field) || n->kind==ND_MAP_OP || n->kind==ND_SLICE || n->kind==ND_METHOD || n->kind==ND_TEXT_METHOD ||
            n->kind==ND_ARRAY_COPY || n->kind==ND_MODEL_COPY || n->kind==ND_BUILD_REJECT)effect=1;
         if(n->kind==ND_INPUT || n->kind==ND_INT_PARSE || n->kind==ND_ENUM_CONVERT ||
            n->kind==ND_CAST || n->kind==ND_DIV || n->kind==ND_MOD)effect=1;

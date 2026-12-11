@@ -318,9 +318,11 @@ static void decimal_digits(WideRequest *r)
 #include "../text/text_pure.inc"
 #include "../tabular/table_runtime.inc"
 #include "aggregate_runtime.inc"
+#include "../maps/map_runtime.inc"
 void wide_execute(WideRequest *r) {
     U a=0,b=0,v=0,n;Q x=0,y=0,z=0;int op=r->op,ty=r->ty,st=0,neg=0;int64_t e;
     r->status=0;r->out=parts(0);r->used=0;
+    if(op==W_MAP){map_execute((MapRequest *)(uintptr_t)r->input);return;}
     if(op==W_AGGREGATE){aggregate_execute((AggregateRequest *)(uintptr_t)r->input);return;}
     if(op==W_TABLE){table_execute((TableRequest *)(uintptr_t)r->input);return;}
     if(op==W_PRESENT){presentation_execute(r);return;}

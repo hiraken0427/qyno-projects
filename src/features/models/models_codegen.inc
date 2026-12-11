@@ -75,6 +75,7 @@ static void gen_model_runtime(void)
         int from_value = rt_label("model.copy.value");
         int unequal = rt_label("model.unequal");
         depth = 0;
+        if (m->map_key) { gen_map_copy_runtime(m); continue; }
         rt_enter(m->copy_label, 4); rt_save(1, RAX);
         x64_test(RAX, RAX); x64_jcc(CC_NZ, from_value);
         collection_runtime_fail(QMSG_0703);

@@ -2021,4 +2021,24 @@ extern char qyno_message_1008[79];
 #define QMSG_1008 qyno_message_1008
 extern char qyno_message_1009[112];
 #define QMSG_1009 qyno_message_1009
+extern char qyno_message_1010[67];
+#define QMSG_1010 qyno_message_1010
+extern char qyno_message_1011[103];
+#define QMSG_1011 qyno_message_1011
+extern char qyno_message_1012[88];
+#define QMSG_1012 qyno_message_1012
+extern char qyno_message_1013[64];
+#define QMSG_1013 qyno_message_1013
+extern char qyno_message_1014[44];
+#define QMSG_1014 qyno_message_1014
+extern char qyno_message_1015[41];
+#define QMSG_1015 qyno_message_1015
+extern char qyno_message_1016[125];
+#define QMSG_1016 qyno_message_1016
+extern char qyno_message_1017[47];
+#define QMSG_1017 qyno_message_1017
+extern char qyno_message_1018[14];
+#define QMSG_1018 qyno_message_1018
+extern char qyno_message_1019[11];
+#define QMSG_1019 qyno_message_1019
 #endif

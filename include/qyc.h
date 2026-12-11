@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.31.1"
+#define QYC_VERSION "0.31.2"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -264,7 +264,7 @@ int builtin_node_may_raise(Node *n);
 enum { ERROR_DOMAIN_IO, ERROR_DOMAIN_TASK, ERROR_DOMAIN_RUNTIME };
 enum { ERROR_RUNTIME_INDEX = 1, ERROR_RUNTIME_FAILURE, ERROR_RUNTIME_DIVISION_BY_ZERO,
        ERROR_RUNTIME_CONVERSION, ERROR_RUNTIME_INVALID_INPUT, ERROR_RUNTIME_END_OF_INPUT,
-       ERROR_RUNTIME_EMPTY_COLLECTION, ERROR_RUNTIME_NON_FINITE_VALUE, ERROR_RUNTIME_ARITHMETIC_OVERFLOW };
+       ERROR_RUNTIME_EMPTY_COLLECTION, ERROR_RUNTIME_NON_FINITE_VALUE, ERROR_RUNTIME_ARITHMETIC_OVERFLOW, ERROR_RUNTIME_KEY_NOT_FOUND };
 enum { ERROR_IO_NOT_FOUND = 1, ERROR_IO_OUT_OF_RANGE = 13, ERROR_IO_INVALID_DATA = 17 };
 enum { ERROR_CODE_SHIFT=16, ERROR_CODE_MASK=65535, ERROR_DOMAIN_SLOT=56,
        ERROR_TASK_CANCELLED=(ERROR_DOMAIN_TASK<<ERROR_CODE_SHIFT)|1 };
@@ -352,6 +352,7 @@ typedef enum {
     ND_FNUM,    /* 小数リテラル */
     ND_BOOL,    /* true / false */
     ND_STRLIT,  /* 文字列リテラル（式の中。str・str_len） */
+    ND_MAP_OP,  /* lhs: map, rhs: key, cond: fallback */
     ND_SLICE,   /* lhs: array, rhs: start, cond: end, val: end comparison */
     ND_INDEX,   /* 添字読み出し（lhs は配列・str・char、rhs は添字） */
     ND_LENGTH,  /* lhs.length（配列の要素数、またはUnicodeスカラー値の数） */
@@ -577,6 +578,7 @@ struct Implementation {
 };
 struct Model {
     Model *next;
+    Type map_key, map_value; /* synthetic specialization of lib.Map */
     int is_private;
     Token *tok;
     char *name;
@@ -731,6 +733,9 @@ int module_name_exists(Node *node);
 int type_is_model(Type ty);
 Model *type_model(Type ty);
 Type model_type(Model *model);
+Type map_type_syntax(Token *site, Type key, Type value);
+int type_is_map(Type ty);
+enum { MAP_INDEX, MAP_GET, MAP_CONTAINS, MAP_DELETE, MAP_KEY_ARRAY };
 int type_is_interface(Type ty);
 Interface *type_interface(Type ty);
 Type interface_type(Interface *contract);

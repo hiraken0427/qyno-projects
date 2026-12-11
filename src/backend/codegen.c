@@ -92,6 +92,11 @@ static void gen_var_addr(Var *v, Token *tok, int check);
 static void gen_load_var(Var *v, Token *tok);
 static void gen_lambda(Node *node);
 static void gen_print_value(Node *expr);
+static void gen_map_length(void);
+static void gen_map_copy_runtime(Model *model);
+static void gen_map_operation(Node *node);
+static void gen_map_store(Node *node);
+static int map_call_label, map_engine_label;
 
 /* 実行時エラーの終了コード（sysexits.h の取り決め） */
 #define EX_DATAERR  65      /* sysexits.h：入力のデータが正しくない */
@@ -5443,6 +5448,7 @@ static void gen_var_addr(Var *v, Token *tok, int check)
 
 typedef struct IoScope IoScope;
 struct IoScope { IoScope *outer; Node *node; int error_label, stack_depth, loops, transaction; };
+static int transaction_records(const IoScope *scope, const Var *root);
 static IoScope *io_scope;
 static int io_function_error;
 static Node *io_catch;
@@ -5648,6 +5654,9 @@ static void gen_expr_inner(Node *node)
         gen_model_init(node); return;
     case ND_MODEL_COPY:
         gen_expr(node->lhs); x64_call(type_model(node->ty)->copy_label); gen_copy_check(node->ty); return;
+    case ND_MAP_OP:
+        gen_map_operation(node);
+        return;
     case ND_SLICE:
         gen_array_slice(node);
         return;
@@ -5696,6 +5705,11 @@ static void gen_expr_inner(Node *node)
         return;
     case ND_INDEX:
     case ND_LENGTH:
+        if (type_is_map(node->lhs->ty)) {
+            gen_expr(node->lhs);
+            gen_map_length();
+            return;
+        }
         if (type_is_array(node->lhs->ty) || type_is_model(node->lhs->ty)) {
             gen_expr(node->lhs);
             if (node->kind == ND_LENGTH) x64_load(RAX, RAX, 0);
@@ -5835,6 +5849,7 @@ static void gen_expr_inner(Node *node)
 }
 
 #include "../features/functions/lambda_codegen.inc"
+#include "../features/maps/map_codegen.inc"
 
 /* ---------- 文 ---------- */
 
@@ -6435,7 +6450,8 @@ static void gen_stmt(Node *node)
         gen_store_var(node->var, node->tok);
         return;
     case ND_STORE:
-        gen_index_store(node);
+        if (node->lhs->kind == ND_MAP_OP) gen_map_store(node);
+        else gen_index_store(node);
         return;
     case ND_ADDR_ASSIGN:
         gen_expr(node->lhs);
@@ -6633,6 +6649,7 @@ static void codegen_pass(Ast *ast, Program *out_prog, FILE *out_text, Target out
       }
       complex_equal_label = new_label("complex.equal"); complex_abs_label = new_label("complex.abs"); complex_real_label = new_label("complex.real.parse");
     }
+    map_call_label=new_label("map.call"); map_engine_label=new_label("map.engine");
     wide_call_label=new_label("wide.call");wide_engine_label=new_label("wide.engine");
     write_label = x64_new_label(".L.qy_write");
     presentation_label=new_label("presentation.call");
@@ -6780,6 +6797,7 @@ static void codegen_pass(Ast *ast, Program *out_prog, FILE *out_text, Target out
     gen_round_integer(BI_FLOOR, 0);
     gen_round_integer(BI_FLOOR, 1);
     gen_wide_runtime();
+    gen_map_runtime();
     gen_aggregate_runtime();
     gen_presentation_runtime();
     gen_complex_runtime();

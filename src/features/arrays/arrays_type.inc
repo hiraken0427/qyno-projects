@@ -172,6 +172,7 @@ static Var *check_read_place(Node *place)
         }
         root = root->lhs;
     }
+    if (root->kind == ND_MAP_OP) error_tok(root->tok, QMSG_1016);
     if (root->kind == ND_CREAL || root->kind == ND_CIMAG) error_tok(root->tok, QMSG_0733);
     if (root->kind != ND_VAR) {
         error_tok(root->tok, QMSG_0698);
@@ -241,10 +242,9 @@ static void check_store(Node *node)
     if (node->lhs->kind == ND_LENGTH) {
         error_tok(node->tok, QMSG_0281);
     }
-    check_place(node->lhs);
-    if (node->lhs->kind != ND_INDEX) {
-        error_tok(node->tok, QMSG_0282);
-    }
+    int map = node->lhs->kind == ND_MAP_OP && node->lhs->val == MAP_INDEX;
+    check_place(map ? node->lhs->lhs : node->lhs);
+    if (!map && node->lhs->kind != ND_INDEX) error_tok(node->tok, QMSG_0282);
     destination = type_is_text(node->lhs->lhs->ty) ? TY_CHAR : node->lhs->ty;
     if (node->val == UPDATE_SET) {
         check_expected(node->rhs, destination);
