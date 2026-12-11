@@ -114,7 +114,12 @@ static void check_slice(Node *node, Type expected);
 static int contains_hash_collection(Type ty, int depth);
 static Type checked_option_type(Token *tok, Type value);
 static void check_option_some(Node *node);
-static void check_option_method(Node *node);
+static void check_tagged_method(Node *node);
+static void check_result_constructor(Node *node, Type expected);
+static int is_result_constructor(Builtin builtin)
+{
+    return builtin == BI_LIB_OK || builtin == BI_LIB_ERR;
+}
 static void const_error(Node *node, const char *msg);
 static Node *value_node(Value v, Token *tok);
 static void check_expected(Node *node, Type expected);
@@ -481,7 +486,7 @@ static int check_table_method(Node *node);
 #include "../features/text/text_type.inc"
 #include "../features/models/models_type.inc"
 #include "initialization_type.inc"
-#include "../features/options/option_type.inc"
+#include "../features/tagged-values/tagged_type.inc"
 #include "../features/numeric/integer_bases_type.inc"
 #include "../features/numeric/complex_type.inc"
 
@@ -1029,15 +1034,8 @@ static void check_expr(Node *node)
             else error_tok(node->tok, QMSG_0734);
             node->ty = complex_component(node->lhs->ty); return;
         }
-        if (option_value_type(node->lhs->ty)) {
-            if (!strcmp(node->name, "has_value")) {
-                node->val = OPTION_HAS_VALUE;
-                node->ty = TY_BOOL;
-            } else if (!strcmp(node->name, "value")) {
-                node->val = OPTION_VALUE;
-                node->ty = option_value_type(node->lhs->ty);
-            } else error_tok(node->tok, QMSG_0445, type_name(node->lhs->ty), node->name);
-            node->kind = ND_OPTION_ACCESS;
+        if (tagged_value_type(node->lhs->ty)) {
+            check_tagged_field(node);
             return;
         }
         if (!strcmp(node->name, "value")) {
@@ -1828,16 +1826,18 @@ static Value eval_const_inner(Node *node)
             v.i = integer_bits(bits);
         }
         return v;
-    case ND_OPTION_ACCESS:
+    case ND_TAGGED_ACCESS: {
         l = eval_const(node->lhs);
-        if (node->val == OPTION_HAS_VALUE) {
-            v.i = l.items != NULL;
+        int present = l.items && eval_const(l.items->lhs).i;
+        if (node->val == TAGGED_STATUS) {
+            v.i = present;
             return v;
         }
         if (node->rhs) r = eval_const(node->rhs);
-        if (l.items) return eval_const(l.items->next->lhs);
-        if (!node->rhs) const_error(node, QMSG_1029);
+        if (present != (node->val == TAGGED_ERROR)) return eval_const(l.items->next->lhs);
+        if (!node->rhs) const_error(node, tagged_access_message(node));
         return r;
+    }
     case ND_MODEL_INIT:
     case ND_MODEL_NEW:
         return constant_model(node);
@@ -2001,7 +2001,7 @@ static int is_const_expr(Node *node)
             if (!is_const_expr(cmp)) return 0;
         }
         return 1;
-    case ND_OPTION_ACCESS:
+    case ND_TAGGED_ACCESS:
         return is_const_expr(node->lhs) && (!node->rhs || is_const_expr(node->rhs));
     case ND_ARRAY_COPY:
         return is_const_expr(node->lhs);
@@ -2235,7 +2235,9 @@ static int function_display(Type ty,Type *seen,int count)
     if(count>=MAX_PLACE_DEPTH)return 1;
     seen[count++]=ty;
     if(type_is_array(ty))return function_display(array_element(ty),seen,count);
-    if(option_value_type(ty))return function_display(option_value_type(ty),seen,count);
+    if (tagged_value_type(ty))
+        return function_display(tagged_value_type(ty),seen,count) ||
+            (result_error_type(ty) && function_display(result_error_type(ty),seen,count));
     if(type_is_model(ty))for(f=type_model(ty)->fields;f;f=f->next)if(!f->is_private&&function_display(f->ty,seen,count))return 1;
     return 0;
 }
@@ -2480,7 +2482,7 @@ static void check_stmt(Node *node)
     case ND_CONTINUE:
         return;
     case ND_ASSIGN:
-        if (node->explicit_value && option_value_type(node->var->ty)) error_tok(node->tok, QMSG_0130);
+        if (node->explicit_value && tagged_value_type(node->var->ty)) error_tok(node->tok, QMSG_0130);
         if (type_is_interface(node->var->ty)) error_tok(node->tok, QMSG_0270);
         if (node->var->is_const || node->var->is_readonly)
             error_tok(node->tok, QMSG_0124);
@@ -2621,7 +2623,8 @@ void typecheck(Ast *ast, Target out_target)
     resolve_model_types(ast);
     for (Model *m = ast->models; m; m = m->next) {
         if (m->map_key) check_hash_collection_type(m);
-        if (m->option_value) check_option_value_type(m->tok, m->option_value);
+        if (m->result_error) check_result_types(m);
+        else if (m->tagged_value) check_option_value_type(m->tok, m->tagged_value);
     }
     {Function *f;Var *v;Model *m;ModelField *field;
      for(f=ast->funcs;f;f=f->next){
@@ -2637,7 +2640,7 @@ void typecheck(Ast *ast, Target out_target)
     check_interface_positions(ast);
     { Model *m, *other; Function *f;
       for (m = ast->models; m; m = m->next) {
-          if (m->map_key || m->option_value) continue;
+          if (m->map_key || m->tagged_value) continue;
           for (other = ast->models; other != m; other = other->next)
               if (m->tok->source->module == other->tok->source->module && !strcmp(m->name, other->name)) error_tok(m->tok, QMSG_0444, m->name);
           if (find_global(m->tok->source->module, m->name, (int)strlen(m->name))) error_tok(m->tok, QMSG_0459);

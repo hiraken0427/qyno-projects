@@ -159,7 +159,7 @@ static int recursion_expr(Node *n, RecursionCheck *check, const RecursionFacts *
                recursion_expr(n->cond,check,facts,depth + 1);
     case ND_ADD: case ND_SUB: case ND_MUL: case ND_DIV: case ND_MOD: case ND_POW:
     case ND_BIT_AND: case ND_BIT_OR: case ND_BIT_XOR: case ND_XOR:
-    case ND_SHL: case ND_SHR: case ND_CMP: case ND_INDEX: case ND_FIELD: case ND_SET_OP: case ND_OPTION_ACCESS:
+    case ND_SHL: case ND_SHR: case ND_CMP: case ND_INDEX: case ND_FIELD: case ND_SET_OP: case ND_TAGGED_ACCESS:
         return recursion_expr(n->lhs,check,facts,depth + 1) || recursion_expr(n->rhs,check,facts,depth + 1);
     case ND_NOT: case ND_BIT_NOT: case ND_NEG: case ND_ABS: case ND_CAST:
     case ND_LENGTH: case ND_CREAL: case ND_CIMAG: case ND_ARRAY_COPY: case ND_MODEL_COPY:

@@ -261,8 +261,17 @@ static Type standard_type_name(Token *t)
 static int standard_parameterized_head(Token *t)
 {
     return equal(t, "lib") && equal(t->next, ".") &&
-        (equal(t->next->next, "Map") || equal(t->next->next, "Set") || equal(t->next->next, "Option")) &&
+        (equal(t->next->next, "Map") || equal(t->next->next, "Set") ||
+         equal(t->next->next, "Option") || equal(t->next->next, "Result")) &&
         equal(t->next->next->next, "(");
+}
+
+static const char *parameterized_type_message(Token *name)
+{
+    if (equal(name, "Map")) return QMSG_1010;
+    if (equal(name, "Option")) return QMSG_1027;
+    if (equal(name, "Result")) return QMSG_1031;
+    return QMSG_1020;
 }
 
 static Token *after_parameterized_type(Token *t)
@@ -273,7 +282,7 @@ static Token *after_parameterized_type(Token *t)
         if (equal(t, "(")) depth++;
         if (equal(t, ")") && --depth == 0) return t->next;
     }
-    error_tok(t, equal(name, "Map") ? QMSG_1010 : equal(name, "Option") ? QMSG_1027 : QMSG_1020);
+    error_tok(t, parameterized_type_message(name));
 }
 
 /* Primitive names are contextual, and a qualified path may start with one. */
@@ -355,19 +364,20 @@ static Type parse_parameterized_type(Token *at)
     Token *saved = tok;
     Type key, value = TY_NONE;
     int option = equal(at->next->next, "Option");
-    int map = equal(at->next->next, "Map");
-    const char *message = option ? QMSG_1027 : map ? QMSG_1010 : QMSG_1020;
+    int result = equal(at->next->next, "Result");
+    const char *message = parameterized_type_message(at->next->next);
     tok = at->next->next->next->next;
     if (++parsing_signature > 32) error_tok(at, QMSG_0905);
     key = type_argument(message);
-    if (map) {
+    if (result || equal(at->next->next, "Map")) {
         expect(",");
         value = type_argument(message);
     }
     expect(")");
     parsing_signature--;
     tok = saved;
-    return option ? option_type_syntax(at, key) : map_type_syntax(at, key, value);
+    if (option || result) return tagged_type_syntax(at, key, value);
+    return map_type_syntax(at, key, value);
 }
 
 static ArrayDim *read_dimensions(void)
@@ -1957,6 +1967,7 @@ static int async_group_header(Token *start)
 {
     Token *target = start->next;
     if (equal(target, "with")) return 1;
+    if (standard_parameterized_head(target)) return 0;
     if (target->kind != TK_IDENT || is_keyword(target)) return 0;
     while (equal(target->next, ".") && target->next->next->kind == TK_IDENT)
         target = target->next->next;

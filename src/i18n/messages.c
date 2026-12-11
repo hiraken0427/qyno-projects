@@ -1032,6 +1032,15 @@ char qyno_message_1027[62] = "Expected lib.Option(value type)";
 char qyno_message_1028[48] = "Option cannot store values of type %s";
 char qyno_message_1029[38] = "Option has no value";
 char qyno_message_1030[14] = "Option value";
+char qyno_message_1031[82] = "Expected lib.Result(value type, error type)";
+char qyno_message_1032[48] = "Result cannot store values of type %s";
+char qyno_message_1033[96] = "lib.%s requires an explicit lib.Result(value type, error type) context";
+char qyno_message_1034[93] = "Use lib.ok(value) or lib.err(error) to initialize a Result";
+char qyno_message_1035[66] = "Cannot read the success value of a failed Result";
+char qyno_message_1036[63] = "Cannot read the error of a successful Result";
+char qyno_message_1037[26] = "Result value";
+char qyno_message_1038[23] = "Result error";
+char qyno_message_1039[87] = "Every Result in a fixed-size array must be initialized explicitly";
 static const Message messages[] = {
     {qyno_message_0000, "\tInput | ", "\t入力 | "},
     {qyno_message_0001, "(Default is input name.exe for Windows, no extension for Linux) \n", "                       （既定は Windows 向けなら 入力名.exe、Linux 向けなら拡張子なし）\n"},
@@ -2064,6 +2073,15 @@ static const Message messages[] = {
     {qyno_message_1028, "Option cannot store values of type %s", "Option に %s 型の値は格納できません"},
     {qyno_message_1029, "Option has no value", "Option に値が入っていません"},
     {qyno_message_1030, "Option value", "Option の値"},
+    {qyno_message_1031, "Expected lib.Result(value type, error type)", "lib.Result(成功時の型, 失敗理由の型) の形で指定してください"},
+    {qyno_message_1032, "Result cannot store values of type %s", "Result に %s 型の値は格納できません"},
+    {qyno_message_1033, "lib.%s requires an explicit lib.Result(value type, error type) context", "lib.%s には lib.Result(成功時の型, 失敗理由の型) が決まる文脈が必要です"},
+    {qyno_message_1034, "Use lib.ok(value) or lib.err(error) to initialize a Result", "Result の初期化には lib.ok(value) または lib.err(error) を使用してください"},
+    {qyno_message_1035, "Cannot read the success value of a failed Result", "失敗した Result から成功時の値を取得できません"},
+    {qyno_message_1036, "Cannot read the error of a successful Result", "成功した Result から失敗理由を取得できません"},
+    {qyno_message_1037, "Result value", "Result の成功時の値"},
+    {qyno_message_1038, "Result error", "Result の失敗理由"},
+    {qyno_message_1039, "Every Result in a fixed-size array must be initialized explicitly", "サイズを指定した配列の Result 要素にはすべて初期値が必要です"},
 };
 void messages_select(int japanese)
 {

@@ -5620,7 +5620,7 @@ static void gen_call(Node *node)
 
 /* 式を評価し、結果を rax に入れる */
 static void gen_array_slice(Node *node);
-static void gen_option_access(Node *node);
+static void gen_tagged_access(Node *node);
 static void gen_expr_inner(Node *node);
 static void gen_expr(Node *node)
 {
@@ -5659,8 +5659,8 @@ static void gen_expr_inner(Node *node)
     case ND_SET_OP:
         gen_set_operation(node);
         return;
-    case ND_OPTION_ACCESS:
-        gen_option_access(node); return;
+    case ND_TAGGED_ACCESS:
+        gen_tagged_access(node); return;
     case ND_MAP_OP:
         gen_map_operation(node);
         return;
@@ -5856,7 +5856,7 @@ static void gen_expr_inner(Node *node)
 }
 
 #include "../features/functions/lambda_codegen.inc"
-#include "../features/options/option_codegen.inc"
+#include "../features/tagged-values/tagged_codegen.inc"
 #include "../features/maps/map_codegen.inc"
 
 /* ---------- 文 ---------- */

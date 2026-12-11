@@ -1,7 +1,7 @@
 static int library_size_type(Type ty,Type *seen,int depth)
 {
     ModelField *f;int i;
-    if(type_is_hash_collection(ty)||option_value_type(ty))return 0;
+    if(type_is_hash_collection(ty)||tagged_value_type(ty))return 0;
     if(value_bit_width(ty)>=0||type_is_text(ty))return 1;
     for(i=0;i<depth;i++)if(seen[i]==ty)return 1;
     if(depth==MAX_PLACE_DEPTH)return 0;
@@ -18,6 +18,7 @@ static void check_library_builtin(Node *node)
     Builtin b=(Builtin)node->val;Node *arg;Type seen[MAX_PLACE_DEPTH];
     int expected=b==BI_PATH_JOIN||b==BI_PATH_WITH_EXTENSION?2:1;
     if(node->nargs!=expected)error_tok(node->tok,QMSG_0056,builtin_namespace(b),builtin_name(b),expected);
+    if (is_result_constructor(b)) error_tok(node->tok, QMSG_1033, builtin_name(b));
     allow_void=0;
     for(arg=node->lhs;arg;arg=arg->next){
         if(arg->kind==ND_REFARG)error_tok(arg->tok,QMSG_0283);

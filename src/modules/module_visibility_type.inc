@@ -11,8 +11,9 @@ static void check_export_type(Type ty,Token *site)
         if (value != TY_NONE) check_export_type(value, site);
         return;
     }
-    if (option_value_type(base)) {
-        check_export_type(option_value_type(base), site);
+    if (tagged_value_type(base)) {
+        check_export_type(tagged_value_type(base), site);
+        if (result_error_type(base)) check_export_type(result_error_type(base), site);
         return;
     }
     if(type_is_enum(base))hidden=type_enum(base)->is_private;

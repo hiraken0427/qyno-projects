@@ -69,6 +69,13 @@ static void check_array_literal(Node *node, Type expected)
 
 static void check_expected(Node *node, Type expected)
 {
+    if (result_error_type(expected) && node->ty == TY_NONE) {
+        if (node->kind == ND_CALL && !node->var && !node->func) resolve_module_name(node);
+        if (node->kind == ND_BUILTIN && is_result_constructor((Builtin)node->val)) {
+            check_result_constructor(node, expected);
+            return;
+        }
+    }
     if(node->kind==ND_LAMBDA){check_lambda(node,expected);return;}
     if(type_is_function(expected)){
         if(node->kind==ND_NONE){node->ty=expected;return;}
@@ -173,7 +180,7 @@ static Var *check_read_place(Node *place)
         root = root->lhs;
     }
     if (root->kind == ND_MAP_OP) error_tok(root->tok, QMSG_1016);
-    if (root->kind == ND_OPTION_ACCESS) error_tok(root->tok, QMSG_0130);
+    if (root->kind == ND_TAGGED_ACCESS) error_tok(root->tok, QMSG_0130);
     if (root->kind == ND_CREAL || root->kind == ND_CIMAG) error_tok(root->tok, QMSG_0733);
     if (root->kind != ND_VAR) {
         error_tok(root->tok, QMSG_0698);

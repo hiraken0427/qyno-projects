@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.31.6"
+#define QYC_VERSION "0.31.7"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -214,7 +214,7 @@ typedef enum {
 #define RANDOM_API(id,name,ty,op) BI_RANDOM_##id,
 #include "../src/features/random/random_api.def"
 #undef RANDOM_API
-    BI_LIB_SIZE, BI_LIB_LENGTH, BI_LIB_SUM, BI_LIB_MIN, BI_LIB_MAX, BI_LIB_MEAN, BI_LIB_SOME,
+    BI_LIB_SIZE, BI_LIB_LENGTH, BI_LIB_SUM, BI_LIB_MIN, BI_LIB_MAX, BI_LIB_MEAN, BI_LIB_SOME, BI_LIB_OK, BI_LIB_ERR,
     BI_PATH_JOIN, BI_PATH_BASENAME, BI_PATH_DIRNAME, BI_PATH_EXTENSION,
     BI_PATH_STEM, BI_PATH_IS_ABSOLUTE, BI_PATH_IS_RELATIVE,
     BI_PATH_NORMALIZE, BI_PATH_WITH_EXTENSION,
@@ -265,7 +265,7 @@ enum { ERROR_DOMAIN_IO, ERROR_DOMAIN_TASK, ERROR_DOMAIN_RUNTIME };
 enum { ERROR_RUNTIME_INDEX = 1, ERROR_RUNTIME_FAILURE, ERROR_RUNTIME_DIVISION_BY_ZERO,
        ERROR_RUNTIME_CONVERSION, ERROR_RUNTIME_INVALID_INPUT, ERROR_RUNTIME_END_OF_INPUT,
        ERROR_RUNTIME_EMPTY_COLLECTION, ERROR_RUNTIME_NON_FINITE_VALUE, ERROR_RUNTIME_ARITHMETIC_OVERFLOW, ERROR_RUNTIME_KEY_NOT_FOUND,
-       ERROR_RUNTIME_EMPTY_OPTION };
+       ERROR_RUNTIME_EMPTY_OPTION, ERROR_RUNTIME_INVALID_RESULT_ACCESS };
 enum { ERROR_IO_NOT_FOUND = 1, ERROR_IO_OUT_OF_RANGE = 13, ERROR_IO_INVALID_DATA = 17 };
 enum { ERROR_CODE_SHIFT=16, ERROR_CODE_MASK=65535, ERROR_DOMAIN_SLOT=56,
        ERROR_TASK_CANCELLED=(ERROR_DOMAIN_TASK<<ERROR_CODE_SHIFT)|1 };
@@ -354,7 +354,7 @@ typedef enum {
     ND_BOOL,    /* true / false */
     ND_STRLIT,  /* 文字列リテラル（式の中。str・str_len） */
     ND_SET_OP,  /* binary Set operation; val stores the original operator kind */
-    ND_OPTION_ACCESS, /* lhs: Option, rhs: fallback, val: access mode */
+    ND_TAGGED_ACCESS, /* lhs: Option or Result, rhs: fallback, val: access mode */
     ND_MAP_OP,  /* lhs: Map or Set, rhs: key, cond: fallback */
     ND_SLICE,   /* lhs: array, rhs: start, cond: end, val: end comparison */
     ND_INDEX,   /* 添字読み出し（lhs は配列・str・char、rhs は添字） */
@@ -582,7 +582,7 @@ struct Implementation {
 struct Model {
     Model *next;
     Type map_key, map_value; /* Map or Set specialization; TY_NONE value type for Set */
-    Type option_value;
+    Type tagged_value, result_error; /* Option / Result payload types */
     int is_private;
     Token *tok;
     char *name;
@@ -741,10 +741,11 @@ Type map_type_syntax(Token *site, Type key, Type value);
 int type_is_hash_collection(Type ty);
 int type_is_set(Type ty);
 enum { MAP_INDEX, MAP_GET, MAP_CONTAINS, MAP_DELETE, MAP_KEY_ARRAY, MAP_APPEND, MAP_GET_OPTION };
-Type option_type_syntax(Token *site, Type value);
+Type tagged_type_syntax(Token *site, Type value, Type error);
 Type option_type(Token *site, Type value);
-Type option_value_type(Type ty);
-enum { OPTION_HAS_VALUE, OPTION_VALUE, OPTION_VALUE_OR };
+Type tagged_value_type(Type ty);
+Type result_error_type(Type ty);
+enum { TAGGED_STATUS, TAGGED_VALUE, TAGGED_VALUE_OR, TAGGED_ERROR };
 int type_is_interface(Type ty);
 Interface *type_interface(Type ty);
 Type interface_type(Interface *contract);

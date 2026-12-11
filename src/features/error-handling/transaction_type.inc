@@ -13,7 +13,7 @@ static int transaction_owned(Var *var)
 {
     if (!var || var->is_ref || var->is_global || var->is_capture) return 0;
     Type ty = array_base(var->ty);
-    return type_is_hash_collection(ty) || option_value_type(ty) || is_number(ty) || type_is_text(ty) || ty == TY_BOOL || ty == TY_VOID || type_is_enum(ty);
+    return type_is_hash_collection(ty) || tagged_value_type(ty) || is_number(ty) || type_is_text(ty) || ty == TY_BOOL || ty == TY_VOID || type_is_enum(ty);
 }
 
 static int transaction_builtin(Builtin b)

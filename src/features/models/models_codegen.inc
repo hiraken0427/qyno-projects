@@ -11,9 +11,10 @@ static void gen_model_allocate(Model *m)
     if (m->field_count) {
         push(); x64_mov_imm(RDI, m->field_count * 8); x64_call(alloc_label);
         x64_mov(RDX, RAX); pop(RAX); x64_store(RAX, 24, RDX);
-        if (m->option_value) {
+        if (m->tagged_value) {
             x64_store_imm(RDX, 0, 0);
             x64_store_imm(RDX, 8, 0);
+            if (m->result_error) x64_store_imm(RDX, 16, 0);
         }
     }
 }
@@ -69,6 +70,18 @@ static void model_copy_field(ModelField *f)
         collection_shape(f->ty, f->dims, RDI); x64_xor(RSI, RSI); x64_call(array_runtime_label(f->ty,AR_COPY));io_rt_check();
     }
 }
+/* Result saves only one payload. Skip the other one in equality and printing. */
+static int gen_skip_inactive_result_field(ModelField *field)
+{
+    if (!field->model->result_error || field->index == 0) return -1;
+    int skip = rt_label("result.inactive");
+    rt_load(RAX, 1);
+    x64_load(RAX, RAX, 24); x64_load(RAX, RAX, 0);
+    x64_test(RAX, RAX);
+    x64_jcc(field->index == 1 ? CC_Z : CC_NZ, skip);
+    return skip;
+}
+
 static void gen_model_runtime(void)
 {
     Model *m; Function scratch = {0};
@@ -78,15 +91,15 @@ static void gen_model_runtime(void)
         int printed = 0;
         int from_value = rt_label("model.copy.value");
         int unequal = rt_label("model.unequal");
-        int equal = m->option_value ? rt_label("option.equal") : -1;
+        int empty_equal = m->tagged_value && !m->result_error ? rt_label("option.equal") : -1;
         depth = 0;
         if (m->map_key) { gen_map_copy_runtime(m); continue; }
         rt_enter(m->copy_label, 4); rt_save(1, RAX);
         x64_test(RAX, RAX); x64_jcc(CC_NZ, from_value);
         collection_runtime_fail(QMSG_0703);
         x64_bind(from_value);
-        if (error_common_model(m->ty) || m->option_value) {
-            /* These values own immutable storage. Option access copies its payload. */
+        if (error_common_model(m->ty) || m->tagged_value) {
+            /* These values own immutable storage. Payload access copies the selected field. */
             rt_load(RAX, 1); rt_leave();
         } else {
             gen_model_allocate(m); rt_save(2, RAX);
@@ -99,6 +112,7 @@ static void gen_model_runtime(void)
         }
         rt_enter(m->equal_label, 4); rt_save(1, RAX); rt_save(2, RDI);
         for (f = m->fields; f; f = f->next) {
+            int skip = gen_skip_inactive_result_field(f);
             rt_load(RAX, 1); x64_load(RAX, RAX, 24); x64_load(RAX, RAX, f->index * 8);
             rt_load(RDI, 2); x64_load(RDI, RDI, 24); x64_load(RDI, RDI, f->index * 8);
             if (type_is_model(f->ty) || type_is_array(f->ty) || type_is_text(f->ty)) {
@@ -113,26 +127,36 @@ static void gen_model_runtime(void)
                 } else { x64_movq_to_xmm(0, RAX); x64_movq_to_xmm(1, RDI); }
                 x64_ucomisd(0, 1); x64_jcc(CC_P, unequal); x64_jcc(CC_NZ, unequal);
             } else { x64_cmp(RAX, RDI); x64_jcc(CC_NZ, unequal); }
-            if (m->option_value && f == m->fields) {
-                x64_test(RAX, RAX); x64_jcc(CC_Z, equal);
+            if (empty_equal >= 0 && f == m->fields) {
+                x64_test(RAX, RAX); x64_jcc(CC_Z, empty_equal);
             }
+            if (skip >= 0) x64_bind(skip);
         }
-        if (m->option_value) x64_bind(equal);
+        if (empty_equal >= 0) x64_bind(empty_equal);
         x64_mov_imm(RAX, 1); rt_leave();
         x64_bind(unequal); x64_xor(RAX, RAX); rt_leave();
         rt_enter(m->print_label, 4); rt_save(1, RAX);
-        if (m->option_value) {
-            int present = rt_label("option.print.present");
+        if (m->tagged_value) {
+            int present = rt_label("tagged.print.present");
             x64_load(RAX, RAX, 24); x64_load(RAX, RAX, 0);
             x64_test(RAX, RAX); x64_jcc(CC_NZ, present);
-            gen_write_const("none"); rt_leave();
-            x64_bind(present);
-            gen_write_const("some(");
+            if (m->result_error) {
+                int payload = rt_label("result.print.payload");
+                gen_write_const("err("); x64_jmp(payload);
+                x64_bind(present);
+                gen_write_const("ok(");
+                x64_bind(payload);
+            } else {
+                gen_write_const("none"); rt_leave();
+                x64_bind(present);
+                gen_write_const("some(");
+            }
         } else {
             gen_write_const(m->name); gen_write_const("{");
         }
-        for (f = m->option_value ? m->fields->next : m->fields; f; f = f->next) {
-            if (!m->option_value) {
+        for (f = m->tagged_value ? m->fields->next : m->fields; f; f = f->next) {
+            int skip = gen_skip_inactive_result_field(f);
+            if (!m->tagged_value) {
                 if (f->is_private) continue;
                 if (printed++) gen_write_const(", ");
                 gen_write_const(f->name); gen_write_const("=");
@@ -150,8 +174,9 @@ static void gen_model_runtime(void)
                 if (f->ty == TY_FLOAT) gen_convert(TY_FLOAT, TY_DOUBLE);
                 x64_call(f->ty == TY_BOOL ? print_bool_label : f->ty == TY_FLOAT ? print_float_label : f->ty == TY_DOUBLE ? print_double_label : integer_unsigned(f->ty) ? print_uint_label : print_int_label);
             }
+            if (skip >= 0) x64_bind(skip);
         }
-        gen_write_const(m->option_value ? ")" : "}"); rt_leave();
+        gen_write_const(m->tagged_value ? ")" : "}"); rt_leave();
     }
     emitting_function = NULL;
 }

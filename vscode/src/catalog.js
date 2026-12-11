@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.31.6. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.31.7. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -24,7 +24,7 @@ const TASK_STATE=enumType('task.State',['pending','running','waiting','cancellin
 const TASK_ERROR_CODE=enumType('task.ErrorCode',['no_error','cancelled','timed_out','group_failed','invalid_state']);
 const COMMON_ERROR_CODE=enumType('lib.ErrorCode',['no_error','index_out_of_range','runtime_failure',
     'division_by_zero','conversion_failed','invalid_input','end_of_input',
-    'empty_collection','non_finite_value','arithmetic_overflow','key_not_found','empty_option']);
+    'empty_collection','non_finite_value','arithmetic_overflow','key_not_found','empty_option','invalid_result_access']);
 for (const member of COMMON_ERROR_CODE.members.slice(1)) member.enumValue += 131072;
 const COMMON_ERROR={name:'Error',path:'lib.Error',type:'lib.Error',kind:'model',builtin:true,
     members:[['code','lib.ErrorCode',0],['message','str',0],['source','str',0],['line','int',0],['column','int',0],['domain','str',0],['errors','lib.Error',1]].map(([name,type,rank])=>({name,type,rank,kind:'field',visibility:'public',readonly:true,builtin:true}))};
@@ -122,6 +122,10 @@ const STANDARD = [
     {name:'Option',path:'lib.Option',kind:'type',builtin:true,documentation:'値が未設定の状態を持てる型。初期値は空。',
         typeParameters:[{label:'値型',initial:'int'}]},
     {...callable('lib.some','lib.Option(T)',[{name:'value',type:'T'}],'指定した値を持つOptionを返す。'),optionConstructor:true},
+    {name:'Result',path:'lib.Result',kind:'type',builtin:true,documentation:'成功時の値または失敗理由を持つ型。初期値が必要。',
+        typeParameters:[{label:'成功時の型',initial:'int'},{label:'失敗理由の型',initial:'str'}]},
+    callable('lib.ok','lib.Result(T, E)',[{name:'value',type:'T'}],'期待するResult型の成功結果を作る。'),
+    callable('lib.err','lib.Result(T, E)',[{name:'reason',type:'E'}],'期待するResult型の失敗結果を作る。'),
     TASK_STATE,
     callable('task.group','task.Group',[],'asyncスコープで子タスクの終了と後始末を管理する。'),
     callable('task.all','auto',[{name:'jobs',type:'tasks'}],'同じ完了型のタスクを待ち、入力順の配列を返すタスクを作る。'),

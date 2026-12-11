@@ -1,6 +1,6 @@
 'use strict';
 const { STANDARD, KEYWORD_COMPLETIONS, properties, TEXT_METHODS } = require('./catalog');
-const { TYPES, codeContext, visibleSymbols, visibleUsings, functionLabel, typeLabel, scopeContains, lexLine, closing, split, callableOf, hashCollectionShape, optionShape } = require('./analysis');
+const { TYPES, codeContext, visibleSymbols, visibleUsings, functionLabel, typeLabel, scopeContains, lexLine, closing, split, callableOf, hashCollectionShape, taggedShape } = require('./analysis');
 const { initializationContext } = require('./initialization');
 
 function canonicalRandomOperation(name) {
@@ -123,7 +123,7 @@ function environment(project, line, character, headerEnvironments = new Map()) {
         const initializerEnv = symbol.headerInitializer ? headerEnvironment(symbol.line) : env;
         const subscript = /^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*\s*\[/.test(initializer);
         const possibleSetOperation = /\b(?:or|and|xor)\b|-/.test(initializer);
-        if(!subscript && !possibleSetOperation && !initializer.startsWith('[') && !/\.(?:value|has_value)\s*$|\.(?:contains|starts_with|ends_with|find|trim|split|replace)\s*\(|^\s*(?:await\s+)?[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*\s*\(|^\s*await\b|^\s*[A-Za-z_]\w*(?:\[[^\]]+\])*\s*$/.test(initializer))continue;
+        if(!subscript && !possibleSetOperation && !initializer.startsWith('[') && !/\.(?:value|has_value|ok|error)\s*$|\.(?:contains|starts_with|ends_with|find|trim|split|replace)\s*\(|^\s*(?:await\s+)?[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*\s*\(|^\s*await\b|^\s*[A-Za-z_]\w*(?:\[[^\]]+\])*\s*$/.test(initializer))continue;
         const inferred=receiverSymbol(initializerEnv,symbol.initializerText,false,subscript || possibleSetOperation);
         if(inferred?.kind==='function' && /^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*$/.test(initializer)){names.set(name,{...symbol,type:'func '+functionLabel({...inferred,name:'',moduleVisibility:undefined,declaringModelId:undefined}),rank:0,callable:inferred});continue;}
         if(inferred?.type && inferred.type!=='auto')names.set(name,{...symbol,type:inferred.type,rank:inferred.rank||0,callable:inferred.callable,taskArray:inferred.taskArray,resultRank:inferred.resultRank});
@@ -290,15 +290,22 @@ function optionSymbol(payload) {
     return {kind:'variable',type:'lib.Option(' + payload.type + '[]'.repeat(payload.rank || 0) + ')',rank:0};
 }
 
-function optionMembers(symbol) {
-    const payload = optionShape(symbol);
-    if (!payload) return undefined;
-    return [
-        {name:'has_value',type:'bool',kind:'field',readonly:true,builtin:true,documentation:'値が入っていればtrueを返す。'},
-        {...payload,name:'value',kind:'field',readonly:true,temporary:true,builtin:true,documentation:'入っている値を返す。空の場合はempty_optionが発生する。'},
-        {...payload,name:'value_or',kind:'function',temporary:true,builtin:true,params:[{...payload,name:'fallback'}],
-            documentation:'空の場合は引数を返す。引数は常に評価する。'},
+function taggedMembers(symbol) {
+    const shape = taggedShape(symbol);
+    if (!shape) return undefined;
+    const {value, error} = shape;
+    const members = [
+        {name:error ? 'ok' : 'has_value',type:'bool',kind:'field',readonly:true,builtin:true,
+            documentation:error ? '成功ならtrueを返す。' : '値が入っていればtrueを返す。'},
+        {...value,name:'value',kind:'field',readonly:true,temporary:true,builtin:true,
+            documentation:error ? '成功時の値を返す。失敗時はinvalid_result_accessが発生する。' : '入っている値を返す。空の場合はempty_optionが発生する。'},
+        {...value,name:'value_or',kind:'function',temporary:true,builtin:true,params:[{...value,name:'fallback'}],
+            documentation:error ? '失敗時は引数を返す。引数は常に評価する。' : '空の場合は引数を返す。引数は常に評価する。'},
     ];
+    if (error)
+        members.push({...error,name:'error',kind:'field',readonly:true,temporary:true,builtin:true,
+            documentation:'失敗理由を返す。成功時はinvalid_result_accessが発生する。'});
+    return members;
 }
 
 const setOperators = new Set(['or', 'and', 'xor', '-']);
@@ -352,8 +359,8 @@ function receiverSymbol(env, text, includePrivate = false, requireStart = false)
     const memberOf = (symbol,name) => {
         if(symbol.kind==='enum')return symbol.members.find(m=>m.name===name);
         if(symbol.kind==='namespace')return env.resolve(symbol.path+'.'+name);
-        const optional = optionMembers(symbol);
-        if (optional && name !== 'addr') return optional.find(item => item.name === name);
+        const tagged = taggedMembers(symbol);
+        if (tagged && name !== 'addr') return tagged.find(item => item.name === name);
         const collection = hashCollectionMembers(symbol);
         if(collection && name !== 'addr' && name !== 'value') return collection.find(item => item.name === name);
         if(symbol.type==='task.Group')return name==='cancel'?properties.cancel:undefined;
@@ -476,10 +483,10 @@ function receiverMembers(project, env, text) {
     if (!symbol || !['variable', 'constant', 'parameter', 'field'].includes(symbol.kind)) return [];
     if(symbol.type==='task.Group')return [properties.cancel];
     if(symbol.type?.startsWith('async ') && !symbol.taskArray)return [properties.cancel,{name:'done',type:'bool',kind:'field',rank:0,readonly:true},{name:'state',type:'task.State',kind:'field',rank:0,readonly:true}];
-    const optional = optionMembers(symbol);
-    if (optional) {
-        if (!symbol.readonly && /^[A-Za-z_]\w*\.$/.test(text.trim())) return [properties.addr, ...optional];
-        return optional;
+    const tagged = taggedMembers(symbol);
+    if (tagged) {
+        if (!symbol.readonly && /^[A-Za-z_]\w*\.$/.test(text.trim())) return [properties.addr, ...tagged];
+        return tagged;
     }
     const rank = symbol.rank || 0, result = [];
     const contract = env.modelType(symbol)?.kind === 'interface';
@@ -628,7 +635,7 @@ function complete(project, line, character) {
         for (const keyword of KEYWORD_COMPLETIONS) {
             const type = TYPES.has(keyword);
             if (env.names.has(keyword) && !(type && typePosition)) continue;
-            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.31.6',
+            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.31.7',
                 insertText:type && typePosition && !/^(?:\s|\[)/.test(after) ? keyword+' ' : keyword,
                 ...(type && typePosition ? {sortText:'00'+keyword,preselect:keyword===word} : {})});
         }

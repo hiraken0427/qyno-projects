@@ -1,4 +1,4 @@
-# QYNO 0.31.6
+# QYNO 0.31.7
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -49,6 +49,8 @@ make clean
 modulesはモジュールの登録と名前解決、i18nは英日表示、utilsは共通処理である。共有ヘッダーはinclude、生成済みのコードとデータはgenerated、Visual Studio Code拡張機能はvscodeに置く。binとbuildはビルド時に作成する。
 
 ## 新機能
+
+0.31.7では、成功した値または失敗理由を返す `lib.Result` を追加した。
 
 0.31.6では、配列から条件に合う最初の値を探す `lib.find` を追加した。
 
@@ -694,6 +696,12 @@ int main();
 			io.print("{code}: 未登録")
 	return 0
 ~~~
+
+### Result
+
+`lib.Result(T, E)` は成功時の値Tと失敗理由Eを扱う型である。`lib.ok(value)` で成功、`lib.err(reason)` で失敗を作る。両方の型は、戻り値型、初期化する変数の型、呼び出し先の引数型などから決まる。Resultを返す関数の呼び出しは `auto` で受け取れる。
+
+`result.ok` がtrueなら `result.value`、falseなら `result.error` を読む。反対側の値を読んだ場合は `lib.ErrorCode.invalid_result_access` が発生する。`result.value_or(fallback)` は失敗時に既定値を返す。引数は常に一度評価する。
 
 ### Set
 

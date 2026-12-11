@@ -17,7 +17,7 @@ static int contains_initializer(Type ty)
     if(error_common_model(ty))return 0;
     if (!type_is_model(ty)) return 0;
     m = type_model(ty);
-    if (m->option_value) return 0;
+    if (m->tagged_value) return 0;
     if (m->init_state) return m->init_state != 2;
     m->init_state = 1;
     if (m->initializer) { m->init_state = 3; return 1; }
@@ -35,7 +35,7 @@ static int defaultable(Type ty, ArrayDim *dims)
     if (type_is_task(ty)) return 0;
     if (!type_is_model(ty)) return 1;
     m = type_model(ty);
-    if (m->option_value) return 1;
+    if (m->tagged_value) return m->result_error == TY_NONE;
     if (m->initializer) {
         for (p = m->initializer->params->next; p; p = p->next) if (!p->default_arg) return 0;
         return 1;
@@ -45,7 +45,9 @@ static int defaultable(Type ty, ArrayDim *dims)
 }
 static void require_default(Type ty, ArrayDim *dims, Token *tok)
 {
-    if (!defaultable(ty, dims)) error_tok(tok, QMSG_0030, type_name(ty));
+    if (defaultable(ty, dims)) return;
+    if (result_error_type(array_base(ty))) error_tok(tok, QMSG_1034);
+    error_tok(tok, QMSG_0030, type_name(ty));
 }
 static void check_array_capacity(Node *source, Type ty, ArrayDim *dims)
 {
@@ -74,11 +76,12 @@ static void check_padding(Node *source, Type ty, ArrayDim *dims)
                 check_padding(item, array_element(ty), dims ? dims->next : NULL);
         return;
     }
+    int result = result_error_type(array_base(ty)) != TY_NONE;
     if (desired > 0 && (length < 0 || length < desired) && !defaultable(array_element(ty), dims->next))
-        error_tok(source->tok, QMSG_0221);
+        error_tok(source->tok, result ? QMSG_1039 : QMSG_0221);
     if (type_is_array(array_element(ty))) {
         if (length < 0 && !defaultable(array_element(ty), dims ? dims->next : NULL))
-            error_tok(source->tok, QMSG_0754);
+            error_tok(source->tok, result ? QMSG_1039 : QMSG_0754);
         if (source && source->kind == ND_ARRAY_LITERAL)
             for (item = source->lhs; item; item = item->next) check_padding(item, array_element(ty), dims ? dims->next : NULL);
     }
@@ -164,7 +167,7 @@ static void check_construction(Node *node, Model *m)
 static Node *model_seed(Model *m)
 {
     ModelField *f; Node *n = init_node(ND_MODEL_SEED, m->ty, m->tok), **end = &n->lhs;
-    if (m->option_value) return n;
+    if (m->tagged_value) return n;
     for (f = m->fields; f; f = f->next) {
         Node *item = init_node(ND_FIELD, TY_NONE, f->tok); item->field = f;
         if (f->pending) item->lhs = init_node(ND_NUM, f->ty, f->tok);
