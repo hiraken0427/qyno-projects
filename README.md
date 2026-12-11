@@ -1,4 +1,4 @@
-# QYNO 0.30.21
+# QYNO 0.31.0
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -49,6 +49,12 @@ make clean
 modulesはモジュールの登録と名前解決、i18nは英日表示、utilsは共通処理である。共有ヘッダーはinclude、生成済みのコードとデータはgenerated、Visual Studio Code拡張機能はvscodeに置く。binとbuildはビルド時に作成する。
 
 ## 新機能
+
+0.31.0から、変数の宣言には型名または `auto` を使う。未宣言の名前に代入するとエラーになり、似た名前の変数が見える場合は宣言位置も表示する。
+
+字下げには1段につきタブ1つか空白4つを使用できる。ファイルごとにどちらかに統一する。引数の型を省略した関数で型エラーが出た場合は、具体的な引数型と呼び出し位置を表示する。
+
+0.30.22では、`io.Table.join` でキーの値が一致する行を結合できる。
 
 0.30.21では、表の列選択、並べ替え、行の絞り込みを追加した。区切り文字を指定して表を読み書きできる。数値集計のエラーを個別に捕捉できる。
 
@@ -534,7 +540,7 @@ asyncメソッド、finally内の非同期処理、永続的な参照ローカ�
 
 ## 使用方法
 
-次のコードをmain.qyとして保存する。インデントにはタブを使用する。
+次のコードをmain.qyとして保存する。この例の字下げにはタブを使用する。
 
 ```text
 using io
@@ -581,7 +587,7 @@ int main(str args[]);
 
 ## 言語仕様
 
-関数や制御文の本体は、ヘッダー末尾のセミコロンとインデントで記述する。条件分岐にはif、繰り返しにはforとwhileを使用する。
+関数や制御文の本体は、ヘッダー末尾のセミコロンと字下げで記述する。空行、コメントだけの行、角括弧や波括弧の中の継続行は字下げの判定に含めない。条件分岐にはif、繰り返しにはforとwhileを使用する。
 
 ```text
 int main();
@@ -595,7 +601,9 @@ int main();
 
 charはUnicodeの1書記素、strは書記素の列である。boolは真偽値、voidは()だけを値に持つ型である。これらの型は配列でも使用できる。
 
-autoは初期値から型を推論する。未宣言の名前への代入でも型を推論し、宣言後の型は固定される。関数の引数や戻り値の型も省略できる。constは定数、refは参照渡しに使用する。
+autoは初期値から型を推論し、宣言後の型は固定される。旧版で `count = 3` と宣言していた箇所は `auto count = 3` と書く。宣言済みの変数への代入は `count = 4` と書く。tryで新しい変数を宣言する場合も `try auto value = 式;` のように書く。
+
+関数の引数や戻り値の型は省略できる。constは定数、refは参照渡しに使用する。
 
 modelではフィールドとメソッドを定義する。生成時の値は型名を繰り返さず、Point p = {x=3.0, y=4.0}のように記述できる。publicとprivateで公開範囲を指定し、readonlyで変更を制限する。共通の操作はinterfaceで定義できる。
 
@@ -794,6 +802,23 @@ int main();
 	io.tsv.write("measurements.tsv", projected.sort_by("temperature", type=double))
 	return 0
 ~~~
+
+### 表の結合
+
+`table.join(other, on="station_id")` は両方の表でキーが一致した行を新しい表にまとめる。`on=` には両方の表にある列名を指定する。キーは文字列として比較し、空欄は照合から外す。
+
+~~~text
+int main();
+	auto measurements = io.csv.read("measurements.csv")
+	auto stations = io.tsv.read("stations.tsv")
+	auto report = measurements.join(stations, on="station_id")
+	io.csv.write("report.csv", report.select(["station_name", "temperature"]))
+	return 0
+~~~
+
+結果は左の表の行順を保つ。右の表に一致する行が複数あれば、右の表の順にすべて結合する。列は左の表の全列、右の表のキー以外の列の順となる。一致する行がない場合は、見出しを持つ空の表を返す。
+
+キー列が見つからない場合は `io.ErrorCode.not_found`、見出しがない場合や列名が重複する場合、行の列数が合わない場合は `invalid_data` となる。表の上限を超える場合は `out_of_range` となる。
 
 ### 行のグループ化
 

@@ -46,7 +46,7 @@ static void prepare_model_entry(Ast *ast)
     entry->name = name;
     entry->tok = method->tok; entry->ret = TY_INT; entry->is_private = 1;
     object->name = ""; object->ty = method->model->ty; object->tok = method->tok;
-    object->offset = 8; object->is_used = 1;
+    object->offset = 8;
     entry->locals = object; entry->stack_size = 16;
     decl = init_node(ND_DECL, TY_NONE, method->tok); decl->var = object;
     ret = init_node(ND_RETURN, TY_NONE, method->tok); decl->next = ret;

@@ -1,6 +1,17 @@
 'use strict';
 
-const { lexLine, indentationColumns } = require('./analysis');
+const { lexLine, indentationColumns, blockPrefix, bracketDepth } = require('./analysis');
+
+function usesSpaceIndentation(lines) {
+    let depth = 0;
+    for (const line of lines) {
+        const tokens = lexLine(line);
+        const prefix = blockPrefix(line);
+        if (!depth && prefix && tokens.length && tokens[0].kind !== 'comment') return prefix === '    ';
+        depth = bracketDepth(tokens, depth);
+    }
+    return false;
+}
 
 function indentationEdits(lines, tabSize) {
     const edits = [], uneven = [];
@@ -11,12 +22,13 @@ function indentationEdits(lines, tabSize) {
         const start = line === 0 && text.startsWith('\uFEFF') ? 1 : 0;
         const prefix = /^[ \t]*/.exec(text.slice(start))[0];
         const end = start + prefix.length;
-        if (!depth && prefix.includes(' ') && text.slice(end).trim()) {
+        const tokens = lexLine(text);
+        if (!depth && prefix.includes(' ') && tokens.length && tokens[0].kind !== 'comment') {
             const columns = indentationColumns(prefix, tabSize);
             if (columns % tabSize) uneven.push({line, start, end});
             else edits.push({line, start, end, text: '\t'.repeat(columns / tabSize)});
         }
-        for (const token of lexLine(text)) {
+        for (const token of tokens) {
             if (open.has(token.value)) depth++;
             if (close.has(token.value) && depth) depth--;
         }
@@ -39,20 +51,28 @@ function registerIndentation(vscode, context) {
     const enabled = document => document.languageId === 'qyno' &&
         vscode.workspace.getConfiguration('qyno', document.uri).get('indentation.enforceTabs', false);
     const applyOptions = editor => {
-        if (enabled(editor.document)) {
-            if (!previous.has(editor)) previous.set(editor, editor.options.insertSpaces);
-            if (editor.options.insertSpaces !== false) editor.options = {insertSpaces:false};
+        const {document, options} = editor;
+        if (document.languageId !== 'qyno') return;
+        const spaces = usesSpaceIndentation(document.getText().split(/\r?\n/));
+        const forceTabs = enabled(document);
+        if (forceTabs || spaces) {
+            if (!previous.has(editor)) previous.set(editor, {insertSpaces:options.insertSpaces, tabSize:options.tabSize});
+            const insertSpaces = !forceTabs;
+            const tabSize = spaces ? 4 : previous.get(editor).tabSize;
+            if (options.insertSpaces !== insertSpaces || options.tabSize !== tabSize)
+                editor.options = {insertSpaces, tabSize};
         } else if (previous.has(editor)) {
-            const insertSpaces = previous.get(editor);
+            const settings = previous.get(editor);
             previous.delete(editor);
-            editor.options = {insertSpaces};
+            editor.options = settings;
         }
     };
     const refreshOptions = () => vscode.window.visibleTextEditors.forEach(applyOptions);
     const range = ({line,start,end}) => new vscode.Range(line,start,line,end);
     const conversion = document => {
-        const tabSize = editorTabSize(vscode, document.uri);
-        const result = indentationEdits(document.getText().split(/\r?\n/), tabSize);
+        const lines = document.getText().split(/\r?\n/);
+        const tabSize = usesSpaceIndentation(lines) ? 4 : editorTabSize(vscode, document.uri);
+        const result = indentationEdits(lines, tabSize);
         warnings.set(document.uri, result.uneven.map(prefix => new vscode.Diagnostic(range(prefix),
             `インデントの幅が ${tabSize} の倍数になっていません。`, vscode.DiagnosticSeverity.Warning)));
         return result.edits;
@@ -72,7 +92,10 @@ function registerIndentation(vscode, context) {
                 .map(edit => vscode.TextEdit.replace(range(edit),edit.text))));
         }),
         vscode.workspace.onDidChangeTextDocument(event => {
-            if (event.contentChanges.length) warnings.delete(event.document.uri);
+            if (event.document.languageId !== 'qyno' || !event.contentChanges.length) return;
+            warnings.delete(event.document.uri);
+            for (const editor of vscode.window.visibleTextEditors)
+                if (editor.document === event.document) applyOptions(editor);
         }),
         vscode.workspace.onDidSaveTextDocument(document => {
             if (enabled(document)) conversion(document);
@@ -92,4 +115,4 @@ function registerIndentation(vscode, context) {
     refreshOptions();
 }
 
-module.exports = { indentationEdits, editorTabSize, registerIndentation };
+module.exports = { indentationEdits, usesSpaceIndentation, registerIndentation };

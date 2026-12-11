@@ -874,7 +874,6 @@ static void check_call(Node *node)
     if(node->kind==ND_CALL&&node->var){
         if(node->var->is_const&&node->var->ty==TY_NONE)ensure_const(node->var);
         if (type_is_function(node->var->ty)) {
-            node->var->is_used=1;
             Node *callee=calloc(1,sizeof(*callee));if(!callee)fatal(QMSG_0437);
             callee->kind=ND_VAR;callee->var=node->var;callee->tok=node->tok;
             node->kind=ND_INVOKE;node->rhs=callee;allow_void=allow;check_invoke(node);return;
@@ -2497,7 +2496,6 @@ static void check_names(Ast *ast)
 #include "../features/error-handling/recoverable_effects.inc"
 #include "../features/file-io/file_close_analysis.inc"
 #include "../features/interfaces/interfaces_specialize.inc"
-#include "inference_warnings.inc"
 #include "recursion_exit.inc"
 
 void typecheck(Ast *ast, Target out_target)
@@ -2562,6 +2560,5 @@ void typecheck(Ast *ast, Target out_target)
     check_io_effects(ast);
     check_recursion_exits(ast);
     check_file_closes(ast);
-    warn_unused_inferred_locals(ast);
     cur_func = NULL;
 }

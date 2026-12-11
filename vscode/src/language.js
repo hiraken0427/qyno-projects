@@ -1,6 +1,6 @@
 'use strict';
 const { STANDARD, KEYWORD_COMPLETIONS, properties, TEXT_METHODS } = require('./catalog');
-const { TYPES, codeContext, visibleSymbols, visibleUsings, functionLabel, typeLabel, scopeContains, lexLine, closing, split, callableOf, indentationColumns } = require('./analysis');
+const { TYPES, codeContext, visibleSymbols, visibleUsings, functionLabel, typeLabel, scopeContains, lexLine, closing, split, callableOf } = require('./analysis');
 const { initializationContext } = require('./initialization');
 
 function canonicalRandomOperation(name) {
@@ -133,7 +133,7 @@ function snippetCall(symbol, name = symbol.name) {
     if (symbol.builtin && /^complex(?:_(?:64|128))?$/.test(symbol.path)) return `${name}(real=\${1:0.0}, imag=\${2:0.0})`;
     const params=symbol.builtin ? symbol.params.filter(p=>!p.optional) : symbol.params;
     if (!params.length && symbol.params.length) return `${name}($0)`;
-    return `${name}(${params.map((p, i) => `${p.ref ? p.view ? 'view ' : 'ref ' : ''}\${${i + 1}:${p.placeholder || p.default || p.name}}`).join(', ')})`;
+    return `${name}(${params.map((p, i) => `${p.named ? p.name+'=' : p.ref ? p.view ? 'view ' : 'ref ' : ''}\${${i + 1}:${p.placeholder || p.default || p.name}}`).join(', ')})`;
 }
 function completion(symbol, label = symbol.name) {
     return { label, kind: symbol.kind, detail: ['model', 'interface', 'enum'].includes(symbol.kind) ? `${symbol.kind} ${label}` : symbol.kind === 'function' ? functionLabel(symbol, label) : symbol.type ? typeLabel({ ...symbol, name: label }) : symbol.path,
@@ -392,13 +392,14 @@ function declarationTypeContext(model, line, context, before, after) {
 }
 
 function tryCaseContext(model, line) {
-    const depth = text => indentationColumns(/^[ \t]*/.exec(text)[0], model.tabSize || 4);
-    const current = depth(model.lines[line]);
+    const current = model.lineDepths[line];
+    if (current === null) return undefined;
     let hasCase = false, fallback = false;
     for (let row = line - 1; row >= 0; row--) {
         const tokens = model.tokens[row].filter(t => t.kind !== 'comment');
-        if (!tokens.length || depth(model.lines[row]) > current) continue;
-        if (depth(model.lines[row]) < current) return undefined;
+        const depth = model.lineDepths[row];
+        if (!tokens.length || depth === null || depth > current) continue;
+        if (depth < current) return undefined;
         if (tokens[0].value === 'try') return {hasCase, fallback};
         if (tokens[0].value !== 'case') return undefined;
         hasCase = true;
@@ -487,7 +488,7 @@ function complete(project, line, character) {
         for (const keyword of KEYWORD_COMPLETIONS) {
             const type = TYPES.has(keyword);
             if (env.names.has(keyword) && !(type && typePosition)) continue;
-            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.30.21',
+            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.31.0',
                 insertText:type && typePosition && !/^(?:\s|\[)/.test(after) ? keyword+' ' : keyword,
                 ...(type && typePosition ? {sortText:'00'+keyword,preselect:keyword===word} : {})});
         }
@@ -512,7 +513,7 @@ function complete(project, line, character) {
         if (symbol.inputForms) {
             if (call.argument === 0) items.unshift({label:'prompt', kind:'property',
                 insertText:equal ? 'prompt' : 'prompt=', detail:'入力を促すメッセージ'});
-        } else if (positional >= symbol.params.filter(p => !p.optional).length) {
+        } else if (positional >= symbol.params.filter(p => !p.optional && !p.named).length) {
             const options = symbol.params.slice(positional).filter(p => !call.namedArgs.has(p.name)).map(p => ({
                 label: p.name, kind: 'property', insertText: p.name + (equal ? '' : '='),
                 detail: typeLabel({ ...p, defaultText: p.defaultText ?? p.default })
@@ -586,7 +587,7 @@ function signature(project, line, character, call = callAt(project.model, line, 
     let symbol = env.resolve(call.path) || env.names.get(call.path) || receiverSymbol(env, call.path);
     if (!symbol && call.path.includes('.')) {
         const last = call.path.split('.').at(-1);
-        if (properties[last]?.kind === 'function' || last === 'column' || last === 'sort_by')
+        if (properties[last]?.kind === 'function' || ['column','sort_by','join'].includes(last))
             symbol = receiverMembers(project, env, call.path.slice(0, -last.length)).find(s => s.name === last);
     }
     if(symbol?.kind!=='function'&&callableOf(symbol))symbol={...callableOf(symbol),expression:symbol.expression,name:symbol.name};

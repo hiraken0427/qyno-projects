@@ -287,6 +287,7 @@ static void format_table(TableRequest *q)
 #include "group_runtime.inc"
 #include "select_runtime.inc"
 #include "sort_runtime.inc"
+#include "join_runtime.inc"
 
 static void message_text(TableString *out, const unsigned char *text, uint64_t length)
 {
@@ -345,6 +346,7 @@ static void table_execute(TableRequest *q)
     if (q->operation == TABLE_MESSAGE) {
         TableString *out = q->storage;
         out->length = 0;
+        if (q->error_prefix) message_text(out, q->error_prefix->bytes, q->error_prefix->length);
         message_text(out, q->detail->bytes, q->detail->length);
         message_position(out, q->position_names[0], q->data_line);
         message_position(out, q->position_names[1], q->data_column);
@@ -356,10 +358,12 @@ static void table_execute(TableRequest *q)
         return;
     }
     q->data_line = q->data_column = q->record = q->field = 0;
+    q->error_side = TABLE_SIDE_NONE;
     if (q->operation == TABLE_COLUMN) select_column(q);
     else if (q->operation == TABLE_GROUP_BY) group_table(q);
     else if (q->operation == TABLE_SELECT) project_table(q);
     else if (q->operation == TABLE_SORT_BY) sort_table(q);
+    else if (q->operation == TABLE_JOIN) join_table(q);
     else if (q->operation == TABLE_PARSE) parse_table(q);
     else format_table(q);
 }

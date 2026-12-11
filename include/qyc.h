@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.30.21"
+#define QYC_VERSION "0.31.0"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -238,7 +238,7 @@ typedef enum {
     BI_CSV_READ, BI_CSV_PARSE, BI_CSV_FORMAT, BI_CSV_WRITE,
     BI_TSV_READ, BI_TSV_PARSE, BI_TSV_FORMAT, BI_TSV_WRITE,
     BI_DSV_READ, BI_DSV_PARSE, BI_DSV_FORMAT, BI_DSV_WRITE,
-    BI_TABLE_COLUMN, BI_TABLE_GROUP_BY, BI_TABLE_SELECT, BI_TABLE_SORT_BY,
+    BI_TABLE_COLUMN, BI_TABLE_GROUP_BY, BI_TABLE_SELECT, BI_TABLE_SORT_BY, BI_TABLE_JOIN,
     BI_COUNT
 } Builtin;
 
@@ -305,8 +305,6 @@ struct Var {
     Type ty;
     ArrayDim *dims;
     int is_inferred;    /* auto 等の推論付き宣言。初期値の検査後に ty が確定する */
-    int is_implicit;    /* 型名のない name = 初期値 による宣言 */
-    int is_used;        /* 読み取り・場所の参照・複合更新がある */
     int offset;         /* rbp からの距離（[rbp - offset] に置く）。const は 0 */
     int is_const;       /* const 定数なら 1 */
     int is_param;       /* 関数の引数なら 1（[rbp + 16 + ...] に置かれる） */
@@ -904,6 +902,16 @@ void write_elf(const char *path, const Program *prog);
 
 
 /* Human diagnostics and language selection. Source protocol columns are UTF-8 bytes. */
+typedef struct DiagnosticCall DiagnosticCall;
+struct DiagnosticCall {
+    DiagnosticCall *parent;
+    Function *function;
+    Token *site;
+};
+void diagnostic_enter_call(DiagnosticCall *context, Function *function, Token *site);
+void diagnostic_leave_call(DiagnosticCall *context);
+QYC_NORETURN void error_tok_with_note(Token *tok, Token *related, const char *note, const char *fmt, ...);
+
 extern int diagnostic_japanese,diagnostic_plain,diagnostic_quiet;
 void messages_select(int japanese);
 void diagnostic_phase(int phase);

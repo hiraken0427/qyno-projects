@@ -173,13 +173,51 @@ static void check_table_sort_by(Node *node)
     node->ty = table->ty;
 }
 
+static void check_table_join(Node *node)
+{
+    Node *left = node->lhs, *right = node->rhs, *on = NULL;
+    if (!right || right->arg_name) error_tok(node->tok, QMSG_0995);
+    for (Node *arg = right->next; arg; arg = arg->next) {
+        Token *name = arg->arg_name;
+        if (!name) error_tok(arg->tok, QMSG_0995);
+        if (!same_name(name->loc, name->len, "on", 2)) error_tok(name, QMSG_0934, name->len, name->loc);
+        if (on) error_tok(name, QMSG_0935, name->len, name->loc);
+        on = arg;
+    }
+    if (!on) error_tok(node->tok, QMSG_0995);
+    if (right->kind == ND_REFARG || on->kind == ND_REFARG) error_tok(node->tok, QMSG_0842);
+    right->next = NULL;
+    check_expected(right, left->ty);
+    right = coerce(right, left->ty, right->tok, QMSG_0947);
+    check_expected(on, TY_STR);
+    on = coerce(on, TY_STR, on->tok, QMSG_0996);
+
+    /* Evaluate the receiver and arguments once, in source order. */
+    int later_effect = on->kind != ND_VAR && !is_const_expr(on);
+    if (later_effect || (right->kind != ND_VAR && !is_const_expr(right))) left = copy_model(left);
+    if (later_effect) right = copy_model(right);
+    left->next = right;
+    right->next = on;
+    node->kind = ND_BUILTIN;
+    node->val = BI_TABLE_JOIN;
+    node->lhs = left;
+    node->rhs = NULL;
+    node->nargs = 3;
+    node->ty = left->ty;
+}
+
 static int check_table_method(Node *node)
 {
     int group_by = strcmp(node->name, "group_by") == 0;
     int select = strcmp(node->name, "select") == 0;
     int sort = strcmp(node->name, "sort_by") == 0;
-    if ((!group_by && !select && !sort && strcmp(node->name, "column") != 0) ||
+    int join = strcmp(node->name, "join") == 0;
+    if ((!group_by && !select && !sort && !join && strcmp(node->name, "column") != 0) ||
         node->lhs->ty != standard_type(cur_ast, "io", "Table")) return 0;
+    if (join) {
+        check_table_join(node);
+        return 1;
+    }
     if (sort) {
         check_table_sort_by(node);
         return 1;

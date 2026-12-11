@@ -20,8 +20,8 @@ static Var *lambda_capture(Function *fn,Var *source)
     }
     c=calloc(1,sizeof(*c));v=calloc(1,sizeof(*v));if(!c||!v)fatal(QMSG_0437);
     v->name=source->name;v->name_len=source->name_len;v->tok=source->tok;v->ty=source->ty;
-    v->is_capture=1;v->capture_index=index;v->is_readonly=1;v->is_used=1;v->opt_addressed=1;
-    c->source=source;c->local=v;*tail=c;source->is_used=1;return v;
+    v->is_capture=1;v->capture_index=index;v->is_readonly=1;v->opt_addressed=1;
+    c->source=source;c->local=v;*tail=c;return v;
 }
 static Node *lambda_expr(void)
 {

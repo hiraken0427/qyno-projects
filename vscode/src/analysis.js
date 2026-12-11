@@ -14,6 +14,25 @@ function indentationColumns(prefix, tabSize) {
     return column;
 }
 
+function blockPrefix(text) {
+    const start = text.startsWith('\uFEFF') ? 1 : 0;
+    return /^[ \t]*/.exec(text.slice(start))[0];
+}
+
+function blockDepth(text) {
+    return Math.floor(indentationColumns(blockPrefix(text), 4) / 4);
+}
+
+// QYNO allows newlines inside brackets and braces without opening or closing a block.
+function bracketDepth(tokens, depth) {
+    for (const {kind, value} of tokens) {
+        if (kind !== 'punct') continue;
+        if (value === '[' || value === '{') depth++;
+        if ((value === ']' || value === '}') && depth) depth--;
+    }
+    return depth;
+}
+
 function interpolationEnd(text, open) {
     let depth=1, quote=null;
     for (let i=open+1;i<text.length;i++) {
@@ -173,6 +192,7 @@ function visibilityLabel(symbol) { return symbol.declaringModelId ? `${symbol.vi
 function typeLabel(symbol) {
     if (symbol.range) return symbol.name;
     const {type, suffix} = displayedArrayType(symbol);
+    if (symbol.named) return `${symbol.name}=${type}${suffix}`;
     return `${visibilityLabel(symbol)}${symbol.kind === 'constant' ? 'const ' : ''}${symbol.ref ? symbol.view ? 'view ' : `ref ${symbol.readonly ? 'readonly ' : ''}` : ''}${type} ${symbol.name}${suffix}${symbol.kind === 'field' && symbol.readonly ? ' (readonly)' : ''}${symbol.defaultText !== undefined ? `=${symbol.defaultText}` : ''}`;
 }
 function functionLabel(symbol, name = symbol.name) {
@@ -254,7 +274,7 @@ function arrayShape(type, suffix) {
         bounds: type.bounds?.map((bound, i) => bound || bounds[i] || '')};
 }
 
-function analyze(text, uri = '', legacyTaskTypes = false, tabSize = 4) {
+function analyze(text, uri = '', legacyTaskTypes = false) {
     const declarationShape = (type, suffix) => {
         if (!type.task) return arrayShape(type, suffix);
         const suffixRank = rankOf(suffix);
@@ -291,12 +311,14 @@ function analyze(text, uri = '', legacyTaskTypes = false, tabSize = 4) {
             if(scope.kind==='model'&&variable)scope.owner?.members.push(variable);
         }
     };
+    const lineDepths = [];
+    let brackets = 0;
     for (let line = 0; line < lines.length; line++) {
         const ts = tokens[line].filter(t => t.kind !== 'comment');
-        if (!ts.length) continue;
-        // Space indentation is tolerated while editing; the compiler still requires tabs.
-        const whitespace = lines[line].match(/^[\t \uFEFF]*/)[0];
-        const indent = Math.floor(indentationColumns(whitespace, tabSize) / tabSize);
+        const continued = brackets > 0;
+        brackets = bracketDepth(ts, brackets);
+        const indent = lineDepths[line] = continued ? null : blockDepth(lines[line]);
+        if (continued || !ts.length) continue;
         while (stack.length > 1 && stack.at(-1).depth > indent) stack.pop().endLine = line - 1;
         const scope = stack.at(-1);
         if (['import', 'using'].includes(ts[0].value)) {
@@ -384,15 +406,6 @@ function analyze(text, uri = '', legacyTaskTypes = false, tabSize = 4) {
             }
             declareList(ts.slice(index+1), { ...member, kind: scope.kind === 'model' ? 'field' : constant ? 'constant' : 'variable', type, ref: modifier === 'ref', readonly: constant, scopeId: scope.id }, scope, declaredType);
         }
-        if (!declaredType && ts[0]?.kind === 'id' && !KEYWORDS.has(ts[0].value) && ts[1]?.value === '=' &&
-            stack.some(s => s.kind === 'function')) {
-            const name = ts[0].value, ancestors = new Set(stack.map(s => s.id));
-            const bound = symbols.some(s => s.name === name && ancestors.has(s.scopeId) &&
-                ['variable', 'constant', 'parameter', 'function', 'model', 'interface', 'enum'].includes(s.kind));
-            const namespace = ['io', 'math', 'lib', 'time', 'task', ...imports.map(i => i.path.split('.')[0]),
-                ...usings.filter(u => ancestors.has(u.scopeId)).map(u => u.alias)].includes(name);
-            if (!bound && !namespace) declare(ts[0], { kind: 'variable', type: 'auto', implicit: true, scopeId: scope.id, initializerText: lines[line].slice(ts[1].end).trim(), initializerStart:ts[2]?.start,initializerEnd:ts.at(-1)?.end });
-        }
         if (ts[0].value === 'for') {
             const header=headerTokens(ts);
             const index = header[0]?.kind === 'id' && header[1]?.value === ',' ? header[0] : undefined;
@@ -458,7 +471,7 @@ function analyze(text, uri = '', legacyTaskTypes = false, tabSize = 4) {
             stack.push(newScope(line, indent + 1, ts[0].value, scope));
         }
     }
-    const result={ uri, text, lines, tokens, scopes, symbols, imports, usings, tabSize };
+    const result={ uri, text, lines, tokens, scopes, symbols, imports, usings, lineDepths };
     indexLambdas(result);return result;
 }
 
@@ -522,7 +535,8 @@ function scopeContains(model, scopeId, line, character) {
     const scope = model.scopes[scopeId];
     if (!scope || line < scope.startLine || line > scope.endLine) return false;
     if(scope.kind==='lambda'&&(character<scope.startCharacter||character>scope.endCharacter))return false;
-    if (scope.depth && !model.lines[line]?.trim() && character < scope.depth) return false;
+    if (scope.depth && !model.lines[line]?.trim() && blockDepth(model.lines[line].slice(0, character)) < scope.depth)
+        return false;
     return scope.parent === null || scopeContains(model, scope.parent, line, character);
 }
 function visibleSymbols(model, line, character) {
@@ -533,4 +547,4 @@ function visibleUsings(model, line, character) {
     return model.usings.filter(u => scopeContains(model, u.scopeId, line, character) &&
         (u.scopeId === 0 || u.line < line || u.line === line && u.visibleAfter <= character));
 }
-module.exports = { TYPES, KEYWORDS, lexLine, codeContext, analyze, split, closing, visibleSymbols, visibleUsings, scopeContains, typeLabel, functionLabel, readCallableType, callableOf, indentationColumns };
+module.exports = { TYPES, KEYWORDS, lexLine, codeContext, analyze, split, closing, visibleSymbols, visibleUsings, scopeContains, typeLabel, functionLabel, readCallableType, callableOf, indentationColumns, blockPrefix, bracketDepth };

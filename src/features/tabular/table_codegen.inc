@@ -6,7 +6,8 @@ static void gen_table_error_runtime(void)
     const char *messages[] = {
         NULL, QMSG_0948, QMSG_0949, QMSG_0950, QMSG_0951, QMSG_0952,
         QMSG_0953, QMSG_0954, QMSG_0955, QMSG_0956, QMSG_0966, QMSG_0967,
-        QMSG_0968, QMSG_0969, QMSG_0970, QMSG_0971, QMSG_0965, QMSG_0992, QMSG_0994
+        QMSG_0968, QMSG_0969, QMSG_0970, QMSG_0971, QMSG_0965, QMSG_0992, QMSG_0994,
+        QMSG_0997, QMSG_0998
     };
     const char *positions[] = {QMSG_0957, QMSG_0958, QMSG_0959, QMSG_0960};
     const char *values[] = {QMSG_0972, QMSG_0973, QMSG_0974};
@@ -15,7 +16,7 @@ static void gen_table_error_runtime(void)
     rt_save(1, RDI);
     rt_set(2, ERROR_IO_INVALID_DATA);
     x64_load(RCX, RDI, (int)offsetof(TableRequest, status));
-    for (int status = TABLE_BAD_UTF8; status <= TABLE_BAD_DELIMITER; status++) {
+    for (int status = TABLE_BAD_UTF8; status <= TABLE_JOIN_COLUMN_CONFLICT; status++) {
         int next = rt_label("table.error.next");
         rt_cmp(RCX, status);
         x64_jcc(CC_NZ, next);
@@ -31,6 +32,17 @@ static void gen_table_error_runtime(void)
     x64_lea_data(RAX, prog_add_str(prog, QMSG_0948, strlen(QMSG_0948)));
     x64_bind(message);
     x64_store(RDI, (int)offsetof(TableRequest, detail), RAX);
+    const char *side_text[] = {QMSG_0999, QMSG_1000};
+    x64_load(RCX, RDI, (int)offsetof(TableRequest, error_side));
+    for (int side = TABLE_SIDE_LEFT; side <= TABLE_SIDE_RIGHT; side++) {
+        int next = rt_label("table.error.side.next");
+        const char *text = side_text[side - TABLE_SIDE_LEFT];
+        rt_cmp(RCX, side);
+        x64_jcc(CC_NZ, next);
+        x64_lea_data(RAX, prog_add_str(prog, text, strlen(text)));
+        x64_store(RDI, (int)offsetof(TableRequest, error_prefix), RAX);
+        x64_bind(next);
+    }
     for (int i = 0; i < 4; i++) {
         x64_lea_data(RAX, prog_add_str(prog, positions[i], strlen(positions[i])));
         x64_store(RDI, (int)offsetof(TableRequest, position_names) + i * 8, RAX);
@@ -238,7 +250,10 @@ static void gen_table_runtime(void)
     const int sort_args[] = {offsetof(TableRequest, table), offsetof(TableRequest, column_key),
                              offsetof(TableRequest, descending), offsetof(TableRequest, selector_kind),
                              offsetof(TableRequest, target), offsetof(TableRequest, type_name)};
+    const int join_args[] = {offsetof(TableRequest, table), offsetof(TableRequest, other_table),
+                             offsetof(TableRequest, column_key)};
     gen_table_transform_runtime(BI_TABLE_GROUP_BY, TABLE_GROUP_BY, group_args, 3);
     gen_table_transform_runtime(BI_TABLE_SELECT, TABLE_SELECT, select_args, 3);
     gen_table_transform_runtime(BI_TABLE_SORT_BY, TABLE_SORT_BY, sort_args, 6);
+    gen_table_transform_runtime(BI_TABLE_JOIN, TABLE_JOIN, join_args, 3);
 }

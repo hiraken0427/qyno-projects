@@ -5,7 +5,7 @@ const os = require('node:os');
 const { analyze, typeLabel, functionLabel } = require('./analysis');
 const language = require('./language');
 const { registerDiagnostics } = require('./diagnostics');
-const { editorTabSize, registerIndentation } = require('./indentation');
+const { registerIndentation } = require('./indentation');
 
 class Index {
     constructor() { this.cache = new Map(); }
@@ -17,12 +17,11 @@ class Index {
     legacyTaskTypes(uri) { return vscode.workspace.getConfiguration('qyno', uri).get('legacyTaskTypes', false); }
     async model(uri, legacyTaskTypes = this.legacyTaskTypes(uri)) {
         const key = uri.toString();
-        const tabSize = editorTabSize(vscode, uri);
         const open = vscode.workspace.textDocuments.find(d => d.uri.toString() === key);
-        if (open) return analyze(open.getText(), key, legacyTaskTypes, tabSize);
+        if (open) return analyze(open.getText(), key, legacyTaskTypes);
         const cached = this.cache.get(key);
-        if (cached?.legacyTaskTypes === legacyTaskTypes && cached.model.tabSize === tabSize) return cached.model;
-        const model = analyze(new TextDecoder().decode(await vscode.workspace.fs.readFile(uri)), key, legacyTaskTypes, tabSize);
+        if (cached?.legacyTaskTypes === legacyTaskTypes) return cached.model;
+        const model = analyze(new TextDecoder().decode(await vscode.workspace.fs.readFile(uri)), key, legacyTaskTypes);
         this.cache.set(key, {model, legacyTaskTypes});
         return model;
     }
@@ -37,7 +36,7 @@ class Index {
     }
     async project(document, discover, token) {
         const legacyTaskTypes = this.legacyTaskTypes(document.uri);
-        const model = analyze(document.getText(), document.uri.toString(), legacyTaskTypes, editorTabSize(vscode, document.uri));
+        const model = analyze(document.getText(), document.uri.toString(), legacyTaskTypes);
         const roots = this.roots(document), modules = new Map(), moduleNames = [];
         const visited = new Set();
         const loadImports = async source => {
@@ -138,7 +137,7 @@ function activate(context) {
     }, '(', ',', '='));
     context.subscriptions.push(vscode.languages.registerDocumentSymbolProvider(selector, {
         provideDocumentSymbols(document) {
-            const model = analyze(document.getText(), document.uri.toString(), index.legacyTaskTypes(document.uri), editorTabSize(vscode, document.uri));
+            const model = analyze(document.getText(), document.uri.toString(), index.legacyTaskTypes(document.uri));
             const outline = s => {
                 const selection = new vscode.Range(s.line, s.start, s.line, s.end);
                 const end = s.bodyScopeId ? model.scopes[s.bodyScopeId].endLine : s.line;

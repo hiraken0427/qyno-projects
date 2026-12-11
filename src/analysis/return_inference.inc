@@ -50,7 +50,9 @@ static void ensure_function(Function *fn, Token *site)
     Node *saved_interface;
     int saved_allow,saved_group;
     Var *p;
+    DiagnosticCall context;
     if (fn->check_state == 2 || fn->is_internal) return;
+    if (fn->generic_origin) diagnostic_enter_call(&context, fn, site);
     check_export_function(fn);
     if (fn->check_state == 1)
         error_tok(site, QMSG_0780,
@@ -82,5 +84,6 @@ static void ensure_function(Function *fn, Token *site)
             fn->name_len, fn->name);
     fn->check_state = 2;
     check_export_function(fn);
+    if (fn->generic_origin) diagnostic_leave_call(&context);
     cur_func = saved_func; allow_void = saved_allow;checking_explicit_group=saved_group; allowed_interface_use = saved_interface; function_check_depth--;
 }

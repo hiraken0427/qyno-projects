@@ -257,6 +257,7 @@ Token *tokenize(const char *src)
     int depth;
     int at_line_start;
     int brackets = 0;
+    char indent_style = 0;
 
     memset(&head, 0, sizeof(head));
     cur = &head;
@@ -267,7 +268,7 @@ Token *tokenize(const char *src)
     at_line_start = 1;
 
     while (*p != '\0') {
-        /* 行頭：空行を読み飛ばし、タブの数でインデントの深さを判定する */
+        /* 空行と継続行を除き、タブ1個または空白4個を1段とする。 */
         if (at_line_start) {
             if (is_blank_line(p)) {
                 p = skip_to_eol(p);
@@ -280,12 +281,20 @@ Token *tokenize(const char *src)
             }
 
             depth = 0;
-            while (*p == '\t') {
-                depth++;
-                p++;
-            }
-            if (*p == ' ') {
-                error_at(line, col_of(p, line_start), QMSG_0392);
+            if (*p == ' ' || *p == '\t') {
+                const char *prefix = p;
+                if (!indent_style) indent_style = *p;
+                while (*p == ' ' || *p == '\t') {
+                    if (*p != indent_style)
+                        error_at(line, col_of(p, line_start), QMSG_1001);
+                    p++;
+                }
+                depth = (int)(p - prefix);
+                if (indent_style == ' ') {
+                    if (depth % 4)
+                        error_at(line, col_of(p, line_start), QMSG_1002);
+                    depth /= 4;
+                }
             }
             if (depth > indent + 1) {
                 error_at(line, col_of(p, line_start), QMSG_0391);
