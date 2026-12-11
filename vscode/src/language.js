@@ -452,7 +452,9 @@ function receiverSymbol(env, text, includePrivate = false, requireStart = false)
                 } else if(symbol.collectionQuery){
                     const argumentsText=text.slice(tokens[i].end,tokens[end].start),part=split(lexLine(argumentsText))[0];
                     const first=part?.length&&receiverSymbol(env,argumentsText.slice(part[0].start,part.at(-1).end),includePrivate);
-                    symbol=first?{...first,kind:'variable',readonly:false}:valueOf(symbol);
+                    if (symbol.collectionQuery === 'find')
+                        symbol = first?.rank ? optionSymbol({...first,rank:first.rank-1}) : valueOf(symbol);
+                    else symbol=first?{...first,kind:'variable',readonly:false}:valueOf(symbol);
                 } else if(symbol.builtin && ['task.all','task.with_timeout'].includes(symbol.path)) {
                     const argumentsText=text.slice(tokens[i].end,tokens[end].start),argTokens=split(lexLine(argumentsText))[0];
                     const first=argTokens?.length && receiverSymbol(env,argumentsText.slice(argTokens[0].start,argTokens.at(-1).end),includePrivate);
@@ -626,7 +628,7 @@ function complete(project, line, character) {
         for (const keyword of KEYWORD_COMPLETIONS) {
             const type = TYPES.has(keyword);
             if (env.names.has(keyword) && !(type && typePosition)) continue;
-            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.31.5',
+            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.31.6',
                 insertText:type && typePosition && !/^(?:\s|\[)/.test(after) ? keyword+' ' : keyword,
                 ...(type && typePosition ? {sortText:'00'+keyword,preselect:keyword===word} : {})});
         }

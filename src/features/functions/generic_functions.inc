@@ -100,6 +100,12 @@ static Function *specialize_generic_call(Node *call)
         if (type_is_interface(v->ty)) fn->is_template = 1;
         generic_register(&map, old, v); *end = v; end = &v->next;
     }
+    if (is_collection_find(origin)) {
+        Type input = fn->params->ty;
+        if (!type_is_array(input)) error_tok(call->tok, QMSG_0907, origin->name_len, origin->name);
+        fn->ret = checked_option_type(call->tok, array_element(input));
+        fn->infer_return = 0;
+    }
     fn->locals = NULL; end = &fn->locals;
     for (old = origin->locals; old; old = old->next) {
         v = generic_alloc(sizeof(*v)); *v = *old; v->next = NULL;

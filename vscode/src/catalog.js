@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.31.5. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.31.6. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -200,6 +200,7 @@ const STANDARD = [
     callable('io.dir.create','void',[{name:'path',type:'str / char'}],'ディレクトリを1階層作成する。既存の項目はエラーとなる。'),
     {...callable('io.dir.list','str',[{name:'path',type:'str / char'},{name:'max_entries',type:'int_64',optional:true,default:'1048576',defaultText:'1048576'},{name:'max_name_bytes',type:'int_64',optional:true,default:'67108864',defaultText:'67108864'}],'直下の名前をUTF-8のバイト順で返す。'),rank:1},
     callable('io.dir.remove','void',[{name:'path',type:'str / char'}],'空のディレクトリを削除する。リンクは削除しない。'),
+    {...callable('lib.find','lib.Option(T)',[{name:'values',type:'array'},{name:'predicate',type:'func bool(value)'}],'条件に合う最初の要素をOptionで返す。未検出なら空。'),collectionQuery:'find'},
     {...callable('lib.filter','auto',[{name:'values',type:'array'},{name:'predicate',type:'func bool(value)'}],'条件に合う要素を入力順の新しい配列として返す。'),collectionQuery:true},
     callable('lib.count','int_64',[{name:'values',type:'array'},{name:'predicate',type:'func bool(value)'}],'条件に合う要素の数を返す。'),
     callable('lib.any','bool',[{name:'values',type:'array'},{name:'predicate',type:'func bool(value)'}],'条件に合う要素が見つかればtrueを返す。空配列はfalse。'),

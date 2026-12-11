@@ -1,4 +1,4 @@
-# QYNO 0.31.5
+# QYNO 0.31.6
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -49,6 +49,8 @@ make clean
 modulesはモジュールの登録と名前解決、i18nは英日表示、utilsは共通処理である。共有ヘッダーはinclude、生成済みのコードとデータはgenerated、Visual Studio Code拡張機能はvscodeに置く。binとbuildはビルド時に作成する。
 
 ## 新機能
+
+0.31.6では、配列から条件に合う最初の値を探す `lib.find` を追加した。
 
 0.31.5では、値の有無を扱う `lib.Option` と、Optionを返す `Map.get(key)` を追加した。
 
@@ -671,6 +673,8 @@ int main();
 `try(false)` またはトランザクション内でエラーが発生したときは、キーの登録順と値が元に戻る。
 
 ### Option
+
+`lib.find(values, predicate)` は、配列を先頭から調べて条件に合う最初の要素をOptionで返す。条件関数は要素を値渡しで受け取り、boolを返す。該当する要素がなければ空のOptionとなる。
 
 `lib.Option(T)` は、型Tの値が入っているかどうかを表す。宣言時の初期値は空である。`lib.some(value)` は指定した値を保持する。`0`、`false`、空文字列、空配列も値として保持できる。
 
