@@ -121,8 +121,9 @@ function environment(project, line, character, headerEnvironments = new Map()) {
         }
         const initializer=(symbol.initializerText||'').trim();
         const initializerEnv = symbol.headerInitializer ? headerEnvironment(symbol.line) : env;
-        if(!initializer.startsWith('[') && !/\.(?:contains|starts_with|ends_with|find|trim|split|replace)\s*\(|^\s*(?:await\s+)?[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*\s*\(|^\s*await\b|^\s*[A-Za-z_]\w*(?:\[[^\]]+\])*\s*$/.test(initializer))continue;
-        const inferred=receiverSymbol(initializerEnv,symbol.initializerText);
+        const subscript = /^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*\s*\[/.test(initializer);
+        if(!subscript && !initializer.startsWith('[') && !/\.(?:contains|starts_with|ends_with|find|trim|split|replace)\s*\(|^\s*(?:await\s+)?[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*\s*\(|^\s*await\b|^\s*[A-Za-z_]\w*(?:\[[^\]]+\])*\s*$/.test(initializer))continue;
+        const inferred=receiverSymbol(initializerEnv,symbol.initializerText,false,subscript);
         if(inferred?.kind==='function' && /^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*$/.test(initializer)){names.set(name,{...symbol,type:'func '+functionLabel({...inferred,name:'',moduleVisibility:undefined,declaringModelId:undefined}),rank:0,callable:inferred});continue;}
         if(inferred?.type && inferred.type!=='auto')names.set(name,{...symbol,type:inferred.type,rank:inferred.rank||0,callable:inferred.callable,taskArray:inferred.taskArray,resultRank:inferred.resultRank});
     }
@@ -236,7 +237,28 @@ function arrayLiteralSymbol(env, text, tokens, includePrivate) {
     return {...element, kind:'variable', rank:element.rank + 1};
 }
 
-function receiverSymbol(env, text, includePrivate = false) {
+function sliceSelector(tokens) {
+    const order = ['<', '<=', '>', '>='];
+    let depth = 0, absolute = false;
+    for (let i = 0; i < tokens.length; i++) {
+        const {kind, value} = tokens[i];
+        if (kind !== 'punct') continue;
+        if (['(', '[', '{'].includes(value)) depth++;
+        else if ([')', ']', '}'].includes(value)) depth--;
+        else if (depth === 0 && value === '|') absolute = !absolute;
+        else if (depth === 0 && !absolute && [...order, '==', '!=', ','].includes(value)) {
+            if (!order.includes(value)) return false;
+            const binding = tokens[i + 1];
+            if (binding?.kind !== 'id') return false;
+            if (order.includes(tokens[i + 2]?.value)) return true;
+            const name = binding.value === 'unsigned' ? i + 3 : i + 2;
+            return tokens[name]?.kind === 'id' && order.includes(tokens[name + 1]?.value);
+        }
+    }
+    return false;
+}
+
+function receiverSymbol(env, text, includePrivate = false, requireStart = false) {
     text=text.trim();
     if(text.startsWith('await ')) {
         const value=receiverSymbol(env,text.slice(6),includePrivate);
@@ -269,7 +291,7 @@ function receiverSymbol(env, text, includePrivate = false) {
     };
     // Parse suffix expressions with balanced calls/indices. The lexer keeps dots
     // and brackets inside string arguments out of this traversal.
-    for(let start=0;start<tokens.length;start++){
+    for(let start=0;start<tokens.length && (!requireStart || start === 0);start++){
         if(start && tokens[start-1].value==='.')continue;
         let i=start,symbol;
         if (tokens[i].value === '(') {
@@ -298,6 +320,12 @@ function receiverSymbol(env, text, includePrivate = false) {
             }else if(token.value==='['){
                 const end=closing(tokens,i,'[',']');
                 if(end<0 || symbol.type?.startsWith('async ') && !symbol.taskArray || !symbol.rank && !['str','char'].includes(symbol.type))break;
+                if (sliceSelector(tokens.slice(i + 1, end))) {
+                    if (!symbol.rank) break;
+                    symbol = {...valueOf(symbol), ref:false, view:false, temporary:true};
+                    i = end + 1;
+                    continue;
+                }
                 symbol=symbol.taskArray?{...valueOf(symbol),taskArray:symbol.taskArray-1,rank:symbol.taskArray===1?symbol.resultRank:Math.max(0,symbol.rank-1)}:{...valueOf(symbol),readonly:symbol.readonly,rank:Math.max(0,(symbol.rank||0)-1),type:symbol.rank?symbol.type:'char'};i=end+1;
             }else if(token.value==='('){
                 const end=closing(tokens,i);if(end<0 || !['function','model','enum'].includes(symbol.kind)&&!callableOf(symbol))break;
@@ -357,7 +385,7 @@ function receiverMembers(project, env, text) {
     }
     if (rank || ['str', 'char'].includes(symbol.type)) result.push(properties.length);
     if (!rank && ['str','char'].includes(symbol.type)) result.push(...TEXT_METHODS);
-    if (rank && !symbol.readonly) {
+    if (rank && !symbol.readonly && !symbol.temporary) {
         const elementRank = symbol.taskArray === 1 ? symbol.resultRank || 0 : rank - 1;
         const append = {...properties.append, params:[{...properties.append.params[0],
             type:symbol.type, rank:elementRank, optional:!symbol.taskArray}]};
@@ -488,7 +516,7 @@ function complete(project, line, character) {
         for (const keyword of KEYWORD_COMPLETIONS) {
             const type = TYPES.has(keyword);
             if (env.names.has(keyword) && !(type && typePosition)) continue;
-            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.31.0',
+            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.31.1',
                 insertText:type && typePosition && !/^(?:\s|\[)/.test(after) ? keyword+' ' : keyword,
                 ...(type && typePosition ? {sortText:'00'+keyword,preselect:keyword===word} : {})});
         }

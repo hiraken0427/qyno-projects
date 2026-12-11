@@ -455,6 +455,63 @@ static FcMap *fc_array_padding(FcContext *ctx, FcState *s, Node *site, Type ty, 
     }
     return result;
 }
+/* Known slices keep the original handle identities with new element paths.
+ * An untracked selection cannot discharge a file's close obligation. */
+static int fc_slice_bound(FcState *s, Node *n, long long *value)
+{
+    if (n->kind == ND_CAST && type_is_integer(n->ty))
+        return fc_slice_bound(s, n->lhs, value) && integer_fits(*value, TY_I64, n->ty);
+    if (n->kind == ND_LENGTH && n->lhs->kind == ND_VAR && type_is_array(n->lhs->ty)) {
+        *value = fc_value(s, n->lhs->var)->length;
+        return *value >= 0;
+    }
+    return fc_integer(s, n, value);
+}
+
+static int fc_slice_next(Node *slice, long long *index, long long step)
+{
+    int overflow = slice->inc_sign > 0
+        ? __builtin_add_overflow(*index, step, index)
+        : __builtin_sub_overflow(*index, step, index);
+    return !overflow && integer_fits(*index, TY_I64, slice->rhs->ty);
+}
+
+static FcMap *fc_array_slice(FcContext *ctx, FcState *s, Node *n)
+{
+    FcMap *source = fc_eval(ctx, s, n->lhs);
+    FcMap *result = fc_empty();
+    long long index, limit, step;
+    int more;
+    fc_eval(ctx, s, n->rhs);
+    fc_eval(ctx, s, n->cond);
+    if (source->origin || source->length < 0 ||
+        !fc_slice_bound(s, n->rhs, &index) || !fc_slice_bound(s, n->cond, &limit) ||
+        !fc_integer(s, n->for_amount, &step)) goto unknown;
+
+    result->length = 0;
+    more = !n->for_open || fc_slice_next(n, &index, step);
+    while (more && compare_values((Value){.ty = TY_I64, .i = index},
+                                  (Value){.ty = TY_I64, .i = limit}, (CmpKind)n->val)) {
+        if (index < 0 || index >= source->length || result->length >= FC_MAX_LOOP_STEPS)
+            goto unknown;
+        if (source->entries) {
+            FcMap *item = fc_slice(source, fc_key(index));
+            char *key = fc_key(result->length);
+            FcEntry *entry;
+            for (entry = item->entries; entry; entry = entry->next)
+                fc_put(result, fc_join(key, entry->path), entry->id);
+        }
+        result->length++;
+        more = fc_slice_next(n, &index, step);
+    }
+    return result;
+unknown:
+    fc_error(ctx, s, n, FC_RUNTIME_CODE(ERROR_RUNTIME_INDEX));
+    result = fc_empty();
+    result->origin = -1;
+    return result;
+}
+
 static FcMap *fc_eval(FcContext *ctx, FcState *s, Node *n)
 {
     Node *p; FcMap *m; int i;
@@ -524,6 +581,7 @@ static FcMap *fc_eval(FcContext *ctx, FcState *s, Node *n)
         }
         return m;
     }
+    if (n->kind == ND_SLICE) return fc_array_slice(ctx, s, n);
     if (n->kind == ND_INDEX) {
         char *key; m = fc_eval(ctx, s, n->lhs); fc_eval(ctx, s, n->rhs); key = fc_index(s, n->rhs);
         if(!n->field){

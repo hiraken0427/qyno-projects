@@ -83,6 +83,7 @@ static void check_expected(Node *node, Type expected)
         node->ty = TY_U64;
     if (node->kind == ND_MODEL_INIT) check_model_init(node, expected);
     else if (node->kind == ND_ARRAY_LITERAL && type_is_array(expected)) check_array_literal(node, expected);
+    else if (node->kind == ND_SLICE) check_slice(node, expected);
     else check_expr(node);
 }
 
@@ -141,6 +142,11 @@ static Node *copy_array(Node *source, ArrayDim *dims, int pad)
 {
     if (builtin_returns_fresh_table_groups(source) &&
         (!dims || (!dims->bound && dims->limit < 0 && !dims->next))) return source;
+    if (source->kind == ND_SLICE) {
+        ArrayDim *dim;
+        for (dim = dims; dim && !dim->bound && dim->limit < 0; dim = dim->next) { }
+        if (!dim) return source;
+    }
     Node *node = calloc(1, sizeof(*node));
     if (node == NULL) fatal(QMSG_0751);
     node->kind = ND_ARRAY_COPY;

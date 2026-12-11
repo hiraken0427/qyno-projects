@@ -2015,4 +2015,10 @@ extern char qyno_message_1005[31];
 #define QMSG_1005 qyno_message_1005
 extern char qyno_message_1006[61];
 #define QMSG_1006 qyno_message_1006
+extern char qyno_message_1007[97];
+#define QMSG_1007 qyno_message_1007
+extern char qyno_message_1008[79];
+#define QMSG_1008 qyno_message_1008
+extern char qyno_message_1009[112];
+#define QMSG_1009 qyno_message_1009
 #endif

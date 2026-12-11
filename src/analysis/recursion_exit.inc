@@ -153,6 +153,10 @@ static int recursion_expr(Node *n, RecursionCheck *check, const RecursionFacts *
     case ND_CHAIN:
         /* Later comparisons can be skipped by the first comparison. */
         return n->lhs && (recursion_expr(n->lhs->lhs,check,facts,depth + 1) || recursion_expr(n->lhs->rhs,check,facts,depth + 1));
+    case ND_SLICE:
+        if (recursion_expr(n->cond,check,facts,depth + 1)) return 1;
+        /* The receiver and initial bound are also evaluated unconditionally. */
+        /* fall through */
     case ND_ADD: case ND_SUB: case ND_MUL: case ND_DIV: case ND_MOD: case ND_POW:
     case ND_BIT_AND: case ND_BIT_OR: case ND_BIT_XOR: case ND_XOR:
     case ND_SHL: case ND_SHR: case ND_CMP: case ND_INDEX: case ND_FIELD:

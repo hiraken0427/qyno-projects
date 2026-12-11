@@ -83,6 +83,8 @@ unsigned optimizer_local_effects(const Node *n)
         return function_effects(type_model(n->ty)->default_builder);
     case ND_MODEL_INIT: case ND_MODEL_SEED:
         return OPT_ALLOCATE | OPT_TRAP | optimizer_copy_effects(n->ty);
+    case ND_SLICE:
+        return OPT_RAISE | optimizer_copy_effects(n->ty);
     case ND_MODEL_COPY: case ND_ARRAY_NEW: case ND_ARRAY_COPY: case ND_ARRAY_LITERAL:
         return optimizer_copy_effects(n->ty);
     case ND_METHOD:

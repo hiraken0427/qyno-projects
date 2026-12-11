@@ -110,6 +110,7 @@ typedef struct {
 static Value eval_const(Node *node);
 static int is_const_expr(Node *node);
 static void check_expr(Node *node);
+static void check_slice(Node *node, Type expected);
 static void const_error(Node *node, const char *msg);
 static Node *value_node(Value v, Token *tok);
 static void check_expected(Node *node, Type expected);
@@ -1033,6 +1034,9 @@ static void check_expr(Node *node)
         { int allow = allow_void; allow_void = 0; check_interface_receiver(node->lhs); allow_void = allow;
           if (type_is_model(node->lhs->ty) || type_is_interface(node->lhs->ty)) { check_model_method(node); return; } }
         check_method(node);
+        return;
+    case ND_SLICE:
+        check_slice(node, TY_NONE);
         return;
     case ND_LENGTH:
     case ND_INDEX:
@@ -2058,11 +2062,10 @@ static void check_for_finite_constant(Node *expr, Type ty, const char *part)
 }
 
 /* 増分はループ変数の型でも有限・非0の定数で、方向が一致すること。 */
-static void check_for_step(Node *node)
+static void check_range_step(Node *node, Type ty, int direction)
 {
     Value v;
-    Type ty = node->init->var->ty;
-    int direction;
+    int effective;
 
     if (!is_const_expr(node->inc)) {
         error_tok(node->inc->tok,
@@ -2073,7 +2076,7 @@ static void check_for_step(Node *node)
         int sign=wide_sign(v);
         if(!wide_finite(v))error_tok(node->inc->tok,QMSG_0197);
         if(!sign)error_tok(node->inc->tok,QMSG_0191);
-        if(sign*node->inc_sign!=node->val)error_tok(node->inc->tok,QMSG_0605);
+        if(sign*node->inc_sign!=direction)error_tok(node->inc->tok,QMSG_0605);
         node->for_amount=value_node(v,node->inc->tok);return;
     }
     if (!type_is_integer(ty) && !isfinite(v.d)) {
@@ -2082,12 +2085,47 @@ static void check_for_step(Node *node)
     if (type_is_integer(ty) ? v.i == 0 : v.d == 0) {
         error_tok(node->inc->tok, QMSG_0192);
     }
-    direction = (type_is_integer(ty) ? (integer_unsigned(ty) || v.i > 0 ? 1 : -1) : (v.d > 0 ? 1 : -1)) * node->inc_sign;
-    if (direction != node->val) {
+    effective = (type_is_integer(ty) ? (integer_unsigned(ty) || v.i > 0 ? 1 : -1) : (v.d > 0 ? 1 : -1)) * node->inc_sign;
+    if (effective != direction) {
         error_tok(node->inc->tok, QMSG_0606,
-                 node->val > 0 ? QMSG_0604 : QMSG_0714, node->val > 0 ? QMSG_0603 : QMSG_0713);
+                 direction > 0 ? QMSG_0604 : QMSG_0714, direction > 0 ? QMSG_0603 : QMSG_0713);
     }
     node->for_amount = value_node(v, node->inc->tok);
+}
+
+static Type inferred_range_type(Type start)
+{
+    Type common = integer_common(start, TY_INT);
+    return common == TY_NONE ? start : common;
+}
+
+static void check_slice(Node *node, Type expected)
+{
+    Type counter = node->cmp_ty;
+    int direction = node->val == CMP_LT || node->val == CMP_LE ? 1 : -1;
+    Node counter_value = {0};
+
+    if (node->ty != TY_NONE) return;
+    check_expected(node->lhs, expected);
+    if (!type_is_array(node->lhs->ty))
+        error_tok(node->tok, QMSG_1007, type_name(node->lhs->ty));
+    check_value_transfer(node->lhs);
+
+    check_expr(node->rhs);
+    check_expr(node->cond);
+    check_expr(node->inc);
+    if (!type_is_integer(node->rhs->ty)) error_tok(node->rhs->tok, QMSG_1008);
+    if (!type_is_integer(node->cond->ty)) error_tok(node->cond->tok, QMSG_1008);
+    if (!type_is_integer(node->inc->ty)) error_tok(node->inc->tok, QMSG_1008);
+
+    if (node->for_infer) counter = inferred_range_type(node->rhs->ty);
+    node->rhs = coerce(node->rhs, counter, node->rhs->tok, QMSG_0776);
+    counter_value.kind = ND_SAVED;
+    counter_value.ty = counter;
+    counter_value.tok = node->tok;
+    node->cmp_ty = binary_type(&counter_value, node->cond);
+    check_range_step(node, counter, direction);
+    node->ty = node->lhs->ty;
 }
 
 static void check_for_header(Node *node)
@@ -2352,8 +2390,7 @@ static void check_stmt(Node *node)
             Type start;
             check_expr(node->init->lhs); start = node->init->lhs->ty;
             if (type_is_integer(start)) {
-                Type counter = integer_common(start, TY_INT);
-                node->init->var->ty = counter == TY_NONE ? start : counter;
+                node->init->var->ty = inferred_range_type(start);
             } else if (node->for_unit_step) error_tok(node->init->lhs->tok, QMSG_0937);
         }
         if (node->for_unit_step && !type_is_integer(node->init->var->ty))
@@ -2365,7 +2402,7 @@ static void check_stmt(Node *node)
         check_stmt(node->init);
         check_expr(node->cond);
         check_stmt(node->step);
-        check_for_step(node);
+        check_range_step(node, node->init->var->ty, (int)node->val);
         check_for_header(node);
         check_stmts(node->then);
         return;

@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.31.0"
+#define QYC_VERSION "0.31.1"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -352,6 +352,7 @@ typedef enum {
     ND_FNUM,    /* 小数リテラル */
     ND_BOOL,    /* true / false */
     ND_STRLIT,  /* 文字列リテラル（式の中。str・str_len） */
+    ND_SLICE,   /* lhs: array, rhs: start, cond: end, val: end comparison */
     ND_INDEX,   /* 添字読み出し（lhs は配列・str・char、rhs は添字） */
     ND_LENGTH,  /* lhs.length（配列の要素数、またはUnicodeスカラー値の数） */
     ND_MODEL_INIT, /* named contextual initializer; lhs items carry field names */

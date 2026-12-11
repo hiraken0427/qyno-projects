@@ -1008,6 +1008,9 @@ char qyno_message_1003[91] = "Variable \"%.*s\" is not declared. Use auto or a t
 char qyno_message_1004[57] = "Variable \"%.*s\" is not declared. Did you mean \"%.*s\"?";
 char qyno_message_1005[31] = "Variable declared here";
 char qyno_message_1006[61] = "While specializing %s";
+char qyno_message_1007[97] = "Array slicing requires an array (got %s)";
+char qyno_message_1008[79] = "The slice bounds, index, and step must be integers";
+char qyno_message_1009[112] = "Update %.*s with ++, --, +=, -=, or an equivalent addition or subtraction assignment";
 static const Message messages[] = {
     {qyno_message_0000, "\tInput | ", "\t入力 | "},
     {qyno_message_0001, "(Default is input name.exe for Windows, no extension for Linux) \n", "                       （既定は Windows 向けなら 入力名.exe、Linux 向けなら拡張子なし）\n"},
@@ -2016,6 +2019,9 @@ static const Message messages[] = {
     {qyno_message_1004, "Variable \"%.*s\" is not declared. Did you mean \"%.*s\"?", "変数 %.*s は未宣言です。%.*s のことですか"},
     {qyno_message_1005, "Variable declared here", "変数の宣言はここです"},
     {qyno_message_1006, "While specializing %s", "%s の型を確定するために呼び出した場所です"},
+    {qyno_message_1007, "Array slicing requires an array (got %s)", "スライスの対象には配列を指定してください（%s が指定されています）"},
+    {qyno_message_1008, "The slice bounds, index, and step must be integers", "スライスの境界、添字、刻みには整数を指定してください"},
+    {qyno_message_1009, "Update %.*s with ++, --, +=, -=, or an equivalent addition or subtraction assignment", "刻みには %.*s を ++、--、+=、-=、または同じ意味の加減算の代入で更新してください"},
 };
 void messages_select(int japanese)
 {

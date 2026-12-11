@@ -5612,6 +5612,7 @@ static void gen_call(Node *node)
 }
 
 /* 式を評価し、結果を rax に入れる */
+static void gen_array_slice(Node *node);
 static void gen_expr_inner(Node *node);
 static void gen_expr(Node *node)
 {
@@ -5647,6 +5648,9 @@ static void gen_expr_inner(Node *node)
         gen_model_init(node); return;
     case ND_MODEL_COPY:
         gen_expr(node->lhs); x64_call(type_model(node->ty)->copy_label); gen_copy_check(node->ty); return;
+    case ND_SLICE:
+        gen_array_slice(node);
+        return;
     case ND_ARRAY_LITERAL:
         gen_array_literal(node);
         return;
@@ -6076,24 +6080,32 @@ static void gen_for_finite(Type ty, Token *tok, const char *message)
     x64_bind(ok);
 }
 
+/* RAX is the current integer and RDI the step. Leave the range on overflow. */
+static void gen_integer_step(Type ty, int sign, int end)
+{
+    if (type_is_wide(ty)) {
+        gen_wide(W_NEXT, ty, ty, sign, NULL);
+        x64_test(R8, R8);
+        x64_jcc(CC_NZ, end);
+    } else {
+        if (sign > 0) x64_add(RAX, RDI);
+        else x64_sub(RAX, RDI);
+        x64_jcc(integer_unsigned(ty) ? CC_B : CC_O, end);
+        gen_integer_range(ty, ty, end);
+    }
+}
+
 /* 初期候補と通常回で共通の更新。int の範囲外は終了、小数の停滞は診断する。 */
 static void gen_for_update(Node *node, int end)
 {
     Var *v = node->init->var;
     Token *tok = node->inc->tok;
     int progress;
-    if(type_is_integer(v->ty)&&type_is_wide(v->ty)){
-        gen_expr(node->for_amount);push();gen_load_var(v,tok);pop(RDI);gen_wide(W_NEXT,v->ty,v->ty,node->inc_sign,NULL);
-        x64_test(R8,R8);x64_jcc(CC_NZ,end);gen_store_var(v,tok);return;
-    }
     if (type_is_integer(v->ty)) {
         gen_expr(node->for_amount);
         x64_mov(RDI, RAX);
         gen_load_var(v, tok);
-        if (node->inc_sign > 0) x64_add(RAX, RDI);
-        else x64_sub(RAX, RDI);
-        x64_jcc(integer_unsigned(v->ty) ? CC_B : CC_O, end);
-        gen_integer_range(v->ty, v->ty, end); /* store や他の命令でフラグを壊す前に検査する */
+        gen_integer_step(v->ty, node->inc_sign, end);
         gen_store_var(v, tok);
         return;
     }
@@ -6121,6 +6133,85 @@ static void gen_for_update(Node *node, int end)
     gen_fail(tok, QMSG_0194, EX_SOFTWARE);
     x64_bind(progress);
     gen_store_var(v, tok);
+}
+
+static void gen_slice_step(Node *node, int end)
+{
+    gen_expr(node->for_amount);
+    x64_mov(RDI, RAX);
+    x64_load(RAX, RSP, 16);
+    gen_integer_step(node->rhs->ty, node->inc_sign, end);
+    x64_store(RSP, 16, RAX);
+}
+
+static void gen_array_slice(Node *node)
+{
+    int loop = new_label("slice.loop"), end = new_label("slice.end");
+    int bad = new_label("slice.index.bad");
+    Node converted = {0}, comparison = {0};
+    Type counter = node->rhs->ty;
+
+    /* Keep the receiver, current index, terminal bound and result rooted
+     * across calls, allocations and any suspension while evaluating bounds. */
+    gen_expr(node->lhs);
+    push();
+    gen_expr(node->rhs);
+    push();
+    gen_expr(node->cond);
+    gen_convert(node->cond->ty, node->cmp_ty);
+    push();
+    x64_xor(RAX, RAX);
+    collection_shape(node->ty, NULL, RDI);
+    x64_xor(RSI, RSI);
+    collection_context(node->tok);
+    x64_call(array_runtime_label(node->ty, AR_COPY));
+    gen_copy_check(node->ty);
+    push();
+
+    if (node->for_open) gen_slice_step(node, end);
+    converted.ty = comparison.cmp_ty = node->cmp_ty;
+    comparison.val = node->val;
+    comparison.lhs = comparison.rhs = &converted;
+    x64_bind(loop);
+    x64_load(RAX, RSP, 16);
+    gen_convert(counter, node->cmp_ty);
+    x64_mov(RDI, RAX);
+    x64_load(RAX, RSP, 8);
+    gen_compare(&comparison);
+    x64_test(RAX, RAX);
+    x64_jcc(CC_Z, end);
+
+    x64_load(RDI, RSP, 16);
+    if (type_is_wide(counter)) {
+        int unboxed = new_label("slice.index.unboxed");
+        x64_test(RDI, RDI);
+        x64_jcc(CC_Z, unboxed);
+        x64_load(RCX, RDI, 8);
+        x64_test(RCX, RCX);
+        x64_jcc(CC_NZ, bad);
+        x64_load(RDI, RDI, 0);
+        x64_bind(unboxed);
+    }
+    x64_load(RAX, RSP, 24);
+    x64_load(RCX, RAX, 0);
+    x64_cmp(RDI, RCX);
+    x64_jcc(CC_AE, bad);
+    x64_load(RAX, RAX, 24);
+    x64_lea_index(RAX, RAX, RDI, 3);
+    x64_load(RDI, RAX, 0);
+    x64_load(RAX, RSP, 0);
+    collection_context(node->tok);
+    x64_call(array_runtime_label(node->ty, AR_APPEND));
+    gen_copy_check(node->ty);
+    gen_slice_step(node, end);
+    x64_jmp(loop);
+
+    x64_bind(bad);
+    gen_runtime_raise(node->tok, QMSG_0761, ERROR_RUNTIME_INDEX, EX_SOFTWARE);
+    x64_bind(end);
+    pop(RAX);
+    x64_add_imm(RSP, 24);
+    depth -= 3;
 }
 
 /* 各辺を一度だけ評価する。比較型への変換で非有限値になる場合も検査する。 */

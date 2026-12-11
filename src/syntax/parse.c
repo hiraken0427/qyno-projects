@@ -16,16 +16,19 @@
  *          | input NEWLINE                    （形に当てはめる input は、失敗すると実行時エラー）
  *          | "if" "(" expr ")" ";" block ("else" "if" "(" expr ")" ";" block)* ("else" ";" block)?
  *          | "while" "(" expr ")" ";" block
- *          | "for" "(" add ("<=" | ">=") type? ident cmp_op add "," update ")" ";" block
+ *          | "for" "(" range_header ")" ";" block
  *          | "break" NEWLINE
  *          | "continue" NEWLINE
  *          | using
  *          | const_decl
  *          | "auto" ident "=" expr NEWLINE
- *          | ident "=" expr NEWLINE          （未宣言なら推論付きローカル宣言）
+ *          | ident "=" expr NEWLINE          （宣言済みの変数への代入）
  *          | type ident dimensions ("=" expr)? NEWLINE
  *          | postfix update NEWLINE | postfix（配列操作）NEWLINE
  * update   = "=" expr | "+=" expr | "-=" expr | "++" | "--"
+ * range_header = shift order type? ident order shift ("," range_step)?
+ * range_step   = ident ("++" | "--" | ("+=" | "-=") expr | "=" ident ("+" | "-") expr)
+ * order        = "<" | "<=" | ">" | ">="
  * const_decl = "const" (type | "auto")? ident "=" expr NEWLINE
  * type     = "int" | "float" | "double" | "bool" | "str" | "char"
  * str      = 文字列リテラル（エスケープと {expr} の埋め込みを含む）
@@ -39,7 +42,7 @@
  * mul      = unary ("*" unary | "/" unary | "%" unary)*
  * unary    = ("+" | "-") unary | power
  * power    = postfix ("^" unary)?           （右結合。-2^2 は -(2^2)、2^3^2 は 2^(3^2)）
- * postfix  = primary ("[" expr "]" | "." ("length" | "value" | "addr"))*
+ * postfix  = primary ("[" (expr | range_header) "]" | "." ("length" | "value" | "addr"))*
  * primary  = num | fnum | "true" | "false" | str | "|" expr "|" | "[" (expr ("," expr)* ","?)? "]"
  *          | ident "." ident "(" args? ")"        （名前空間付きの組み込み関数）
  *          | ("int" | "float" | "double" | "char" | "str") "(" args ")"   （型変換）
@@ -71,6 +74,7 @@ static unsigned lambda_sequence;
 static Using *local_usings; /* 関数の中で今見えている using */
 
 static Node *expr(void);
+static Node *subscript(Node *source, Token *start);
 static Node *string_literal(Token *t);
 static Node *stmt(void);
 
@@ -842,7 +846,7 @@ static Node *postfix(void)
         if (consume("(")) {
             Node *call=new_node(ND_INVOKE,op);call->rhs=node;call_args(call);node=call;
         } else if (consume("[")) {
-            node = new_binary(ND_INDEX, node, expr(), op);
+            node = subscript(node, op);
             expect("]");
             variable_member = 0;
         } else if (consume(".")) {
@@ -1029,6 +1033,105 @@ static CmpKind cmp_kind(Token *t)
         return CMP_GT;
     }
     return CMP_GE;
+}
+
+static int order_op(Token *t)
+{
+    return equal(t, "<") || equal(t, "<=") || equal(t, ">") || equal(t, ">=");
+}
+
+static int ascending_op(Token *t)
+{
+    return equal(t, "<") || equal(t, "<=");
+}
+
+static int same_identifier(Token *a, Token *b)
+{
+    return a->kind == TK_IDENT && a->len == b->len &&
+        memcmp(a->loc, b->loc, (size_t)b->len) == 0;
+}
+
+/* The increment is constant. The assignment spelling denotes the same step
+ * as the corresponding compound assignment. */
+static Token *range_step(Node *node, Token *name, const char *end, int ascending)
+{
+    Token *op;
+    if (equal(tok, end)) {
+        node->for_unit_step = 1;
+        node->inc_sign = ascending ? 1 : -1;
+        node->inc = new_num(1, name);
+        return name;
+    }
+    expect(",");
+    if (!same_identifier(tok, name)) error_tok(tok, QMSG_1009, name->len, name->loc);
+    tok = tok->next;
+    op = tok;
+    if (consume("++") || consume("--")) {
+        node->inc_sign = equal(op, "++") ? 1 : -1;
+        node->inc = new_num(1, op);
+        return op;
+    }
+    if (consume("=")) {
+        if (!same_identifier(tok, name)) error_tok(tok, QMSG_1009, name->len, name->loc);
+        tok = tok->next;
+        op = tok;
+        if (!consume("+") && !consume("-")) error_tok(op, QMSG_1009, name->len, name->loc);
+    } else if (!consume("+=") && !consume("-=")) {
+        error_tok(op, QMSG_1009, name->len, name->loc);
+    }
+    node->inc_sign = equal(op, "+") || equal(op, "+=") ? 1 : -1;
+    node->inc = expr();
+    return op;
+}
+
+static Token *slice_counter(Token *t)
+{
+    int depth = 0, absolute = 0;
+    for (; t->kind != TK_EOF && t->kind != TK_NEWLINE; t = t->next) {
+        if (equal(t, "(") || equal(t, "[") || equal(t, "{")) depth++;
+        else if (equal(t, ")") || equal(t, "]") || equal(t, "}")) {
+            if (!depth) return NULL;
+            depth--;
+        } else if (!depth && equal(t, "|")) absolute = !absolute;
+        else if (!depth && !absolute && is_cmp_op(t)) {
+            if (!order_op(t)) return NULL;
+            t = t->next;
+            if (t->kind != TK_IDENT) return NULL;
+            if (order_op(t->next)) return t;
+            if (equal(t, "unsigned")) t = t->next;
+            if (t->kind == TK_IDENT && t->next->kind == TK_IDENT && order_op(t->next->next)) return t->next;
+            return NULL;
+        } else if (!depth && equal(t, ",")) return NULL;
+    }
+    return NULL;
+}
+
+static Node *subscript(Node *source, Token *start)
+{
+    Token *name = slice_counter(tok), *begin, *end;
+    Node *node;
+    if (!name) return new_binary(ND_INDEX, source, expr(), start);
+    node = new_unary(ND_SLICE, source, start);
+    node->rhs = shift();
+    begin = tok;
+    if (!order_op(begin)) error_tok(begin, QMSG_0201);
+    tok = tok->next;
+    if (tok == name) {
+        node->for_infer = 1;
+        node->cmp_ty = TY_INT;
+    } else {
+        node->cmp_ty = type_keyword(tok);
+        if (!type_is_integer(node->cmp_ty)) error_tok(tok, QMSG_1008);
+    }
+    if (is_keyword(name)) error_tok(name, QMSG_0478);
+    end = name->next;
+    if (ascending_op(begin) != ascending_op(end)) error_tok(end, QMSG_0724);
+    node->for_open = equal(begin, "<") || equal(begin, ">");
+    node->val = cmp_kind(end);
+    tok = end->next;
+    node->cond = shift();
+    range_step(node, name, "]", ascending_op(begin));
+    return node;
 }
 
 /*
@@ -1337,16 +1440,14 @@ static int is_update_op(Token *t)
  * 変数の更新（改行は読まない）
  *   = expr / += expr / -= expr / ++ / --
  * += などは「変数 = 変数 + 式」の形の ND_ASSIGN にする。
- * inc・inc_sign には増分の量と向きを返す（= のときは NULL と 0）。
  */
-static Node *update(Token *name, Node **inc, int *inc_sign)
+static Node *update(Token *name)
 {
     Node *node;
     Node *read;
     Node *amount;
     Token *op;
     Var *v;
-    int sign;
 
     v = find_var(name);
     if (v == NULL) {
@@ -1361,38 +1462,26 @@ static Node *update(Token *name, Node **inc, int *inc_sign)
     read = new_node(ND_VAR, name);
     read->var = v;
     op = tok;
-    amount = NULL;
-    sign = 0;
 
     if (consume("=")) {
         node->lhs = expr();
     } else if (consume("++")) {
         amount = new_num(1, op);
-        sign = 1;
         node->lhs = new_binary(ND_ADD, read, amount, op);
     } else if (consume("--")) {
         amount = new_num(1, op);
-        sign = -1;
         node->lhs = new_binary(ND_SUB, read, amount, op);
     } else if (consume("+=")) {
         amount = expr();
-        sign = 1;
         node->lhs = new_binary(ND_ADD, read, amount, op);
     } else if (consume("-=")) {
         amount = expr();
-        sign = -1;
         node->lhs = new_binary(ND_SUB, read, amount, op);
     } else if(equal(tok,"*=")||equal(tok,"/=")||equal(tok,"%=")){
         NodeKind kind=equal(tok,"*=")?ND_MUL:equal(tok,"/=")?ND_DIV:ND_MOD;
         tok=tok->next;amount=expr();node->lhs=new_binary(kind,read,amount,op);
     } else {
         error_tok(tok, QMSG_0082);
-    }
-    if (inc != NULL) {
-        *inc = amount;
-    }
-    if (inc_sign != NULL) {
-        *inc_sign = sign;
     }
     return node;
 }
@@ -1405,7 +1494,7 @@ static Node *assignment(void)
 
     name = tok;
     tok = tok->next;
-    node = update(name, NULL, NULL);
+    node = update(name);
     expect_kind(TK_NEWLINE, QMSG_0668);
     return node;
 }
@@ -1610,6 +1699,7 @@ static Node *for_stmt(Token *start)
     Token *op1;
     Token *op2;
     Token *name;
+    Token *step_op;
     Var *saved;
     Var *v;
     Type ty;
@@ -1624,10 +1714,10 @@ static Node *for_stmt(Token *start)
 
     /* 開始側の比較 */
     op1 = tok;
-    if (!equal(op1, "<") && !equal(op1, "<=") && !equal(op1, ">") && !equal(op1, ">=")) {
+    if (!order_op(op1)) {
         error_tok(op1, QMSG_0201);
     }
-    increasing = equal(op1, "<") || equal(op1, "<=");
+    increasing = ascending_op(op1);
     node->for_open = equal(op1, "<") || equal(op1, ">");
     tok = tok->next;
 
@@ -1650,10 +1740,10 @@ static Node *for_stmt(Token *start)
 
     /* 終了側の比較 */
     op2 = tok;
-    if (!equal(op2, "<") && !equal(op2, "<=") && !equal(op2, ">") && !equal(op2, ">=")) {
+    if (!order_op(op2)) {
         error_tok(op2, QMSG_0202);
     }
-    if (increasing != (equal(op2, "<") || equal(op2, "<="))) {
+    if (increasing != ascending_op(op2)) {
         error_tok(op2, QMSG_0724);
     }
     tok = tok->next;
@@ -1678,25 +1768,12 @@ static Node *for_stmt(Token *start)
     chain = new_node(ND_CHAIN, op2);
     chain->lhs = cmp;
 
-    /* 増分：ループ変数の ++・--・+=・-= のみ */
-    if (equal(tok, wrapped ? ")" : ";")) {
-        Node *counter = new_node(ND_VAR, name);
-        counter->var = v;
-        node->for_unit_step = 1;
-        node->inc_sign = increasing ? 1 : -1;
-        node->inc = new_num(1, name);
-        node->step = new_node(ND_ASSIGN, name);
-        node->step->var = v;
-        node->step->lhs = new_binary(increasing ? ND_ADD : ND_SUB, counter, node->inc, name);
-    } else {
-        expect(",");
-        if (tok->kind != TK_IDENT || tok->len != name->len || strncmp(tok->loc, name->loc, (size_t)name->len) != 0 ||
-            !(equal(tok->next, "++") || equal(tok->next, "--") || equal(tok->next, "+=") || equal(tok->next, "-="))) {
-            error_tok(tok, QMSG_0196, name->len, name->loc);
-        }
-        tok = tok->next;
-        node->step = update(name, &node->inc, &node->inc_sign);
-    }
+    step_op = range_step(node, name, wrapped ? ")" : ";", increasing);
+    node->step = new_node(ND_ASSIGN, name);
+    node->step->var = v;
+    read = new_node(ND_VAR, name);
+    read->var = v;
+    node->step->lhs = new_binary(node->inc_sign > 0 ? ND_ADD : ND_SUB, read, node->inc, step_op);
     if (wrapped) expect(")");
     expect(";");
 
@@ -1769,7 +1846,7 @@ static Node *try_stmt(Token *start)
             n->lhs=declaration_ref(tok,0,0,1);
             block_depth--;
         } else if(tok->kind==TK_IDENT && is_update_op(tok->next)) {
-            Token *name=tok; tok=tok->next; n->lhs=update(name,NULL,NULL);
+            Token *name=tok; tok=tok->next; n->lhs=update(name);
         } else {
             Node *value=expr();
             if(consume("=")) { n->lhs=new_node(ND_STORE,value->tok);n->lhs->lhs=value;n->lhs->rhs=expr();n->lhs->val=UPDATE_SET; }
@@ -1925,7 +2002,7 @@ static Node *stmt(void)
         /* p.value = 値・p.value += 値 など：p = 値 と同じ */
         Token *name = tok;
         tok = tok->next->next->next;
-        node = update(name, NULL, NULL);
+        node = update(name);
         expect_kind(TK_NEWLINE, QMSG_0668);
         return node;
     }
