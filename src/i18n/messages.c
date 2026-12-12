@@ -1062,10 +1062,11 @@ char qyno_message_1062[192] = "GUI operations are only available in synchronous 
 char qyno_message_1063[192] = "Only one window can be open at a time";
 char qyno_message_1064[192] = "Window title must be a string";
 char qyno_message_1065[192] = "Window width and height must be int values";
-char qyno_message_1066[192] = "Expected handle, width, height or set_title(title)";
+char qyno_message_1066[256] = "Expected handle, width, height, focused, set_title(title), is_key_down(key) or is_mouse_down(button)";
 char qyno_message_1067[192] = "Window dimensions must be positive and fit in a Win32 rectangle";
 char qyno_message_1068[192] = "Could not create a window";
 char qyno_message_1069[192] = "Window operation failed";
+char qyno_message_1070[192] = "%s expects one gui.%s argument";
 char qyno_message_1057[144] = "Cannot declare %s.%s as a function. The name is a DLL type or constant";
 char qyno_message_1056[128] = "Cannot access the address of an HWND";
 char qyno_message_1055[128] = "DLL declarations must be synchronous. Remove async after extern";
@@ -2134,10 +2135,11 @@ static const Message messages[] = {
     {qyno_message_1063, "Only one window can be open at a time", "同時に開けるウィンドウは 1 つです"},
     {qyno_message_1064, "Window title must be a string", "ウィンドウのタイトルには文字列を指定してください"},
     {qyno_message_1065, "Window width and height must be int values", "ウィンドウの幅と高さには int を指定してください"},
-    {qyno_message_1066, "Expected handle, width, height or set_title(title)", "handle、width、height、set_title(タイトル) のいずれかを指定してください"},
+    {qyno_message_1066, "Expected handle, width, height, focused, set_title(title), is_key_down(key) or is_mouse_down(button)", "handle、width、height、focused、set_title(タイトル)、is_key_down(キー)、is_mouse_down(ボタン) のいずれかを指定してください"},
     {qyno_message_1067, "Window dimensions must be positive and fit in a Win32 rectangle", "ウィンドウサイズには Win32 で扱える正の値を指定してください"},
     {qyno_message_1068, "Could not create a window", "ウィンドウを作成できませんでした"},
     {qyno_message_1069, "Window operation failed", "ウィンドウの操作に失敗しました"},
+    {qyno_message_1070, "%s expects one gui.%s argument", "%s には gui.%s 型の引数を1つ指定してください"},
     {qyno_message_1057, "Cannot declare %s.%s as a function. The name is a DLL type or constant", "%s.%s は DLL の型名または定数のため、関数として宣言できません"},
     {qyno_message_1056, "Cannot access the address of an HWND", "HWND のアドレスは取得できません"},
     {qyno_message_1055, "DLL declarations must be synchronous. Remove async after extern", "DLL 関数は同期関数として宣言してください。extern の後の async を削除してください"},

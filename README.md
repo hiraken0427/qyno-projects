@@ -1,4 +1,4 @@
-# QYNO 0.32.1
+# QYNO 0.32.2
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -49,6 +49,8 @@ make clean
 modulesはモジュールの登録と名前解決、i18nは英日表示、utilsは共通処理である。共有ヘッダーはinclude、生成済みのコードとデータはgenerated、Visual Studio Code拡張機能はvscodeに置く。binとbuildはビルド時に作成する。
 
 ## 新機能
+
+0.32.2では、Windowsのウィンドウでキーボードとマウスの入力を取得できるようにした。キーの操作と確定した文字は別々に受け取る。
 
 0.32.1では、Windows x64向けの標準モジュールguiを追加した。ウィンドウの生成、タイトルの変更、サイズ変更や終了要求の取得に対応した。
 
@@ -741,12 +743,31 @@ Windows x64ではguiをimportなしで使用できる。
 int main();
 	with gui.open("QYNO", 800, 600) as window;
 		for event in window;
-			if event.kind == gui.EventKind.close_requested;
-				break
+			match event.kind;
+				case key_down;
+					if event.key == escape;
+						break
+				case text_input;
+					window.set_title(event.text)
+				case mouse_down;
+					if event.button == left;
+						window.set_title("座標 ({event.x}, {event.y})")
+				case close_requested;
+					break
+				else;
+					pass
 	return 0
 ```
 
 幅と高さは枠を除いた領域のサイズである。省略時は800×600となる。forはイベントが届くまで待機する。表示時にはopened、サイズ変更時にはresized、閉じる操作ではclose_requestedを受け取る。
+
+キーの押下と解放はkey_downとkey_upで受け取る。長押しによる繰り返しではevent.repeatがtrueになる。text_inputのevent.textは確定した文字列である。
+
+マウスの移動はmouse_move、ボタンの押下と解放はmouse_downとmouse_upで受け取る。座標の原点は枠を除いた左上である。mouse_wheelではevent.wheel_xは右、event.wheel_yは上が正である。
+
+window.is_key_down(gui.Key.w)とwindow.is_mouse_down(gui.MouseButton.left)で押下状態を取得できる。window.focusedはフォーカスの有無を返す。
+
+matchで一部のイベントだけを扱う場合、末尾にelseを記述する。処理が不要な場合はpassを使う。
 
 breakでforを抜け、withを抜けたときにウィンドウを破棄する。returnや実行時エラーでwithを抜けた場合も同様である。window.handleはMessageBoxWの第1引数に使用できる。
 

@@ -1,13 +1,46 @@
 #ifndef QYNO_GUI_RUNTIME_H
 #define QYNO_GUI_RUNTIME_H
 
-/* All ABI slots are eight bytes even when qyc is cross-compiling a PE. */
-enum { GUI_LOG = GUI_HEIGHT + 1, GUI_REPORT };
+#include "gui_api.h"
+enum { GUI_LOG = GUI_IS_MOUSE_DOWN + 1, GUI_REPORT };
+#define EVENT_ID(name) GUI_EVENT_##name,
+#define BUTTON_ID(name) GUI_BUTTON_##name,
+#define KEY_ID(name, vk) GUI_KEY_##name,
+enum { GUI_EVENT_KINDS(EVENT_ID) GUI_EVENT_COUNT };
+enum { GUI_BUTTONS(BUTTON_ID) GUI_BUTTON_COUNT };
+enum { GUI_KEYS(KEY_ID) GUI_KEY_COUNT };
+#undef EVENT_ID
+#undef BUTTON_ID
+#undef KEY_ID
+
+/* Eight-byte ABI slots. Store wheel deltas as integers and text as a
+ * byte count plus one inline UTF-8 scalar until delivery to QYNO. */
+typedef struct {
+#define EVENT_SLOT(type, name) uint64_t name;
+    GUI_FIELDS(EVENT_SLOT)
+#undef EVENT_SLOT
+    uint64_t utf8;
+} GuiEvent;
+
+typedef struct {
+    GuiEvent *queue;
+    uint32_t head, count, capacity;
+    int failed, initializing, opened_pending, pending_close, confirming, waiting;
+    int tracking, has_focus;
+    uint16_t high;
+    uint8_t held[GUI_KEY_COUNT];
+    uint32_t pressed;
+    /* Public state advances on delivery, even during nested modal loops. */
+    uint64_t focused;
+    uint8_t keys[GUI_KEY_COUNT], buttons[GUI_BUTTON_COUNT];
+} GuiInput;
+
 typedef struct {
     uint64_t load, lookup, last_error, decode;
     uint64_t user, controls, kernel, instance, registered, hwnd;
-    uint64_t width, height, event, event_width, event_height;
-    uint64_t pending_size, pending_close, close_first, confirming, waiting;
+    uint64_t width, height, allocate_pages, release_pages;
+    GuiInput input;
+    GuiEvent event;
     uint64_t def_subclass, post, rect, begin, end;
     uint64_t error_length;
     char message[384];

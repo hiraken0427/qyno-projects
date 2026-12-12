@@ -530,6 +530,11 @@ function receiverMembers(project, env, text) {
     return result;
 }
 function enumContext(project,env,line,character,text){
+    const call = callAt(project.model,line,character);
+    const query = call && /^(\w+)\.(is_key_down|is_mouse_down)$/.exec(call.path);
+    if (query && call.argument === 0 && receiverSymbol(env,query[1])?.type === 'gui.Window' &&
+        /^\s*\w*$/.test(project.model.lines[line].slice(call.argStart,character)))
+        return env.resolve(query[2] === 'is_key_down' ? 'gui.Key' : 'gui.MouseButton');
     if(/^\s*case\b/.test(text)){
         if(!project.model.scopes.some(s=>s.kind==='match'&&scopeContains(project.model,s.id,line,character)))return env.resolve('io.ErrorCode');
         const scope=project.model.scopes.filter(s=>s.kind==='match'&&scopeContains(project.model,s.id,line,character)).at(-1);
@@ -668,13 +673,16 @@ function complete(project, line, character) {
         const enumeration=enumContext(project,env,line,character,text);
         const cases = !context.start ? caseCompletions(project.model,env,line,before,word) : [];
         if(enumeration && !cases.some(item=>item.symbol))
-            for(const member of enumeration.members)if(!env.names.has(member.name))items.push(completion(member));
+            for (const member of enumeration.members) {
+                if (!env.names.has(member.name)) items.push(completion(member));
+                else if (enumeration.path?.startsWith('gui.')) items.push(completion(member, member.path));
+            }
         for(const symbol of STANDARD) if(symbol.path.includes('.') && env.names.get(symbol.name)?.path!==symbol.path) items.push(completion(symbol,symbol.path));
         if (typePosition) items = items.filter(item => !TYPES.has(item.label));
         for (const keyword of KEYWORD_COMPLETIONS) {
             const type = TYPES.has(keyword);
             if (env.names.has(keyword) && !(type && typePosition)) continue;
-            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.32.1',
+            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.32.2',
                 insertText:type && typePosition && !/^(?:\s|\[)/.test(after) ? keyword+' ' : keyword,
                 ...(type && typePosition ? {sortText:'00'+keyword,preselect:keyword===word} : {})});
         }

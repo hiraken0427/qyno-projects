@@ -53,8 +53,19 @@ static int check_window_member(Node *node)
         if (!strcmp(node->name, "handle")) node->val = GUI_HANDLE;
         else if (!strcmp(node->name, "width")) node->val = GUI_WIDTH;
         else if (!strcmp(node->name, "height")) node->val = GUI_HEIGHT;
+        else if (!strcmp(node->name, "focused")) node->val = GUI_FOCUSED;
         else error_tok(node->tok, QMSG_1066);
-        node->ty = node->val == GUI_HANDLE ? TY_HWND : TY_INT;
+        node->ty = node->val == GUI_HANDLE ? TY_HWND : node->val == GUI_FOCUSED ? TY_BOOL : TY_INT;
+    } else if (!strcmp(node->name, "is_key_down") || !strcmp(node->name, "is_mouse_down")) {
+        int key = !strcmp(node->name, "is_key_down");
+        const char *type = key ? "Key" : "MouseButton";
+        Type expected = standard_type(cur_ast, "gui", type);
+        if (node->nargs != 1) error_tok(node->tok, QMSG_1070, node->name, type);
+        reject_named_arguments(node->rhs);
+        check_expected(node->rhs, expected);
+        if (node->rhs->ty != expected) error_tok(node->rhs->tok, QMSG_1070, node->name, type);
+        node->val = key ? GUI_IS_KEY_DOWN : GUI_IS_MOUSE_DOWN;
+        node->ty = TY_BOOL;
     } else {
         if (strcmp(node->name, "set_title") || node->nargs != 1) error_tok(node->tok, QMSG_1066);
         reject_named_arguments(node->rhs);

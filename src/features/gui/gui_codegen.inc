@@ -54,6 +54,24 @@ static void gen_gui(Node *node)
         return;
     }
 
+    if (op == GUI_FOCUSED) {
+        x64_load(RAX, R14, GUI_SLOT(input.focused));
+        return;
+    }
+    if (op == GUI_IS_KEY_DOWN || op == GUI_IS_MOUSE_DOWN) {
+        int key = op == GUI_IS_KEY_DOWN;
+        int valid = new_label("gui.input.valid");
+        gen_expr(node->lhs);
+        rt_cmp(RAX, key ? GUI_KEY_COUNT : GUI_BUTTON_COUNT);
+        x64_jcc(CC_B, valid);
+        x64_xor(RAX, RAX);
+        x64_bind(valid);
+        x64_lea(RDX, R14, key ? GUI_SLOT(input.keys) : GUI_SLOT(input.buttons));
+        x64_add(RDX, RAX);
+        x64_load8(RAX, RDX, 0);
+        return;
+    }
+
     done = new_label("gui.done");
     if (op == GUI_CLOSE) {
         /* Failed opens, including an attempt to reopen from a helper, must
@@ -111,19 +129,41 @@ static void gen_gui(Node *node)
     x64_bind(success);
     if (op == GUI_OPEN) x64_store_imm(RBP, -node->var->offset, 1);
     if (op == GUI_NEXT) {
-        x64_load(RCX, R14, GUI_SLOT(event));
+        x64_load(RCX, R14, GUI_SLOT(event.kind));
         x64_xor(RAX, RAX);
         rt_cmp(RCX, -1);
         x64_jcc(CC_Z, done);
         gen_model_allocate(type_model(node->var->ty));
         x64_store(RBP, -node->var->offset, RAX);
-        x64_load(RDX, RAX, 24);
-        int slots[] = {GUI_SLOT(event), GUI_SLOT(event_width), GUI_SLOT(event_height)};
-        for (int i=0; i<3; i++) {
-            x64_load(RCX, R14, slots[i]);
+        int ready = new_label("gui.text.ready");
+        x64_lea_data(RAX, empty_str_offset);
+        x64_load(RCX, R14, GUI_SLOT(event.text));
+        x64_test(RCX, RCX);
+        x64_jcc(CC_Z, ready);
+        x64_mov_imm(RDI, 16);
+        x64_call(alloc_label);
+        x64_load(RCX, R14, GUI_SLOT(event.text));
+        x64_store(RAX, 0, RCX);
+        x64_load(RCX, R14, GUI_SLOT(event.utf8));
+        x64_store(RAX, 8, RCX);
+        x64_bind(ready);
+        x64_load(RDX, RBP, -node->var->offset);
+        x64_load(RDX, RDX, 24);
+#define GUI_OFFSET(type, name) GUI_SLOT(event.name),
+        int slots[] = {GUI_FIELDS(GUI_OFFSET)};
+#undef GUI_OFFSET
+        for (unsigned i=0; i<sizeof(slots)/sizeof(*slots); i++) {
+            if (slots[i] == GUI_SLOT(event.text)) x64_mov(RCX, RAX);
+            else x64_load(RCX, R14, slots[i]);
+            if (slots[i] == GUI_SLOT(event.wheel_x) || slots[i] == GUI_SLOT(event.wheel_y)) {
+                x64_cvtsi2sd(0, RCX);
+                x64_mov_imm(R11, double_bits(120.0));
+                x64_movq_to_xmm(1, R11);
+                x64_sse_sd(SSE_DIV, 0, 1);
+                x64_movq_from_xmm(RCX, 0);
+            }
             x64_store(RDX, i*8, RCX);
         }
-        x64_store_imm(R14, GUI_SLOT(event), -1);
         x64_mov_imm(RAX, 1);
     }
     x64_bind(done);

@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.32.1. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.32.2. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -119,13 +119,26 @@ const guiFields = fields => fields.map(([name,type]) => ({
     name, type, kind: 'field', rank: 0, visibility: 'public', builtin: true, readonly: true
 }));
 const WINDOW_MEMBERS = [
-    ...guiFields([['handle','HWND'],['width','int'],['height','int']]),
+    ...guiFields([['handle','HWND'],['width','int'],['height','int'],['focused','bool']]),
+    callable('is_key_down','bool',[{name:'key',type:'gui.Key'}],'指定したキーの押下状態を返す。'),
+    callable('is_mouse_down','bool',[{name:'button',type:'gui.MouseButton'}],'指定したマウスボタンの押下状態を返す。'),
     callable('set_title','void',[{name:'title',type:'str'}],'タイトルを変更する。')
 ];
 const STANDARD = [
-    enumType('gui.EventKind', ['opened','resized','close_requested']),
+    enumType('gui.EventKind', ['opened','resized','close_requested','key_down','key_up','text_input',
+        'mouse_move','mouse_down','mouse_up','mouse_wheel','mouse_leave','mouse_cancelled','focus_gained','focus_lost']),
+    enumType('gui.Key', ['unknown', ...'abcdefghijklmnopqrstuvwxyz',
+        ...Array.from({length:10}, (_,i) => 'digit_'+i), ...Array.from({length:10}, (_,i) => 'numpad_'+i),
+        'numpad_add','numpad_subtract','numpad_multiply','numpad_divide','numpad_decimal','numpad_enter',
+        ...Array.from({length:24}, (_,i) => 'f'+(i+1)),
+        'escape','enter','space','tab','backspace','insert','delete','home','end','page_up','page_down',
+        'left','right','up','down','left_shift','right_shift','left_ctrl','right_ctrl','left_alt','right_alt',
+        'caps_lock','num_lock','scroll_lock']),
+    enumType('gui.MouseButton', ['unknown','left','right','middle','x1','x2']),
     { name:'Event', path:'gui.Event', type:'gui.Event', kind:'model', builtin:true,
-      members:guiFields([['kind','gui.EventKind'],['width','int'],['height','int']]) },
+      members:guiFields([['kind','gui.EventKind'],['width','int'],['height','int'],
+          ['key','gui.Key'],['repeat','bool'],['text','str'],['ctrl','bool'],['shift','bool'],['alt','bool'],
+          ['button','gui.MouseButton'],['x','int'],['y','int'],['wheel_x','double'],['wheel_y','double']]) },
     callable('gui.open', 'gui.Window', [
         {name:'title',type:'str'}, {name:'width',type:'int',optional:true,defaultText:'800'},
         {name:'height',type:'int',optional:true,defaultText:'600'}

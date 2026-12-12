@@ -3,6 +3,7 @@
 #define _XOPEN_SOURCE 700
 #endif
 #include "qyc.h"
+#include "../features/gui/gui_api.h"
 
 #include <errno.h>
 #include <stdlib.h>
@@ -315,9 +316,17 @@ Ast *load_program(const char *path, const char **roots, int root_count, Target t
     standard_source("io.file","enum SeekOrigin;\n\tbegin\n\tcurrent\n\tend\n");
     standard_source("io.path","enum PathKind;\n\tother\n\tregular_file\n\tdirectory\n\tlink\n"
         "model PathInfo;\n\tPathKind kind\n\tbool has_size\n\tint_64 size_bytes\n\tquadruple modified_at\n");
+#define GUI_MEMBER(name) "\t" #name "\n"
+#define GUI_KEY_NAME(name, vk) GUI_MEMBER(name)
+#define GUI_FIELD(type, name) "\t" #type " " #name "\n"
     if (target == TARGET_WINDOWS) standard_source("gui",
-        "enum EventKind;\n\topened\n\tresized\n\tclose_requested\n"
-        "model Event;\n\tEventKind kind\n\tint width\n\tint height\n");
+        "enum EventKind;\n" GUI_EVENT_KINDS(GUI_MEMBER)
+        "enum Key;\n" GUI_KEYS(GUI_KEY_NAME)
+        "enum MouseButton;\n" GUI_BUTTONS(GUI_MEMBER)
+        "model Event;\n" GUI_FIELDS(GUI_FIELD));
+#undef GUI_MEMBER
+#undef GUI_KEY_NAME
+#undef GUI_FIELD
     standard_source("time",standard_time_source);
     standard_source("lib.random","model Random;\n\tprivate uint_64 a\n\tprivate uint_64 b\n\tprivate uint_64 c\n\tprivate uint_64 d\n\tvoid init(uint_64 seed=0);\n\t\tlib.random._seed(ref this,seed)\n");
     dll_slots = 0;

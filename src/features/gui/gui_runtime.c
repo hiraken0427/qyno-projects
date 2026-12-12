@@ -11,8 +11,14 @@ typedef uint16_t Wide;
 #define LOOKUP(module,name) API(g->lookup,Word,Word,const char *)(module,#name)
 #define USER(name,ret,...) API(LOOKUP(g->user,name),ret,__VA_ARGS__)
 
-enum { WM_SIZE=5, WM_PAINT=15, WM_CLOSE=16, WM_NCDESTROY=130, WM_WAKE=0 };
-enum { OPENED, RESIZED, CLOSE_REQUESTED };
+enum {
+    WM_WAKE=0, WM_SIZE=5, WM_SETFOCUS=7, WM_KILLFOCUS=8, WM_PAINT=15, WM_CLOSE=16,
+    WM_CANCELMODE=0x1f, WM_NCDESTROY=0x82,
+    WM_KEYDOWN=0x100, WM_KEYUP, WM_CHAR, WM_SYSKEYDOWN=0x104, WM_SYSKEYUP,
+    WM_MOUSEMOVE=0x200, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_RBUTTONDOWN=0x204, WM_RBUTTONUP,
+    WM_MBUTTONDOWN=0x207, WM_MBUTTONUP, WM_MOUSEWHEEL=0x20a, WM_XBUTTONDOWN, WM_XBUTTONUP,
+    WM_MOUSEHWHEEL=0x20e, WM_CAPTURECHANGED=0x215, WM_MOUSELEAVE=0x2a3
+};
 typedef struct { int left, top, right, bottom; } Rect;
 typedef struct {
     Uint size, style;
@@ -54,37 +60,43 @@ static int failure(GuiRuntime *g, int code, const char *api)
     return code;
 }
 
+#include "gui_input.inc"
+
 /* Never call into QYNO from a Windows callback. Modal dialogs and interactive
  * resizing may dispatch messages reentrantly while our outer pump is asleep. */
 static Word WIN window_proc(Word hwnd, Uint msg, Word wp, Word lp, Word id, GuiRuntime *g)
 {
     (void)id;
-    if (msg == WM_CLOSE || msg == WM_SIZE || msg == WM_NCDESTROY) {
-        if (msg == WM_CLOSE && !g->confirming && !g->pending_close) {
-            g->close_first = !g->pending_size;
-            g->pending_close = 1;
-        } else if (msg == WM_SIZE) {
-            Rect r;
-            if (API(g->rect,int,Word,Rect *)(hwnd,&r) &&
-                (g->width != (Uint)r.right || g->height != (Uint)r.bottom)) {
-                g->width = (Uint)r.right;
-                g->height = (Uint)r.bottom;
-                g->pending_size = 1;
-            }
-        } else if (msg == WM_NCDESTROY) {
-            g->hwnd = g->pending_close = g->pending_size = 0;
+    GuiInput *in = &g->input;
+    if (msg == WM_CLOSE) {
+        if (!in->confirming && !in->pending_close) {
+            in->pending_close = 1;
+            enqueue(g,GUI_EVENT_close_requested);
         }
-        /* GetMessage can run a sent message without returning it. */
-        if (g->waiting) {
-            g->waiting = 0;
-            API(g->post,int,Word,Uint,Word,Word)(0,WM_WAKE,0,0);
+        return 0;
+    } else if (msg == WM_SIZE) {
+        Rect r;
+        if (API(g->rect,int,Word,Rect *)(hwnd,&r) &&
+            (g->width != (Uint)r.right || g->height != (Uint)r.bottom)) {
+            g->width = (Uint)r.right;
+            g->height = (Uint)r.bottom;
+            if (!in->initializing) enqueue(g,GUI_EVENT_resized);
         }
-        if (msg == WM_CLOSE) return 0;
+    } else if (msg == WM_NCDESTROY) {
+        g->hwnd = 0;
+        wake_iterator(g);
+        free_queue(g);
+        *in = (GuiInput){0};
     } else if (msg == WM_PAINT) {
         Word paint[10];
         API(g->begin,Word,Word,void *)(hwnd,paint);
         API(g->end,int,Word,void *)(hwnd,paint);
         return 0;
+    } else {
+        input_message(g,msg,wp,lp);
+        if (msg == WM_CHAR) return 0;
+        if (msg == WM_XBUTTONDOWN || msg == WM_XBUTTONUP) return 1;
+        /* In particular, leave system keys (Alt+F4) to DefWindowProc. */
     }
     return API(g->def_subclass,Word,Word,Uint,Word,Word)(hwnd,msg,wp,lp);
 }
@@ -110,6 +122,9 @@ static int open_window(GuiRuntime *g, const Wide *title, int width, int height)
             !LOOKUP(g->user,DestroyWindow) || !LOOKUP(g->user,ShowWindow) ||
             !LOOKUP(g->user,UpdateWindow) || !LOOKUP(g->user,GetMessageW) ||
             !LOOKUP(g->user,TranslateMessage) || !LOOKUP(g->user,DispatchMessageW) ||
+            !LOOKUP(g->user,GetFocus) || !LOOKUP(g->user,TrackMouseEvent) ||
+            !LOOKUP(g->user,GetCapture) || !LOOKUP(g->user,SetCapture) ||
+            !LOOKUP(g->user,ReleaseCapture) || !LOOKUP(g->user,ScreenToClient) ||
             !LOOKUP(g->user,SetWindowTextW))
             return failure(g,ERROR_RUNTIME_DLL_SYMBOL,"GetProcAddress");
         WindowClass c = {0};
@@ -119,9 +134,11 @@ static int open_window(GuiRuntime *g, const Wide *title, int width, int height)
         g->rect = LOOKUP(g->user,GetClientRect);
         g->begin = LOOKUP(g->user,BeginPaint);
         g->end = LOOKUP(g->user,EndPaint);
+        g->allocate_pages = LOOKUP(g->kernel,VirtualAlloc);
+        g->release_pages = LOOKUP(g->kernel,VirtualFree);
         c.proc = LOOKUP(g->user,DefWindowProcW);
         if (!instance || !g->def_subclass || !g->post || !g->rect || !g->begin || !g->end ||
-            !c.proc || !LOOKUP(g->controls,SetWindowSubclass))
+            !g->allocate_pages || !g->release_pages || !c.proc || !LOOKUP(g->controls,SetWindowSubclass))
             return failure(g,ERROR_RUNTIME_DLL_SYMBOL,"GetProcAddress");
         g->instance = API(instance,Word,Word)(0);
         c.size = sizeof(c);
@@ -144,7 +161,7 @@ static int open_window(GuiRuntime *g, const Wide *title, int width, int height)
                    Word,Word,Word,Word)(0,name,title,style,INT32_MIN,INT32_MIN,
                    r.right-r.left,r.bottom-r.top,0,0,g->instance,0);
     if (!g->hwnd) return failure(g,ERROR_WINDOW_CREATE,"CreateWindowExW");
-    g->pending_close = g->confirming = g->waiting = 0;
+    g->input = (GuiInput){.initializing = 1};
     if (!API(LOOKUP(g->controls,SetWindowSubclass),int,Word,Word,Word,GuiRuntime *)
             (g->hwnd,(Word)window_proc,1,g)) {
         int err = failure(g,ERROR_WINDOW_CREATE,"SetWindowSubclass");
@@ -161,41 +178,38 @@ static int open_window(GuiRuntime *g, const Wide *title, int width, int height)
     }
     g->width = (Uint)r.right;
     g->height = (Uint)r.bottom;
-    g->event = OPENED;
-    g->pending_size = 0;
+    g->input.initializing = 0;
+    g->input.has_focus = g->input.focused = USER(GetFocus,Word,void)() == g->hwnd;
+    g->input.opened_pending = 1;
+    g->event = (GuiEvent){.kind = GUI_EVENT_opened, .width = g->width, .height = g->height};
     return 0;
 }
 
 static int next_event(GuiRuntime *g)
 {
-    g->confirming = 0;
+    GuiInput *in = &g->input;
+    in->confirming = 0;
     while (g->hwnd) {
-        if (g->event == OPENED) break;
-        if (g->pending_close && (g->close_first || !g->pending_size)) {
-            g->pending_close = 0;
-            g->confirming = 1;
-            g->event = CLOSE_REQUESTED;
-            break;
+        if (in->failed) return failure(g,ERROR_WINDOW_OPERATION,0);
+        if (in->opened_pending) {
+            in->opened_pending = 0;
+            return 0;
         }
-        if (g->pending_size) {
-            g->pending_size = 0;
-            g->close_first = g->pending_close;
-            g->event = RESIZED;
-            break;
+        if (in->count) {
+            deliver(g);
+            return 0;
         }
         Message m;
-        g->waiting = 1;
+        in->waiting = 1;
         int result = USER(GetMessageW,int,Message *,Word,Uint,Uint)(&m,0,0,0);
-        g->waiting = 0;
+        in->waiting = 0;
         if (result < 0) return failure(g,ERROR_WINDOW_OPERATION,"GetMessageW");
-        if (!result) { g->event = UINT64_MAX; return 0; }
+        if (!result) break;
         if (!m.window && m.id == WM_WAKE) continue;
         USER(TranslateMessage,int,Message *)(&m);
         USER(DispatchMessageW,Word,Message *)(&m);
     }
-    if (!g->hwnd) g->event = UINT64_MAX;
-    g->event_width = g->width;
-    g->event_height = g->height;
+    g->event.kind = UINT64_MAX;
     return 0;
 }
 
