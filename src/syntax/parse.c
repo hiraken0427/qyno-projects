@@ -2237,7 +2237,13 @@ static Function *function_def(int is_readonly, int external)
             if (!param_infer && ty == TY_NONE) {
                 error_tok(tok, QMSG_0630);
             }
+            int dll_utf16 = 0;
             if (!param_omitted) skip_type();
+            if (external && ty == TY_STR && consume("(")) {
+                if (consume("utf16")) dll_utf16 = 1;
+                else if (!consume("utf8")) error_tok(tok, QMSG_1052);
+                expect(")");
+            }
             if (!param_infer) param_shape = read_dimensions();
             if (tok->kind != TK_IDENT) {
                 error_tok(tok, QMSG_0629);
@@ -2251,6 +2257,7 @@ static Function *function_def(int is_readonly, int external)
             v->is_param = 1;
             v->is_ref = param_ref;
             v->is_readonly = param_readonly;
+            v->dll_utf16 = dll_utf16;
             v->is_inferred = param_infer;
             if (param_infer) fn->is_generic = fn->is_template = 1;
             cur = cur->next = v;

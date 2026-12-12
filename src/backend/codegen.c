@@ -124,6 +124,7 @@ static void gen_copy_check(Type ty)
 }
 static int file_labels[BI_COUNT - BI_FILE_OPEN];
 static int file_write_all_label;
+static int dll_utf8_label, dll_utf16_label;
 static int file_error_label, file_validate_label, file_path_label, file_raw_close_label;
 static int file_finalize_label, file_cleanup_label, file_kind_label, file_raw_open_label;
 static int file_check_label, file_append_label, file_string_label, file_capture_label;
@@ -6737,6 +6738,10 @@ static void codegen_pass(Ast *ast, Program *out_prog, FILE *out_text, Target out
     io_report_label=x64_new_label(".L.qy_io_report");
     file_error_label = x64_new_label(".L.qy_file_error");
     file_validate_label = x64_new_label(".L.qy_file_validate");
+    if (target == TARGET_WINDOWS && ast->dll_slots) {
+        dll_utf8_label = new_label("dll.utf8");
+        dll_utf16_label = new_label("dll.utf16");
+    }
     file_path_label = x64_new_label(".L.qy_file_path");
     file_raw_close_label = x64_new_label(".L.qy_file_raw_close");
     file_finalize_label = x64_new_label(".L.qy_file_finalize");

@@ -2,5 +2,5 @@
 /bin/
 /vscode/node_modules/
 /vscode/*.vsix
-!/vscode/QYNO-0.31.9.vsix
+!/vscode/QYNO-0.31.10.vsix
 /sample/

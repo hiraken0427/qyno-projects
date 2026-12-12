@@ -56,6 +56,16 @@ static void gen_dll_function(Function *fn)
     Var *param;
     int i;
 
+    /* Each argument slot belongs to this invocation. Keep already converted
+     * buffers rooted on the stack while later arguments allocate or fail. */
+    for (param = fn->params; param; param = param->next) {
+        if (param->ty != TY_STR) continue;
+        x64_load(RAX, RBP, -param->offset);
+        x64_call(param->dll_utf16 ? dll_utf16_label : dll_utf8_label);
+        gen_pending_check();
+        x64_store(RBP, -param->offset, RAX);
+    }
+
     /* Shadow space, then the slots for parameters after the first four. */
     x64_and_imm(RSP, -16);
     while (stack_bytes >= 4096) {

@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.31.9"
+#define QYC_VERSION "0.31.10"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -267,7 +267,8 @@ enum { ERROR_RUNTIME_INDEX = 1, ERROR_RUNTIME_FAILURE, ERROR_RUNTIME_DIVISION_BY
        ERROR_RUNTIME_CONVERSION, ERROR_RUNTIME_INVALID_INPUT, ERROR_RUNTIME_END_OF_INPUT,
        ERROR_RUNTIME_EMPTY_COLLECTION, ERROR_RUNTIME_NON_FINITE_VALUE, ERROR_RUNTIME_ARITHMETIC_OVERFLOW, ERROR_RUNTIME_KEY_NOT_FOUND,
        ERROR_RUNTIME_EMPTY_OPTION, ERROR_RUNTIME_INVALID_RESULT_ACCESS,
-       ERROR_RUNTIME_DLL_LOAD, ERROR_RUNTIME_DLL_SYMBOL };
+       ERROR_RUNTIME_DLL_LOAD, ERROR_RUNTIME_DLL_SYMBOL,
+       ERROR_RUNTIME_DLL_INVALID_STRING, ERROR_RUNTIME_DLL_ENCODING };
 enum { ERROR_IO_NOT_FOUND = 1, ERROR_IO_OUT_OF_RANGE = 13, ERROR_IO_INVALID_DATA = 17 };
 enum { ERROR_CODE_SHIFT=16, ERROR_CODE_MASK=65535, ERROR_DOMAIN_SLOT=56,
        ERROR_TASK_CANCELLED=(ERROR_DOMAIN_TASK<<ERROR_CODE_SHIFT)|1 };
@@ -310,6 +311,7 @@ struct Var {
     int is_inferred;    /* auto 等の推論付き宣言。初期値の検査後に ty が確定する */
     int offset;         /* rbp からの距離（[rbp - offset] に置く）。const は 0 */
     int is_const;       /* const 定数なら 1 */
+    int dll_utf16;      /* extern str parameter encoding */
     int is_param;       /* 関数の引数なら 1（[rbp + 16 + ...] に置かれる） */
     int opt_valid_ref;  /* hidden inline binding checked at the call site */
     unsigned opt_access;

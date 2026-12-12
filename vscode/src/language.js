@@ -611,6 +611,18 @@ function complete(project, line, character) {
     const tail = (word || /^[A-Za-z_]/.test(suffix)) ? /^[A-Za-z_0-9]*/.exec(suffix)[0] : '';
     const range = { start: character - word.length, end: character + tail.length };
     const after = suffix.slice(tail.length);
+    if (/^\s*extern\b.*\bstr\s*\(\s*$/.test(before)) {
+        return ['utf8', 'utf16'].filter(label => label.startsWith(word)).map(label => ({
+            label, kind:'keyword', insertText:label, range, snippet:false
+        }));
+    }
+    if (/^\s*extern\b.*[(,]\s*$/.test(before) && word && 'str'.startsWith(word)) {
+        return ['str', 'str(utf8)', 'str(utf16)'].map(label => ({
+            label, kind:'type', insertText:label + ' ', range, snippet:false
+        })).concat([...TYPES].filter(t => t !== 'str' && t.startsWith(word)).map(label => ({
+            label, kind:'type', insertText:label + ' ', range, snippet:false
+        })));
+    }
     const init = context.start === 0 && initializationContext(project, env, line, character, receiverSymbol);
     if (init?.stage === 'key') {
         const equal = /^\s*=/.test(after);
@@ -628,7 +640,8 @@ function complete(project, line, character) {
         if (selection) {
             const path = selection[1], source = project.modules.get(path);
             const candidates = source ? source.symbols.filter(s => s.scopeId === 0 && s.kind === 'function' && s.visibility !== 'private')
-                : (DLL_SIGNATURES[path.toLowerCase()] || []);
+                : [...(DLL_SIGNATURES[path.toLowerCase()] || []), ...(project.model.externs || []).filter(s =>
+                    path.endsWith('.dll') && s.path.slice(0, s.path.lastIndexOf('.')) === path.slice(0, -4))];
             return candidates.filter(s => s.name.startsWith(word)).map(s => ({ ...completion(s), insertText: s.name, snippet: false, range }));
         }
         const base = part.includes('.') ? part.slice(0, part.lastIndexOf('.')) : '';
@@ -658,7 +671,7 @@ function complete(project, line, character) {
         for (const keyword of KEYWORD_COMPLETIONS) {
             const type = TYPES.has(keyword);
             if (env.names.has(keyword) && !(type && typePosition)) continue;
-            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.31.9',
+            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.31.10',
                 insertText:type && typePosition && !/^(?:\s|\[)/.test(after) ? keyword+' ' : keyword,
                 ...(type && typePosition ? {sortText:'00'+keyword,preselect:keyword===word} : {})});
         }

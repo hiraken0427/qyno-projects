@@ -1,4 +1,4 @@
-# QYNO 0.31.9
+# QYNO 0.31.10
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -49,6 +49,8 @@ make clean
 modulesはモジュールの登録と名前解決、i18nは英日表示、utilsは共通処理である。共有ヘッダーはinclude、生成済みのコードとデータはgenerated、Visual Studio Code拡張機能はvscodeに置く。binとbuildはビルド時に作成する。
 
 ## 新機能
+
+0.31.10では、DLLの引数にUTF-8とUTF-16の文字列を渡せるようにした。
 
 0.31.9では、公開関数の選択インポートとWindows x64でのDLL呼び出しに対応した。
 
@@ -647,7 +649,30 @@ int main();
 	return 0
 ```
 
-自作DLLでは `import sample.dll of Add` と書き、`extern int sample.Add(int a, int b)` で型を宣言する。DLLの引数と戻り値には固定幅整数、float、doubleを使用できる。戻り値にはvoidも使用できる。DLLは最初の呼び出し時に、Windowsのシステムディレクトリ、実行ファイルのディレクトリの順で探す。読み込み失敗と公開関数の未検出は `try`・`case` で捕捉できる。
+自作DLLでは `import sample.dll of Add` と書き、`extern int sample.Add(int a, int b)` で型を宣言する。DLLの引数と戻り値には8～64bitの整数、float、doubleを使用できる。戻り値にはvoidも使用できる。DLLは最初の呼び出し時に、Windowsのシステムディレクトリ、実行ファイルのディレクトリの順で探す。読み込み失敗と公開関数の未検出は `try`・`case` で捕捉できる。
+
+文字列引数は `str` または `str(utf8)` でUTF-8、`str(utf16)` でUTF-16LEとして渡す。DLL側では呼び出し中に限り、終端にNULを付けた文字列を読み取れる。
+
+```text
+import sample.dll
+extern int sample.ByteLength(str text)
+extern int sample.WideLength(str(utf16) text)
+```
+
+kernel32.dllのGetFileAttributesW、SetCurrentDirectoryW、SetConsoleTitleW、DeleteFileW、RemoveDirectoryW、CopyFileW、MoveFileW、OutputDebugStringW、lstrlenWは型情報を同梱している。
+
+```text
+import kernel32.dll of lstrlenW
+using kernel32.lstrlenW
+
+int main();
+	str text = "A🍎あ"
+	io.print(text.length) // 3
+	io.print(lstrlenW(text)) // 4
+	return 0
+```
+
+文字列中にNULがあれば `lib.ErrorCode.dll_invalid_string`、変換に失敗すれば `lib.ErrorCode.dll_encoding_failed` が発生する。
 
 and、or、xorは、boolでは論理演算、整数ではビット演算として動作する。シフトには<<と>>を使用する。整数は2進数、8進数、10進数、16進数で記述でき、接頭辞は0b、0o、0d、0xである。接頭辞を省略した場合は10進数となる。
 

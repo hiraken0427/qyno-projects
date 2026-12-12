@@ -1045,13 +1045,16 @@ char qyno_message_1040[55] = "A public function name is required after of";
 char qyno_message_1041[61] = "Use extern with a qualified DLL function name";
 char qyno_message_1042[72] = "DLL imports require the Windows x64 target";
 char qyno_message_1043[76] = "Import the DLL function %s.%s before declaring it with extern";
-char qyno_message_1044[134] = "DLL signatures require fixed-width integers, float or double by value, and may return void";
+char qyno_message_1044[118] = "DLL arguments accept numbers or str by value. Return a number or void";
 char qyno_message_1045[57] = "Conflicting DLL signatures for %s.%s";
 char qyno_message_1046[46] = "%s does not export a public function named %s";
 char qyno_message_1047[65] = "Conflicting imports for module name %s";
 char qyno_message_1048[85] = "%s.%s needs a DLL signature. Add an extern declaration";
 char qyno_message_1049[41] = "Could not load DLL %s";
 char qyno_message_1050[45] = "DLL %s has no export named %s";
+char qyno_message_1052[78] = "Expected utf8 or utf16 for a DLL string parameter";
+char qyno_message_1053[55] = "DLL string argument contains an embedded NUL";
+char qyno_message_1054[56] = "Could not encode DLL string argument";
 char qyno_message_1051[90] = "Selective import is available for source modules and DLLs";
 static const Message messages[] = {
     {qyno_message_0000, "\tInput | ", "\t入力 | "},
@@ -2098,7 +2101,7 @@ static const Message messages[] = {
     {qyno_message_1041, "Use extern with a qualified DLL function name", "extern に DLL の修飾関数名を指定してください"},
     {qyno_message_1042, "DLL imports require the Windows x64 target", "DLL のインポートには Windows x64 ターゲットが必要です"},
     {qyno_message_1043, "Import the DLL function %s.%s before declaring it with extern", "extern で宣言する前に DLL 関数 %s.%s を import してください"},
-    {qyno_message_1044, "DLL signatures require fixed-width integers, float or double by value, and may return void", "DLL 関数では固定幅整数、float、double の値渡しを使用してください。戻り値には void も使用できます"},
+    {qyno_message_1044, "DLL arguments accept numbers or str by value. Return a number or void", "DLL の引数は対応する数値または str の値渡し、戻り値は数値または void にしてください"},
     {qyno_message_1045, "Conflicting DLL signatures for %s.%s", "DLL 関数 %s.%s の型宣言が一致していません"},
     {qyno_message_1046, "%s does not export a public function named %s", "%s に公開関数 %s がありません"},
     {qyno_message_1047, "Conflicting imports for module name %s", "モジュール名 %s のインポートが競合しています"},
@@ -2106,6 +2109,9 @@ static const Message messages[] = {
     {qyno_message_1049, "Could not load DLL %s", "DLL %s を読み込めませんでした"},
     {qyno_message_1050, "DLL %s has no export named %s", "DLL %s に公開関数 %s がありません"},
     {qyno_message_1051, "Selective import is available for source modules and DLLs", "of による選択インポートはソースモジュールと DLL に使用できます"},
+    {qyno_message_1052, "Expected utf8 or utf16 for a DLL string parameter", "DLL の文字列引数には utf8 または utf16 を指定してください"},
+    {qyno_message_1053, "DLL string argument contains an embedded NUL", "DLL の文字列引数に NUL が含まれています"},
+    {qyno_message_1054, "Could not encode DLL string argument", "DLL の文字列引数を変換できませんでした"},
 };
 void messages_select(int japanese)
 {

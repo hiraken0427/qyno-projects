@@ -191,6 +191,7 @@ function displayedArrayType(symbol) {
 function visibilityLabel(symbol) { return symbol.declaringModelId ? `${symbol.visibility || 'public'} ` : symbol.moduleVisibility ? `${symbol.moduleVisibility} ` : ''; }
 function typeLabel(symbol) {
     if (symbol.range) return symbol.name;
+    if (symbol.encoding) return `str(${symbol.encoding}) ${symbol.name}`;
     const {type, suffix} = displayedArrayType(symbol);
     if (symbol.named) return `${symbol.name}=${type}${suffix}`;
     return `${visibilityLabel(symbol)}${symbol.kind === 'constant' ? 'const ' : ''}${symbol.ref ? symbol.view ? 'view ' : `ref ${symbol.readonly ? 'readonly ' : ''}` : ''}${type} ${symbol.name}${suffix}${symbol.kind === 'field' && symbol.readonly ? ' (readonly)' : ''}${symbol.defaultText !== undefined ? `=${symbol.defaultText}` : ''}`;
@@ -416,12 +417,14 @@ function analyze(text, uri = '', legacyTaskTypes = false) {
                 for (const part of split(voidMarker ? [] : parameterTokens)) {
                     const q=parameterQualifier(part);let p=q.end;
                     const {ref,readonly,view}=q;
-                    const parameterType = readType(part, p) || (part[p]?.kind === 'id' && !KEYWORDS.has(part[p].value) && !TYPES.has(part[p].value) &&
+                    const encoded = external && part[p]?.value === 'str' && part[p + 1]?.value === '(' &&
+                        ['utf8', 'utf16'].includes(part[p + 2]?.value) && part[p + 3]?.value === ')';
+                    const parameterType = encoded ? { name:'str', end:p+4, encoding:part[p + 2].value } : readType(part, p) || (part[p]?.kind === 'id' && !KEYWORDS.has(part[p].value) && !TYPES.has(part[p].value) &&
                         (!part[p + 1] || part[p + 1].value === '[') ? { name: 'auto', end: p } : null);
                     if (!parameterType) continue;
                     p = parameterType.end - 1;
                     const equal = part.findIndex((t, n) => n > p + 1 && t.value === '=');
-                    const parameter = declare(part[p + 1], { kind: 'parameter', type: parameterType.name, ...declarationShape(parameterType, part.slice(p + 2, equal < 0 ? part.length : equal)), ref, readonly, view, scopeId: body.id, visibleAfter: part[p + 1]?.end || 0,
+                    const parameter = declare(part[p + 1], { kind: 'parameter', type: parameterType.name, encoding:parameterType.encoding, ...declarationShape(parameterType, part.slice(p + 2, equal < 0 ? part.length : equal)), ref, readonly, view, scopeId: body.id, visibleAfter: part[p + 1]?.end || 0,
                         ...(equal < 0 ? {} : { defaultText: lines[line].slice(part[equal].end, part.at(-1).end).trim() }) });
                     if (parameter) params.push(parameter);
                 }

@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.31.9. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.31.10. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -24,7 +24,7 @@ const TASK_STATE=enumType('task.State',['pending','running','waiting','cancellin
 const TASK_ERROR_CODE=enumType('task.ErrorCode',['no_error','cancelled','timed_out','group_failed','invalid_state']);
 const COMMON_ERROR_CODE=enumType('lib.ErrorCode',['no_error','index_out_of_range','runtime_failure',
     'division_by_zero','conversion_failed','invalid_input','end_of_input',
-    'empty_collection','non_finite_value','arithmetic_overflow','key_not_found','empty_option','invalid_result_access','dll_load_failed','dll_symbol_not_found']);
+    'empty_collection','non_finite_value','arithmetic_overflow','key_not_found','empty_option','invalid_result_access','dll_load_failed','dll_symbol_not_found','dll_invalid_string','dll_encoding_failed']);
 for (const member of COMMON_ERROR_CODE.members.slice(1)) member.enumValue += 131072;
 const COMMON_ERROR={name:'Error',path:'lib.Error',type:'lib.Error',kind:'model',builtin:true,
     members:[['code','lib.ErrorCode',0],['message','str',0],['source','str',0],['line','int',0],['column','int',0],['domain','str',0],['errors','lib.Error',1]].map(([name,type,rank])=>({name,type,rank,kind:'field',visibility:'public',readonly:true,builtin:true}))};
@@ -260,7 +260,19 @@ const properties = {
     remove_at: callable('remove_at', 'void', [{ name: 'index', type: 'int_64' }], '指定した位置の要素を削除します。'),
     clear: callable('clear', 'void', [], '配列を空にします。')
 };
+const wide = name => ({ name, type: 'str', encoding: 'utf16' });
 const DLL_SIGNATURES = {
+    'kernel32.dll': [
+        callable('kernel32.GetFileAttributesW', 'uint', [wide('path')], 'ファイル属性を取得する。失敗時は0xffffffffを返す。'),
+        callable('kernel32.SetCurrentDirectoryW', 'int', [wide('path')], '作業ディレクトリを変更する。'),
+        callable('kernel32.SetConsoleTitleW', 'int', [wide('title')], 'コンソールのタイトルを設定する。'),
+        callable('kernel32.DeleteFileW', 'int', [wide('path')], 'ファイルを削除する。'),
+        callable('kernel32.RemoveDirectoryW', 'int', [wide('path')], '空のディレクトリを削除する。'),
+        callable('kernel32.CopyFileW', 'int', [wide('source'), wide('destination'), {name:'failIfExists', type:'int'}], 'ファイルをコピーする。'),
+        callable('kernel32.MoveFileW', 'int', [wide('source'), wide('destination')], 'ファイルを移動する。'),
+        callable('kernel32.OutputDebugStringW', 'void', [wide('text')], 'デバッガーに文字列を送る。'),
+        callable('kernel32.lstrlenW', 'int', [wide('text')], 'UTF-16コード単位数を返す。')
+    ],
     'user32.dll': [
         callable('user32.GetDoubleClickTime', 'uint', [], 'ダブルクリックの判定間隔をミリ秒で返す。'),
         callable('user32.GetSystemMetrics', 'int', [{ name: 'index', type: 'int' }], '指定したシステム情報を返す。')

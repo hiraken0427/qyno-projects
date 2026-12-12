@@ -29,7 +29,7 @@ static int same_dll_signature(const Function *first, const Function *second)
 {
     const Var *a = first->params, *b = second->params;
     if (first->ret != second->ret || first->param_count != second->param_count) return 0;
-    for (; a; a = a->next, b = b->next) if (a->ty != b->ty) return 0;
+    for (; a; a = a->next, b = b->next) if (a->ty != b->ty || a->dll_utf16 != b->dll_utf16) return 0;
     return 1;
 }
 
@@ -58,27 +58,44 @@ static void add_dll_function(Module *dll, Function *fn)
 
 static void add_win32_signatures(Module *dll, Token *site)
 {
+    /* All bundled Win32 string parameters are LPCWSTR. */
     static const struct {
-        const char *name;
-        Type result, parameter;
-    } user32[] = {
-        {"GetDoubleClickTime", TY_U32, TY_NONE},
-        {"GetSystemMetrics", TY_INT, TY_INT},
+        const char *dll, *name;
+        Type result;
+        struct { Type type; const char *name; } params[3];
+    } signatures[] = {
+        {"user32.dll", "GetDoubleClickTime", TY_U32, {{TY_NONE, NULL}}},
+        {"user32.dll", "GetSystemMetrics", TY_INT, {{TY_INT, "index"}}},
+        {"kernel32.dll", "GetFileAttributesW", TY_U32, {{TY_STR, "path"}}},
+        {"kernel32.dll", "SetCurrentDirectoryW", TY_INT, {{TY_STR, "path"}}},
+        {"kernel32.dll", "SetConsoleTitleW", TY_INT, {{TY_STR, "title"}}},
+        {"kernel32.dll", "DeleteFileW", TY_INT, {{TY_STR, "path"}}},
+        {"kernel32.dll", "RemoveDirectoryW", TY_INT, {{TY_STR, "path"}}},
+        {"kernel32.dll", "CopyFileW", TY_INT, {{TY_STR, "source"}, {TY_STR, "destination"}, {TY_INT, "failIfExists"}}},
+        {"kernel32.dll", "MoveFileW", TY_INT, {{TY_STR, "source"}, {TY_STR, "destination"}}},
+        {"kernel32.dll", "OutputDebugStringW", TY_VOID, {{TY_STR, "text"}}},
+        {"kernel32.dll", "lstrlenW", TY_INT, {{TY_STR, "text"}}},
     };
-    size_t i;
-    if (!same_dll(dll->dll_name, "user32.dll")) return;
-    for (i = 0; i < sizeof(user32) / sizeof(*user32); i++) {
+    for (size_t i = 0; i < sizeof(signatures) / sizeof(*signatures); i++) {
+        if (!same_dll(dll->dll_name, signatures[i].dll)) continue;
         Function *fn = allocate(sizeof(*fn));
-        fn->name = user32[i].name;
+        fn->name = signatures[i].name;
         fn->name_len = (int)strlen(fn->name);
         fn->tok = site;
-        fn->ret = user32[i].result;
-        if (user32[i].parameter != TY_NONE) {
+        fn->ret = signatures[i].result;
+        /* Prepending in reverse places the final argument at rbp + 16. */
+        for (int j = 2; j >= 0; j--) {
+            if (!signatures[i].params[j].name) continue;
             Var *param = allocate(sizeof(*param));
-            param->name = "index"; param->name_len = 5;
-            param->tok = site; param->ty = user32[i].parameter;
-            param->offset = -16; param->is_param = 1;
-            fn->params = param; fn->param_count = 1;
+            param->name = signatures[i].params[j].name;
+            param->name_len = (int)strlen(param->name);
+            param->tok = site;
+            param->ty = signatures[i].params[j].type;
+            param->dll_utf16 = param->ty == TY_STR;
+            param->offset = -(16 + 8 * fn->param_count++);
+            param->is_param = 1;
+            param->next = fn->params;
+            fn->params = param;
         }
         add_dll_function(dll, fn);
     }
@@ -126,7 +143,7 @@ static void bind_dll_externs(Module *owner)
         if (!item) error_tok(fn->tok, QMSG_1043, fn->extern_namespace, fn->name);
         if (fn->ret != TY_VOID && !ffi_type(fn->ret)) error_tok(fn->tok, QMSG_1044);
         for (param = fn->params; param; param = param->next)
-            if (param->is_ref || param->is_readonly || !ffi_type(param->ty))
+            if (param->is_ref || param->is_readonly || (param->ty != TY_STR && !ffi_type(param->ty)))
                 error_tok(param->tok, QMSG_1044);
         add_dll_function(item->module, fn);
         fn = next;

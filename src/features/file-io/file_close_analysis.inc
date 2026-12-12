@@ -7,7 +7,7 @@
 #define FC_MAX_PATHS 128
 #define FC_MAX_LOOP_STEPS 4096
 #define FC_IO_INVALID_DATA (1u << ERROR_IO_INVALID_DATA)
-#define FC_RUNTIME_CODE(code) (1u << (ERROR_IO_INVALID_DATA + (unsigned)(code)))
+#define FC_RUNTIME_CODE(code) (UINT64_C(1) << (ERROR_IO_INVALID_DATA + (unsigned)(code)))
 #define FC_IO_SYSTEM_ERRORS (FC_IO_INVALID_DATA - 2u)
 #define FC_IO_ERROR_CODES (FC_IO_SYSTEM_ERRORS | FC_IO_INVALID_DATA)
 
@@ -31,9 +31,9 @@ struct FcState {
     FcPredicate *predicates;
     FcCounter *counter;
 };
-struct FcFlow { FcFlow *next; FcState *state; int kind; int truth; unsigned error_codes; FcMap *value; };
+struct FcFlow { FcFlow *next; FcState *state; int kind; int truth; uint64_t error_codes; FcMap *value; };
 typedef struct { Node *site; int parameter; char *path; } FcResource;
-struct FcContext { FcInfo *info; int count, loop_steps; unsigned caught_codes; FcFlow *errors; FcResource resources[FC_MAX_RESOURCES]; };
+struct FcContext { FcInfo *info; int count, loop_steps; uint64_t caught_codes; FcFlow *errors; FcResource resources[FC_MAX_RESOURCES]; };
 struct FcInfo {
     FcInfo *next; Function *fn; int relevant, status; FcContext *context;
     FcFlow *exits, *errors;
@@ -45,7 +45,7 @@ static void fc_analyze(FcInfo *info);
 static FcFlow *fc_flow(FcState *s,int kind,FcMap *value);
 static FcFlow *fc_append(FcFlow *a,FcFlow *b,Token *site);
 static FcState *fc_clone(FcState *s);
-static void fc_error(FcContext *ctx,FcState *s,Node *site,unsigned codes)
+static void fc_error(FcContext *ctx,FcState *s,Node *site,uint64_t codes)
 {
     FcFlow *f;
     if(!io_has_recovery)return;
@@ -402,7 +402,11 @@ static FcMap *fc_call(FcContext *ctx, FcState *s, Node *n)
         i++;
     }
     if (n->func->dll) {
-        fc_error(ctx, s, n, FC_RUNTIME_CODE(ERROR_RUNTIME_DLL_LOAD) | FC_RUNTIME_CODE(ERROR_RUNTIME_DLL_SYMBOL));
+        uint64_t codes = FC_RUNTIME_CODE(ERROR_RUNTIME_DLL_LOAD) | FC_RUNTIME_CODE(ERROR_RUNTIME_DLL_SYMBOL);
+        for (p = n->func->params; p; p = p->next)
+            if (p->ty == TY_STR)
+                codes |= FC_RUNTIME_CODE(ERROR_RUNTIME_DLL_INVALID_STRING) | FC_RUNTIME_CODE(ERROR_RUNTIME_DLL_ENCODING);
+        fc_error(ctx, s, n, codes);
         return fc_empty();
     }
     if (!callee->relevant) return fc_empty();
@@ -647,14 +651,14 @@ static FcMap *fc_eval(FcContext *ctx, FcState *s, Node *n)
             s->known[id]=s->live[id]=1;fc_store(ctx,s,n->lhs->next->lhs,fc_scalar(id));result->success_id=id;return result;
         }
         if (builtin_is_aggregate((int)n->val)) {
-            unsigned codes = n->val == BI_LIB_SUM ? 0 : FC_RUNTIME_CODE(ERROR_RUNTIME_EMPTY_COLLECTION);
+            uint64_t codes = n->val == BI_LIB_SUM ? 0 : FC_RUNTIME_CODE(ERROR_RUNTIME_EMPTY_COLLECTION);
             if (type_is_real(array_element(n->lhs->ty)))
                 codes |= FC_RUNTIME_CODE(ERROR_RUNTIME_NON_FINITE_VALUE);
             if (n->val == BI_LIB_SUM || n->val == BI_LIB_MEAN)
                 codes |= FC_RUNTIME_CODE(ERROR_RUNTIME_ARITHMETIC_OVERFLOW);
             if (codes) fc_error(ctx, s, n, codes);
         } else if (builtin_node_may_raise(n) && n->val != BI_FILE_CLOSE) {
-            unsigned codes = FC_IO_SYSTEM_ERRORS;
+            uint64_t codes = FC_IO_SYSTEM_ERRORS;
             if (n->val >= BI_CSV_READ) {
                 int table = builtin_table_operation((int)n->val);
                 if (table == TABLE_BUILTIN_PARSE || table == TABLE_BUILTIN_FORMAT)
@@ -715,7 +719,7 @@ static FcMap *fc_eval(FcContext *ctx, FcState *s, Node *n)
         fc_eval(ctx, s, n->lhs);
         for (field = n->fields; field; field = field->next) fc_eval(ctx, s, field->var);
         if (!n->input_pattern || n->input_stmt) {
-            unsigned codes=FC_RUNTIME_CODE(ERROR_RUNTIME_END_OF_INPUT);
+            uint64_t codes=FC_RUNTIME_CODE(ERROR_RUNTIME_END_OF_INPUT);
             if(n->ty!=TY_STR || n->input_pattern)codes|=FC_RUNTIME_CODE(ERROR_RUNTIME_INVALID_INPUT);
             fc_error(ctx,s,n,codes);
         }
@@ -800,14 +804,14 @@ static FcFlow *fc_try(FcContext *ctx,FcState *s,Node *n)
             else if(keep<0)fc_merge_optional(ctx,f->state,original);
         }
         if(f->kind==4){
-            unsigned rest=f->error_codes,saved=ctx->caught_codes;
+            uint64_t rest=f->error_codes,saved=ctx->caught_codes;
             for(arm=n->els;arm;arm=arm->next){
-                Node *p;unsigned codes=arm->lhs?0:rest;
+                Node *p;uint64_t codes=arm->lhs?0:rest;
                 if(arm->try_success)continue;
                 for(p=arm->lhs;p;p=p->next){
                     long long domain=p->val>>ERROR_CODE_SHIFT, code=p->val&ERROR_CODE_MASK;
                     if(domain==ERROR_DOMAIN_IO && code<32)codes|=1u<<(unsigned)code;
-                    if(domain==ERROR_DOMAIN_RUNTIME && code>0 && code<=ERROR_RUNTIME_DLL_SYMBOL)
+                    if(domain==ERROR_DOMAIN_RUNTIME && code>0 && code<=ERROR_RUNTIME_DLL_ENCODING)
                         codes|=FC_RUNTIME_CODE(code);
                 }
                 codes&=rest;if(!codes)continue;rest&=~codes;ctx->caught_codes=codes;

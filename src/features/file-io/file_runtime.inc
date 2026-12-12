@@ -102,37 +102,62 @@ static void gen_file_validate_runtime(void)
     x64_bind(valid); rt_load(RAX, 1); rt_leave();
 }
 
-/* rax=str -> NUL terminated UTF-8 (Linux) / UTF-16 (Windows). */
-static void gen_file_path_runtime(void)
+/* Encode a length-prefixed QYNO string into a fresh, terminated buffer.
+ * File paths and DLL arguments report failures in different error domains. */
+static void gen_native_string(int label, int wide, int dll)
 {
     int loop = rt_label("file.path.scan");
     int checked = rt_label("file.path.checked");
     int no_nul = rt_label("file.path.no.nul");
-    rt_enter(file_path_label, 4); rt_save(1, RAX);
-    x64_call(file_validate_label);
+    int encoding_failed = rt_label("native.encoding.failed");
+    int embedded_nul = rt_label("native.nul");
+    rt_enter(label, 4);
+    rt_save(1, RAX);
+    if (dll) {
+        x64_mov_imm(RDI, -1);
+        x64_call(string_scan_label);
+        x64_test(R8, R8);
+        x64_jcc(CC_NZ, encoding_failed);
+        rt_load(RAX, 1);
+    } else x64_call(file_validate_label);
     x64_load(RDX, RAX, 0); x64_lea(RSI, RAX, 8); x64_xor(RCX, RCX);
     x64_bind(loop); x64_cmp(RCX, RDX); x64_jcc(CC_AE, checked);
     x64_mov(RDI, RSI); x64_add(RDI, RCX); x64_load8(R8, RDI, 0);
     x64_test(R8, R8); x64_jcc(CC_NZ, no_nul);
-    file_fail(EX_SOFTWARE, QMSG_0406);
+    if (dll) x64_jmp(embedded_nul);
+    else file_fail(EX_SOFTWARE, QMSG_0406);
     x64_bind(no_nul); x64_add_imm(RCX, 1); x64_jmp(loop);
     x64_bind(checked);
-    if (target == TARGET_LINUX) {
+    if (!wide) {
         x64_mov(RDI, RDX); x64_add_imm(RDI, 1); x64_call(alloc_label); rt_save(2, RAX);
         rt_load(RSI, 1); x64_load(RCX, RSI, 0); x64_add_imm(RSI, 8); x64_mov(RDI, RAX);
         x64_rep_movsb(); x64_store8_imm(RDI, 0, 0); rt_load(RAX, 2);
     } else {
         int length_ok = rt_label("file.path.length");
         int converted = rt_label("file.path.converted");
+        if (dll) {
+            /* MultiByteToWideChar rejects a zero byte count. */
+            int nonempty = rt_label("native.nonempty");
+            x64_test(RDX, RDX);
+            x64_jcc(CC_NZ, nonempty);
+            x64_mov_imm(RDI, 2);
+            x64_call(alloc_label);
+            x64_store8_imm(RAX, 0, 0);
+            x64_store8_imm(RAX, 1, 0);
+            rt_leave();
+            x64_bind(nonempty);
+        }
         rt_cmp(RDX, 0x7FFFFFFF); x64_jcc(CC_BE, length_ok);
-        file_fail(EX_SOFTWARE, QMSG_0405);
+        if (dll) x64_jmp(encoding_failed);
+        else file_fail(EX_SOFTWARE, QMSG_0405);
         x64_bind(length_ok);
         x64_mov_imm(RCX, 65001); x64_mov_imm(RDX, 8); rt_load(R8, 1);
         x64_load(R9, R8, 0); x64_add_imm(R8, 8);
         file_win_begin(); x64_store_imm(RSP, 32, 0); x64_store_imm(RSP, 40, 0);
         file_win_end(IMP_MULTI_BYTE_TO_WIDE_CHAR);
         x64_test(RAX, RAX); x64_jcc(CC_NZ, converted);
-        file_windows_error(); file_os_fail(QMSG_0408);
+        if (dll) x64_jmp(encoding_failed);
+        else { file_windows_error(); file_os_fail(QMSG_0408); }
         x64_bind(converted); rt_save(3, RAX);
         x64_mov(RDI, RAX); x64_shl_imm(RDI, 1); x64_add_imm(RDI, 2); x64_call(alloc_label); rt_save(2, RAX);
         x64_mov_imm(RCX, 65001); x64_mov_imm(RDX, 8); rt_load(R8, 1);
@@ -142,11 +167,35 @@ static void gen_file_path_runtime(void)
         file_win_end(IMP_MULTI_BYTE_TO_WIDE_CHAR);
         converted = rt_label("file.path.converted.again");
         x64_test(RAX, RAX); x64_jcc(CC_NZ, converted);
-        file_windows_error(); file_os_fail(QMSG_0408);
+        if (dll) x64_jmp(encoding_failed);
+        else { file_windows_error(); file_os_fail(QMSG_0408); }
         x64_bind(converted); rt_load(RAX, 2); rt_load(RCX, 3); x64_shl_imm(RCX, 1); x64_add(RCX, RAX);
         x64_store8_imm(RCX, 0, 0); x64_store8_imm(RCX, 1, 0);
     }
     rt_leave();
+    if (dll) {
+        int raise = rt_label("native.raise");
+        x64_bind(embedded_nul);
+        x64_mov_imm(RDI, ERROR_RUNTIME_DLL_INVALID_STRING);
+        x64_lea_data(RAX, prog_add_str(prog, QMSG_1053, strlen(QMSG_1053)));
+        x64_jmp(raise);
+        x64_bind(encoding_failed);
+        x64_mov_imm(RDI, ERROR_RUNTIME_DLL_ENCODING);
+        x64_lea_data(RAX, prog_add_str(prog, QMSG_1054, strlen(QMSG_1054)));
+        x64_bind(raise);
+        x64_mov_imm(RSI, EX_SOFTWARE);
+        x64_call(runtime_raise_label);
+        rt_leave();
+    }
+}
+
+static void gen_file_path_runtime(void)
+{
+    gen_native_string(file_path_label, target == TARGET_WINDOWS, 0);
+    if (target == TARGET_WINDOWS && emitting_ast->dll_slots) {
+        gen_native_string(dll_utf8_label, 0, 1);
+        gen_native_string(dll_utf16_label, 1, 1);
+    }
 }
 
 /* rax=OS handle -> 0 or -error. Does not retry close after EINTR. */
