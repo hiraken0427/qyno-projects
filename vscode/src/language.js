@@ -1,5 +1,5 @@
 'use strict';
-const { CANVAS_MEMBERS, WINDOW_MEMBERS, STANDARD, DLL_SIGNATURES, KEYWORD_COMPLETIONS, properties, TEXT_METHODS } = require('./catalog');
+const { IMAGE_MEMBERS, CANVAS_MEMBERS, WINDOW_MEMBERS, STANDARD, DLL_SIGNATURES, KEYWORD_COMPLETIONS, properties, TEXT_METHODS } = require('./catalog');
 const { TYPES, codeContext, visibleSymbols, visibleUsings, functionLabel, typeLabel, scopeContains, lexLine, closing, split, callableOf, hashCollectionShape, taggedShape } = require('./analysis');
 const { declaredName, blocks, usedCases, statementKeyword } = require('./suggestions');
 const { initializationContext } = require('./initialization');
@@ -127,7 +127,7 @@ function environment(project, line, character, headerEnvironments = new Map()) {
         if (symbol.iterationSource) {
             const header = headerEnvironment(symbol.line);
             const source = receiverSymbol(header, symbol.iterationSource);
-            if (source?.type === 'gui.Window') names.set(name, {...symbol, type:'gui.Event', rank:0});
+            if (source?.type === 'gui.Window' || (source?.type === 'gui.Event' && /\.frames\s*\(/.test(symbol.iterationSource))) names.set(name, {...symbol, type:'gui.Event', rank:0});
             else if (source?.rank && (!source.type.startsWith('async ') || source.taskArray)) {
                 const item = receiverSymbol(header, '(' + symbol.iterationSource + ')[0]');
                 if (item) names.set(name, {...symbol, type:item.type, rank:item.rank,
@@ -379,6 +379,7 @@ function receiverSymbol(env, text, includePrivate = false, requireStart = false)
         if (tagged && name !== 'addr') return tagged.find(item => item.name === name);
         const collection = hashCollectionMembers(symbol);
         if(collection && name !== 'addr' && name !== 'value') return collection.find(item => item.name === name);
+        if (symbol.type === 'gui.Image') return IMAGE_MEMBERS.find(item => item.name === name);
         if (symbol.type === 'gui.Canvas') return CANVAS_MEMBERS.find(item => item.name === name);
         if (symbol.type === 'gui.Window') return WINDOW_MEMBERS.find(item => item.name === name);
         if(symbol.type==='task.Group')return name==='cancel'?properties.cancel:undefined;
@@ -499,6 +500,7 @@ function receiverSymbol(env, text, includePrivate = false, requireStart = false)
 function receiverMembers(project, env, text) {
     const symbol = receiverSymbol(env, text.slice(0, -1));
     if (!symbol || !['variable', 'constant', 'parameter', 'field'].includes(symbol.kind)) return [];
+    if (symbol.type === 'gui.Image') return IMAGE_MEMBERS;
     if (symbol.type === 'gui.Canvas') return CANVAS_MEMBERS;
     if (symbol.type === 'gui.Window') return WINDOW_MEMBERS;
     if(symbol.type==='task.Group')return [properties.cancel];
@@ -691,6 +693,18 @@ function complete(project, line, character) {
         const qualified = /([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\.$/.exec(before);
         items = (qualified ? env.members(qualified[1]) : []).map(s => completion(s));
         if (!items.length) items = receiverMembers(project, env, before).map(s => completion(s));
+        if (qualified && env.names.get(qualified[1])?.type === 'gui.Window') {
+            const drawing = project.model.scopes.some(s => s.kind === 'canvas' &&
+                scopeContains(project.model,s.id,line,character));
+            const looping = [...env.names.values()].some(s => s.iterationSource && s.type === 'gui.Event');
+            const iteration = /^\s*for\s*\(?\s*\w+\s+in\s+\w+\.$/.test(before);
+            items = items.filter(item => {
+                if (iteration) return !drawing && !looping && item.label === 'frames';
+                if (item.label === 'frames') return false;
+                if (item.label === 'run') return !drawing && !looping;
+                return !drawing || !['draw','load_image'].includes(item.label);
+            });
+        }
     } else {
         items = [...env.names].map(([label, s]) => completion(s, label));
         const typePosition = declarationTypeContext(project.model,line,context,before,after);
@@ -714,7 +728,7 @@ function complete(project, line, character) {
             if (allowed && !allowed(keyword)) continue;
             const type = TYPES.has(keyword);
             if (env.names.has(keyword) && !(type && typePosition)) continue;
-            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.32.4',
+            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.32.5',
                 insertText:type && typePosition && !/^(?:\s|\[)/.test(after) ? keyword+' ' : keyword,
                 ...(type && typePosition ? {sortText:'00'+keyword,preselect:keyword===word} : {})});
         }
@@ -737,6 +751,10 @@ function complete(project, line, character) {
     const call = callAt(project.model, line, character);
     const callSignature = signature(project, line, character, call);
     const symbol = callSignature?.symbol;
+    if (call && symbol?.params?.[call.argument]?.type === 'gui.Image') {
+        items = [...env.names].filter(([,s]) => s.type === 'gui.Image' && !s.captured)
+            .map(([label,s]) => completion(s,label));
+    }
     if (symbol?.namedOptions && call.argName === 'type' && symbol.params.some(p=>p.name==='type' && p.type==='type')) {
         const types = ['str','char','bool','half','float','double','quadruple',
             ...['int','uint'].flatMap(type=>['','_8','_16','_32','_64','_128'].map(width=>type+width))];

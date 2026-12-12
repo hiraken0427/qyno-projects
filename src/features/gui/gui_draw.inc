@@ -58,7 +58,8 @@ static int prepare_surface(GuiRuntime *g, GuiSurface *s, int width, int height)
     s->bitmap = GDI(CreateDIBSection,Word,Word,Uint *,Uint,void **,Word,Uint)
         (s->dc,header,0,&pixels,0,0);
     if (s->bitmap) s->original = GDI(SelectObject,Word,Word,Word)(s->dc,s->bitmap);
-    if (!s->original) {
+    s->pixels = pixels;
+    if (!s->original || !pixels) {
         release_surface(g,s);
         return 0;
     }
@@ -248,13 +249,16 @@ static int draw_text(GuiRuntime *g, int x, int y, const Wide *p, Uint color, int
     return ok;
 }
 
-static int drawing_op(GuiRuntime *g, int op, const Word *a)
+#include "gui_image.inc"
+
+static int drawing_op(GuiRuntime *g, int op, const Word *a, int nargs)
 {
     GuiDrawing *d = &g->drawing;
     if (!g->hwnd) return draw_error(g,"draw");
     if (op == GUI_DRAW) return begin_drawing(g,a[0]);
     if (op == GUI_PRESENT) return present_drawing(g);
     if (!d->active) return draw_error(g,"draw");
+    if (op == GUI_IMAGE) return draw_image(g,a,nargs);
     int index = op == GUI_LINE || op == GUI_RECT ? 4 : 3;
     int option = (int)a[index+1];
     if (a[index] > 0xffffff) return draw_error(g,"0 <= color <= 0xFFFFFF");

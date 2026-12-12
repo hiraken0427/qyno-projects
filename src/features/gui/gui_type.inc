@@ -30,11 +30,17 @@ static void check_draw_call(Node *node, Node *method, int op)
     static const BuiltinOptionSpec text = {3, {
         {"color", TY_INT, 0, NULL}, {"size", TY_INT, 16, NULL}
     }};
-    const BuiltinOptionSpec *spec = op == GUI_DRAW ? &draw : op == GUI_LINE ? &line :
+    static const BuiltinOptionSpec image = {3, {
+        {"width", TY_INT, 0, NULL}, {"height", TY_INT, 0, NULL}
+    }};
+    if (op == GUI_IMAGE && method->nargs != 3 && method->nargs != 5)
+        error_tok(method->tok, QMSG_1082);
+    const BuiltinOptionSpec *spec = op == GUI_IMAGE ? &image : op == GUI_DRAW ? &draw : op == GUI_LINE ? &line :
         op == GUI_RECT ? &rect : op == GUI_CIRCLE ? &circle : &text;
     int count = spec->required + (op == GUI_DRAW ? 1 : 2);
     if (method->nargs < spec->required || method->nargs > count)
         error_tok(method->tok, QMSG_1075, method->name);
+    if (op == GUI_IMAGE && method->nargs == 3) count = 3;
     node->kind = ND_GUI;
     node->val = op;
     node->ty = TY_VOID;
@@ -48,7 +54,11 @@ static void check_draw_call(Node *node, Node *method, int op)
         if (!*slot) *slot = builtin_option_default(node, spec, option);
         Node *arg = *slot, *tail = arg->next;
         arg->next = NULL;
-        if (op == GUI_TEXT && i == 2) {
+        if (op == GUI_IMAGE && i == 2) {
+            if (arg->kind != ND_VAR || !arg->var || arg->var->ty != TY_IMAGE || arg->explicit_value)
+                error_tok(arg->tok, QMSG_1082);
+            arg->ty = TY_IMAGE;
+        } else if (op == GUI_TEXT && i == 2) {
             check_gui_text(arg, method->name);
         } else {
             check_expr(arg);
@@ -73,7 +83,20 @@ static void check_gui(Node *node)
     if (!cur_func || cur_func->is_async) error_tok(node->tok, QMSG_1062);
     cur_func->gui_effect = cur_ast->gui_used = 1;
     node->ty = TY_VOID;
-    if (node->val == GUI_NEXT) {
+    if (node->val == GUI_RELEASE_IMAGE) return;
+    if (node->val == GUI_LOAD_IMAGE) {
+        if (call->nargs != 1 || call->rhs->arg_name) error_tok(call->tok, QMSG_1079);
+        node->lhs = call->rhs;
+        if (node->lhs->kind == ND_FORMAT) {
+            check_print_parts(node->lhs->lhs);
+            node->lhs->ty = TY_STR;
+        } else {
+            check_expr(node->lhs);
+            if (!type_is_text(node->lhs->ty)) error_tok(node->lhs->tok, QMSG_1079);
+        }
+        return;
+    }
+    if (node->val == GUI_NEXT || node->val == GUI_FRAMES) {
         node->var->ty = standard_type(cur_ast, "gui", "Event");
         node->ty = TY_BOOL;
         return;
@@ -131,6 +154,16 @@ static int check_window_member(Node *node)
 {
     Node *owner = node->lhs;
     if (!owner || owner->kind != ND_VAR || !owner->var) return 0;
+    if (owner->var->ty == TY_IMAGE) {
+        if (node->kind != ND_FIELD || (strcmp(node->name,"width") && strcmp(node->name,"height")))
+            error_tok(node->tok, QMSG_1078);
+        node->kind = ND_GUI;
+        node->val = !strcmp(node->name,"width") ? GUI_IMAGE_WIDTH : GUI_IMAGE_HEIGHT;
+        node->ty = TY_INT;
+        node->var = owner->var;
+        node->lhs = NULL;
+        return 1;
+    }
     if (owner->var->ty == TY_CANVAS) {
         node->var = owner->var;
         if (node->kind == ND_FIELD) {
@@ -144,13 +177,16 @@ static int check_window_member(Node *node)
             int op = !strcmp(node->name, "line") ? GUI_LINE :
                      !strcmp(node->name, "rect") ? GUI_RECT :
                      !strcmp(node->name, "circle") ? GUI_CIRCLE :
-                     !strcmp(node->name, "text") ? GUI_TEXT : -1;
+                     !strcmp(node->name, "text") ? GUI_TEXT :
+                     !strcmp(node->name, "image") ? GUI_IMAGE : -1;
             if (op < 0) error_tok(node->tok, QMSG_1074);
             check_draw_call(node, node, op);
         }
         return 1;
     }
     if (owner->var->ty != TY_WINDOW) return 0;
+    if (!strcmp(node->name, "load_image")) error_tok(node->tok, QMSG_1079);
+    if (!strcmp(node->name, "frames")) error_tok(node->tok, QMSG_1080);
     if (!strcmp(node->name, "draw")) error_tok(node->tok, QMSG_1073);
     if (node->kind == ND_FIELD) {
         if (!strcmp(node->name, "handle")) node->val = GUI_HANDLE;
@@ -160,6 +196,10 @@ static int check_window_member(Node *node)
         else if (!strcmp(node->name, "fps")) node->val = GUI_FPS;
         else error_tok(node->tok, QMSG_1066);
         node->ty = node->val == GUI_HANDLE ? TY_HWND : node->val == GUI_FOCUSED ? TY_BOOL : TY_INT;
+    } else if (!strcmp(node->name, "run")) {
+        if (node->nargs) error_tok(node->tok, QMSG_1075, "run");
+        node->val = GUI_RUN;
+        node->ty = TY_VOID;
     } else if (!strcmp(node->name, "is_key_down") || !strcmp(node->name, "is_mouse_down")) {
         int key = !strcmp(node->name, "is_key_down");
         const char *type = key ? "Key" : "MouseButton";

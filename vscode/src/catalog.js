@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.32.4. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.32.5. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -125,7 +125,11 @@ const fill = drawOption('fill','false','bool');
 const drawingMethod = (name, params, documentation, result='void') => ({
     ...callable(name, result, params, documentation), namedOptions:true
 });
+const IMAGE_MEMBERS = guiFields([['width','int'],['height','int']]);
 const CANVAS_MEMBERS = [
+    drawingMethod('image',[...integerParams('x','y'), {name:'image',type:'gui.Image'},
+        drawOption('width','image.width'),drawOption('height','image.height')],
+        'PNG画像を描く。拡縮する場合は幅と高さを両方指定する。'),
     ...guiFields([['width','int'],['height','int']]),
     drawingMethod('line',[...integerParams('x1','y1','x2','y2'), color, drawOption('thickness','1')],
         '2点を結ぶ線分を描く。'),
@@ -142,6 +146,9 @@ const WINDOW_MEMBERS = [
     callable('is_mouse_down','bool',[{name:'button',type:'gui.MouseButton'}],'指定したマウスボタンの押下状態を返す。'),
     drawingMethod('draw',[drawOption('background','0xFFFFFF')],
         'with window.draw() as canvas; で描画を開始する。', 'gui.Canvas'),
+    callable('run','void',[],'終了要求までイベントを処理する。'),
+    callable('frames','gui.Event',[],'for の走査対象として使う。fps が正の場合にフレームを受け取る。'),
+    callable('load_image','gui.Image',[{name:'path',type:'str'}],'PNG画像を読み込む。スコープを抜けると解放する。'),
     callable('set_title','void',[{name:'title',type:'str'}],'タイトルを変更する。')
 ];
 const STANDARD = [
@@ -159,10 +166,12 @@ const STANDARD = [
       members:guiFields([['kind','gui.EventKind'],['width','int'],['height','int'],
           ['key','gui.Key'],['repeat','bool'],['text','str'],['ctrl','bool'],['shift','bool'],['alt','bool'],
           ['button','gui.MouseButton'],['x','int'],['y','int'],['wheel_x','double'],['wheel_y','double'],['delta','double']]) },
+    { name:'Window', path:'gui.Window', kind:'type', builtin:true, documentation:'スコープで管理するウィンドウ。' },
+    { name:'Image', path:'gui.Image', kind:'type', builtin:true, documentation:'読み込み済みのPNG画像。' },
     callable('gui.open', 'gui.Window', [
         {name:'title',type:'str'}, {name:'width',type:'int',optional:true,defaultText:'800'},
         {name:'height',type:'int',optional:true,defaultText:'600'}, {name:'fps',type:'int',optional:true,defaultText:'0'}
-    ], 'with gui.open("QYNO") as window; でウィンドウを開く。ブロックを出ると閉じる。'),
+    ], 'auto window = gui.open("QYNO") でウィンドウを開く。ブロックを出ると閉じる。'),
     {name:'Map',path:'lib.Map',kind:'type',builtin:true,documentation:'キー型と値型を指定して空のMapを宣言する。',
         typeParameters:[{label:'キー型',initial:'str'},{label:'値型',initial:'int'}]},
     {name:'Set',path:'lib.Set',kind:'type',builtin:true,documentation:'要素型を指定して空のSetを宣言する。',
@@ -351,4 +360,4 @@ const DLL_SIGNATURES = {
         callable('user32.GetSystemMetrics', 'int', [{ name: 'index', type: 'int' }], '指定したシステム情報を返す。')
     ]
 };
-module.exports = { CANVAS_MEMBERS, WINDOW_MEMBERS, STANDARD, DLL_SIGNATURES, KEYWORD_COMPLETIONS, properties, TEXT_METHODS };
+module.exports = { IMAGE_MEMBERS, CANVAS_MEMBERS, WINDOW_MEMBERS, STANDARD, DLL_SIGNATURES, KEYWORD_COMPLETIONS, properties, TEXT_METHODS };

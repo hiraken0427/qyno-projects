@@ -2,6 +2,7 @@
 #define QYNO_GUI_RUNTIME_H
 
 #include "gui_api.h"
+enum { GUI_BAD_PNG = 1001, GUI_IMAGE_LIMIT };
 enum { GUI_LOG = GUI_CANVAS_HEIGHT + 1, GUI_REPORT };
 #define EVENT_ID(name) GUI_EVENT_##name,
 #define BUTTON_ID(name) GUI_BUTTON_##name,
@@ -50,6 +51,7 @@ typedef struct {
 
 typedef struct {
     uint64_t dc, bitmap, original;
+    uint32_t *pixels;
     int width, height, background;
 } GuiSurface;
 
@@ -70,6 +72,11 @@ typedef struct {
 } GuiClock;
 
 typedef struct {
+    uint64_t width, height;
+    uint32_t pixels[];
+} GuiImage;
+
+typedef struct {
     uint64_t load, lookup, last_error, decode;
     uint64_t user, controls, kernel, instance, registered, hwnd;
     uint64_t width, height, allocate_pages, release_pages;
@@ -79,6 +86,7 @@ typedef struct {
     GuiDrawing drawing;
     uint64_t gdi;
     GuiGraphics graphics;
+    uint64_t ole, image_bytes, loaded_image;
     uint64_t def_subclass, post, rect, begin, end;
     uint64_t error_length;
     char message[384];

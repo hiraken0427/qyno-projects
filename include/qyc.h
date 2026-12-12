@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.32.4"
+#define QYC_VERSION "0.32.5"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -166,9 +166,10 @@ typedef enum {
     TY_VOID,    /* unique value (), logical width zero; scalar ABI slot retained */
     TY_ADDR,    /* 変数の場所（x.addr・none。指す先の型は cmp_ty） */
     TY_GROUP,   /* lexical async ownership scope, opaque */
-    TY_WINDOW,  /* Bound by with gui.open only */
+    TY_WINDOW,  /* Lexically owned window */
     TY_HWND,    /* Borrowed Win32 window handle, zero means none. */
     TY_CANVAS,  /* Bound by with window.draw only */
+    TY_IMAGE,   /* Lexically owned native PNG pixels */
     TY_ARRAY    /* この値以降は types.c で管理する配列・モデル・interface・未解決の名前付き型のID */
 } Type;
 
@@ -276,8 +277,9 @@ enum { ERROR_RUNTIME_INDEX = 1, ERROR_RUNTIME_FAILURE, ERROR_RUNTIME_DIVISION_BY
        ERROR_WINDOW_SIZE, ERROR_WINDOW_ACTIVE, ERROR_WINDOW_CREATE, ERROR_WINDOW_OPERATION };
 enum { GUI_OPEN, GUI_CLOSE, GUI_NEXT, GUI_TITLE, GUI_HANDLE, GUI_WIDTH, GUI_HEIGHT,
        GUI_FOCUSED, GUI_IS_KEY_DOWN, GUI_IS_MOUSE_DOWN,
-       GUI_DRAW, GUI_LINE, GUI_RECT, GUI_CIRCLE, GUI_TEXT, GUI_PRESENT, GUI_DISCARD,
-       GUI_FPS, GUI_CANVAS_WIDTH, GUI_CANVAS_HEIGHT };
+       GUI_DRAW, GUI_LINE, GUI_RECT, GUI_CIRCLE, GUI_TEXT, GUI_IMAGE, GUI_PRESENT, GUI_DISCARD,
+       GUI_FPS, GUI_RUN, GUI_FRAMES, GUI_LOAD_IMAGE, GUI_RELEASE_IMAGE,
+       GUI_IMAGE_WIDTH, GUI_IMAGE_HEIGHT, GUI_CANVAS_WIDTH, GUI_CANVAS_HEIGHT };
 enum { ERROR_IO_NOT_FOUND = 1, ERROR_IO_OUT_OF_RANGE = 13, ERROR_IO_INVALID_DATA = 17 };
 enum { ERROR_CODE_SHIFT=16, ERROR_CODE_MASK=65535, ERROR_DOMAIN_SLOT=56,
        ERROR_TASK_CANCELLED=(ERROR_DOMAIN_TASK<<ERROR_CODE_SHIFT)|1 };

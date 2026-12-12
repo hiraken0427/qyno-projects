@@ -1,4 +1,4 @@
-# QYNO 0.32.4
+# QYNO 0.32.5
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -49,6 +49,8 @@ make clean
 modulesはモジュールの登録と名前解決、i18nは英日表示、utilsは共通処理である。共有ヘッダーはinclude、生成済みのコードとデータはgenerated、Visual Studio Code拡張機能はvscodeに置く。binとbuildはビルド時に作成する。
 
 ## 新機能
+
+0.32.5では、ウィンドウと画像の自動解放、PNG画像の描画に対応した。window.runとwindow.framesを追加した。
 
 0.32.4では、Windowsのウィンドウでフレームごとの更新と経過時間の取得に対応した。VS Codeの補完候補を入力位置に応じて絞り込むようにした。
 
@@ -743,6 +745,19 @@ io、math、lib、time、taskはimportなしで使用できる。名前を省略
 
 Windows x64ではguiをimportなしで使用できる。
 
+ウィンドウを表示して終了要求を待つ場合はwindow.run()を使用する。
+
+```qyno
+int main();
+	auto window = gui.open("QYNO")
+	window.run()
+	return 0
+```
+
+ウィンドウと画像は宣言したブロックを抜けるときに、宣言と逆の順に解放する。returnやエラーで抜けた場合も同様である。withで使用範囲を指定することもできる。
+
+終了前の確認やキー入力を個別に処理する場合はイベントを走査する。
+
 ```text
 int main();
 	with gui.open("QYNO", 800, 600) as window;
@@ -806,6 +821,23 @@ fill=trueで図形を塗りつぶす。線の太さはthickness、文字の高�
 
 画面を更新する場合はイベントに応じて再びwindow.drawを使用する。途中でブロックを抜けた場合は直前の画像が残る。
 
+#### PNG画像
+
+window.load_imageでPNG画像を読み込む。相対パスの起点は実行時の作業ディレクトリである。読み込んだ画像は繰り返し描画できる。
+
+```qyno
+int main();
+	gui.Window window = gui.open("QYNO", 480, 320)
+	gui.Image logo = window.load_image("QYNO.png")
+	with window.draw() as canvas;
+		canvas.image(16, 16, logo, width=64, height=64)
+		canvas.text(96, 36, "QYNO")
+	window.run()
+	return 0
+```
+
+canvas.imageの座標は左上を示す。幅と高さを省略すると元の大きさで描画する。拡大と縮小には最近傍法を使用する。画像の透明度は描画に反映される。
+
 #### フレーム更新
 
 gui.openでfpsを指定すると、入力がない間もframeを受け取る。1から1000までの整数で1秒あたりの更新回数を指定する。0または省略時はframeを受け取らない。window.fpsは指定した値を返す。
@@ -814,14 +846,13 @@ event.deltaは前回のframeからの経過秒数である。最初のframeと�
 
 最小化中は更新を休止する。描画が遅れた場合は、遅れた分をまとめて1回のframeで受け取る。
 
+フレームごとに処理する場合はwindow.frames()を使用する。正のfpsを指定しておく。終了要求を受け取るとループを抜ける。
+
 ```qyno
 int main();
-	with gui.open("QYNO", fps=60) as window;
-		for event in window;
-			if event.kind == frame;
-				io.print(event.delta)
-			elif event.kind == close_requested;
-				break
+	auto window = gui.open("QYNO", fps=60)
+	for frame in window.frames();
+		io.print(frame.delta)
 	return 0
 ```
 

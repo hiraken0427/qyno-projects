@@ -107,6 +107,7 @@ function blocks(model,env,line,character,manual=false) {
     const current=scopes.at(-1);
     if (!current || current.depth !== model.lineDepths[line]) return [];
     const has=kind=>scopes.some(s=>s.kind===kind);
+    const windowName=[...env.names].find(([,s])=>s.type==='gui.Window' && !s.captured)?.[0];
     const allowed=new Set();
     if (current.kind==='module') {
         for (const name of ['fn','readonlyref','model','interface','enum','usingalias']) allowed.add(name);
@@ -118,11 +119,10 @@ function blocks(model,env,line,character,manual=false) {
         if (followsIf(model,line)) allowed.add('elif');
         const fn=scopes.find(s=>s.kind==='function');
         if (model.tokens[fn.headerLine].some(t=>t.value==='async')) allowed.add('asyncgroup');
-        else if (!has('window')) allowed.add('guiwindow');
+        else if (!windowName && !has('window')) allowed.add('guiwindow');
         else if (!has('canvas')) allowed.add('guidraw');
     }
     if (mainAvailable(model,scopes)) for (const name of ['main','mainvoid','mainargs']) allowed.add(name);
-    const windowName=[...env.names].find(([,s])=>s.type==='gui.Window')?.[0];
     const items=[];
     for (const template of templates) for (const prefix of [template.prefix].flat()) {
         if (!allowed.has(prefix) || !prefix.startsWith(word)) continue;

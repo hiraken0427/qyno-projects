@@ -282,7 +282,22 @@ int qyno_gui(GuiRuntime *g, int op, const void *text, int width, int height, int
         Word box = LOOKUP(g->user,MessageBoxW);
         if (box && n) API(box,int,Word,Wide *,const Wide *,Uint)(0,g->report,caption,16);
     } else if (op == GUI_OPEN) return open_window(g,text,width,height,fps);
-    else if (op >= GUI_DRAW && op <= GUI_PRESENT) return drawing_op(g,op,text);
+    else if (op >= GUI_DRAW && op <= GUI_PRESENT) return drawing_op(g,op,text,width);
+    else if (op == GUI_LOAD_IMAGE) return load_image(g,text,(Uint)width);
+    else if (op == GUI_RELEASE_IMAGE) release_image(g,(GuiImage *)text);
+    else if (op == GUI_RUN || op == GUI_FRAMES) {
+        if (op == GUI_FRAMES && !g->clock.fps)
+            return failure(g,ERROR_WINDOW_OPERATION,NULL);
+        for (;;) {
+            int error = next_event(g);
+            if (error || g->event.kind == UINT64_MAX) return error;
+            if (g->event.kind == GUI_EVENT_close_requested) {
+                g->event.kind = UINT64_MAX;
+                return 0;
+            }
+            if (op == GUI_FRAMES && g->event.kind == GUI_EVENT_frame) return 0;
+        }
+    }
     else if (op == GUI_NEXT) return next_event(g);
     else if (op == GUI_TITLE) {
         if (!g->hwnd) return failure(g,ERROR_WINDOW_OPERATION,0);

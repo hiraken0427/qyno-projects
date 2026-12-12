@@ -359,6 +359,19 @@ function analyze(text, uri = '', legacyTaskTypes = false) {
             const suffix=part.slice(1,equal<0?part.length:equal);
             const variable=declare(name,{...properties,...declarationShape(type, suffix),visibleAfter:part.at(-1).end+1,
                 ...(equal<0?{}:{initializerText:lines[name.line].slice(part[equal].end,part.at(-1).end).trim(),initializerStart:part[equal+1]?.start,initializerEnd:part.at(-1).end})});
+            if (variable?.type === 'auto' && equal >= 0) {
+                let remaining = bracketDepth(part.slice(equal+1),0);
+                if (remaining) {
+                    // Resolve a call whose arguments span several physical lines.
+                    const chunks = [variable.initializerText];
+                    for (let row=name.line+1; remaining && row<tokens.length; row++) {
+                        const more = tokens[row].filter(t => t.kind !== 'comment');
+                        remaining = bracketDepth(more,remaining);
+                        if (more.length) chunks.push(lines[row].slice(0,more.at(-1).end));
+                    }
+                    if (!remaining) variable.initializerText = chunks.join(' ');
+                }
+            }
             if(scope.kind==='model'&&variable)scope.owner?.members.push(variable);
         }
     };
@@ -400,9 +413,10 @@ function analyze(text, uri = '', legacyTaskTypes = false) {
                 brackets = bracketDepth(tokens[end], brackets);
             }
             const drawing = ts[2]?.value === '.' && ts[3]?.value === 'draw';
-            const body = newScope(end, indent + 1, drawing ? 'canvas' : 'window', scope);
+            const image = ts[2]?.value === '.' && ts[3]?.value === 'load_image';
+            const body = newScope(end, indent + 1, drawing ? 'canvas' : image ? 'image' : 'window', scope);
             const as = tokens[end].findIndex(t => t.value === 'as');
-            if (as >= 0) declare(tokens[end][as+1], {kind:'variable', type:drawing ? 'gui.Canvas' : 'gui.Window', rank:0,
+            if (as >= 0) declare(tokens[end][as+1], {kind:'variable', type:drawing ? 'gui.Canvas' : image ? 'gui.Image' : 'gui.Window', rank:0,
                 readonly:true, scopeId:body.id, visibleAfter:0});
             stack.push(body);
             line = end;

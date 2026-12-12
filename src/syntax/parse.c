@@ -261,13 +261,13 @@ static Type standard_type_name(Token *t)
 
 /* Module aliases are visible throughout the source. Local aliases only
  * participate from their declaration to the end of their block. */
-static int lib_namespace(Token *name)
+static int standard_namespace(Token *name, const char *ns)
 {
-    if (equal(name, "lib")) return 1;
+    if (equal(name, ns)) return 1;
     Using *scope = local_usings;
     int remaining = 0;
     for (Using *u = ast->all_usings; u; u = u->all_next) remaining++;
-    while (!equal(name, "lib")) {
+    while (!equal(name, ns)) {
         if (!remaining--) return 0; /* cyclic aliases are diagnosed by resolve_using */
         Using *u;
         for (u = scope; u; u = u->vnext)
@@ -286,7 +286,7 @@ static int standard_parameterized_head(Token *t)
     return t->kind == TK_IDENT && equal(t->next, ".") &&
         (equal(t->next->next, "Map") || equal(t->next->next, "Set") ||
          equal(t->next->next, "Option") || equal(t->next->next, "Result")) &&
-        equal(t->next->next->next, "(") && lib_namespace(t);
+        equal(t->next->next->next, "(") && standard_namespace(t, "lib");
 }
 
 static const char *parameterized_type_message(Token *name)
@@ -952,6 +952,9 @@ static Node *postfix(void)
                 tok = field->next->next;
                 call_args(method);
                 method->rhs = method->lhs;
+                if (receiver->kind == ND_VAR && receiver->var && receiver->var->ty == TY_WINDOW &&
+                    equal(field, "run") && (canvas_depth || event_loop_depth))
+                    error_tok(field, QMSG_1081);
                 method->lhs = receiver;
                 node = method;
             } else if (consume("length")) {
@@ -1646,34 +1649,99 @@ static void import_list(Token *start)
     expect_kind(TK_NEWLINE, QMSG_0668);
 }
 
+static int window_method(Node *call, const char *name)
+{
+    return call && call->kind == ND_MODEL_METHOD && !strcmp(call->name, name) &&
+           call->lhs->kind == ND_VAR && call->lhs->var && call->lhs->var->ty == TY_WINDOW;
+}
+
+/* Recognize the shape early for parsing subsequent event loops. Normal
+ * module resolution still checks the actual builtin during type checking. */
+static int opens_window(Node *call)
+{
+    if (!call || call->kind != ND_CALL || call->var) return 0;
+    Token *name = call->tok;
+    if (equal(name->next, "."))
+        return equal(name->next->next, "open") && standard_namespace(name, "gui");
+    if (!equal(name,"open")) return 0;
+    for (int local = 1; local >= 0; local--) {
+        for (Using *u = local ? local_usings : ast->usings; u; u = local ? u->vnext : u->next) {
+            Token *module = u->path_tok;
+            if (u->alias || !standard_namespace(module, "gui")) continue;
+            if (!equal(module->next, ".") || equal(module->next->next, "open")) return 1;
+        }
+    }
+    return 0;
+}
+
+static Node *gui_scope(Token *start, Node *call, Var *owner)
+{
+    Node *scope = new_node(ND_TRY, start);
+    Node *open = new_unary(ND_GUI, call, start);
+    Node *close = new_node(ND_GUI, start);
+    owner->is_readonly = 1;
+    open->var = close->var = owner;
+    open->val = owner->ty == TY_IMAGE ? GUI_LOAD_IMAGE : owner->ty == TY_CANVAS ? GUI_DRAW : GUI_OPEN;
+    close->val = owner->ty == TY_IMAGE ? GUI_RELEASE_IMAGE : owner->ty == TY_CANVAS ? GUI_DISCARD : GUI_CLOSE;
+    scope->try_depth = block_depth;
+    scope->var = hidden_var(named_type(start, "io.Error", local_usings), start);
+    scope->ref_temp = hidden_var(TY_ADDR, start);
+    scope->lhs = new_unary(ND_EXPR_STMT, open, start);
+    scope->rhs = new_unary(ND_EXPR_STMT, close, start);
+    return scope;
+}
+
+/* A local owner guards the remaining statements of its lexical block.
+ * No extra indentation or name scope is introduced by the implicit finally. */
+static Node *owned_declaration(Node *n)
+{
+    if (n->kind != ND_DECL || !n->var || n->var->is_ref || n->var->is_const) return NULL;
+    Var *v = n->var;
+    if (!v->is_inferred && v->ty != TY_IMAGE && v->ty != TY_WINDOW) return NULL;
+    if (window_method(n->lhs, "load_image")) {
+        if (canvas_depth || v->ty == TY_WINDOW) error_tok(n->tok, QMSG_1079);
+        v->ty = TY_IMAGE;
+    } else if (opens_window(n->lhs) && v->ty != TY_IMAGE) {
+        if (window_depth) error_tok(n->tok, QMSG_1063);
+        window_depth++;
+        v->ty = TY_WINDOW;
+    } else {
+        if (!v->is_inferred) error_tok(n->tok, v->ty == TY_IMAGE ? QMSG_1079 : QMSG_1059);
+        return NULL;
+    }
+    v->is_inferred = 0;
+    v->decl = NULL;
+    return gui_scope(n->tok, n->lhs, v);
+}
+
 /*
  * block = NEWLINE INDENT stmt+ DEDENT
  * ブロックの中で宣言した変数は、ブロックの外からは見えない。
  */
 static Node *block(const char *indent_msg)
 {
-    Node head;
-    Node *cur;
-    Var *saved;
-    Using *saved_usings;
-
+    Node *head = NULL, **tail = &head;
+    Var *saved = visible;
+    Using *saved_usings = local_usings;
+    int windows = window_depth;
     expect_kind(TK_NEWLINE, QMSG_0435);
     expect_kind(TK_INDENT, indent_msg);
-
-    saved = visible;
-    saved_usings = local_usings;
     block_depth++;
-    memset(&head, 0, sizeof(head));
-    cur = &head;
     while (tok->kind != TK_DEDENT && tok->kind != TK_EOF) {
-        cur->next = stmt();
-        while (cur->next) cur = cur->next;
+        for (Node *n = stmt(), *next; n; n = next) {
+            next = n->next;
+            n->next = NULL;
+            Node *scope = owned_declaration(n);
+            *tail = scope ? scope : n;
+            tail = scope ? &scope->then : &n->next;
+        }
     }
     expect_kind(TK_DEDENT, QMSG_0390);
     block_depth--;
+    window_depth = windows;
     visible = saved;
     local_usings = saved_usings;
-    return head.next;
+    return head;
 }
 
 /* A full header wrapper closes immediately before its terminator/binding.
@@ -1770,13 +1838,15 @@ static Node *foreach_stmt(Token *start, int wrapped)
     expect(";");
 
     block_depth++;
-    if (node->lhs->kind == ND_VAR && node->lhs->var && node->lhs->var->ty == TY_WINDOW) {
+    int frames = window_method(node->lhs, "frames");
+    if (frames && node->lhs->nargs) error_tok(start, QMSG_1080);
+    if (frames || (node->lhs->kind == ND_VAR && node->lhs->var && node->lhs->var->ty == TY_WINDOW)) {
         if (canvas_depth) error_tok(start, QMSG_1072);
         if (index || ref || event_loop_depth) error_tok(start, QMSG_1061);
         /* Event delivery produces a fresh snapshot on each successful wait. */
         node->kind = ND_WHILE;
         node->cond = new_node(ND_GUI, start);
-        node->cond->val = GUI_NEXT;
+        node->cond->val = frames ? GUI_FRAMES : GUI_NEXT;
         node->cond->var = declare_var(element, TY_NONE, 0);
         node->cond->var->is_readonly = 1;
         node->lhs = NULL;
@@ -2030,41 +2100,28 @@ static int async_group_header(Token *start)
 }
 
 /* stmt = return 文 | print 文 | if 文 | while 文 | for 文 | break() | continue() | const 定数 | 変数宣言 | 更新 */
-/* A window scope uses the same unwinding paths as a try/finally.
- * The owning slot stays zero until open succeeds. */
+/* The owning slot stays zero until the acquisition succeeds. */
 static Node *window_scope(Token *start)
 {
     Var *saved = visible;
-    Node *scope = new_node(ND_TRY, start);
-    Node *open = new_unary(ND_GUI, expr(), start);
-    Node *close = new_node(ND_GUI, start);
-    Node *call = open->lhs;
-    int draw = call->kind == ND_MODEL_METHOD && !strcmp(call->name, "draw") &&
-               call->lhs->kind == ND_VAR && call->lhs->var && call->lhs->var->ty == TY_WINDOW;
-    if (draw && canvas_depth) error_tok(start, QMSG_1072);
-    if (!draw && window_depth) error_tok(start, QMSG_1063);
-    if (!consume("as") || is_keyword(tok)) error_tok(start, draw ? QMSG_1073 : QMSG_1059);
+    Node *call = expr();
+    int draw = window_method(call, "draw");
+    int image = window_method(call, "load_image");
+    if ((draw || image) && canvas_depth) error_tok(start, QMSG_1072);
+    if (!draw && !image && window_depth) error_tok(start, QMSG_1063);
+    if (!consume("as") || is_keyword(tok))
+        error_tok(start, draw ? QMSG_1073 : image ? QMSG_1079 : QMSG_1059);
     Token *name = tok;
     expect_kind(TK_IDENT, QMSG_0395);
     expect(";");
     block_depth++;
-    Var *owner = declare_var(name, draw ? TY_CANVAS : TY_WINDOW, 0);
-    owner->is_readonly = 1;
+    Var *owner = declare_var(name, draw ? TY_CANVAS : image ? TY_IMAGE : TY_WINDOW, 0);
     block_depth--;
-    open->var = close->var = owner;
-    open->val = draw ? GUI_DRAW : GUI_OPEN;
-    close->val = draw ? GUI_DISCARD : GUI_CLOSE;
-    scope->try_depth = block_depth;
-    scope->var = hidden_var(named_type(start, "io.Error", local_usings), start);
-    scope->ref_temp = hidden_var(TY_ADDR, start);
-    scope->lhs = new_unary(ND_EXPR_STMT, open, start);
-    scope->rhs = new_unary(ND_EXPR_STMT, close, start);
+    Node *scope = gui_scope(start, call, owner);
     if (draw) canvas_depth++;
-    else window_depth++;
+    else if (!image) window_depth++;
     scope->then = block(QMSG_0350);
     if (draw) {
-        /* Only fallthrough publishes a frame. The finally arm is also
-         * reached on break, continue, return and exceptional exits. */
         Node *present = new_node(ND_GUI, start);
         present->val = GUI_PRESENT;
         present->var = owner;
@@ -2072,7 +2129,7 @@ static Node *window_scope(Token *start)
         while (*tail) tail = &(*tail)->next;
         *tail = new_unary(ND_EXPR_STMT, present, start);
         canvas_depth--;
-    } else window_depth--;
+    } else if (!image) window_depth--;
     visible = saved;
     return scope;
 }
@@ -2184,6 +2241,19 @@ static Node *stmt(void)
     if (equal(tok, "await")) {
         node = new_unary(ND_EXPR_STMT, expr(), start);
         expect_kind(TK_NEWLINE, QMSG_0668); return node;
+    }
+    if (tok->kind == TK_IDENT && equal(tok->next, ".") &&
+        (equal(tok->next->next, "Window") || equal(tok->next->next, "Image")) &&
+        standard_namespace(tok, "gui")) {
+        Type owner = equal(tok->next->next, "Image") ? TY_IMAGE : TY_WINDOW;
+        tok = tok->next->next->next;
+        Token *name = tok;
+        expect_kind(TK_IDENT, QMSG_0395);
+        expect("=");
+        node = new_unary(ND_DECL, expr(), start);
+        expect_kind(TK_NEWLINE, QMSG_0668);
+        node->var = declare_var(name, owner, 0);
+        return node;
     }
     ty = declaration_type(tok);
     if (ty != TY_NONE) {

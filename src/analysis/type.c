@@ -60,6 +60,7 @@ const char *type_name(Type ty)
         return "str";
     case TY_CHAR:
         return "char";
+    case TY_IMAGE: return "gui.Image";
     case TY_CANVAS: return "gui.Canvas";
     case TY_WINDOW: return "gui.Window";
     case TY_HWND: return "HWND";
@@ -982,6 +983,8 @@ static void check_expr(Node *node)
     Type ty;
     Node *cmp;
 
+    if (node->kind == ND_VAR && node->var && node->var->ty == TY_IMAGE)
+        error_tok(node->tok, QMSG_1078);
     if (node->kind == ND_VAR && node->var && node->var->ty == TY_CANVAS)
         error_tok(node->tok, QMSG_1071);
     if (node->kind == ND_VAR && node->var && node->var->ty == TY_WINDOW)
