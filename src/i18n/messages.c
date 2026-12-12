@@ -96,7 +96,7 @@ char qyno_message_0091[101] = "The base of ^ must be a number (int, float, doubl
 char qyno_message_0092[77] = "Please set the exponent of ^ to int (%s exponent is not supported)";
 char qyno_message_0093[102] = "and / or / xor require two bool operands or two integer operands; the types cannot be mixed";
 char qyno_message_0094[61] = "Please use append, remove_at, and clear for arrays.";
-char qyno_message_0095[62] = "The as alias can only be specified for modules: %s";
+char qyno_message_0095[128] = "Only modules, io.print and io.input can have an alias: %s";
 char qyno_message_0096[34] = "An alias is required after as";
 char qyno_message_0097[62] = "auto requires an initial value (e.g. auto value = 3)";
 char qyno_message_0098[92] = "The initial value of auto requires a concrete value type (addr cannot be used)";
@@ -1054,6 +1054,7 @@ char qyno_message_1049[41] = "Could not load DLL %s";
 char qyno_message_1050[45] = "DLL %s has no export named %s";
 char qyno_message_1052[78] = "Expected utf8 or utf16 for a DLL string parameter";
 char qyno_message_1053[55] = "DLL string argument contains an embedded NUL";
+char qyno_message_1055[128] = "DLL declarations must be synchronous. Remove async after extern";
 char qyno_message_1054[56] = "Could not encode DLL string argument";
 char qyno_message_1051[90] = "Selective import is available for source modules and DLLs";
 static const Message messages[] = {
@@ -1152,7 +1153,7 @@ static const Message messages[] = {
     {qyno_message_0092, "Please set the exponent of ^ to int (%s exponent is not supported)", "^ の指数は int にしてください（%s の指数は未対応です）"},
     {qyno_message_0093, "and / or / xor require two bool operands or two integer operands; the types cannot be mixed", "and / or / xor は bool 同士または int 同士にしてください。型を混在できません"},
     {qyno_message_0094, "Please use append, remove_at, and clear for arrays.", "append・remove_at・clear は配列に使ってください"},
-    {qyno_message_0095, "The as alias can only be specified for modules: %s", "as の別名はモジュールにだけ指定できます: %s"},
+    {qyno_message_0095, "Only modules, io.print and io.input can have an alias: %s", "io.print と io.input を除き、as の別名はモジュールにだけ指定できます: %s"},
     {qyno_message_0096, "An alias is required after as", "as の後に別名が必要です"},
     {qyno_message_0097, "auto requires an initial value (e.g. auto value = 3)", "auto には初期値が必要です（例：auto value = 3）"},
     {qyno_message_0098, "The initial value of auto requires a concrete value type (addr cannot be used)", "auto の初期値には具体的な値型が必要です（addr は使用できません）"},
@@ -2111,6 +2112,7 @@ static const Message messages[] = {
     {qyno_message_1051, "Selective import is available for source modules and DLLs", "of による選択インポートはソースモジュールと DLL に使用できます"},
     {qyno_message_1052, "Expected utf8 or utf16 for a DLL string parameter", "DLL の文字列引数には utf8 または utf16 を指定してください"},
     {qyno_message_1053, "DLL string argument contains an embedded NUL", "DLL の文字列引数に NUL が含まれています"},
+    {qyno_message_1055, "DLL declarations must be synchronous. Remove async after extern", "DLL 関数は同期関数として宣言してください。extern の後の async を削除してください"},
     {qyno_message_1054, "Could not encode DLL string argument", "DLL の文字列引数を変換できませんでした"},
 };
 void messages_select(int japanese)

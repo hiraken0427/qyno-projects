@@ -8,6 +8,11 @@
 #define FC_MAX_LOOP_STEPS 4096
 #define FC_IO_INVALID_DATA (1u << ERROR_IO_INVALID_DATA)
 #define FC_RUNTIME_CODE(code) (UINT64_C(1) << (ERROR_IO_INVALID_DATA + (unsigned)(code)))
+/* Keep the runtime and task bits disjoint, including indirect/unknown calls. */
+#define FC_TASK_CODE(code) (UINT64_C(1) << (ERROR_IO_INVALID_DATA + ERROR_RUNTIME_DLL_ENCODING + (code)))
+enum { FC_LAST_TASK = 4 }; /* task.ErrorCode.invalid_state */
+#define FC_ALL_ERRORS (FC_TASK_CODE(FC_LAST_TASK + 1) - 2)
+typedef char FcErrorMaskFits[(ERROR_IO_INVALID_DATA + ERROR_RUNTIME_DLL_ENCODING + FC_LAST_TASK + 1 < 64) ? 1 : -1];
 #define FC_IO_SYSTEM_ERRORS (FC_IO_INVALID_DATA - 2u)
 #define FC_IO_ERROR_CODES (FC_IO_SYSTEM_ERRORS | FC_IO_INVALID_DATA)
 
@@ -35,7 +40,7 @@ struct FcFlow { FcFlow *next; FcState *state; int kind; int truth; uint64_t erro
 typedef struct { Node *site; int parameter; char *path; } FcResource;
 struct FcContext { FcInfo *info; int count, loop_steps; uint64_t caught_codes; FcFlow *errors; FcResource resources[FC_MAX_RESOURCES]; };
 struct FcInfo {
-    FcInfo *next; Function *fn; int relevant, status; FcContext *context;
+    FcInfo *next; Function *fn; int owns_files, status; uint64_t effects; FcContext *context;
     FcFlow *exits, *errors;
 };
 static FcInfo *fc_infos;
@@ -48,7 +53,7 @@ static FcState *fc_clone(FcState *s);
 static void fc_error(FcContext *ctx,FcState *s,Node *site,uint64_t codes)
 {
     FcFlow *f;
-    if(!io_has_recovery)return;
+    if (!io_has_recovery || !codes) return;
     f=fc_flow(fc_clone(s),4,NULL);f->error_codes=codes;
     ctx->errors=fc_append(ctx->errors,f,site->tok);
 }
@@ -191,19 +196,17 @@ static FcInfo *fc_info(Function *fn)
 {
     FcInfo *i; for (i = fc_infos; i; i = i->next) if (i->fn == fn) return i; return NULL;
 }
-static int fc_direct(Node *n, int calls)
+/* Only functions with file values need the path-sensitive ownership pass.
+ * Other calls can still interrupt a caller before its close statement. */
+static int fc_uses_files(Node *n)
 {
     for (; n; n = n->next) {
-        InputField *field;
-        for (field = n->fields; field; field = field->next) if (fc_direct(field->var, calls)) return 1;
-        if (n->kind == ND_INVOKE || (n->kind == ND_TAGGED_ACCESS && (n->val == TAGGED_VALUE || n->val == TAGGED_ERROR))) return 1;
-        if (fc_file_type(n->ty) || (n->var && fc_file_type(n->var->ty)) ||
-            (n->kind == ND_BUILTIN && (n->val >= BI_FILE_OPEN||builtin_node_may_raise(n)))) return 1;
-        if (calls && (n->kind == ND_CALL || n->kind == ND_CONSTRUCT) && fc_info(n->func)->relevant) return 1;
-        if (calls && n->kind == ND_MODEL_NEW && fc_info(type_model(n->ty)->default_builder)->relevant) return 1;
-        if (fc_direct(n->lhs, calls) || fc_direct(n->rhs, calls) || fc_direct(n->cond, calls) ||
-            fc_direct(n->then, calls) || fc_direct(n->els, calls) || fc_direct(n->init, calls) ||
-            fc_direct(n->step, calls) || fc_direct(n->end, calls)) return 1;
+        if (fc_file_type(n->ty) || (n->var && fc_file_type(n->var->ty))) return 1;
+        for (InputField *field = n->fields; field; field = field->next)
+            if (fc_uses_files(field->var)) return 1;
+        if (fc_uses_files(n->lhs) || fc_uses_files(n->rhs) || fc_uses_files(n->cond) ||
+            fc_uses_files(n->then) || fc_uses_files(n->els) || fc_uses_files(n->init) ||
+            fc_uses_files(n->step) || fc_uses_files(n->end)) return 1;
     }
     return 0;
 }
@@ -222,7 +225,7 @@ static int fc_integer(FcState *s, Node *n, long long *value)
     }
     if (n->kind == ND_CAST)
         return fc_integer(s, n->lhs, value) && integer_fits(*value, TY_I64, n->ty);
-    if (n->kind == ND_VAR) for (counter = s->counter; counter; counter = counter->outer) {
+    if (s && n->kind == ND_VAR) for (counter = s->counter; counter; counter = counter->outer) {
         if (counter->var != n->var) continue;
         *value = counter->index;
         return 1;
@@ -389,6 +392,8 @@ static FcMap *fc_transfer(FcContext *ctx, FcState *s, FcInfo *callee, FcMap **ar
     }
     return result;
 }
+#include "file_error_effects.inc"
+
 static FcMap *fc_call(FcContext *ctx, FcState *s, Node *n)
 {
     FcInfo *callee = fc_info(n->func); FcMap **args; Node *arg; Var *p; FcFlow *f; FcMap *owned = fc_empty();
@@ -401,15 +406,10 @@ static FcMap *fc_call(FcContext *ctx, FcState *s, Node *n)
         if (arg->kind == ND_REFARG) targets[i] = fc_capture_place(s, arg->lhs);
         i++;
     }
-    if (n->func->dll) {
-        uint64_t codes = FC_RUNTIME_CODE(ERROR_RUNTIME_DLL_LOAD) | FC_RUNTIME_CODE(ERROR_RUNTIME_DLL_SYMBOL);
-        for (p = n->func->params; p; p = p->next)
-            if (p->ty == TY_STR)
-                codes |= FC_RUNTIME_CODE(ERROR_RUNTIME_DLL_INVALID_STRING) | FC_RUNTIME_CODE(ERROR_RUNTIME_DLL_ENCODING);
-        fc_error(ctx, s, n, codes);
+    if (!callee->owns_files) {
+        fc_error(ctx, s, n, callee->effects);
         return fc_empty();
     }
-    if (!callee->relevant) return fc_empty();
     if (callee->status == 1) error_tok(n->tok, QMSG_0574);
     fc_analyze(callee);
     for(f=callee->errors;f;f=f->next){
@@ -571,12 +571,12 @@ static FcMap *fc_eval(FcContext *ctx, FcState *s, Node *n)
         }
         return fc_call(ctx, s, n->init);
     }
-    if(n->kind==ND_INVOKE){fc_eval(ctx,s,n->rhs);for(p=n->lhs;p;p=p->next)fc_eval(ctx,s,p);fc_error(ctx,s,n,~0u);return fc_empty();}
+    if(n->kind==ND_INVOKE){fc_eval(ctx,s,n->rhs);for(p=n->lhs;p;p=p->next)fc_eval(ctx,s,p);fc_error(ctx,s,n,FC_ALL_ERRORS);return fc_empty();}
     if (n->kind == ND_CALL && n->func->is_async) {
         for(p=n->lhs;p;p=p->next)fc_eval(ctx,s,p);
         return fc_empty();
     }
-    if(n->kind==ND_AWAIT){fc_error(ctx,s,n,~0u);fc_eval(ctx,s,n->lhs);fc_error(ctx,s,n,~0u);return fc_empty();}
+    if(n->kind==ND_AWAIT){fc_error(ctx,s,n,FC_ALL_ERRORS);fc_eval(ctx,s,n->lhs);fc_error(ctx,s,n,FC_ALL_ERRORS);return fc_empty();}
     if (n->kind == ND_CALL) return fc_call(ctx, s, n);
     if (n->kind == ND_MODEL_COPY || n->kind == ND_ARRAY_COPY) {
         m = fc_eval(ctx, s, n->lhs);
@@ -650,30 +650,10 @@ static FcMap *fc_eval(FcContext *ctx, FcState *s, Node *n)
             int id=fc_id(ctx,n,0,"");FcMap *result=fc_empty();
             s->known[id]=s->live[id]=1;fc_store(ctx,s,n->lhs->next->lhs,fc_scalar(id));result->success_id=id;return result;
         }
-        if (builtin_is_aggregate((int)n->val)) {
-            uint64_t codes = n->val == BI_LIB_SUM ? 0 : FC_RUNTIME_CODE(ERROR_RUNTIME_EMPTY_COLLECTION);
-            if (type_is_real(array_element(n->lhs->ty)))
-                codes |= FC_RUNTIME_CODE(ERROR_RUNTIME_NON_FINITE_VALUE);
-            if (n->val == BI_LIB_SUM || n->val == BI_LIB_MEAN)
-                codes |= FC_RUNTIME_CODE(ERROR_RUNTIME_ARITHMETIC_OVERFLOW);
-            if (codes) fc_error(ctx, s, n, codes);
-        } else if (builtin_node_may_raise(n) && n->val != BI_FILE_CLOSE) {
-            uint64_t codes = FC_IO_SYSTEM_ERRORS;
-            if (n->val >= BI_CSV_READ) {
-                int table = builtin_table_operation((int)n->val);
-                if (table == TABLE_BUILTIN_PARSE || table == TABLE_BUILTIN_FORMAT)
-                    codes = 1u << ERROR_IO_OUT_OF_RANGE;
-                if (n->val >= BI_TABLE_COLUMN)
-                    codes = (1u << ERROR_IO_NOT_FOUND) | (1u << ERROR_IO_OUT_OF_RANGE);
-                codes |= FC_IO_INVALID_DATA;
-            }
-            fc_error(ctx, s, n, codes);
-        }
+        if (n->val != BI_FILE_CLOSE) fc_error(ctx, s, n, fc_builtin_errors(n));
         if (n->val == BI_FILE_OPEN) { int id = fc_id(ctx, n, 0, ""); s->known[id] = s->live[id] = 1; return fc_scalar(id); }
         if (n->val == BI_FILE_CLOSE) { int id = fc_get(ctx, m, ""); if (id > 0) { s->known[id] = 1; s->live[id] = 0; } }
         if(n->val==BI_FILE_CLOSE)fc_error(ctx,s,n,FC_IO_SYSTEM_ERRORS);
-        if(builtin_conversion_may_raise(n) && !is_const_expr(n))
-            fc_error(ctx,s,n,FC_RUNTIME_CODE(ERROR_RUNTIME_CONVERSION));
         return fc_empty();
     }
     if(n->kind==ND_TEXT_METHOD){fc_eval(ctx,s,n->lhs);for(p=n->rhs;p;p=p->next)fc_eval(ctx,s,p);return fc_empty();}
@@ -682,6 +662,7 @@ static FcMap *fc_eval(FcContext *ctx, FcState *s, Node *n)
         FcPlace target = fc_capture_place(s, n->lhs);
         {
             FcMap *item = fc_eval(ctx, s, n->rhs); FcMap *copy = fc_empty(); FcEntry *e;
+            fc_error(ctx, s, n, fc_operator_errors(n, s));
             /* The argument can update the destination through a reference. */
             m = target.root && target.path ? fc_value(s, target.root) : fc_empty();
             if (target.path && *target.path) m = fc_slice(m, target.path);
@@ -736,12 +717,7 @@ static FcMap *fc_eval(FcContext *ctx, FcState *s, Node *n)
             for(p=n->end;p;p=p->next)fc_eval(ctx,s,p);
         }
     } else { fc_eval(ctx, s, n->lhs); fc_eval(ctx, s, n->rhs); }
-    if ((n->kind==ND_DIV || n->kind==ND_MOD) && type_is_integer(n->ty)) {
-        long long divisor;
-        if (!fc_integer(s,n->rhs,&divisor) || !divisor)
-            fc_error(ctx,s,n,FC_RUNTIME_CODE(ERROR_RUNTIME_DIVISION_BY_ZERO));
-    } else if (n->kind==ND_INT_PARSE || n->kind==ND_ENUM_CONVERT)
-        fc_error(ctx,s,n,FC_RUNTIME_CODE(ERROR_RUNTIME_CONVERSION));
+    fc_error(ctx, s, n, fc_operator_errors(n, s));
     return fc_empty();
 }
 static FcFlow *fc_flow(FcState *s, int kind, FcMap *value)
@@ -806,15 +782,11 @@ static FcFlow *fc_try(FcContext *ctx,FcState *s,Node *n)
         if(f->kind==4){
             uint64_t rest=f->error_codes,saved=ctx->caught_codes;
             for(arm=n->els;arm;arm=arm->next){
-                Node *p;uint64_t codes=arm->lhs?0:rest;
-                if(arm->try_success)continue;
-                for(p=arm->lhs;p;p=p->next){
-                    long long domain=p->val>>ERROR_CODE_SHIFT, code=p->val&ERROR_CODE_MASK;
-                    if(domain==ERROR_DOMAIN_IO && code<32)codes|=1u<<(unsigned)code;
-                    if(domain==ERROR_DOMAIN_RUNTIME && code>0 && code<=ERROR_RUNTIME_DLL_ENCODING)
-                        codes|=FC_RUNTIME_CODE(code);
-                }
-                codes&=rest;if(!codes)continue;rest&=~codes;ctx->caught_codes=codes;
+                if (arm->try_success) continue;
+                uint64_t codes = fc_arm_codes(arm, rest);
+                if (!codes) continue;
+                rest &= ~codes;
+                ctx->caught_codes=codes;
                 handled=fc_append(handled,fc_run(ctx,fc_clone(f->state),arm->then),n->tok);
             }
             ctx->caught_codes=saved;
@@ -973,7 +945,7 @@ static FcFlow *fc_step(FcContext *ctx, FcState *s, Node *n)
 {
     if(n->kind==ND_GROUP){
         FcFlow *out=fc_run(ctx,s,n->then),*f;
-        for(f=out;f;f=f->next)if(f->kind!=4)fc_error(ctx,f->state,n,~0u);
+        for(f=out;f;f=f->next)if(f->kind!=4)fc_error(ctx,f->state,n,FC_ALL_ERRORS);
         return out;
     }
     if(n->kind==ND_TRY)return fc_try(ctx,s,n);
@@ -1035,7 +1007,7 @@ static FcFlow *fc_step(FcContext *ctx, FcState *s, Node *n)
     }
     if (n->kind == ND_RETURN) {
         FcFlow *f = fc_flow(s, 1, fc_eval(ctx, s, n->lhs));
-        if(ctx->info->fn->is_async)fc_error(ctx,s,n,~0u);
+        if(ctx->info->fn->is_async)fc_error(ctx,s,n,FC_ALL_ERRORS);
         if(n->lhs&&n->lhs->ty==TY_BOOL){
             int id=f->value->success_id;
             f->truth=fc_truth(ctx,s,n->lhs);
@@ -1054,7 +1026,9 @@ static FcFlow *fc_step(FcContext *ctx, FcState *s, Node *n)
         } else fc_eval(ctx, s, n->lhs);
         FcPlace target = {0};
         if (fc_file_type(n->lhs->ty)) target = fc_capture_place(s, n->lhs);
-        FcMap *m = fc_eval(ctx, s, n->rhs);
+        /* cond is the checked operation on ND_SAVED, including the RHS.
+         * Visiting both cond and rhs would evaluate its side effects twice. */
+        FcMap *m = fc_eval(ctx, s, n->cond ? n->cond : n->rhs);
         fc_store_place(ctx, s, target, m);
     } else if (n->kind == ND_ADDR_ASSIGN) {
         if (n->lhs->kind == ND_ADDR) fc_env(s, n->var)->alias = fc_reference_target(s, n->lhs->lhs->var);
@@ -1085,7 +1059,7 @@ static int fc_contains(FcMap *m, int id)
 static void fc_analyze(FcInfo *info)
 {
     FcContext *ctx; FcState *s; FcFlow *f; Var *p; int index = 1;
-    if (info->status == 2 || !info->relevant) return;
+    if (info->status == 2 || !info->owns_files) return;
     info->status = 1; ctx = fc_new(sizeof(*ctx)); ctx->info = info; ctx->count = 1; info->context = ctx;
     s = fc_new(sizeof(*s));
     for (p = info->fn->params; p; p = p->next, index++) if (fc_file_type(p->ty)) {
@@ -1119,14 +1093,22 @@ static void fc_analyze(FcInfo *info)
 }
 static void check_file_closes(Ast *ast)
 {
-    Function *fn; FcInfo *i; int changed;
+    Function *fn; FcInfo *i; int changed, has_files = 0;
     fc_infos = NULL;
     for (fn = ast->funcs; fn; fn = fn->next) {
         Var *p; if (fn->is_template) continue; i = fc_new(sizeof(*i)); i->fn = fn; i->next = fc_infos; fc_infos = i;
-        if (fn->dll || fc_file_type(fn->ret)) i->relevant = 1;
-        for (p = fn->params; p; p = p->next) if (fc_file_type(p->ty)) i->relevant = 1;
+        i->owns_files = fc_file_type(fn->ret) || fc_uses_files(fn->body);
+        for (p = fn->params; p; p = p->next) if (fc_file_type(p->ty)) i->owns_files = 1;
+        has_files |= i->owns_files;
     }
-    for (i = fc_infos; i; i = i->next) if (fc_direct(i->fn->body, 0)) i->relevant = 1;
-    do { changed = 0; for (i = fc_infos; i; i = i->next) if (!i->relevant && fc_direct(i->fn->body, 1)) { i->relevant = 1; changed = 1; } } while (changed);
+    if (!has_files) return;
+    /* Finite, monotone error sets converge even for mutually recursive calls. */
+    if (io_has_recovery) do {
+        changed = 0;
+        for (i = fc_infos; i; i = i->next) {
+            uint64_t codes = fc_function_errors(i->fn);
+            if (codes & ~i->effects) { i->effects |= codes; changed = 1; }
+        }
+    } while (changed);
     for (i = fc_infos; i; i = i->next) fc_analyze(i);
 }

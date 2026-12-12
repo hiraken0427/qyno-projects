@@ -219,6 +219,7 @@ function readBaseType(tokens, start, level) {
     if (tokens[end]?.kind !== 'id' || KEYWORDS.has(tokens[end].value) && !TYPES.has(tokens[end].value)) return null;
     while (tokens[end + 1]?.value === '.' && tokens[end + 2]?.kind === 'id') end += 2;
     let name = tokens.slice(start, end + 1).map(t => t.value).join(unsigned ? ' ' : '');
+    if (tokens[start].libAlias && end === start + 2) name = 'lib.' + tokens[end].value;
     let collection, tagged;
     const map = name === 'lib.Map', set = name === 'lib.Set';
     const option = name === 'lib.Option', result = name === 'lib.Result';
@@ -299,6 +300,30 @@ function arrayShape(type, suffix) {
         bounds: type.bounds?.map((bound, i) => bound || bounds[i] || '')};
 }
 
+// Keep the original token text and offsets for navigation. Only type parsing
+// needs the canonical module name, including for nested type arguments.
+function moduleAliases(tokens, lines) {
+    const aliases = new Map();
+    for (let i = 0; i < tokens.length; i++) {
+        if (tokens[i][0]?.value !== 'using' || blockDepth(lines[i])) continue;
+        for (const part of split(tokens[i].slice(1))) {
+            if (part[1]?.value === 'as' && part[2]?.kind === 'id')
+                aliases.set(part[2].value, part[0].value);
+        }
+    }
+    return aliases;
+}
+
+function markLibTypes(tokens, aliases) {
+    for (let i = 0; i + 3 < tokens.length; i++) {
+        if (tokens[i + 1].value !== '.' || tokens[i + 3].value !== '(' ||
+            !['Map','Set','Option','Result'].includes(tokens[i + 2].value)) continue;
+        let path = tokens[i].value;
+        for (let j = 0; j < aliases.size && aliases.has(path); j++) path = aliases.get(path);
+        if (path === 'lib') tokens[i].libAlias = true;
+    }
+}
+
 function analyze(text, uri = '', legacyTaskTypes = false) {
     const declarationShape = (type, suffix) => {
         if (!type.task) return arrayShape(type, suffix);
@@ -311,6 +336,7 @@ function analyze(text, uri = '', legacyTaskTypes = false) {
     const lines = text.split(/\r?\n/);
     const tokens = lines.map(lexLine);
     const scopes = [{ id: 0, parent: null, depth: 0, startLine: 0, endLine: lines.length - 1, kind: 'module' }];
+    const aliases = new Map([[0, moduleAliases(tokens, lines)]]);
     const symbols = [], imports = [], usings = [], externs = [], stack = [scopes[0]], tryHeaders=new Map();
     const newScope = (line, depth, kind, parent, headerVisible = false) => {
         const scope = { id: scopes.length, parent: parent.id, depth, startLine: headerVisible ? line : line + 1, endLine: lines.length - 1, headerLine: line, kind };
@@ -346,6 +372,9 @@ function analyze(text, uri = '', legacyTaskTypes = false) {
         if (continued || !ts.length) continue;
         while (stack.length > 1 && stack.at(-1).depth > indent) stack.pop().endLine = line - 1;
         const scope = stack.at(-1);
+        if (!aliases.has(scope.id)) aliases.set(scope.id, aliases.get(scope.parent));
+        const visibleAliases = aliases.get(scope.id);
+        if (visibleAliases.size) markLibTypes(ts, visibleAliases);
         if (['import', 'using'].includes(ts[0].value)) {
             for (const part of split(ts.slice(1))) {
                 const importing = ts[0].value === 'import';
@@ -357,6 +386,8 @@ function analyze(text, uri = '', legacyTaskTypes = false) {
                 const path = dll ? dll.slice(0, -4) : writtenPath;
                 const value = modifier >= 0 ? part[modifier + 1]?.value : null;
                 const item = { path, dll, member: importing ? value : null, alias: importing ? null : value, scopeId: scope.id, line, start: pathTokens[0].start, end: pathTokens.at(-1).end, visibleAfter: lines[line].length };
+                if (scope.id && item.alias)
+                    aliases.set(scope.id, new Map(aliases.get(scope.id)).set(item.alias, item.path));
                 (ts[0].value === 'import' ? imports : usings).push(item);
             }
             continue;

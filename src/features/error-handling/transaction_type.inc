@@ -16,6 +16,15 @@ static int transaction_owned(Var *var)
     return type_is_hash_collection(ty) || tagged_value_type(ty) || is_number(ty) || type_is_text(ty) || ty == TY_BOOL || ty == TY_VOID || type_is_enum(ty);
 }
 
+/* Map/Set mutations journal their backing storage, including through a ref
+ * parameter. Whole-value assignments and array resizes require ownership. */
+static int transaction_collection(Node *place)
+{
+    Var *root = transaction_root(place);
+    return root && !root->is_capture && !root->is_global &&
+           (!root->is_ref || (root->is_param && type_is_hash_collection(root->ty)));
+}
+
 static int transaction_builtin(Builtin b)
 {
     const char *ns = builtin_namespace(b);
@@ -39,14 +48,14 @@ static Token *transaction_untracked(Node *list, const TransactionCall *calls, in
             break;
         case ND_STORE:
             if (n->lhs->kind == ND_MAP_OP) {
-                if (!transaction_root(n->lhs->lhs)) return n->tok;
+                if (!transaction_collection(n->lhs->lhs)) return n->tok;
             } else if (!transaction_owned(transaction_root(n->lhs))) return n->tok;
             break;
         case ND_METHOD:
             if (!transaction_owned(transaction_root(n->lhs))) return n->tok;
             break;
         case ND_MAP_OP:
-            if ((n->val == MAP_DELETE || n->val == MAP_APPEND) && !transaction_root(n->lhs)) return n->tok;
+            if ((n->val == MAP_DELETE || n->val == MAP_APPEND) && !transaction_collection(n->lhs)) return n->tok;
             break;
         case ND_BUILTIN:
             if (!transaction_builtin((Builtin)n->val)) return n->tok;

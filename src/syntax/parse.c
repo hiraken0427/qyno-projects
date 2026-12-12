@@ -258,12 +258,34 @@ static Type standard_type_name(Token *t)
     return TY_NONE;
 }
 
+/* Module aliases are visible throughout the source. Local aliases only
+ * participate from their declaration to the end of their block. */
+static int lib_namespace(Token *name)
+{
+    if (equal(name, "lib")) return 1;
+    Using *scope = local_usings;
+    int remaining = 0;
+    for (Using *u = ast->all_usings; u; u = u->all_next) remaining++;
+    while (!equal(name, "lib")) {
+        if (!remaining--) return 0; /* cyclic aliases are diagnosed by resolve_using */
+        Using *u;
+        for (u = scope; u; u = u->vnext)
+            if (u->alias && u->alias->len == name->len && !memcmp(u->alias->loc, name->loc, name->len)) break;
+        if (!u) for (u = ast->usings; u; u = u->next)
+            if (u->alias && u->alias->len == name->len && !memcmp(u->alias->loc, name->loc, name->len)) break;
+        if (!u || strchr(u->path, '.')) return 0;
+        name = u->path_tok;
+        scope = u->scope;
+    }
+    return 1;
+}
+
 static int standard_parameterized_head(Token *t)
 {
-    return equal(t, "lib") && equal(t->next, ".") &&
+    return t->kind == TK_IDENT && equal(t->next, ".") &&
         (equal(t->next->next, "Map") || equal(t->next->next, "Set") ||
          equal(t->next->next, "Option") || equal(t->next->next, "Result")) &&
-        equal(t->next->next->next, "(");
+        equal(t->next->next->next, "(") && lib_namespace(t);
 }
 
 static const char *parameterized_type_message(Token *name)
@@ -333,6 +355,7 @@ static Type declaration_type(Token *start)
     if (equal(start, "unsigned")) end = end->next;
     while (equal(end->next, ".") && end->next->next->kind == TK_IDENT) end = end->next->next;
     end = after_dimensions(end->next);
+    if (equal(end, "extern")) error_tok(end, QMSG_0506);
     return end->kind == TK_IDENT && !is_keyword(end) ? type_keyword(start) : TY_NONE;
 }
 
@@ -2156,6 +2179,7 @@ static Function *function_def(int is_readonly, int external)
     Type ty;
     int i;
     int count;
+    if (external && equal(tok, "async")) error_tok(tok, QMSG_1055);
     int async_fn = consume("async");
     ArrayDim *return_shape = NULL;
     int omitted = tok->kind == TK_IDENT && !is_keyword(tok) && equal(tok->next, "(");
@@ -2517,6 +2541,25 @@ Ast *parse(Token *t)
     ucur = &uhead;
     local_usings = NULL;
     parsing_model = NULL; parsing_interface = NULL;
+
+    /* Collect top-level using declarations before parsing any type syntax.
+     * Name resolution and collision checks still run after all modules load. */
+    int depth = 0, line_start = 1;
+    while (tok->kind != TK_EOF) {
+        if (tok->kind == TK_INDENT) depth++;
+        if (tok->kind == TK_DEDENT) depth--;
+        if (!depth && line_start && equal(tok, "using")) {
+            start = tok;
+            tok = tok->next;
+            ucur->next = using_list(start);
+            while (ucur->next) ucur = ucur->next;
+        } else {
+            line_start = tok->kind == TK_NEWLINE || tok->kind == TK_DEDENT;
+            tok = tok->next;
+        }
+    }
+    ast->usings = uhead.next;
+    tok = t;
     while (tok->kind != TK_EOF) {
         int is_private=0;Token *visibility=NULL;
         if(equal(tok,"public")||equal(tok,"private")){
@@ -2561,12 +2604,8 @@ Ast *parse(Token *t)
             continue;
         }
         if (equal(tok, "using")) {
-            start = tok;
-            tok = tok->next;
-            ucur->next = using_list(start);
-            while (ucur->next != NULL) {
-                ucur = ucur->next;
-            }
+            while (tok->kind != TK_NEWLINE && tok->kind != TK_EOF) tok = tok->next;
+            expect_kind(TK_NEWLINE, QMSG_0668);
             continue;
         }
         if (consume("extern")) {
@@ -2581,6 +2620,5 @@ Ast *parse(Token *t)
     ast->globals = head.next;
     fcur->next=lambda_functions;lambda_functions=NULL;
     ast->funcs = fhead.next;
-    ast->usings = uhead.next;
     return ast;
 }

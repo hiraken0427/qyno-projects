@@ -1,4 +1,4 @@
-# QYNO 0.31.10
+# QYNO 0.31.11
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -49,6 +49,10 @@ make clean
 modulesはモジュールの登録と名前解決、i18nは英日表示、utilsは共通処理である。共有ヘッダーはinclude、生成済みのコードとデータはgenerated、Visual Studio Code拡張機能はvscodeに置く。binとbuildはビルド時に作成する。
 
 ## 新機能
+
+0.31.11では、関数呼び出しや配列要素の複合代入、DLLの文字列変換でエラーが発生した場合のclose検査を修正した。ファイルを扱わない再帰関数でcloseのエラーが出る問題も修正した。
+
+libの別名を型名にも使用できるようにした。DLL関数の宣言は同期関数に限定した。
 
 0.31.10では、DLLの引数にUTF-8とUTF-16の文字列を渡せるようにした。
 
@@ -638,6 +642,8 @@ using geometry.circle as circle
 
 `import geometry.circle of area` と書くと、呼び出し元では公開関数 `geometry.circle.area` を参照できる。`using geometry.circle.area` を加えると `area` と呼べる。モジュール全体をusingする場合は、全体をimportする。
 
+モジュールに加え、`io.print` と `io.input` にも別名を指定できる。`using lib as l` と書くと、`l.length` などの関数と `l.Map`、`l.Set`、`l.Option`、`l.Result` を使用できる。
+
 Windows x64では、DLLも同じ構文でインポートできる。`GetDoubleClickTime` と `GetSystemMetrics` の型情報はコンパイラに同梱している。
 
 ```text
@@ -649,7 +655,7 @@ int main();
 	return 0
 ```
 
-自作DLLでは `import sample.dll of Add` と書き、`extern int sample.Add(int a, int b)` で型を宣言する。DLLの引数と戻り値には8～64bitの整数、float、doubleを使用できる。戻り値にはvoidも使用できる。DLLは最初の呼び出し時に、Windowsのシステムディレクトリ、実行ファイルのディレクトリの順で探す。読み込み失敗と公開関数の未検出は `try`・`case` で捕捉できる。
+自作DLLでは `import sample.dll of Add` と書き、`extern int sample.Add(int a, int b)` で型を宣言する。externにasyncは指定できない。DLLの引数と戻り値には8～64bitの整数、float、doubleを使用できる。戻り値にはvoidも使用できる。DLLは最初の呼び出し時に、Windowsのシステムディレクトリ、実行ファイルのディレクトリの順で探す。読み込み失敗と公開関数の未検出は `try`・`case` で捕捉できる。
 
 文字列引数は `str` または `str(utf8)` でUTF-8、`str(utf16)` でUTF-16LEとして渡す。DLL側では呼び出し中に限り、終端にNULを付けた文字列を読み取れる。
 
@@ -791,7 +797,7 @@ int main();
 
 ioはコンソールとファイルの入出力を扱う。io.pathはパスの操作、io.dirはディレクトリの取得、移動、作成、一覧取得、削除に使用する。パスはstrで扱う。
 
-ファイルはio.file.openで開き、io.file.closeで明示的に閉じる。closeを確認できない経路はコンパイルエラーとなる。テキストとバイナリの読み書きに対応し、位置、サイズ、更新日時を取得できる。I/Oエラーはtry、case、finallyで処理する。パス指定の一括読み書きでは、ファイルの開閉をライブラリが行う。
+ファイルはio.file.openで開き、io.file.closeで明示的に閉じる。closeを確認できない経路はコンパイルエラーとなる。呼び出した関数でエラーが発生し、呼び出し元のcaseに移る経路も検査する。成功時と失敗時の両方で閉じる場合は、finallyにcloseを書く。テキストとバイナリの読み書きに対応し、位置、サイズ、更新日時を取得できる。I/Oエラーはtry、case、finallyで処理する。パス指定の一括読み書きでは、ファイルの開閉をライブラリが行う。
 
 io.file.removeは通常ファイルの削除、copyはコピー、moveは移動と名前変更を行う。コピーと移動は既存の出力先を上書きせず、親ディレクトリを作成しない。コピーは一定量ずつ処理するが、失敗時に途中の出力が残る場合がある。別のファイルシステムへの移動はunsupported_operationとなる。
 
@@ -931,7 +937,7 @@ int main();
 
 真偽値付きのtryでは、本文を一度実行する。正常終了時はtrueで変更を反映し、falseで試行前の値に戻す。エラーやreturnなどで途中終了した場合は、どちらも変更を戻す。変更の反映または取り消しはcaseやfinallyの前に行う。
 
-対象は通常のローカル変数と、その配列要素である。本文からの入出力、非同期処理、参照経由の書き込みは許可しない。ファイル操作などは通常のtryで扱う。従来のtry;、case(エラーコード)、case()も使用できる。従来の真偽値リテラルを捨てるためにtry(false)と書いていた箇所はtry()に変更する。
+ローカル変数とその配列、Map、Setの変更を取り消せる。refで受け取ったMapは要素の登録、更新、削除、Setは追加と削除が対象である。ref引数全体への代入やrefで受け取った配列の変更、入出力、非同期処理には通常のtryを使う。従来のtry;、case(エラーコード)、case()も使用できる。従来の真偽値リテラルを捨てるためにtry(false)と書いていた箇所はtry()に変更する。
 
 ### 数値と入力のエラー
 
