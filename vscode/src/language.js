@@ -27,7 +27,7 @@ function environment(project, line, character, headerEnvironments = new Map()) {
             ? [...(DLL_SIGNATURES[dll.toLowerCase()] || []), ...(model.externs || []).filter(s => s.path.slice(0, s.path.lastIndexOf('.')) === path)]
             : (project.modules.get(path)?.symbols || []).filter(s => s.scopeId === 0 && s.visibility !== 'private');
         if (!partial(path)) return symbols;
-        return symbols.filter(s => s.kind === 'function' && declarations.some(i => i.member === s.name));
+        return symbols.filter(s => (dll || s.kind === 'function') && declarations.some(i => i.member === s.name));
     };
     const exported = (path) => {
         if (['io', 'math', 'lib', 'lib.random', 'time', 'task'].includes(path) ||
@@ -671,7 +671,7 @@ function complete(project, line, character) {
         for (const keyword of KEYWORD_COMPLETIONS) {
             const type = TYPES.has(keyword);
             if (env.names.has(keyword) && !(type && typePosition)) continue;
-            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.31.11',
+            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.32.0',
                 insertText:type && typePosition && !/^(?:\s|\[)/.test(after) ? keyword+' ' : keyword,
                 ...(type && typePosition ? {sortText:'00'+keyword,preselect:keyword===word} : {})});
         }
@@ -732,17 +732,23 @@ function symbolAt(project, line, character) {
 function callAt(model, line, character) {
     const context = codeContext(model, line, character);
     if (!context || context.format) return undefined;
-    const ts = context.tokens.filter(t => t.start < character && t.kind !== 'comment');
+    // Include the beginning of a continued call, keeping interpolation scopes local.
+    let startLine = line;
+    if (!context.start) while (startLine > 0 && model.lineDepths[startLine] === null) startLine--;
+    const ts = [];
+    for (let n = startLine; n < line; n++)
+        for (const token of model.tokens[n]) if (token.kind !== 'comment') ts.push(token);
+    ts.push(...context.tokens.filter(t => t.start < character && t.kind !== 'comment'));
     const stack = [];
     for (let i = 0; i < ts.length; i++) {
         const value = ts[i].value;
         if (value === '(') {
             let j = i - 1, path = '';
             while (j >= 0 && (ts[j].kind === 'id' || ts[j].value === '.')) path = ts[j--].value + path;
-            const prefix = model.lines[line].slice(context.start, ts[i].start);
+            const prefix = model.lines[ts[i].line].slice(context.start, ts[i].start);
             const simple=/((?:unsigned\s+)?[A-Za-z_]\w*(?:(?:\[[^\]\n]*\])|(?:\.[A-Za-z_]\w*))*)$/.exec(prefix)?.[1] || path;
             path=prefix.slice(0,prefix.length-simple.length).trimEnd().endsWith('.')?prefix.trim():simple;
-            stack.push({ kind: '(', path, argument: 0, argStart: ts[i].end, namedArgs: new Set() });
+            stack.push({ kind: '(', path, argument: 0, argStart: ts[i].end, argLine: ts[i].line, namedArgs: new Set() });
         } else if (value === '[' || value === '{') stack.push({ kind: value });
         else if (value === ')' || value === ']' || value === '}') stack.pop();
         else if (value === ',' && stack.at(-1)?.kind === '(') {
@@ -751,13 +757,16 @@ function callAt(model, line, character) {
             call.argument++;
             call.argName = undefined;
             call.argStart = ts[i].end;
+            call.argLine = ts[i].line;
         } else if (value === '=' && stack.at(-1)?.kind === '(' && ts[i-1]?.kind === 'id') {
             const call = stack.at(-1);
-            const prefix = model.lines[line].slice(call.argStart, ts[i-1].start);
+            const prefix = model.lines[ts[i-1].line].slice(call.argLine === ts[i-1].line ? call.argStart : 0, ts[i-1].start);
             if (/^\s*$/.test(prefix)) call.argName = ts[i-1].value;
         }
     }
-    return [...stack].reverse().find(s => s.kind === '(' && s.path);
+    const result = [...stack].reverse().find(s => s.kind === '(' && s.path);
+    if (result && result.argLine !== line) result.argStart = 0;
+    return result;
 }
 function signature(project, line, character, call = callAt(project.model, line, character)) {
     const env = environment(project, line, character);

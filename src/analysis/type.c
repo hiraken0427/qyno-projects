@@ -60,6 +60,7 @@ const char *type_name(Type ty)
         return "str";
     case TY_CHAR:
         return "char";
+    case TY_HWND: return "HWND";
     case TY_FILE:
         return "file";
     case TY_VOID:
@@ -458,7 +459,7 @@ static void check_cmp(Node *cmp)
         cmp->cmp_ty = TY_ADDR;
         return;
     }
-    if ((l == r && (l == TY_BOOL || l == TY_FILE || l == TY_VOID)) || (type_is_text(l) && type_is_text(r))) {
+    if ((l == r && (l == TY_BOOL || l == TY_HWND || l == TY_FILE || l == TY_VOID)) || (type_is_text(l) && type_is_text(r))) {
         if (kind != CMP_EQ && kind != CMP_NE) {
             error_tok(cmp->tok, QMSG_0042,
                      type_name(l), cmp_name(kind));
@@ -1132,6 +1133,7 @@ static void check_expr(Node *node)
         return;
     case ND_ADDR:
         check_expr(node->lhs);
+        if (node->lhs->ty == TY_HWND) error_tok(node->tok, QMSG_1056);
         if(type_is_task(node->lhs->ty))error_tok(node->tok,QMSG_0866);
         if (node->lhs->var->is_iteration_ref) error_tok(node->tok, QMSG_0939);
         if (node->lhs->var->is_readonly)
@@ -1144,6 +1146,7 @@ static void check_expr(Node *node)
         node->cmp_ty = node->lhs->var->ty;
         return;
     case ND_NONE:
+        if (node->ty == TY_HWND) return;
         node->ty = TY_ADDR;
         node->cmp_ty = TY_NONE;
         return;
@@ -1360,7 +1363,7 @@ static int compare_values(Value l, Value r, CmpKind kind)
         uint64_t a = (uint64_t)l.i, b = (uint64_t)r.i;
         return kind == CMP_EQ ? a == b : kind == CMP_NE ? a != b : kind == CMP_LT ? a < b : kind == CMP_LE ? a <= b : kind == CMP_GT ? a > b : a >= b;
     }
-    if (type_is_enum(l.ty) || type_is_integer(l.ty) || l.ty == TY_BOOL || l.ty == TY_FILE) {
+    if (type_is_enum(l.ty) || type_is_integer(l.ty) || l.ty == TY_BOOL || l.ty == TY_HWND || l.ty == TY_FILE) {
         switch (kind) {
         case CMP_EQ:
             return l.i == r.i;
@@ -2008,7 +2011,7 @@ static int is_const_expr(Node *node)
         return is_const_expr(node->lhs) && (!node->rhs || is_const_expr(node->rhs));
     case ND_ARRAY_COPY:
         return is_const_expr(node->lhs);
-    case ND_NONE:return type_is_function(node->ty);
+    case ND_NONE:return type_is_function(node->ty) || node->ty == TY_HWND;
     case ND_LAMBDA:return !node->lhs;
     case ND_FUNCTION_REF:
     case ND_UNIT:
@@ -2098,6 +2101,7 @@ static Node *value_node(Value v, Token *tok)
     if (type_is_enum(v.ty) || type_is_integer(v.ty)) { node->kind = ND_NUM; node->val = v.i; return node; }
     switch (v.ty) {
     case TY_INT:
+    case TY_HWND:
     case TY_FILE:
         node->kind = ND_NUM;
         node->val = v.i;
@@ -2551,6 +2555,7 @@ static void ensure_const(Var *v)
 {
     EnumDef *saved_enum=enum_initial_owner;
     if(v->enum_member){ensure_enum_member(v->enum_member);return;}
+    if (v->const_state == 2) return;
     enum_initial_owner=NULL;
     Function *saved_func = cur_func;
     int saved_allow = allow_void;

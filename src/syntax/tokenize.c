@@ -346,8 +346,8 @@ Token *tokenize(const char *src)
         /* 整数・識別子・記号 */
         next = lex_basic(p, line, line_start, &cur);
         if (next != NULL) {
-            if (*p == '[' || *p == '{') brackets++;
-            if ((*p == ']' || *p == '}') && brackets > 0) brackets--;
+            if (*p == '[' || *p == '{' || *p == '(') brackets++;
+            if ((*p == ']' || *p == '}' || *p == ')') && brackets > 0) brackets--;
             p = next;
             continue;
         }

@@ -32,8 +32,8 @@ static void check_array_literal(Node *node, Type expected)
             check_expr(item);
             if (element == TY_NONE) element = item->ty;
             else if (element != item->ty) {
-                if(type_is_function(element)&&item->kind==ND_NONE){check_expected(item,element);continue;}
-                if(type_is_function(item->ty)&&element==TY_ADDR){
+                if((type_is_function(element) || element == TY_HWND) && item->kind==ND_NONE){check_expected(item,element);continue;}
+                if((type_is_function(item->ty) || item->ty == TY_HWND) && element==TY_ADDR){
                     Node *previous;for(previous=node->lhs;previous!=item;previous=previous->next)if(previous->kind!=ND_NONE)error_tok(item->tok,QMSG_0764);
                     element=item->ty;continue;
                 }
@@ -77,6 +77,7 @@ static void check_expected(Node *node, Type expected)
         }
     }
     if(node->kind==ND_LAMBDA){check_lambda(node,expected);return;}
+    if (expected == TY_HWND && node->kind == ND_NONE) { node->ty = expected; return; }
     if(type_is_function(expected)){
         if(node->kind==ND_NONE){node->ty=expected;return;}
         if(node->kind==ND_VAR&&!node->var)resolve_module_name(node);

@@ -23,12 +23,12 @@ function blockDepth(text) {
     return Math.floor(indentationColumns(blockPrefix(text), 4) / 4);
 }
 
-// QYNO allows newlines inside brackets and braces without opening or closing a block.
+// QYNO allows newlines inside parentheses, brackets and braces without opening or closing a block.
 function bracketDepth(tokens, depth) {
     for (const {kind, value} of tokens) {
         if (kind !== 'punct') continue;
-        if (value === '[' || value === '{') depth++;
-        if ((value === ']' || value === '}') && depth) depth--;
+        if (value === '[' || value === '{' || value === '(') depth++;
+        if ((value === ']' || value === '}' || value === ')') && depth) depth--;
     }
     return depth;
 }

@@ -1475,6 +1475,18 @@ static void gen_char_check(Token *tok, int code, int kind)
     x64_bind(one);
 }
 
+static void gen_print_hwnd(void)
+{
+    int present = new_label("hwnd.present"), done = new_label("hwnd.done");
+    x64_test(RAX, RAX);
+    x64_jcc(CC_NZ, present);
+    gen_write_const("none");
+    x64_jmp(done);
+    x64_bind(present);
+    gen_write_const("<HWND>");
+    x64_bind(done);
+}
+
 #include "../features/arrays/collections_codegen.inc"
 #include "../features/arrays/typed_arrays_codegen.inc"
 #include "../features/error-handling/recoverable_runtime.inc"
@@ -1799,6 +1811,7 @@ static void gen_compare(Node *cmp)
     case TY_VOID:x64_mov_imm(RAX,kind==CMP_EQ);return;
     case TY_BOOL:
     case TY_FILE:
+    case TY_HWND:
     case TY_ADDR:
         x64_cmp(RDI, RAX);
         x64_setcc(int_cond(kind), RAX);
@@ -5883,6 +5896,7 @@ static void gen_print_value(Node *expr)
     if (type_is_model(expr->ty)) { x64_call(type_model(expr->ty)->print_label); return; }
     if (type_is_integer(expr->ty)) { x64_call(integer_unsigned(expr->ty) ? print_uint_label : print_int_label); return; }
     switch (expr->ty) {
+    case TY_HWND: gen_print_hwnd(); return;
     case TY_VOID:gen_write_const("()");return;
     case TY_FLOAT:
         gen_convert(TY_FLOAT, TY_DOUBLE);

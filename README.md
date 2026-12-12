@@ -1,4 +1,4 @@
-# QYNO 0.31.11
+# QYNO 0.32.0
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -49,6 +49,8 @@ make clean
 modulesはモジュールの登録と名前解決、i18nは英日表示、utilsは共通処理である。共有ヘッダーはinclude、生成済みのコードとデータはgenerated、Visual Studio Code拡張機能はvscodeに置く。binとbuildはビルド時に作成する。
 
 ## 新機能
+
+0.32.0では、Windows x64でウィンドウハンドルの取得とメッセージボックスの表示に対応した。関数の引数は複数行に分けて記述できる。
 
 0.31.11では、関数呼び出しや配列要素の複合代入、DLLの文字列変換でエラーが発生した場合のclose検査を修正した。ファイルを扱わない再帰関数でcloseのエラーが出る問題も修正した。
 
@@ -654,6 +656,30 @@ int main();
 	io.print(GetDoubleClickTime())
 	return 0
 ```
+
+user32.dllのMessageBoxWは、選択したボタンのIDを返す。所有者を指定しない場合は第1引数にnoneを渡す。
+
+```text
+import user32.dll
+using user32
+
+int main();
+	int result = MessageBoxW(
+		none,
+		"保存しますか？",
+		"確認",
+		MB_YESNO or MB_ICONINFORMATION
+	)
+	if result == IDYES;
+		io.print("はい")
+	else if result == IDNO;
+		io.print("いいえ")
+	else;
+		io.print("ダイアログを表示できませんでした")
+	return 0
+```
+
+GetForegroundWindow、GetActiveWindow、GetDesktopWindowとkernel32.dllのGetConsoleWindowはHWNDを返す。初期値はnoneである。取得したハンドルの解放は不要である。IsWindow、IsWindowVisible、IsWindowEnabledはboolを返す。
 
 自作DLLでは `import sample.dll of Add` と書き、`extern int sample.Add(int a, int b)` で型を宣言する。externにasyncは指定できない。DLLの引数と戻り値には8～64bitの整数、float、doubleを使用できる。戻り値にはvoidも使用できる。DLLは最初の呼び出し時に、Windowsのシステムディレクトリ、実行ファイルのディレクトリの順で探す。読み込み失敗と公開関数の未検出は `try`・`case` で捕捉できる。
 

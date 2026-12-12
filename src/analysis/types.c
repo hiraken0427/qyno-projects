@@ -429,7 +429,7 @@ Type real_common(Type a, Type b) {
 /* Logical payload widths, independently of runtime slots and allocation. */
 int value_bit_width(Type ty)
 {
-    if(type_is_function(ty))return 64;
+    if(type_is_function(ty) || ty == TY_HWND)return 64;
     if(type_is_enum(ty))return 32;
     if(type_is_integer(ty))return integer_width(ty);
     if(ty==TY_HALF)return 16;

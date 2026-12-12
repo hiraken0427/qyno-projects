@@ -691,6 +691,7 @@ static void gen_array_print_runtime(Type array_ty,int entry)
         if(type_is_array(element))x64_call(array_runtime_label(element,AR_PRINT));
         else if(type_is_model(element))x64_call(type_model(element)->print_label);
         else if(type_is_enum(element)){x64_call(type_enum(element)->name_label);x64_call(print_str_label);}
+        else if(element==TY_HWND)gen_print_hwnd();
         else if(element==TY_VOID)gen_write_const("()");
         else if(type_is_text(element))x64_call(quoted_string_label);
         else if(type_is_complex(element))x64_call(complex_print_labels[element==TY_C128]);
@@ -716,6 +717,14 @@ static void gen_array_print_runtime(Type array_ty,int entry)
         int other=rt_label("print.not.enum");rt_cmp(RCX,e->ty);x64_jcc(CC_NZ,other);
         x64_call(e->name_label);x64_call(print_str_label);x64_jmp(next);x64_bind(other);
     }}
+    {
+        int other = rt_label("print.not.hwnd");
+        rt_cmp(RCX, TY_HWND);
+        x64_jcc(CC_NZ, other);
+        gen_print_hwnd();
+        x64_jmp(next);
+        x64_bind(other);
+    }
     {int unit=rt_label("print.not.unit");rt_cmp(RCX,TY_VOID);x64_jcc(CC_NZ,unit);gen_write_const("()");x64_jmp(next);x64_bind(unit);}
     for (i = TY_I64; i <= TY_CHAR; i++) { rt_cmp(RCX, i); x64_jcc(CC_Z, primitive[i]); }
     x64_jmp(next);

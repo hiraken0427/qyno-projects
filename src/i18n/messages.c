@@ -1054,6 +1054,8 @@ char qyno_message_1049[41] = "Could not load DLL %s";
 char qyno_message_1050[45] = "DLL %s has no export named %s";
 char qyno_message_1052[78] = "Expected utf8 or utf16 for a DLL string parameter";
 char qyno_message_1053[55] = "DLL string argument contains an embedded NUL";
+char qyno_message_1057[144] = "Cannot declare %s.%s as a function. The name is a DLL type or constant";
+char qyno_message_1056[128] = "Cannot access the address of an HWND";
 char qyno_message_1055[128] = "DLL declarations must be synchronous. Remove async after extern";
 char qyno_message_1054[56] = "Could not encode DLL string argument";
 char qyno_message_1051[90] = "Selective import is available for source modules and DLLs";
@@ -2112,6 +2114,8 @@ static const Message messages[] = {
     {qyno_message_1051, "Selective import is available for source modules and DLLs", "of による選択インポートはソースモジュールと DLL に使用できます"},
     {qyno_message_1052, "Expected utf8 or utf16 for a DLL string parameter", "DLL の文字列引数には utf8 または utf16 を指定してください"},
     {qyno_message_1053, "DLL string argument contains an embedded NUL", "DLL の文字列引数に NUL が含まれています"},
+    {qyno_message_1057, "Cannot declare %s.%s as a function. The name is a DLL type or constant", "%s.%s は DLL の型名または定数のため、関数として宣言できません"},
+    {qyno_message_1056, "Cannot access the address of an HWND", "HWND のアドレスは取得できません"},
     {qyno_message_1055, "DLL declarations must be synchronous. Remove async after extern", "DLL 関数は同期関数として宣言してください。extern の後の async を削除してください"},
     {qyno_message_1054, "Could not encode DLL string argument", "DLL の文字列引数を変換できませんでした"},
 };

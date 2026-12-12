@@ -11,7 +11,7 @@
 #include "../features/time/standard_time_source.h"
 #include "../features/arrays/standard_collections_source.h"
 
-typedef enum { SYM_NONE, SYM_ENUM, SYM_MODEL, SYM_INTERFACE, SYM_MODULE, SYM_FUNCTION, SYM_CONSTANT, SYM_BUILTIN } SymbolKind;
+typedef enum { SYM_NONE, SYM_HWND, SYM_ENUM, SYM_MODEL, SYM_INTERFACE, SYM_MODULE, SYM_FUNCTION, SYM_CONSTANT, SYM_BUILTIN } SymbolKind;
 typedef struct {
     SymbolKind kind;
     EnumDef *enumeration;
@@ -134,6 +134,7 @@ static void standard_source(const char *name,const char *declarations)
     select_source(mod->source);mod->ast=parse(tokenize(mod->source->input));
 }
 
+static Symbol exported_symbol(Module *module, const char *name);
 #include "dll_imports.inc"
 
 static Module *load_module(const char *name, const char *filename, char *canonical, Token *site)
@@ -358,6 +359,17 @@ static Symbol exported_symbol(Module *module, const char *name)
     Function *function;
     Var *constant;
     if (module->dll_name) {
+        if (dll_has_hwnd(module) && !strcmp(name, "HWND")) {
+            symbol.kind = SYM_HWND;
+            return symbol;
+        }
+        for (constant = module->dll_constants; constant; constant = constant->next) {
+            if (name_matches(constant->name, constant->name_len, name)) {
+                symbol.kind = SYM_CONSTANT;
+                symbol.constant = constant;
+                return symbol;
+            }
+        }
         for (function = module->ast->funcs; function; function = function->next)
             if (function->dll == module && name_matches(function->name, function->name_len, name)) {
                 symbol.kind = SYM_FUNCTION;
@@ -475,6 +487,7 @@ static int same_symbol(Symbol a, Symbol b)
 {
     if (a.kind != b.kind) return 0;
     switch (a.kind) {
+    case SYM_HWND: return 1;
     case SYM_ENUM: return a.enumeration == b.enumeration;
     case SYM_MODEL: return a.model == b.model;
     case SYM_INTERFACE: return a.contract == b.contract;
@@ -535,7 +548,8 @@ static Symbol using_symbol(Using *u, const char *name)
     last = strrchr(u->path, '.');
     last = last != NULL ? last + 1 : u->path;
     if (strcmp(last, name) != 0) return symbol;
-    if(u->target_enum){symbol.kind=SYM_ENUM;symbol.enumeration=u->target_enum;}
+    if (u->target_hwnd) symbol.kind = SYM_HWND;
+    else if(u->target_enum){symbol.kind=SYM_ENUM;symbol.enumeration=u->target_enum;}
     else if (u->target_model != NULL) {
         symbol.kind = SYM_MODEL; symbol.model = u->target_model;
     } else if (u->target_interface != NULL) {
@@ -635,6 +649,7 @@ static void resolve_using(Using *u)
     if (u->alias != NULL && target.kind != SYM_MODULE &&
         !(target.kind == SYM_BUILTIN && (target.builtin == BI_IO_PRINT || target.builtin == BI_IO_INPUT)))
         error_tok(u->alias, QMSG_0095, u->path);
+    u->target_hwnd = target.kind == SYM_HWND;
     u->target_enum = target.enumeration;
     u->target_model = target.model;
     u->target_interface = target.contract;
@@ -736,6 +751,15 @@ static void validate_using(Using *u)
         }
     } else {
         Model *m; Interface *in;EnumDef *e;
+        if (dll_has_hwnd(target)) {
+            symbol.kind = SYM_HWND;
+            introduced_name(u, "HWND", symbol);
+        }
+        for (v = target->dll_constants; v; v = v->next) {
+            symbol.kind = SYM_CONSTANT;
+            symbol.constant = v;
+            introduced_name(u, v->name, symbol);
+        }
         for(e=target->ast->enums;e;e=e->next)if(e->tok->source->module==target&&(!e->is_private||target==u->tok->source->module)){symbol.kind=SYM_ENUM;symbol.enumeration=e;introduced_name(u,e->name,symbol);}
         for (in = target->ast->interfaces; in; in = in->next) if (in->tok->source->module == target && (!in->is_private || target==u->tok->source->module)) {
             symbol.kind = SYM_INTERFACE; symbol.contract = in; introduced_name(u, in->name, symbol);
@@ -808,7 +832,8 @@ void validate_module_names(Ast *program)
                 if (item->module->builtin) error_tok(item->member, QMSG_1051);
                 char *name = copy_name(item->member->loc, (size_t)item->member->len);
                 Symbol selected = exported_symbol(item->module, name);
-                if (selected.kind != SYM_FUNCTION || selected.function->is_private)
+                if (!(item->dll_name && (selected.kind == SYM_HWND || selected.kind == SYM_CONSTANT)) &&
+                    (selected.kind != SYM_FUNCTION || selected.function->is_private))
                     error_tok(item->member, item->dll_name ? QMSG_1048 : QMSG_1046, item->name, name);
                 free(name);
             }
@@ -940,6 +965,7 @@ void resolve_module_name(Node *node)
 Type resolve_module_type(Token *tok, const char *name, Using *scope)
 {
     Symbol symbol = scoped_symbol(tok->source->module, name, scope, NULL, tok);
+    if (symbol.kind == SYM_HWND) return TY_HWND;
     if(symbol.kind==SYM_ENUM)return symbol.enumeration->ty;
     if (symbol.kind == SYM_INTERFACE) return symbol.contract->ty;
     if (symbol.kind != SYM_MODEL) error_tok(tok, QMSG_0463, name);

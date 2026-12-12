@@ -115,7 +115,13 @@ static void gen_dll_function(Function *fn)
     if (fn->ret == TY_FLOAT) x64_movd_from_xmm(RAX, 0);
     else if (fn->ret == TY_DOUBLE) x64_movq_from_xmm(RAX, 0);
     else if (fn->ret == TY_VOID) x64_xor(RAX, RAX);
-    else gen_integer_normalize(fn->ret);
+    else if (fn->ret == TY_BOOL) {
+        /* Win32 BOOL is a 32-bit integer. Any nonzero low DWORD is true. */
+        gen_integer_normalize(TY_U32);
+        x64_test(RAX, RAX);
+        x64_setcc(CC_NZ, RAX);
+        x64_movzx8(RAX, RAX);
+    } else if (type_is_integer(fn->ret)) gen_integer_normalize(fn->ret);
     x64_jmp(return_label);
 
     x64_bind(load_failed);

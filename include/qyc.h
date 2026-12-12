@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.31.11"
+#define QYC_VERSION "0.32.0"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -166,6 +166,7 @@ typedef enum {
     TY_VOID,    /* unique value (), logical width zero; scalar ABI slot retained */
     TY_ADDR,    /* 変数の場所（x.addr・none。指す先の型は cmp_ty） */
     TY_GROUP,   /* lexical async ownership scope, opaque */
+    TY_HWND,    /* Borrowed Win32 window handle, zero means none. */
     TY_ARRAY    /* この値以降は types.c で管理する配列・モデル・interface・未解決の名前付き型のID */
 } Type;
 
@@ -296,6 +297,7 @@ struct Using {
     Function *target_function;
     Var *target_constant;
     int target_builtin;
+    int target_hwnd;
     int state;         /* 0:未解決、1:解決中、2:解決済み */
 };
 struct Var {
@@ -662,6 +664,7 @@ struct Module {
     int builtin;
     const char *dll_name;
     int dll_handle_slot;
+    Var *dll_constants;
 };
 
 /* builtin.c：組み込み関数の一覧 */

@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.31.11. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.32.0. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -261,8 +261,20 @@ const properties = {
     clear: callable('clear', 'void', [], '配列を空にします。')
 };
 const wide = name => ({ name, type: 'str', encoding: 'utf16' });
+const windowType = dll => ({
+    kind: 'type', name: 'HWND', path: dll + '.HWND', builtin: true,
+    documentation: 'Windowsのウィンドウハンドル。初期値はnone。'
+});
+const windowTest = (name, documentation) =>
+    callable('user32.' + name, 'bool', [{ name: 'window', type: 'HWND' }], documentation);
+const messageConstants = (type, entries) => Object.entries(entries).map(([name, value]) => ({
+    kind: 'constant', name, path: 'user32.' + name, type, rank: 0, builtin: true, readonly: true,
+    documentation: type === 'uint' ? `MessageBoxWの表示指定（${value}）` : `MessageBoxWの戻り値（${value}）`
+}));
 const DLL_SIGNATURES = {
     'kernel32.dll': [
+        windowType('kernel32'),
+        callable('kernel32.GetConsoleWindow', 'HWND', [], '現在のコンソールのハンドルを返す。'),
         callable('kernel32.GetFileAttributesW', 'uint', [wide('path')], 'ファイル属性を取得する。失敗時は0xffffffffを返す。'),
         callable('kernel32.SetCurrentDirectoryW', 'int', [wide('path')], '作業ディレクトリを変更する。'),
         callable('kernel32.SetConsoleTitleW', 'int', [wide('title')], 'コンソールのタイトルを設定する。'),
@@ -274,6 +286,19 @@ const DLL_SIGNATURES = {
         callable('kernel32.lstrlenW', 'int', [wide('text')], 'UTF-16コード単位数を返す。')
     ],
     'user32.dll': [
+        windowType('user32'),
+        callable('user32.GetForegroundWindow', 'HWND', [], '前面のウィンドウを取得する。'),
+        callable('user32.GetActiveWindow', 'HWND', [], '呼び出したスレッドのアクティブなウィンドウを取得する。'),
+        callable('user32.GetDesktopWindow', 'HWND', [], 'デスクトップのウィンドウを取得する。'),
+        windowTest('IsWindow', 'ウィンドウが存在するかを返す。'),
+        windowTest('IsWindowVisible', 'ウィンドウに表示属性があるかを返す。'),
+        windowTest('IsWindowEnabled', 'ウィンドウへの入力が有効かを返す。'),
+        callable('user32.MessageBoxW', 'int', [
+            { name: 'owner', type: 'HWND' }, wide('text'), wide('caption'), { name: 'type', type: 'uint' }
+        ], 'メッセージを表示し、選択したボタンのIDを返す。所有者を指定しない場合はnoneを渡す。'),
+        ...messageConstants('uint', { MB_OK: 0, MB_OKCANCEL: 1, MB_YESNOCANCEL: 3, MB_YESNO: 4,
+            MB_ICONERROR: 16, MB_ICONWARNING: 48, MB_ICONINFORMATION: 64 }),
+        ...messageConstants('int', { IDOK: 1, IDCANCEL: 2, IDYES: 6, IDNO: 7 }),
         callable('user32.GetDoubleClickTime', 'uint', [], 'ダブルクリックの判定間隔をミリ秒で返す。'),
         callable('user32.GetSystemMetrics', 'int', [{ name: 'index', type: 'int' }], '指定したシステム情報を返す。')
     ]
