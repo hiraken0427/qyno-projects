@@ -3,7 +3,7 @@
     "prefix": "guidraw",
     "body": [
       "with ${1:window}.draw() as ${2:canvas};",
-      "\\t${0:pass}"
+      "\t${0:pass}"
     ],
     "description": "描画ブロック"
   },
@@ -187,7 +187,7 @@
       "interface ${1:Shape};",
       "\tconst ${2:double} ${3:area}();"
     ],
-    "description": "Borrowed interface contract"
+    "description": "インターフェース"
   },
   "Enum": {
     "prefix": "enum",

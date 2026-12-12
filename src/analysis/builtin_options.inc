@@ -7,13 +7,13 @@ typedef struct {
 
 typedef struct {
     int required;
-    BuiltinOption options[2];
+    BuiltinOption options[3];
 } BuiltinOptionSpec;
 
 static const BuiltinOptionSpec *builtin_options(Builtin builtin)
 {
     static const BuiltinOptionSpec window = {1, {
-        {"width", TY_INT, 800, NULL}, {"height", TY_INT, 600, NULL}
+        {"width", TY_INT, 800, NULL}, {"height", TY_INT, 600, NULL}, {"fps", TY_INT, 0, NULL}
     }};
     static const BuiltinOptionSpec read_text = {1, {{"max_bytes", TY_I64, 67108864, NULL}}};
     static const BuiltinOptionSpec read_lines = {1, {

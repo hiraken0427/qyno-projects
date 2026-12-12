@@ -7,7 +7,7 @@
     X(opened) X(resized) X(close_requested) X(key_down) \
     X(key_up) X(text_input) X(mouse_move) X(mouse_down) \
     X(mouse_up) X(mouse_wheel) X(mouse_leave) X(mouse_cancelled) \
-    X(focus_gained) X(focus_lost)
+    X(focus_gained) X(focus_lost) X(frame)
 
 #define GUI_BUTTONS(X) \
     X(unknown) X(left) X(right) X(middle) X(x1) X(x2)
@@ -45,6 +45,6 @@
     X(Key, key) X(bool, repeat) X(str, text) \
     X(bool, ctrl) X(bool, shift) X(bool, alt) \
     X(MouseButton, button) X(int, x) X(int, y) \
-    X(double, wheel_x) X(double, wheel_y)
+    X(double, wheel_x) X(double, wheel_y) X(double, delta)
 
 #endif

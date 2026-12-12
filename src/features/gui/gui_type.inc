@@ -86,22 +86,44 @@ static void check_gui(Node *node)
     if (call->kind != ND_CALL || call->var) error_tok(node->tok, QMSG_1059);
     resolve_module_name(call);
     if (call->kind != ND_BUILTIN || call->val != BI_GUI_OPEN ||
-        call->nargs < 1 || call->nargs > 3) error_tok(node->tok, QMSG_1059);
-    bind_builtin_options(call, BI_GUI_OPEN);
+        call->nargs < 1 || call->nargs > 4) error_tok(node->tok, QMSG_1059);
+    if (call->lhs->arg_name) error_tok(call->lhs->arg_name, QMSG_0936);
     check_gui_text(call->lhs, NULL);
+
+    /* Keep arguments in lexical order, even for fps=..., height=..., width=...
+     * Only the final register assignment depends on the option order. */
+    const BuiltinOptionSpec *spec = builtin_options(BI_GUI_OPEN);
     Node **next = &call->lhs->next;
-    for (int i = 0; i < 2; i++) {
-        if (!*next) *next = builtin_option_default(call, builtin_options(BI_GUI_OPEN), i);
-        Node *size = *next, *tail = size->next;
-        check_expr(size);
-        if (!type_is_integer(size->ty)) error_tok(size->tok, QMSG_1065);
-        size->next = NULL;
-        *next = coerce(size, TY_INT, size->tok, QMSG_1065);
+    int used = 0, named = 0, count = 0;
+    while (*next) {
+        Node *arg = *next, *tail = arg->next;
+        Token *name = arg->arg_name;
+        int slot = count;
+        if (name) {
+            named = 1;
+            for (slot = 0; slot < 3; slot++) {
+                const char *key = spec->options[slot].name;
+                if (same_name(name->loc, name->len, key, (int)strlen(key))) break;
+            }
+            if (slot == 3) error_tok(name, QMSG_0934, name->len, name->loc);
+            if (used & (1 << slot)) error_tok(name, QMSG_0935, name->len, name->loc);
+        } else if (named) error_tok(arg->tok, QMSG_0509);
+        used |= 1 << slot;
+        node->gui_slots[count++] = slot;
+        arg->next = NULL;
+        check_expr(arg);
+        const char *message = slot == 2 ? QMSG_1077 : QMSG_1065;
+        if (!type_is_integer(arg->ty)) error_tok(arg->tok, message);
+        *next = coerce(arg, TY_INT, arg->tok, message);
         (*next)->next = tail;
         next = &(*next)->next;
     }
-    restore_builtin_option_order(call);
-    node->reversed_options = call->reversed_options;
+    for (int slot = 0; slot < 3; slot++) {
+        if (used & (1 << slot)) continue;
+        node->gui_slots[count++] = slot;
+        *next = builtin_option_default(call, spec, slot);
+        next = &(*next)->next;
+    }
     node->lhs = call->lhs;
 }
 
@@ -135,6 +157,7 @@ static int check_window_member(Node *node)
         else if (!strcmp(node->name, "width")) node->val = GUI_WIDTH;
         else if (!strcmp(node->name, "height")) node->val = GUI_HEIGHT;
         else if (!strcmp(node->name, "focused")) node->val = GUI_FOCUSED;
+        else if (!strcmp(node->name, "fps")) node->val = GUI_FPS;
         else error_tok(node->tok, QMSG_1066);
         node->ty = node->val == GUI_HANDLE ? TY_HWND : node->val == GUI_FOCUSED ? TY_BOOL : TY_INT;
     } else if (!strcmp(node->name, "is_key_down") || !strcmp(node->name, "is_mouse_down")) {

@@ -93,6 +93,10 @@ static void gen_gui(Node *node)
         x64_load(RAX, R14, op == GUI_CANVAS_WIDTH ? GUI_SLOT(drawing.width) : GUI_SLOT(drawing.height));
         return;
     }
+    if (op == GUI_FPS) {
+        x64_load(RAX, R14, GUI_SLOT(clock.fps));
+        return;
+    }
     if (op == GUI_FOCUSED) {
         x64_load(RAX, R14, GUI_SLOT(input.focused));
         return;
@@ -151,19 +155,19 @@ static void gen_gui(Node *node)
         else gen_expr(title);
         push();
         if (op == GUI_OPEN) {
-            gen_expr(title->next);
-            push();
-            gen_expr(title->next->next);
-            push();
+            for (Node *arg = title->next; arg; arg = arg->next) {
+                gen_expr(arg);
+                push();
+            }
         }
         gen_os_context(node->tok, "gui", op == GUI_OPEN ? "open" : "set_title");
-        x64_load(RAX, RSP, op == GUI_OPEN ? 16 : 0);
+        x64_load(RAX, RSP, op == GUI_OPEN ? 24 : 0);
         x64_call(dll_utf16_label);
         gen_pending_check();
         x64_mov(RDX, RAX);
         if (op == GUI_OPEN) {
-            pop(node->reversed_options ? RCX : R8);
-            pop(node->reversed_options ? R8 : RCX);
+            const Reg regs[] = {RCX, R8, R9};
+            for (int i = 2; i >= 0; i--) pop(regs[node->gui_slots[i]]);
         }
         pop(R11);
     } else gen_os_context(node->tok, "gui", "events");
@@ -208,7 +212,19 @@ static void gen_gui(Node *node)
         for (unsigned i=0; i<sizeof(slots)/sizeof(*slots); i++) {
             if (slots[i] == GUI_SLOT(event.text)) x64_mov(RCX, RAX);
             else x64_load(RCX, R14, slots[i]);
-            if (slots[i] == GUI_SLOT(event.wheel_x) || slots[i] == GUI_SLOT(event.wheel_y)) {
+            if (slots[i] == GUI_SLOT(event.delta)) {
+                /* Non-frame events and the first frame already have +0 bits.
+                 * A disabled clock has no frequency to divide by. */
+                int zero = new_label("gui.delta.zero");
+                x64_test(RCX, RCX);
+                x64_jcc(CC_Z, zero);
+                x64_cvtsi2sd(0, RCX);
+                x64_load(R11, R14, GUI_SLOT(clock.frequency));
+                x64_cvtsi2sd(1, R11);
+                x64_sse_sd(SSE_DIV, 0, 1);
+                x64_movq_from_xmm(RCX, 0);
+                x64_bind(zero);
+            } else if (slots[i] == GUI_SLOT(event.wheel_x) || slots[i] == GUI_SLOT(event.wheel_y)) {
                 x64_cvtsi2sd(0, RCX);
                 x64_mov_imm(R11, double_bits(120.0));
                 x64_movq_to_xmm(1, R11);

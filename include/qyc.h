@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.32.3"
+#define QYC_VERSION "0.32.4"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -277,7 +277,7 @@ enum { ERROR_RUNTIME_INDEX = 1, ERROR_RUNTIME_FAILURE, ERROR_RUNTIME_DIVISION_BY
 enum { GUI_OPEN, GUI_CLOSE, GUI_NEXT, GUI_TITLE, GUI_HANDLE, GUI_WIDTH, GUI_HEIGHT,
        GUI_FOCUSED, GUI_IS_KEY_DOWN, GUI_IS_MOUSE_DOWN,
        GUI_DRAW, GUI_LINE, GUI_RECT, GUI_CIRCLE, GUI_TEXT, GUI_PRESENT, GUI_DISCARD,
-       GUI_CANVAS_WIDTH, GUI_CANVAS_HEIGHT };
+       GUI_FPS, GUI_CANVAS_WIDTH, GUI_CANVAS_HEIGHT };
 enum { ERROR_IO_NOT_FOUND = 1, ERROR_IO_OUT_OF_RANGE = 13, ERROR_IO_INVALID_DATA = 17 };
 enum { ERROR_CODE_SHIFT=16, ERROR_CODE_MASK=65535, ERROR_DOMAIN_SLOT=56,
        ERROR_TASK_CANCELLED=(ERROR_DOMAIN_TASK<<ERROR_CODE_SHIFT)|1 };
@@ -481,6 +481,7 @@ struct Node {
     int call_stmt;       /* direct call used as a statement */
     int fallback_builtin; /* contextual conversion, encoded as Builtin + 1 */
     int option_index;   /* conversion slot or print keyword ordering */
+    unsigned char gui_slots[3]; /* gui.open optional arguments in evaluation order */
     int reversed_options; /* the last two arguments are in source order, reversed for the ABI */
     int nargs;          /* ND_CALL の引数の数 */
     Node *end;          /* ND_PRINT の end= の部分の並び（has_end が 0 なら改行） */

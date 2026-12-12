@@ -61,6 +61,7 @@ static int failure(GuiRuntime *g, int code, const char *api)
 }
 
 #include "gui_input.inc"
+#include "gui_frame.inc"
 #include "gui_draw.inc"
 
 /* Never call into QYNO from a Windows callback. Modal dialogs and interactive
@@ -77,11 +78,17 @@ static Word WIN window_proc(Word hwnd, Uint msg, Word wp, Word lp, Word id, GuiR
         return 0;
     } else if (msg == WM_SIZE) {
         Rect r;
-        if (API(g->rect,int,Word,Rect *)(hwnd,&r) &&
-            (g->width != (Uint)r.right || g->height != (Uint)r.bottom)) {
+        if (API(g->rect,int,Word,Rect *)(hwnd,&r)) {
+            int changed = g->width != (Uint)r.right || g->height != (Uint)r.bottom;
             g->width = (Uint)r.right;
             g->height = (Uint)r.bottom;
-            if (!in->initializing) enqueue(g,GUI_EVENT_resized);
+            int paused = wp == 1 || !g->width || !g->height; /* SIZE_MINIMIZED */
+            if (g->clock.fps && paused != g->clock.paused) {
+                reset_frames(&g->clock);
+                g->clock.paused = paused;
+                changed = 1;
+            }
+            if (changed && !in->initializing) enqueue(g,GUI_EVENT_resized);
         }
     } else if (msg == WM_NCDESTROY) {
         g->hwnd = 0;
@@ -89,6 +96,7 @@ static Word WIN window_proc(Word hwnd, Uint msg, Word wp, Word lp, Word id, GuiR
         free_queue(g);
         release_drawing(g);
         *in = (GuiInput){0};
+        g->clock = (GuiClock){0};
     } else if (msg == WM_ERASEBKGND && g->drawing.front.dc) {
         return 1; /* WM_ERASEBKGND: the complete frame covers the client. */
     } else if (msg == WM_PAINT) {
@@ -110,7 +118,7 @@ static Word WIN window_proc(Word hwnd, Uint msg, Word wp, Word lp, Word id, GuiR
     return API(g->def_subclass,Word,Word,Uint,Word,Word)(hwnd,msg,wp,lp);
 }
 
-static int open_window(GuiRuntime *g, const Wide *title, int width, int height)
+static int open_window(GuiRuntime *g, const Wide *title, int width, int height, int fps)
 {
     static const Wide name[] = {'Q','Y','N','O','.','W','i','n','d','o','w',0};
     static const Wide controls[] = {'c','o','m','c','t','l','3','2','.','d','l','l',0};
@@ -123,6 +131,8 @@ static int open_window(GuiRuntime *g, const Wide *title, int width, int height)
     if (!g->controls) g->controls = load(g,controls);
     if (!g->kernel) g->kernel = load(g,kernel);
     if (!g->controls || !g->kernel) return failure(g,ERROR_RUNTIME_DLL_LOAD,"LoadLibraryExW");
+    int clock_error = setup_frames(g,fps);
+    if (clock_error) return clock_error;
     if (!g->registered) {
         /* Resolve the required entry points before registering the class.
          * DPI-specific entry points are optional on older Windows versions. */
@@ -187,6 +197,7 @@ static int open_window(GuiRuntime *g, const Wide *title, int width, int height)
     }
     g->width = (Uint)r.right;
     g->height = (Uint)r.bottom;
+    if (!g->width || !g->height) g->clock.paused = 1;
     g->input.initializing = 0;
     g->input.has_focus = g->input.focused = USER(GetFocus,Word,void)() == g->hwnd;
     g->input.opened_pending = 1;
@@ -197,6 +208,8 @@ static int open_window(GuiRuntime *g, const Wide *title, int width, int height)
 static int next_event(GuiRuntime *g)
 {
     GuiInput *in = &g->input;
+    GuiClock *clock = &g->clock;
+    if (in->confirming && clock->fps) reset_frames(clock);
     in->confirming = 0;
     while (g->hwnd) {
         if (g->drawing.paint_failed) {
@@ -208,7 +221,30 @@ static int next_event(GuiRuntime *g)
             in->opened_pending = 0;
             return 0;
         }
+        if (clock->fps && !clock->paused) {
+            /* Always poll messages before a new frame, even when rendering
+             * takes longer than the period. Never drain an unbounded batch. */
+            if (!in->count && !clock->pending) {
+                if (!poll_messages(g)) break;
+                if (!g->hwnd || clock->paused || in->failed || g->drawing.paint_failed) continue;
+            }
+            Word now;
+            if (!API(clock->counter,int,Word *)(&now))
+                return failure(g,ERROR_WINDOW_OPERATION,"QueryPerformanceCounter");
+            if (frame_ready(g,now)) return 0;
+            if (!in->count) {
+                Uint timeout = frame_wait(clock,now);
+                in->waiting = 1;
+                Uint result = API(clock->wait,Uint,Uint,void *,Uint,Uint,Uint)
+                    (0,NULL,timeout,0x04ff,4); /* QS_ALLINPUT, MWMO_INPUTAVAILABLE */
+                in->waiting = 0;
+                if (result == UINT32_MAX)
+                    return failure(g,ERROR_WINDOW_OPERATION,"MsgWaitForMultipleObjectsEx");
+                continue;
+            }
+        }
         if (in->count) {
+            if (clock->pending) clock->ahead--;
             deliver(g);
             return 0;
         }
@@ -226,7 +262,7 @@ static int next_event(GuiRuntime *g)
     return 0;
 }
 
-int qyno_gui(GuiRuntime *g, int op, const void *text, int width, int height)
+int qyno_gui(GuiRuntime *g, int op, const void *text, int width, int height, int fps)
 {
     static const Wide user[] = {'u','s','e','r','3','2','.','d','l','l',0};
     if (op == GUI_LOG) {
@@ -245,7 +281,7 @@ int qyno_gui(GuiRuntime *g, int op, const void *text, int width, int height)
         g->report[n] = 0;
         Word box = LOOKUP(g->user,MessageBoxW);
         if (box && n) API(box,int,Word,Wide *,const Wide *,Uint)(0,g->report,caption,16);
-    } else if (op == GUI_OPEN) return open_window(g,text,width,height);
+    } else if (op == GUI_OPEN) return open_window(g,text,width,height,fps);
     else if (op >= GUI_DRAW && op <= GUI_PRESENT) return drawing_op(g,op,text);
     else if (op == GUI_NEXT) return next_event(g);
     else if (op == GUI_TITLE) {

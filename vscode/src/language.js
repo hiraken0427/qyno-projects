@@ -1,6 +1,7 @@
 'use strict';
 const { CANVAS_MEMBERS, WINDOW_MEMBERS, STANDARD, DLL_SIGNATURES, KEYWORD_COMPLETIONS, properties, TEXT_METHODS } = require('./catalog');
 const { TYPES, codeContext, visibleSymbols, visibleUsings, functionLabel, typeLabel, scopeContains, lexLine, closing, split, callableOf, hashCollectionShape, taggedShape } = require('./analysis');
+const { declaredName, blocks, usedCases, statementKeyword } = require('./suggestions');
 const { initializationContext } = require('./initialization');
 
 function canonicalRandomOperation(name) {
@@ -633,6 +634,10 @@ function complete(project, line, character) {
             label, kind:'type', insertText:label + ' ', range, snippet:false
         })));
     }
+    if (!context.start) {
+        const name = declaredName(project.model, env, line, character, before, word, range);
+        if (name) return name;
+    }
     const init = context.start === 0 && initializationContext(project, env, line, character, receiverSymbol);
     if (init?.stage === 'key') {
         const equal = /^\s*=/.test(after);
@@ -655,8 +660,18 @@ function complete(project, line, character) {
             return candidates.filter(s => s.name.startsWith(word)).map(s => ({ ...completion(s), insertText: s.name, snippet: false, range }));
         }
         const base = part.includes('.') ? part.slice(0, part.lastIndexOf('.')) : '';
-        const paths = [...new Set(['io', 'io.file', 'math', 'gui', ...(project.moduleNames || []), ...(clause[1] === 'import' ? Object.keys(DLL_SIGNATURES) : []),
-            ...project.model.imports.map(i => clause[1] === 'import' && i.dll ? i.dll : i.path), ...[...env.names].filter(([, s]) => s.kind === 'namespace').map(([name]) => name)])];
+        const importing = clause[1] === 'import';
+        const previous = new Set(clause[2].split(',').slice(0,-1).map(s=>s.trim()));
+        const paths = new Set(['io','io.file','math','lib','lib.random','time','task','gui']);
+        if (importing) {
+            for (const path of [...(project.moduleNames || []), ...Object.keys(DLL_SIGNATURES)]) paths.add(path);
+        } else {
+            for (const [name,s] of env.names) if (s.kind==='namespace') paths.add(name);
+        }
+        for (const i of project.model.imports) {
+            if (importing && i.line===line && i.start===range.start-base.length-(base ? 1 : 0)) continue;
+            paths.add(importing && i.dll ? i.dll : i.path);
+        }
         const moduleItems = new Map();
         for (const path of paths) if (!base || path.startsWith(base + '.')) {
             const label = (base ? path.slice(base.length + 1) : path).split('.')[0];
@@ -664,7 +679,14 @@ function complete(project, line, character) {
         }
         if (clause[1] === 'using' && base) for (const member of env.members(base)) if (!member.typeParameters)
             moduleItems.set(member.name, { ...completion(member), insertText: member.name, snippet: false });
-        items = [...moduleItems.values()];
+        const prefix = base ? base+'.' : '';
+        return [...moduleItems.values()].filter(i=>i.label.startsWith(word) && !previous.has(prefix+i.label))
+            .map(i=>{
+                const resolved = !importing && env.resolve(prefix+i.label);
+                const needsDot = resolved && (resolved.partial || resolved.implicit) && !after.startsWith('.');
+                return {...i,range,insertText:i.label+(needsDot?'.':''),
+                    sortText:(i.label==='io'?'00':'10')+i.label,preselect:i.label==='io' && word==='i'};
+            });
     } else if (before.endsWith('.')) {
         const qualified = /([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\.$/.exec(before);
         items = (qualified ? env.members(qualified[1]) : []).map(s => completion(s));
@@ -674,6 +696,11 @@ function complete(project, line, character) {
         const typePosition = declarationTypeContext(project.model,line,context,before,after);
         const enumeration=enumContext(project,env,line,character,text);
         const cases = !context.start ? caseCompletions(project.model,env,line,before,word) : [];
+        if (enumeration && /^\s*case\s+/.test(before) && !cases.some(item=>item.symbol)) {
+            const used = usedCases(project.model,line,before);
+            return enumeration.members.filter(m=>m.name.startsWith(word) && !used.has(m.name))
+                .map(m=>({...completion(m),range,insertText:env.names.has(m.name) && m.path ? m.path : m.name}));
+        }
         if(enumeration && !cases.some(item=>item.symbol))
             for (const member of enumeration.members) {
                 if (!env.names.has(member.name)) items.push(completion(member));
@@ -681,12 +708,24 @@ function complete(project, line, character) {
             }
         for(const symbol of STANDARD) if(symbol.path.includes('.') && env.names.get(symbol.name)?.path!==symbol.path) items.push(completion(symbol,symbol.path));
         if (typePosition) items = items.filter(item => !TYPES.has(item.label));
+        const atHead = !context.start && !before.trim() && project.model.lineDepths[line] !== null;
+        const allowed = atHead && statementKeyword(project.model,line,character);
         for (const keyword of KEYWORD_COMPLETIONS) {
+            if (allowed && !allowed(keyword)) continue;
             const type = TYPES.has(keyword);
             if (env.names.has(keyword) && !(type && typePosition)) continue;
-            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.32.3',
+            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.32.4',
                 insertText:type && typePosition && !/^(?:\s|\[)/.test(after) ? keyword+' ' : keyword,
                 ...(type && typePosition ? {sortText:'00'+keyword,preselect:keyword===word} : {})});
+        }
+        if (context.start || !typePosition && !/^\s*$/.test(before) && !/^\s*(?:case|for)\b/.test(before)) {
+            items = items.filter(i=>i.kind!=='keyword' || ['true','false','none','not','bnot','await','ref','view','val','and','or','xor'].includes(i.label));
+        }
+        if (enumeration?.path?.startsWith('gui.')) {
+            items = items.filter(item => item.kind === 'namespace' ||
+                item.symbol?.type === enumeration.path || item.symbol?.path === enumeration.path ||
+                enumeration.members.includes(item.symbol) ||
+                (item.kind !== 'model' && env.modelType(item.symbol)?.kind === 'model'));
         }
         items.unshift(...cases);
         if (/^\s*for\s*\(?\s*(?:[A-Za-z_]\w*\s*,\s*)?(?:ref\s+)?[A-Za-z_]\w*\s+$/.test(before))
@@ -714,12 +753,30 @@ function complete(project, line, character) {
                 label: p.name, kind: 'property', insertText: p.name + (equal ? '' : '='),
                 detail: typeLabel({ ...p, defaultText: p.defaultText ?? p.default })
             }));
-            items.unshift(...options);
+            if (call.namedArgs.size) items = options;
+            else items.unshift(...options);
         }
     }
     const expectsFunction=assignment||callSignature?.symbol.params?.[callSignature.activeParameter]?.type?.startsWith('func ');
     if(expectsFunction)items=items.map(item=>item.kind==='function'?{...item,insertText:item.label,snippet:false}:item);
-    return items.filter(item => item.label.startsWith(word)).map(item => ({ ...item, range, insertText: next && item.kind === 'function' ? item.label : item.insertText, snippet: next ? false : item.snippet }));
+    const seen = new Set();
+    const result = [];
+    for (const item of items) {
+        if (!item.label.startsWith(word) || seen.has(item.label)) continue;
+        if (item.symbol?.uri === project.model.uri && item.symbol?.line === line &&
+            item.symbol.start === range.start && item.symbol.end === range.end) continue;
+        seen.add(item.label);
+        result.push({...item, range, insertText: next && item.kind === 'function' ? item.label : item.insertText,
+            snippet: next ? false : item.snippet});
+    }
+    if (!next && word) for (const block of blocks(project.model,env,line,character)) {
+        if (seen.has(block.label)) {
+            block.filterText = block.label;
+            block.label += ' …';
+        }
+        result.push(block);
+    }
+    return result;
 }
 
 function symbolAt(project, line, character) {
@@ -818,4 +875,7 @@ function signature(project, line, character, call = callAt(project.model, line, 
     const index = named && call.argName ? symbol.params.findIndex(p => p.name === call.argName) : call.argument;
     return symbol?.kind === 'function' ? { symbol, label: functionLabel(symbol, symbol.expression || call.path), activeParameter: Math.min(Math.max(0,index), Math.max(0, symbol.params.length - 1)) } : undefined;
 }
-module.exports = { environment, complete, symbolAt, callAt, signature, completion, snippetCall };
+function templateItems(project,line,character) {
+    return blocks(project.model,environment(project,line,character),line,character,true);
+}
+module.exports = { environment, complete, templateItems, symbolAt, callAt, signature, completion, snippetCall };

@@ -1,4 +1,4 @@
-# QYNO 0.32.3
+# QYNO 0.32.4
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -49,6 +49,8 @@ make clean
 modulesはモジュールの登録と名前解決、i18nは英日表示、utilsは共通処理である。共有ヘッダーはinclude、生成済みのコードとデータはgenerated、Visual Studio Code拡張機能はvscodeに置く。binとbuildはビルド時に作成する。
 
 ## 新機能
+
+0.32.4では、Windowsのウィンドウでフレームごとの更新と経過時間の取得に対応した。VS Codeの補完候補を入力位置に応じて絞り込むようにした。
 
 0.32.3では、Windowsのウィンドウに線分、矩形、円、文字列を描画できるようにした。
 
@@ -803,6 +805,27 @@ int main();
 fill=trueで図形を塗りつぶす。線の太さはthickness、文字の高さはsizeで指定する。描画領域の幅と高さはcanvas.widthとcanvas.heightで取得できる。
 
 画面を更新する場合はイベントに応じて再びwindow.drawを使用する。途中でブロックを抜けた場合は直前の画像が残る。
+
+#### フレーム更新
+
+gui.openでfpsを指定すると、入力がない間もframeを受け取る。1から1000までの整数で1秒あたりの更新回数を指定する。0または省略時はframeを受け取らない。window.fpsは指定した値を返す。
+
+event.deltaは前回のframeからの経過秒数である。最初のframeと、最小化から復帰した直後や終了を取り消した直後のframeでは0.0となる。frame以外のイベントでも0.0である。
+
+最小化中は更新を休止する。描画が遅れた場合は、遅れた分をまとめて1回のframeで受け取る。
+
+```qyno
+int main();
+	with gui.open("QYNO", fps=60) as window;
+		for event in window;
+			if event.kind == frame;
+				io.print(event.delta)
+			elif event.kind == close_requested;
+				break
+	return 0
+```
+
+従来のイベントをすべてmatchに列挙していた場合は、case frameまたはelseを追加する。
 
 ### Map
 

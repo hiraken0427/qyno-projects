@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.32.3. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.32.4. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -137,7 +137,7 @@ const CANVAS_MEMBERS = [
         '左上の座標を指定して文字を描く。文字の高さはピクセル単位である。')
 ];
 const WINDOW_MEMBERS = [
-    ...guiFields([['handle','HWND'],['width','int'],['height','int'],['focused','bool']]),
+    ...guiFields([['handle','HWND'],['width','int'],['height','int'],['focused','bool'],['fps','int']]),
     callable('is_key_down','bool',[{name:'key',type:'gui.Key'}],'指定したキーの押下状態を返す。'),
     callable('is_mouse_down','bool',[{name:'button',type:'gui.MouseButton'}],'指定したマウスボタンの押下状態を返す。'),
     drawingMethod('draw',[drawOption('background','0xFFFFFF')],
@@ -146,7 +146,7 @@ const WINDOW_MEMBERS = [
 ];
 const STANDARD = [
     enumType('gui.EventKind', ['opened','resized','close_requested','key_down','key_up','text_input',
-        'mouse_move','mouse_down','mouse_up','mouse_wheel','mouse_leave','mouse_cancelled','focus_gained','focus_lost']),
+        'mouse_move','mouse_down','mouse_up','mouse_wheel','mouse_leave','mouse_cancelled','focus_gained','focus_lost','frame']),
     enumType('gui.Key', ['unknown', ...'abcdefghijklmnopqrstuvwxyz',
         ...Array.from({length:10}, (_,i) => 'digit_'+i), ...Array.from({length:10}, (_,i) => 'numpad_'+i),
         'numpad_add','numpad_subtract','numpad_multiply','numpad_divide','numpad_decimal','numpad_enter',
@@ -158,10 +158,10 @@ const STANDARD = [
     { name:'Event', path:'gui.Event', type:'gui.Event', kind:'model', builtin:true,
       members:guiFields([['kind','gui.EventKind'],['width','int'],['height','int'],
           ['key','gui.Key'],['repeat','bool'],['text','str'],['ctrl','bool'],['shift','bool'],['alt','bool'],
-          ['button','gui.MouseButton'],['x','int'],['y','int'],['wheel_x','double'],['wheel_y','double']]) },
+          ['button','gui.MouseButton'],['x','int'],['y','int'],['wheel_x','double'],['wheel_y','double'],['delta','double']]) },
     callable('gui.open', 'gui.Window', [
         {name:'title',type:'str'}, {name:'width',type:'int',optional:true,defaultText:'800'},
-        {name:'height',type:'int',optional:true,defaultText:'600'}
+        {name:'height',type:'int',optional:true,defaultText:'600'}, {name:'fps',type:'int',optional:true,defaultText:'0'}
     ], 'with gui.open("QYNO") as window; でウィンドウを開く。ブロックを出ると閉じる。'),
     {name:'Map',path:'lib.Map',kind:'type',builtin:true,documentation:'キー型と値型を指定して空のMapを宣言する。',
         typeParameters:[{label:'キー型',initial:'str'},{label:'値型',initial:'int'}]},

@@ -32,11 +32,24 @@ static int grow_queue(GuiRuntime *g)
     return 1;
 }
 
+static GuiEvent event_snapshot(GuiRuntime *g, Uint kind)
+{
+    GuiInput *in = &g->input;
+    return (GuiEvent){
+        .kind = kind, .width = g->width, .height = g->height,
+        .ctrl = in->held[GUI_KEY_left_ctrl] || in->held[GUI_KEY_right_ctrl],
+        .shift = in->held[GUI_KEY_left_shift] || in->held[GUI_KEY_right_shift],
+        .alt = in->held[GUI_KEY_left_alt] || in->held[GUI_KEY_right_alt]
+    };
+}
+
 static GuiEvent *enqueue(GuiRuntime *g, Uint kind)
 {
     GuiInput *in = &g->input;
     if (in->failed || !g->hwnd) return NULL;
-    if (in->count && (kind == GUI_EVENT_resized || kind == GUI_EVENT_mouse_move)) {
+    /* The separate frame slot is a barrier to resize/move coalescing. */
+    if (in->count && (!g->clock.pending || g->clock.ahead < in->count) &&
+        (kind == GUI_EVENT_resized || kind == GUI_EVENT_mouse_move)) {
         Uint last = (in->head + in->count - 1) % in->capacity;
         if (in->queue[last].kind == kind) in->count--;
     }
@@ -46,12 +59,7 @@ static GuiEvent *enqueue(GuiRuntime *g, Uint kind)
         return NULL;
     }
     GuiEvent *e = &in->queue[(in->head + in->count++) % in->capacity];
-    *e = (GuiEvent){
-        .kind = kind, .width = g->width, .height = g->height,
-        .ctrl = in->held[GUI_KEY_left_ctrl] || in->held[GUI_KEY_right_ctrl],
-        .shift = in->held[GUI_KEY_left_shift] || in->held[GUI_KEY_right_shift],
-        .alt = in->held[GUI_KEY_left_alt] || in->held[GUI_KEY_right_alt]
-    };
+    *e = event_snapshot(g,kind);
     wake_iterator(g);
     return e;
 }

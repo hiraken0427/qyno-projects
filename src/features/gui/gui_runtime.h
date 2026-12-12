@@ -60,10 +60,21 @@ typedef struct {
 } GuiDrawing;
 
 typedef struct {
+    uint64_t fps, frequency, previous, deadline, remainder;
+    uint64_t counter, peek, wait;
+    int started, paused;
+    /* Number of earlier input events at the time the frame came due. */
+    uint32_t ahead;
+    int pending;
+    GuiEvent frame;
+} GuiClock;
+
+typedef struct {
     uint64_t load, lookup, last_error, decode;
     uint64_t user, controls, kernel, instance, registered, hwnd;
     uint64_t width, height, allocate_pages, release_pages;
     GuiInput input;
+    GuiClock clock;
     GuiEvent event;
     GuiDrawing drawing;
     uint64_t gdi;
