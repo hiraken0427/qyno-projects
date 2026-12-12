@@ -195,7 +195,16 @@
       "name": "keyword.control.qyno"
     },
     {
-      "match": "\\b(?:import|using|as)\\b",
+      "begin": "^\\s*(import)\\b",
+      "beginCaptures": {"1": {"name": "keyword.control.import.qyno"}},
+      "end": "$",
+      "patterns": [
+        {"match": "//.*$", "name": "comment.line.double-slash.qyno"},
+        {"match": "\\bof\\b(?=\\s+[A-Za-z_]\\w*)", "name": "keyword.control.import.qyno"}
+      ]
+    },
+    {
+      "match": "\\b(?:import|using|as|extern)\\b",
       "name": "keyword.control.import.qyno"
     },
     {

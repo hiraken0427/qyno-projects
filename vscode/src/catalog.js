@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.31.8. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.31.9. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -24,7 +24,7 @@ const TASK_STATE=enumType('task.State',['pending','running','waiting','cancellin
 const TASK_ERROR_CODE=enumType('task.ErrorCode',['no_error','cancelled','timed_out','group_failed','invalid_state']);
 const COMMON_ERROR_CODE=enumType('lib.ErrorCode',['no_error','index_out_of_range','runtime_failure',
     'division_by_zero','conversion_failed','invalid_input','end_of_input',
-    'empty_collection','non_finite_value','arithmetic_overflow','key_not_found','empty_option','invalid_result_access']);
+    'empty_collection','non_finite_value','arithmetic_overflow','key_not_found','empty_option','invalid_result_access','dll_load_failed','dll_symbol_not_found']);
 for (const member of COMMON_ERROR_CODE.members.slice(1)) member.enumValue += 131072;
 const COMMON_ERROR={name:'Error',path:'lib.Error',type:'lib.Error',kind:'model',builtin:true,
     members:[['code','lib.ErrorCode',0],['message','str',0],['source','str',0],['line','int',0],['column','int',0],['domain','str',0],['errors','lib.Error',1]].map(([name,type,rank])=>({name,type,rank,kind:'field',visibility:'public',readonly:true,builtin:true}))};
@@ -239,7 +239,7 @@ const STANDARD = [
     callable('io.file.write_bytes', 'int_64', [{name:'destination',type:'file'},{name:'data',type:'uint_8',rank:1}], 'wb/abへ全要素を1バイトずつ書き、バイト数を返します。dataは読み取り専用で観測しref不要。UTF-8・改行変換は行いません。'),
     callable('io.file.exists', 'bool', [{ name: 'path', type: 'str', placeholder: '"path.txt"' }], '通常ファイルの存在を確認します。相対パスは実行時の作業ディレクトリが基準です。')
 ];
-const KEYWORD_COMPLETIONS = ['complex', 'complex_64', 'complex_128', 'int', 'int_8', 'int_16', 'int_32', 'int_64', 'int_128', 'uint', 'uint_8', 'uint_16', 'uint_32', 'uint_64', 'uint_128', 'half', 'quadruple', 'unsigned', 'float', 'double', 'bool', 'str', 'char', 'file', 'void', 'Void', 'auto', 'func', 'const', 'ref', 'view', 'val', 'return', 'pass', 'if', 'elif', 'else', 'for', 'while', 'break', 'continue', 'and', 'or', 'xor', 'bnot', 'not', 'true', 'false', 'none', 'import', 'using', 'as', 'enum', 'match', 'case', 'async', 'await', 'with', 'try', 'finally', 'throw', 'model', 'interface', 'implements', 'public', 'private', 'readonly'];
+const KEYWORD_COMPLETIONS = ['complex', 'complex_64', 'complex_128', 'int', 'int_8', 'int_16', 'int_32', 'int_64', 'int_128', 'uint', 'uint_8', 'uint_16', 'uint_32', 'uint_64', 'uint_128', 'half', 'quadruple', 'unsigned', 'float', 'double', 'bool', 'str', 'char', 'file', 'void', 'Void', 'auto', 'func', 'const', 'ref', 'view', 'val', 'return', 'pass', 'if', 'elif', 'else', 'for', 'while', 'break', 'continue', 'and', 'or', 'xor', 'bnot', 'not', 'true', 'false', 'none', 'import', 'using', 'as', 'enum', 'match', 'case', 'async', 'await', 'with', 'try', 'finally', 'throw', 'model', 'interface', 'implements', 'public', 'private', 'readonly', 'extern'];
 const TEXT_METHODS = [
     callable('contains','bool',[{name:'value',type:'str / char'}],'書記素境界で完全一致する部分を含むか。空検索はtrue。'),
     callable('starts_with','bool',[{name:'value',type:'str / char'}],'書記素境界で先頭から完全一致するか。'),
@@ -260,4 +260,10 @@ const properties = {
     remove_at: callable('remove_at', 'void', [{ name: 'index', type: 'int_64' }], '指定した位置の要素を削除します。'),
     clear: callable('clear', 'void', [], '配列を空にします。')
 };
-module.exports = { STANDARD, KEYWORD_COMPLETIONS, properties, TEXT_METHODS };
+const DLL_SIGNATURES = {
+    'user32.dll': [
+        callable('user32.GetDoubleClickTime', 'uint', [], 'ダブルクリックの判定間隔をミリ秒で返す。'),
+        callable('user32.GetSystemMetrics', 'int', [{ name: 'index', type: 'int' }], '指定したシステム情報を返す。')
+    ]
+};
+module.exports = { STANDARD, DLL_SIGNATURES, KEYWORD_COMPLETIONS, properties, TEXT_METHODS };

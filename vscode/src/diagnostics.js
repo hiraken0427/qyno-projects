@@ -73,9 +73,10 @@ async function checkProject(command, project, signal) {
         const roots = project.roots || (isFile ? [path.dirname(fileURLToPath(project.model.uri))] : []);
         for (const root of roots) await fs.mkdir(snapshotPath(root), { recursive: true });
         const rootArgs = roots.flatMap(root => ['-I', snapshotPath(root)]);
-        // Semantic checking accepts library modules without main and produces no output.
+        // DLL bindings use the Windows target even when the editor runs on Linux.
+        const hasDll = [project.model, ...project.modules.values()].some(source => source.imports?.some(item => item.dll));
         const execution = await new Promise(resolve => {
-            execFile(command, [entry, '--check', ...(project.legacyTaskTypes ? ['--legacy-task-types'] : []), ...rootArgs],
+            execFile(command, [entry, '--check', ...(hasDll ? ['--target', 'windows'] : []), ...(project.legacyTaskTypes ? ['--legacy-task-types'] : []), ...rootArgs],
                 { env: { ...process.env, QYNO_DIAGNOSTICS: 'plain', QYNO_QUIET: '1', NO_COLOR: '1' }, cwd: directory, encoding: 'utf8', windowsHide: true, timeout: 10000, maxBuffer: 1024 * 1024, signal },
                 (error, stdout, stderr) => resolve({ error, stderr }));
         });
@@ -84,7 +85,7 @@ async function checkProject(command, project, signal) {
         let issue;
         if (execution.error && !diagnostics.some(d => d.severity === 'error')) {
             issue = execution.error.code === 'ENOENT'
-                ? 'qyc が見つかりません。QYNO 0.31.8 のコンパイラをインストールし、qyno.compilerPath に実行ファイルを指定してください。'
+                ? 'qyc が見つかりません。QYNO 0.31.9 のコンパイラをインストールし、qyno.compilerPath に実行ファイルを指定してください。'
                 : `qyc の検査を完了できません: ${execution.stderr.trim() || execution.error.message}`;
         }
         return { diagnostics, issue };

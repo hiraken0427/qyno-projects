@@ -42,7 +42,7 @@ class Index {
         const loadImports = async source => {
             for (const item of source.imports) {
                 if (token?.isCancellationRequested || visited.size >= 2000) return;
-                if (visited.has(item.path)) continue;
+                if (item.dll || visited.has(item.path)) continue;
                 visited.add(item.path);
                 for (const root of roots) {
                     try {

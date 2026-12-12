@@ -401,6 +401,10 @@ static FcMap *fc_call(FcContext *ctx, FcState *s, Node *n)
         if (arg->kind == ND_REFARG) targets[i] = fc_capture_place(s, arg->lhs);
         i++;
     }
+    if (n->func->dll) {
+        fc_error(ctx, s, n, FC_RUNTIME_CODE(ERROR_RUNTIME_DLL_LOAD) | FC_RUNTIME_CODE(ERROR_RUNTIME_DLL_SYMBOL));
+        return fc_empty();
+    }
     if (!callee->relevant) return fc_empty();
     if (callee->status == 1) error_tok(n->tok, QMSG_0574);
     fc_analyze(callee);
@@ -803,7 +807,7 @@ static FcFlow *fc_try(FcContext *ctx,FcState *s,Node *n)
                 for(p=arm->lhs;p;p=p->next){
                     long long domain=p->val>>ERROR_CODE_SHIFT, code=p->val&ERROR_CODE_MASK;
                     if(domain==ERROR_DOMAIN_IO && code<32)codes|=1u<<(unsigned)code;
-                    if(domain==ERROR_DOMAIN_RUNTIME && code>0 && code<=ERROR_RUNTIME_INVALID_RESULT_ACCESS)
+                    if(domain==ERROR_DOMAIN_RUNTIME && code>0 && code<=ERROR_RUNTIME_DLL_SYMBOL)
                         codes|=FC_RUNTIME_CODE(code);
                 }
                 codes&=rest;if(!codes)continue;rest&=~codes;ctx->caught_codes=codes;
@@ -1115,7 +1119,7 @@ static void check_file_closes(Ast *ast)
     fc_infos = NULL;
     for (fn = ast->funcs; fn; fn = fn->next) {
         Var *p; if (fn->is_template) continue; i = fc_new(sizeof(*i)); i->fn = fn; i->next = fc_infos; fc_infos = i;
-        if (fc_file_type(fn->ret)) i->relevant = 1;
+        if (fn->dll || fc_file_type(fn->ret)) i->relevant = 1;
         for (p = fn->params; p; p = p->next) if (fc_file_type(p->ty)) i->relevant = 1;
     }
     for (i = fc_infos; i; i = i->next) if (fc_direct(i->fn->body, 0)) i->relevant = 1;

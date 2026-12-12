@@ -1,5 +1,5 @@
 'use strict';
-const { STANDARD, KEYWORD_COMPLETIONS, properties, TEXT_METHODS } = require('./catalog');
+const { STANDARD, DLL_SIGNATURES, KEYWORD_COMPLETIONS, properties, TEXT_METHODS } = require('./catalog');
 const { TYPES, codeContext, visibleSymbols, visibleUsings, functionLabel, typeLabel, scopeContains, lexLine, closing, split, callableOf, hashCollectionShape, taggedShape } = require('./analysis');
 const { initializationContext } = require('./initialization');
 
@@ -11,11 +11,24 @@ const ioSubmodules = ['file','path','dir','csv','tsv','dsv'];
 
 function environment(project, line, character, headerEnvironments = new Map()) {
     const model = project.model;
-    const imports = model.imports.map(i => i.path);
+    const imports = [...new Set(model.imports.map(i => i.path))];
     const usings = visibleUsings(model, line, character);
     const aliases = new Map();
     const names = new Map();
     const namespace = path => ({ name: path.split('.').at(-1), path, kind: 'namespace', documentation: `${path} 名前空間` });
+    const modulesAt = path => model.imports.filter(i => i.path === path);
+    const partial = path => {
+        const declarations = modulesAt(path);
+        return declarations.length > 0 && declarations.every(i => i.member);
+    };
+    const moduleSymbols = path => {
+        const declarations = modulesAt(path), dll = declarations.find(i => i.dll)?.dll;
+        const symbols = dll
+            ? [...(DLL_SIGNATURES[dll.toLowerCase()] || []), ...(model.externs || []).filter(s => s.path.slice(0, s.path.lastIndexOf('.')) === path)]
+            : (project.modules.get(path)?.symbols || []).filter(s => s.scopeId === 0 && s.visibility !== 'private');
+        if (!partial(path)) return symbols;
+        return symbols.filter(s => s.kind === 'function' && declarations.some(i => i.member === s.name));
+    };
     const exported = (path) => {
         if (['io', 'math', 'lib', 'lib.random', 'time', 'task'].includes(path) ||
             (path.startsWith('io.') && ioSubmodules.includes(path.slice(3)))) return namespace(path);
@@ -28,10 +41,10 @@ function environment(project, line, character, headerEnvironments = new Map()) {
         if(enumeration)return enumeration.members.find(m=>m.name===path.slice(enumeration.path.length+1));
         const modulePath = imports.filter(p => path === p || path.startsWith(p + '.')).sort((a, b) => b.length - a.length)[0];
         if (modulePath) {
-            if (path === modulePath) return namespace(path);
+            if (path === modulePath) return { ...namespace(path), partial: partial(path) };
             const name = path.slice(modulePath.length + 1);
             const [head,member]=name.split('.');
-            const symbol=project.modules.get(modulePath)?.symbols.find(s => s.scopeId === 0 && s.name === head && (s.visibility!=='private'||s.uri===model.uri));
+            const symbol=moduleSymbols(modulePath).find(s => s.name === head);
             return member?symbol?.kind==='enum'?symbol.members.find(m=>m.name===member):undefined:symbol;
         }
         if (imports.some(p => p.startsWith(path + '.'))) return { ...namespace(path), implicit: true };
@@ -60,19 +73,20 @@ function environment(project, line, character, headerEnvironments = new Map()) {
             const child = imported.slice(full.length + 1).split('.')[0];
             result.set(child, namespace(full + '.' + child));
         }
-        for (const symbol of project.modules.get(full)?.symbols || []) if (symbol.scopeId === 0 && (symbol.visibility!=='private'||symbol.uri===model.uri)) result.set(symbol.name, symbol);
+        for (const symbol of moduleSymbols(full)) result.set(symbol.name, symbol);
         return [...result.values()];
     };
     for (const symbol of STANDARD) if (!symbol.path.includes('.')) names.set(symbol.name, symbol);
-    for (const root of ['io', 'math', 'lib', 'time', 'task', ...imports.map(p => p.split('.')[0])]) names.set(root, namespace(root));
+    for (const root of ['io', 'math', 'lib', 'time', 'task', ...imports.map(p => p.split('.')[0])]) names.set(root, exported(root) || namespace(root));
     // Resolve module aliases first; fixed-point iteration handles global forward references.
     for (let pass = 0; pass <= usings.length; pass++) for (const u of usings) if (u.alias) {
         const target = resolve(u.path);
-        if (target?.kind === 'namespace' || ['io.print', 'io.input'].includes(target?.path)) aliases.set(u.alias, target.path);
+        if ((target?.kind === 'namespace' && !target.partial) || ['io.print', 'io.input'].includes(target?.path)) aliases.set(u.alias, target.path);
     }
     for (const [name, path] of aliases) names.set(name, { ...resolve(path), name });
     for (const u of usings) if (!u.alias) {
         const target = resolve(u.path);
+        if (target?.partial) continue;
         if (target?.kind === 'namespace' && !target.implicit) for (const item of members(target.path)) {
             if (item.typeParameters || ['lib','task'].includes(target.path) && ['Error','ErrorCode'].includes(item.name)) continue;
             if (item.path === 'io.Table' || item.path === 'io.TableGroup') continue;
@@ -610,14 +624,23 @@ function complete(project, line, character) {
     if (clause) {
         if (/\bas\s+\w*$/.test(clause[2])) return [];
         const part = clause[2].split(',').at(-1).trim();
+        const selection = clause[1] === 'import' && /^([\w.]+)\s+of(?:\s|$)/.exec(part);
+        if (selection) {
+            const path = selection[1], source = project.modules.get(path);
+            const candidates = source ? source.symbols.filter(s => s.scopeId === 0 && s.kind === 'function' && s.visibility !== 'private')
+                : (DLL_SIGNATURES[path.toLowerCase()] || []);
+            return candidates.filter(s => s.name.startsWith(word)).map(s => ({ ...completion(s), insertText: s.name, snippet: false, range }));
+        }
         const base = part.includes('.') ? part.slice(0, part.lastIndexOf('.')) : '';
-        const paths = [...new Set(['io', 'io.file', 'math', ...(project.moduleNames || []), ...project.model.imports.map(i => i.path), ...[...env.names].filter(([, s]) => s.kind === 'namespace').map(([name]) => name)])];
+        const paths = [...new Set(['io', 'io.file', 'math', ...(project.moduleNames || []), ...(clause[1] === 'import' ? Object.keys(DLL_SIGNATURES) : []),
+            ...project.model.imports.map(i => clause[1] === 'import' && i.dll ? i.dll : i.path), ...[...env.names].filter(([, s]) => s.kind === 'namespace').map(([name]) => name)])];
         const moduleItems = new Map();
         for (const path of paths) if (!base || path.startsWith(base + '.')) {
             const label = (base ? path.slice(base.length + 1) : path).split('.')[0];
             if (label) moduleItems.set(label, completion({ name: label, path: base ? base + '.' + label : label, kind: 'namespace' }));
         }
-        if (clause[1] === 'using' && base) for (const member of env.members(base)) if (!member.typeParameters) moduleItems.set(member.name, completion(member));
+        if (clause[1] === 'using' && base) for (const member of env.members(base)) if (!member.typeParameters)
+            moduleItems.set(member.name, { ...completion(member), insertText: member.name, snippet: false });
         items = [...moduleItems.values()];
     } else if (before.endsWith('.')) {
         const qualified = /([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\.$/.exec(before);
@@ -635,7 +658,7 @@ function complete(project, line, character) {
         for (const keyword of KEYWORD_COMPLETIONS) {
             const type = TYPES.has(keyword);
             if (env.names.has(keyword) && !(type && typePosition)) continue;
-            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.31.8',
+            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.31.9',
                 insertText:type && typePosition && !/^(?:\s|\[)/.test(after) ? keyword+' ' : keyword,
                 ...(type && typePosition ? {sortText:'00'+keyword,preselect:keyword===word} : {})});
         }

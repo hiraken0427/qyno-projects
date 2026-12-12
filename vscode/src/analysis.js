@@ -1,7 +1,7 @@
 'use strict';
 
 const TYPES = new Set(['complex', 'complex_64', 'complex_128', 'int', 'int_8', 'int_16', 'int_32', 'int_64', 'int_128', 'uint', 'uint_8', 'uint_16', 'uint_32', 'uint_64', 'uint_128', 'half', 'quadruple', 'unsigned', 'float', 'double', 'bool', 'str', 'char', 'file', 'void', 'Void', 'auto']);
-const KEYWORDS = new Set(['auto', 'unsigned', 'async', 'await', 'with', 'func', 'const', 'ref', 'view', 'val', 'return', 'pass', 'if', 'elif', 'else', 'for', 'while', 'break', 'continue', 'and', 'or', 'xor', 'bnot', 'not', 'true', 'false', 'none', 'import', 'using', 'as', 'enum', 'match', 'case', 'try', 'finally', 'throw', 'model', 'interface', 'implements', 'public', 'private', 'readonly']);
+const KEYWORDS = new Set(['auto', 'unsigned', 'async', 'await', 'with', 'func', 'const', 'ref', 'view', 'val', 'return', 'pass', 'if', 'elif', 'else', 'for', 'while', 'break', 'continue', 'and', 'or', 'xor', 'bnot', 'not', 'true', 'false', 'none', 'import', 'using', 'as', 'enum', 'match', 'case', 'try', 'finally', 'throw', 'model', 'interface', 'implements', 'public', 'private', 'readonly', 'extern']);
 const identifierStart = c => /[A-Za-z_]/.test(c || '');
 const identifierPart = c => /[A-Za-z0-9_]/.test(c || '');
 
@@ -310,7 +310,7 @@ function analyze(text, uri = '', legacyTaskTypes = false) {
     const lines = text.split(/\r?\n/);
     const tokens = lines.map(lexLine);
     const scopes = [{ id: 0, parent: null, depth: 0, startLine: 0, endLine: lines.length - 1, kind: 'module' }];
-    const symbols = [], imports = [], usings = [], stack = [scopes[0]], tryHeaders=new Map();
+    const symbols = [], imports = [], usings = [], externs = [], stack = [scopes[0]], tryHeaders=new Map();
     const newScope = (line, depth, kind, parent, headerVisible = false) => {
         const scope = { id: scopes.length, parent: parent.id, depth, startLine: headerVisible ? line : line + 1, endLine: lines.length - 1, headerLine: line, kind };
         scopes.push(scope); return scope;
@@ -347,11 +347,15 @@ function analyze(text, uri = '', legacyTaskTypes = false) {
         const scope = stack.at(-1);
         if (['import', 'using'].includes(ts[0].value)) {
             for (const part of split(ts.slice(1))) {
-                const as = part.findIndex(t => t.value === 'as');
-                const pathTokens = as < 0 ? part : part.slice(0, as);
-                const path = pathTokens.map(t => t.value).join('');
-                if (!/^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*$/.test(path)) continue;
-                const item = { path, alias: as >= 0 ? part[as + 1]?.value : null, scopeId: scope.id, line, start: pathTokens[0].start, end: pathTokens.at(-1).end, visibleAfter: lines[line].length };
+                const importing = ts[0].value === 'import';
+                const modifier = part.findIndex((t, i) => i > 0 && part[i - 1].value !== '.' && t.value === (importing ? 'of' : 'as'));
+                const pathTokens = modifier < 0 ? part : part.slice(0, modifier);
+                const writtenPath = pathTokens.map(t => t.value).join('');
+                if (!/^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*$/.test(writtenPath)) continue;
+                const dll = importing && writtenPath.endsWith('.dll') ? writtenPath : null;
+                const path = dll ? dll.slice(0, -4) : writtenPath;
+                const value = modifier >= 0 ? part[modifier + 1]?.value : null;
+                const item = { path, dll, member: importing ? value : null, alias: importing ? null : value, scopeId: scope.id, line, start: pathTokens[0].start, end: pathTokens.at(-1).end, visibleAfter: lines[line].length };
                 (ts[0].value === 'import' ? imports : usings).push(item);
             }
             continue;
@@ -379,7 +383,8 @@ function analyze(text, uri = '', legacyTaskTypes = false) {
             if(member)scope.owner.members.push(member);
             continue;
         }
-        let index = 0;
+        const external = scope.id === 0 && ts[0].value === 'extern';
+        let index = external ? 1 : 0;
         const visibility = ['public', 'private'].includes(ts[index]?.value) ? ts[index++].value : 'public';
         const constMethod = ['model', 'interface'].includes(scope.kind) && ts[index]?.value === 'const';
         const readonly = constMethod || ts[index]?.value === 'readonly'; if (readonly) index++;
@@ -397,6 +402,10 @@ function analyze(text, uri = '', legacyTaskTypes = false) {
         if (declaredType) {
             const type = declaredType.name;
             index = declaredType.end - 1;
+            const qualifiedStart = index + 1;
+            if (external) {
+                while (ts[index + 2]?.value === '.' && ts[index + 3]?.kind === 'id') index += 2;
+            }
             const name = ts[index + 1];
             if ((indent === 0 || ['model', 'interface'].includes(scope.kind)) && ts[index + 2]?.value === '(') {
                 const end = closing(ts, index + 2);
@@ -418,6 +427,10 @@ function analyze(text, uri = '', legacyTaskTypes = false) {
                 }
                 const fn = declare(name, { ...member, readonly, constMethod, initializer: scope.kind === 'model' && name.value === 'init', kind: 'function', async: declaredType.task, type: type.replace(/^async /, ''), ...arrayShape(declaredType, end < 0 ? [] : ts.slice(end + 1)), params, scopeId: scope.id, bodyScopeId: body.id, visibleAfter: 0 });
                 body.owner = fn;
+                if (external && fn) {
+                    fn.path = ts.slice(qualifiedStart, index + 2).map(t => t.value).join('');
+                    externs.push(symbols.pop());
+                }
                 if (['model', 'interface'].includes(scope.kind)) {
                     scope.owner?.members.push(fn);
                     if (fn?.initializer && scope.owner) scope.owner.initializer = fn;
@@ -495,7 +508,7 @@ function analyze(text, uri = '', legacyTaskTypes = false) {
             stack.push(newScope(line, indent + 1, ts[0].value, scope));
         }
     }
-    const result={ uri, text, lines, tokens, scopes, symbols, imports, usings, lineDepths };
+    const result={ uri, text, lines, tokens, scopes, symbols, imports, usings, externs, lineDepths };
     indexLambdas(result);return result;
 }
 

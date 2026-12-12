@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.31.8"
+#define QYC_VERSION "0.31.9"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -87,6 +87,7 @@ typedef enum {
     IMP_GET_FILE_ATTRIBUTES_W, IMP_SET_LAST_ERROR,
     IMP_CREATE_THREAD, IMP_CREATE_EVENT_W, IMP_SET_EVENT, IMP_WAIT_FOR_SINGLE_OBJECT,
     IMP_VIRTUAL_ALLOC, IMP_VIRTUAL_FREE, IMP_GET_FULL_PATH_NAME_W,
+    IMP_LOAD_LIBRARY_EX_W, IMP_GET_PROC_ADDRESS,
     /* Import groups: kernel32 above, then bcrypt, then ntdll. */
     IMP_BCRYPT_GEN_RANDOM, IMP_RTL_NTSTATUS_TO_DOS_ERROR,
     IMP_COUNT
@@ -265,7 +266,8 @@ enum { ERROR_DOMAIN_IO, ERROR_DOMAIN_TASK, ERROR_DOMAIN_RUNTIME };
 enum { ERROR_RUNTIME_INDEX = 1, ERROR_RUNTIME_FAILURE, ERROR_RUNTIME_DIVISION_BY_ZERO,
        ERROR_RUNTIME_CONVERSION, ERROR_RUNTIME_INVALID_INPUT, ERROR_RUNTIME_END_OF_INPUT,
        ERROR_RUNTIME_EMPTY_COLLECTION, ERROR_RUNTIME_NON_FINITE_VALUE, ERROR_RUNTIME_ARITHMETIC_OVERFLOW, ERROR_RUNTIME_KEY_NOT_FOUND,
-       ERROR_RUNTIME_EMPTY_OPTION, ERROR_RUNTIME_INVALID_RESULT_ACCESS };
+       ERROR_RUNTIME_EMPTY_OPTION, ERROR_RUNTIME_INVALID_RESULT_ACCESS,
+       ERROR_RUNTIME_DLL_LOAD, ERROR_RUNTIME_DLL_SYMBOL };
 enum { ERROR_IO_NOT_FOUND = 1, ERROR_IO_OUT_OF_RANGE = 13, ERROR_IO_INVALID_DATA = 17 };
 enum { ERROR_CODE_SHIFT=16, ERROR_CODE_MASK=65535, ERROR_DOMAIN_SLOT=56,
        ERROR_TASK_CANCELLED=(ERROR_DOMAIN_TASK<<ERROR_CODE_SHIFT)|1 };
@@ -515,6 +517,9 @@ struct Function {
     int is_readonly;
     int is_initializer;
     int is_internal;
+    const char *extern_namespace;
+    Module *dll;
+    int dll_symbol_slot;
     Var *creation_context;
     const char *name;
     int name_len;
@@ -627,17 +632,21 @@ struct Ast {
     Var *global_vars;   /* ファイル先頭の const */
     Using *usings;      /* 関数の外の using */
     ModuleImport *imports;
+    Function *externs;
     Using *all_usings;
     PrintLiteral *print_literals;
     Module *modules;
     Module *entry;
     int check_only; /* semantic checks without requiring an executable entry */
+    int dll_slots;
 };
 
 struct ModuleImport {
     ModuleImport *next;
     char *name;
     Token *tok;
+    Token *member;
+    char *dll_name;
     Module *module;
 };
 
@@ -649,6 +658,8 @@ struct Module {
     int state;          /* 1:読み込み中、2:完了 */
     int id;
     int builtin;
+    const char *dll_name;
+    int dll_handle_slot;
 };
 
 /* builtin.c：組み込み関数の一覧 */
@@ -671,7 +682,7 @@ void warning_tok(Token *tok, const char *fmt, ...);
 QYC_NORETURN void fatal(const char *fmt, ...);
 
 /* modules.c：読み込み・モジュール単位の名前解決 */
-Ast *load_program(const char *path, const char **roots, int root_count);
+Ast *load_program(const char *path, const char **roots, int root_count, Target target);
 void validate_module_names(Ast *program);
 void resolve_module_name(Node *node);
 Type resolve_module_type(Token *tok, const char *name, Using *scope);

@@ -1,4 +1,4 @@
-# QYNO 0.31.8
+# QYNO 0.31.9
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -49,6 +49,8 @@ make clean
 modulesはモジュールの登録と名前解決、i18nは英日表示、utilsは共通処理である。共有ヘッダーはinclude、生成済みのコードとデータはgenerated、Visual Studio Code拡張機能はvscodeに置く。binとbuildはビルド時に作成する。
 
 ## 新機能
+
+0.31.9では、公開関数の選択インポートとWindows x64でのDLL呼び出しに対応した。
 
 0.31.8では、配列の負の添字と、文字列の検索位置を返すOptionを追加した。
 
@@ -631,6 +633,21 @@ importでモジュールを読み込み、usingで名前の省略や別名を指
 import geometry.circle
 using geometry.circle as circle
 ```
+
+`import geometry.circle of area` と書くと、呼び出し元では公開関数 `geometry.circle.area` を参照できる。`using geometry.circle.area` を加えると `area` と呼べる。モジュール全体をusingする場合は、全体をimportする。
+
+Windows x64では、DLLも同じ構文でインポートできる。`GetDoubleClickTime` と `GetSystemMetrics` の型情報はコンパイラに同梱している。
+
+```text
+import user32.dll of GetDoubleClickTime
+using user32.GetDoubleClickTime
+
+int main();
+	io.print(GetDoubleClickTime())
+	return 0
+```
+
+自作DLLでは `import sample.dll of Add` と書き、`extern int sample.Add(int a, int b)` で型を宣言する。DLLの引数と戻り値には固定幅整数、float、doubleを使用できる。戻り値にはvoidも使用できる。DLLは最初の呼び出し時に、Windowsのシステムディレクトリ、実行ファイルのディレクトリの順で探す。読み込み失敗と公開関数の未検出は `try`・`case` で捕捉できる。
 
 and、or、xorは、boolでは論理演算、整数ではビット演算として動作する。シフトには<<と>>を使用する。整数は2進数、8進数、10進数、16進数で記述でき、接頭辞は0b、0o、0d、0xである。接頭辞を省略した場合は10進数となる。
 

@@ -1041,6 +1041,18 @@ char qyno_message_1036[63] = "Cannot read the error of a successful Result";
 char qyno_message_1037[26] = "Result value";
 char qyno_message_1038[23] = "Result error";
 char qyno_message_1039[87] = "Every Result in a fixed-size array must be initialized explicitly";
+char qyno_message_1040[55] = "A public function name is required after of";
+char qyno_message_1041[61] = "Use extern with a qualified DLL function name";
+char qyno_message_1042[72] = "DLL imports require the Windows x64 target";
+char qyno_message_1043[76] = "Import the DLL function %s.%s before declaring it with extern";
+char qyno_message_1044[134] = "DLL signatures require fixed-width integers, float or double by value, and may return void";
+char qyno_message_1045[57] = "Conflicting DLL signatures for %s.%s";
+char qyno_message_1046[46] = "%s does not export a public function named %s";
+char qyno_message_1047[65] = "Conflicting imports for module name %s";
+char qyno_message_1048[85] = "%s.%s needs a DLL signature. Add an extern declaration";
+char qyno_message_1049[41] = "Could not load DLL %s";
+char qyno_message_1050[45] = "DLL %s has no export named %s";
+char qyno_message_1051[90] = "Selective import is available for source modules and DLLs";
 static const Message messages[] = {
     {qyno_message_0000, "\tInput | ", "\t入力 | "},
     {qyno_message_0001, "(Default is input name.exe for Windows, no extension for Linux) \n", "                       （既定は Windows 向けなら 入力名.exe、Linux 向けなら拡張子なし）\n"},
@@ -2082,6 +2094,18 @@ static const Message messages[] = {
     {qyno_message_1037, "Result value", "Result の成功時の値"},
     {qyno_message_1038, "Result error", "Result の失敗理由"},
     {qyno_message_1039, "Every Result in a fixed-size array must be initialized explicitly", "サイズを指定した配列の Result 要素にはすべて初期値が必要です"},
+    {qyno_message_1040, "A public function name is required after of", "of の後に公開関数名を指定してください"},
+    {qyno_message_1041, "Use extern with a qualified DLL function name", "extern に DLL の修飾関数名を指定してください"},
+    {qyno_message_1042, "DLL imports require the Windows x64 target", "DLL のインポートには Windows x64 ターゲットが必要です"},
+    {qyno_message_1043, "Import the DLL function %s.%s before declaring it with extern", "extern で宣言する前に DLL 関数 %s.%s を import してください"},
+    {qyno_message_1044, "DLL signatures require fixed-width integers, float or double by value, and may return void", "DLL 関数では固定幅整数、float、double の値渡しを使用してください。戻り値には void も使用できます"},
+    {qyno_message_1045, "Conflicting DLL signatures for %s.%s", "DLL 関数 %s.%s の型宣言が一致していません"},
+    {qyno_message_1046, "%s does not export a public function named %s", "%s に公開関数 %s がありません"},
+    {qyno_message_1047, "Conflicting imports for module name %s", "モジュール名 %s のインポートが競合しています"},
+    {qyno_message_1048, "%s.%s needs a DLL signature. Add an extern declaration", "DLL 関数 %s.%s の型情報がありません。extern で宣言してください"},
+    {qyno_message_1049, "Could not load DLL %s", "DLL %s を読み込めませんでした"},
+    {qyno_message_1050, "DLL %s has no export named %s", "DLL %s に公開関数 %s がありません"},
+    {qyno_message_1051, "Selective import is available for source modules and DLLs", "of による選択インポートはソースモジュールと DLL に使用できます"},
 };
 void messages_select(int japanese)
 {

@@ -2575,8 +2575,9 @@ static void check_names(Ast *ast)
     validate_module_names(ast);
 
     for (fn = ast->funcs; fn != NULL; fn = fn->next) {
+        if (fn->dll) continue;
         for (other = ast->funcs; other != fn; other = other->next) {
-            if (fn->model == other->model && fn->tok->source->module == other->tok->source->module &&
+            if (!other->dll && fn->model == other->model && fn->tok->source->module == other->tok->source->module &&
                 same_name(fn->name, fn->name_len, other->name, other->name_len)) {
                 error_tok(fn->tok, QMSG_0781,
                          fn->name_len, fn->name, other->tok->line);
@@ -2647,7 +2648,7 @@ void typecheck(Ast *ast, Target out_target)
           for (other = ast->models; other != m; other = other->next)
               if (m->tok->source->module == other->tok->source->module && !strcmp(m->name, other->name)) error_tok(m->tok, QMSG_0444, m->name);
           if (find_global(m->tok->source->module, m->name, (int)strlen(m->name))) error_tok(m->tok, QMSG_0459);
-          for (f = ast->funcs; f; f = f->next) if (!f->model && f->tok->source->module == m->tok->source->module && same_name(f->name, f->name_len, m->name, (int)strlen(m->name))) error_tok(m->tok, QMSG_0461);
+          for (f = ast->funcs; f; f = f->next) if (!f->dll && !f->model && f->tok->source->module == m->tok->source->module && same_name(f->name, f->name_len, m->name, (int)strlen(m->name))) error_tok(m->tok, QMSG_0461);
           check_model_definition(m);
       }
       finish_builders(ast);

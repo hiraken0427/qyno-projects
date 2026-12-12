@@ -2119,7 +2119,7 @@ static void input_labels(void)
 /* エントリ処理で、実行時の状態の領域を確保して r14 に置く */
 static void gen_input_state_init(void)
 {
-    x64_mov_imm(RDI, STATE_SIZE);
+    x64_mov_imm(RDI, STATE_SIZE + (int64_t)8 * emitting_ast->dll_slots);
     x64_call(alloc_label);
     x64_mov(R14, RAX);
     x64_store(R14,ASYNC_STATE_TOP,R15);
@@ -5495,6 +5495,7 @@ static void gen_invoke(Node *node)
     int saved_return, i;
     if(node->kind==ND_INVOKE){
         int valid=rt_label("function.set");
+        if (emitting_ast->dll_slots) gen_os_context(node->tok, "dll", NULL);
         x64_load(R10,RSP,node->nargs*8+(int)node->val);x64_test(R10,R10);x64_jcc(CC_NZ,valid);
         gen_fail(node->tok,QMSG_0900,EX_SOFTWARE);x64_bind(valid);
         {int plain=rt_label("function.static"),decoded=rt_label("function.decoded");
@@ -5505,6 +5506,7 @@ static void gen_invoke(Node *node)
         x64_lea(R10,R10,4);x64_add(R10,RAX);x64_call_register(R10);return;
     }
     if(node->func->is_async){gen_async_call(node->func,node->nargs);return;}
+    if (node->func->dll) gen_os_context(node->tok, "dll", node->func->name);
     if (!plan || plan->owner != emitting_function || io_scope) { x64_call(node->func->label); return; }
     for (i = 0; i < plan->param_count; i++) {
         x64_load(RAX, RSP, (plan->param_count - 1 - i) * 8);
@@ -6499,6 +6501,8 @@ static void gen_stmt(Node *node)
 #include "../features/tasks/async_codegen.inc"
 #include "register-allocation/regalloc_codegen.inc"
 
+#include "../features/foreign-functions/dll_codegen.inc"
+
 static void gen_function(Function *fn)
 {
     char label_name[128];
@@ -6527,7 +6531,8 @@ static void gen_function(Function *fn)
         } else x64_sub_imm(RSP, fn->stack_size);
     }
 
-    gen_stmts(fn->body);
+    if (fn->dll) gen_dll_function(fn);
+    else gen_stmts(fn->body);
 
     if(fn->is_async)gen_async_checkpoint(fn->tok);
     /* return がなかったとき（main と void の関数）は 0 を返す */

@@ -2,7 +2,7 @@
  * 文法（現時点）
  *
  * program  = (import | const_decl | using | function)* EOF
- * import   = "import" path ("," path)* NEWLINE
+ * import   = "import" path ("of" ident)? ("," path ("of" ident)?)* NEWLINE
  * using    = "using" path ("as" ident)? ("," path ("as" ident)?)* NEWLINE
  * path     = ident ("." ident)*
  * function = (rtype | "auto")? ident "(" params? ")" dimensions (";" block | "=" expr NEWLINE)
@@ -82,7 +82,7 @@ static Node *stmt(void);
 static const char *keywords[] = {
     "unsigned", "const", "auto", "true", "false", "return", "pass", "if", "elif", "else", "for", "while",
     "break", "continue", "and", "or", "xor", "bnot", "not", "enum", "match", "case", "try", "finally", "throw", "import", "using",
-    "func", "async", "await", "with", "ref", "view", "val", "none", "as", "interface", "implements", "model", "public", "private", "readonly",
+    "func", "async", "await", "with", "ref", "view", "val", "none", "as", "interface", "implements", "model", "public", "private", "readonly", "extern",
     NULL
 };
 
@@ -1603,6 +1603,18 @@ static void import_list(Token *start)
         if (item == NULL) fatal(QMSG_0213);
         item->tok = start;
         item->name = name_path();
+        size_t length = strlen(item->name);
+        if (length > 4 && strcmp(item->name + length - 4, ".dll") == 0) {
+            item->dll_name = item->name;
+            item->name = calloc(length - 3, 1);
+            if (!item->name) fatal(QMSG_0437);
+            memcpy(item->name, item->dll_name, length - 4);
+        }
+        if (consume("of")) {
+            if (tok->kind != TK_IDENT || is_keyword(tok)) error_tok(tok, QMSG_1040);
+            item->member = tok;
+            tok = tok->next;
+        }
         *tail = item;
         tail = &item->next;
         if (!consume(",")) break;
@@ -2132,7 +2144,7 @@ static Type return_type(Token *t)
  * 「= 式」の形（数式形式）は、本体が return 式 だけのブロックと同じ意味になる。
  * 引数は呼び出し側が左から順に積むので、i 番目（0 始まり）は [rbp + 16 + 8 * (n - 1 - i)] にある。
  */
-static Function *function_def(int is_readonly)
+static Function *function_def(int is_readonly, int external)
 {
     Function *fn;
     Var head;
@@ -2165,6 +2177,16 @@ static Function *function_def(int is_readonly)
     if (!fn->infer_return) return_shape = read_dimensions();
     if (tok->kind != TK_IDENT || is_keyword(tok)) {
         error_tok(tok, QMSG_0790);
+    }
+    if (external) {
+        Token *last = tok;
+        while (equal(last->next, ".") && last->next->next->kind == TK_IDENT)
+            last = last->next->next;
+        if (last == tok) error_tok(tok, QMSG_1041);
+        char *path = name_path();
+        *strrchr(path, '.') = '\0';
+        fn->extern_namespace = path;
+        tok = last;
     }
     name = tok;
     fn->model = parsing_model;
@@ -2266,6 +2288,11 @@ static Function *function_def(int is_readonly)
         i++;
     }
 
+    if (external) {
+        expect_kind(TK_NEWLINE, QMSG_0668);
+        cur_fn = NULL; visible = NULL;
+        return fn;
+    }
     if (parsing_interface) {
         expect(";");
         expect_kind(TK_NEWLINE, QMSG_0250);
@@ -2390,7 +2417,7 @@ static Model *model_def(Function **tail)
         }
         if (inferred || equal(tok->next, "(")) {
             tok = name;
-            (*tail)->next = function_def(is_readonly); *tail = (*tail)->next;
+            (*tail)->next = function_def(is_readonly, 0); *tail = (*tail)->next;
             (*tail)->is_private = is_private;
             if ((*tail)->is_initializer) {
                 if (is_private) error_tok((*tail)->tok, QMSG_0228);
@@ -2445,7 +2472,7 @@ static Interface *interface_def(void)
         int ro;
         if (equal(tok, "private")) error_tok(tok, QMSG_0249);
         consume("public"); ro = method_qualifier();
-        *end = function_def(ro); end = &(*end)->next;
+        *end = function_def(ro, 0); end = &(*end)->next;
     }
     expect_kind(TK_DEDENT, QMSG_0268);
     if (!in->methods) error_tok(in->tok, QMSG_0720);
@@ -2459,6 +2486,7 @@ Ast *parse(Token *t)
     Node *cur;
     Function fhead;
     Function *fcur;
+    Function **external_tail;
     Using uhead;
     Using *ucur;
     Token *start;
@@ -2469,6 +2497,7 @@ Ast *parse(Token *t)
     }
     tok = t;
     statement_start = NULL;
+    external_tail = &ast->externs;
     cur_fn = NULL;
     visible = NULL;
     loop_depth = 0;
@@ -2533,7 +2562,13 @@ Ast *parse(Token *t)
             }
             continue;
         }
-        fcur = fcur->next = function_def(0);
+        if (consume("extern")) {
+            if (visibility) error_tok(visibility,QMSG_0211);
+            *external_tail = function_def(0, 1);
+            external_tail = &(*external_tail)->next;
+            continue;
+        }
+        fcur = fcur->next = function_def(0, 0);
         fcur->is_private=is_private;
     }
     ast->globals = head.next;

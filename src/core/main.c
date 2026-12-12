@@ -269,7 +269,7 @@ int main(int argc, char **argv)
 
     /* 1–3. 全モジュールを読み込み、各ソース位置を保持して解析する。 */
     diagnostic_phase(1);
-    ast = load_program(input_path, roots, root_count);
+    ast = load_program(input_path, roots, root_count, target);
     free(roots);
 
     /* 4. 型検査 */

@@ -405,7 +405,7 @@ void optimize_program(Ast *ast)
         }
         escape(&g,fn->body);optimize_region(&g,fn->body);
         {int read[OPT_MAX_VARS]={0};remaining_reads(&g,fn->body,read);dead_stores(&g,fn->body,read);}
-        fn->opt_ready=1;fn->opt_effects=0;
+        fn->opt_ready=1;fn->opt_effects=fn->dll ? OPT_ALL : 0;
     }
     do{
         changed=0;

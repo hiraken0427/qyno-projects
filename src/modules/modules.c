@@ -134,6 +134,8 @@ static void standard_source(const char *name,const char *declarations)
     select_source(mod->source);mod->ast=parse(tokenize(mod->source->input));
 }
 
+#include "dll_imports.inc"
+
 static Module *load_module(const char *name, const char *filename, char *canonical, Token *site)
 {
     Module *module;
@@ -148,7 +150,7 @@ static Module *load_module(const char *name, const char *filename, char *canonic
         }
     }
     for (module = modules; module != NULL; module = module->next) {
-        if (strcmp(module->name, name) == 0) {
+        if (!module->dll_name && strcmp(module->name, name) == 0) {
             if (module->state == 1) {
                 import_trace();
                 error_tok(site, QMSG_0634, name);
@@ -197,14 +199,20 @@ static Module *load_module(const char *name, const char *filename, char *canonic
     load_stack[load_depth] = module;
     load_sites[load_depth++] = site;
     for (item = module->ast->imports; item != NULL; item = item->next) {
-        item->module = load_module(item->name, NULL, NULL, item->tok);
+        ModuleImport *prior;
+        for (prior = module->ast->imports; prior != item; prior = prior->next)
+            if (!strcmp(prior->name, item->name) && !!prior->dll_name != !!item->dll_name)
+                error_tok(item->tok, QMSG_1047, item->name);
+        item->module = item->dll_name ? load_dll_import(module, item) :
+                       load_module(item->name, NULL, NULL, item->tok);
     }
+    bind_dll_externs(module);
     load_depth--;
     module->state = 2;
     return module;
 }
 
-Ast *load_program(const char *path, const char **roots, int root_count)
+Ast *load_program(const char *path, const char **roots, int root_count, Target target)
 {
     Ast *program = allocate(sizeof(*program));
     char *canonical = canonical_path(path);
@@ -287,7 +295,7 @@ Ast *load_program(const char *path, const char **roots, int root_count)
         "\tio_out_of_range\n\tio_system_error\n\tio_not_directory\n\tio_directory_not_empty\n\tio_invalid_data\n"
         "\ttask_cancelled=65537\n\ttask_timed_out\n\ttask_group_failed\n\ttask_invalid_state\n"
         "\tindex_out_of_range=131073\n\truntime_failure\n\tdivision_by_zero\n\tconversion_failed\n"
-        "\tinvalid_input\n\tend_of_input\n\tempty_collection\n\tnon_finite_value\n\tarithmetic_overflow\n\tkey_not_found\n\tempty_option\n\tinvalid_result_access\n"
+        "\tinvalid_input\n\tend_of_input\n\tempty_collection\n\tnon_finite_value\n\tarithmetic_overflow\n\tkey_not_found\n\tempty_option\n\tinvalid_result_access\n\tdll_load_failed\n\tdll_symbol_not_found\n"
         "model Error;\n\tErrorCode code\n\tstr message\n\tstr source\n\tint line\n\tint column\n\tstr domain\n\tError errors[]\n" QYNO_COLLECTIONS_SOURCE);
     standard_source("task",
         "enum State;\n\tpending\n\trunning\n\twaiting\n\tcancelling\n\tcompleted\n\tfailed\n\tcancelled\n"
@@ -307,7 +315,10 @@ Ast *load_program(const char *path, const char **roots, int root_count)
         "model PathInfo;\n\tPathKind kind\n\tbool has_size\n\tint_64 size_bytes\n\tquadruple modified_at\n");
     standard_source("time",standard_time_source);
     standard_source("lib.random","model Random;\n\tprivate uint_64 a\n\tprivate uint_64 b\n\tprivate uint_64 c\n\tprivate uint_64 d\n\tvoid init(uint_64 seed=0);\n\t\tlib.random._seed(ref this,seed)\n");
+    dll_slots = 0;
+    module_target = target;
     program->entry = load_module("", path, canonical, NULL);
+    program->dll_slots = dll_slots;
     program->modules = modules;
     for (module = modules; module != NULL; module = module->next) {
         if (module->ast && module->ast->print_literals) {
@@ -346,6 +357,15 @@ static Symbol exported_symbol(Module *module, const char *name)
     Symbol symbol = {0};
     Function *function;
     Var *constant;
+    if (module->dll_name) {
+        for (function = module->ast->funcs; function; function = function->next)
+            if (function->dll == module && name_matches(function->name, function->name_len, name)) {
+                symbol.kind = SYM_FUNCTION;
+                symbol.function = function;
+                break;
+            }
+        return symbol;
+    }
     if (module->builtin) {
         char *qualified = malloc(strlen(module->name) + strlen(name) + 2);
         const char *dot = strchr(name, '.');
@@ -403,7 +423,7 @@ static Symbol exported_symbol(Module *module, const char *name)
           }
     }
     for (function = module->ast->funcs; function != NULL; function = function->next) {
-        if (!function->model && function->tok->source->module == module && name_matches(function->name, function->name_len, name)) {
+        if (!function->dll && !function->model && function->tok->source->module == module && name_matches(function->name, function->name_len, name)) {
             symbol.kind = SYM_FUNCTION;
             symbol.function = function;
             return symbol;
@@ -441,8 +461,9 @@ static Symbol direct_symbol(Module *owner, const char *name)
     }
     for (item = owner->ast->imports; item != NULL; item = item->next) {
         length = strlen(item->name);
-        if (strcmp(name, item->name) == 0) return namespace_symbol(item->module);
-        if (strncmp(name, item->name, length) == 0 && name[length] == '.') {
+        if (!item->member && strcmp(name, item->name) == 0) return namespace_symbol(item->module);
+        if (strncmp(name, item->name, length) == 0 && name[length] == '.' &&
+            import_has_name(item, name + length + 1)) {
             symbol = exported_symbol(item->module, name + length + 1);
             if (symbol.kind != SYM_NONE) return symbol;
         }
@@ -723,7 +744,12 @@ static void validate_using(Using *u)
             symbol.kind = SYM_MODEL; symbol.model = m; introduced_name(u, m->name, symbol);
         }
         for (fn = target->ast->funcs; fn != NULL; fn = fn->next) {
-            if (fn->model || fn->tok->source->module != target || (fn->is_private && target!=u->tok->source->module)) continue;
+            if (target->dll_name) {
+                if (fn->dll != target) continue;
+            } else if (fn->dll || fn->model || fn->tok->source->module != target ||
+                       (fn->is_private && target != u->tok->source->module)) {
+                continue;
+            }
             symbol.kind = SYM_FUNCTION;
             symbol.function = fn;
             {
@@ -777,6 +803,16 @@ void validate_module_names(Ast *program)
     for (module = program->modules; module != NULL; module = module->next) {
         Using *u;
         if (module->builtin) continue;
+        for (ModuleImport *item = module->ast->imports; item; item = item->next) {
+            if (item->member) {
+                if (item->module->builtin) error_tok(item->member, QMSG_1051);
+                char *name = copy_name(item->member->loc, (size_t)item->member->len);
+                Symbol selected = exported_symbol(item->module, name);
+                if (selected.kind != SYM_FUNCTION || selected.function->is_private)
+                    error_tok(item->member, item->dll_name ? QMSG_1048 : QMSG_1046, item->name, name);
+                free(name);
+            }
+        }
         for (u = module->ast->all_usings; u != NULL; u = u->all_next) resolve_using(u);
         for (u = module->ast->all_usings; u != NULL; u = u->all_next) validate_using(u);
     }
@@ -790,6 +826,7 @@ void validate_module_names(Ast *program)
     { EnumDef *e;for(e=program->enums;e;e=e->next)validate_declaration(e->tok,NULL); }
     { Model *m; for (m = program->models; m; m = m->next) validate_declaration(m->tok, NULL); }
     for (fn = program->funcs; fn != NULL; fn = fn->next) {
+        if (fn->dll) continue;
         if (!fn->model) validate_declaration(fn->tok, NULL);
         if (!fn->model && fn->tok->source->module != program->entry && token_matches(fn->tok, "main")) error_tok(fn->tok, QMSG_0521);
         for (v = fn->params; v != NULL; v = v->next) validate_declaration(v->tok, v->usings);

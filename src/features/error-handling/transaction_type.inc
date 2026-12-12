@@ -53,7 +53,7 @@ static Token *transaction_untracked(Node *list, const TransactionCall *calls, in
             break;
         case ND_CALL: {
             Function *fn = n->func;
-            if (!fn || fn->is_async) return n->tok;
+            if (!fn || fn->is_async || fn->dll) return n->tok;
             for (const TransactionCall *f = calls; f; f = f->parent)
                 if (fn == f->function) return n->tok;
             TransactionCall call = {calls, fn};

@@ -1,0 +1,135 @@
+/* DLL declarations belong to the importing source. Identical bindings share
+ * their process-wide handle and symbol slots across source files. */
+static int dll_slots;
+static Target module_target;
+
+static int same_dll(const char *left, const char *right)
+{
+    for (; *left && *right; left++, right++) {
+        unsigned char a = (unsigned char)*left, b = (unsigned char)*right;
+        if (a >= 'A' && a <= 'Z') a += 'a' - 'A';
+        if (b >= 'A' && b <= 'Z') b += 'a' - 'A';
+        if (a != b) return 0;
+    }
+    return *left == *right;
+}
+
+static int import_has_name(const ModuleImport *item, const char *name)
+{
+    return !item->member || token_matches(item->member, name);
+}
+
+static int ffi_type(Type ty)
+{
+    return ty == TY_FLOAT || ty == TY_DOUBLE ||
+           (type_is_integer(ty) && !type_is_wide(ty));
+}
+
+static int same_dll_signature(const Function *first, const Function *second)
+{
+    const Var *a = first->params, *b = second->params;
+    if (first->ret != second->ret || first->param_count != second->param_count) return 0;
+    for (; a; a = a->next, b = b->next) if (a->ty != b->ty) return 0;
+    return 1;
+}
+
+static void add_dll_function(Module *dll, Function *fn)
+{
+    Module *other;
+    Function *known;
+    int slot = -1;
+    for (other = modules; other; other = other->next) {
+        if (!other->dll_name || !same_dll(dll->dll_name, other->dll_name)) continue;
+        for (known = other->ast->funcs; known; known = known->next) {
+            if (!name_matches(known->name, known->name_len, fn->name)) continue;
+            if (!same_dll_signature(known, fn))
+                error_tok(fn->tok, QMSG_1045, dll->name, fn->name);
+            if (other == dll) return; /* A matching explicit declaration may accompany a bundled one. */
+            slot = known->dll_symbol_slot;
+        }
+    }
+    fn->dll = dll;
+    fn->check_state = 2;
+    fn->io_effect = 1;
+    fn->dll_symbol_slot = slot >= 0 ? slot : dll_slots++;
+    fn->next = dll->ast->funcs;
+    dll->ast->funcs = fn;
+}
+
+static void add_win32_signatures(Module *dll, Token *site)
+{
+    static const struct {
+        const char *name;
+        Type result, parameter;
+    } user32[] = {
+        {"GetDoubleClickTime", TY_U32, TY_NONE},
+        {"GetSystemMetrics", TY_INT, TY_INT},
+    };
+    size_t i;
+    if (!same_dll(dll->dll_name, "user32.dll")) return;
+    for (i = 0; i < sizeof(user32) / sizeof(*user32); i++) {
+        Function *fn = allocate(sizeof(*fn));
+        fn->name = user32[i].name;
+        fn->name_len = (int)strlen(fn->name);
+        fn->tok = site;
+        fn->ret = user32[i].result;
+        if (user32[i].parameter != TY_NONE) {
+            Var *param = allocate(sizeof(*param));
+            param->name = "index"; param->name_len = 5;
+            param->tok = site; param->ty = user32[i].parameter;
+            param->offset = -16; param->is_param = 1;
+            fn->params = param; fn->param_count = 1;
+        }
+        add_dll_function(dll, fn);
+    }
+}
+
+static Module *load_dll_import(Module *owner, ModuleImport *item)
+{
+    ModuleImport *prior;
+    Module *mod, *other;
+    int handle_slot = -1;
+    if (module_target != TARGET_WINDOWS) error_tok(item->tok, QMSG_1042);
+    if (standard_module(item->name)) error_tok(item->tok, QMSG_1047, item->name);
+    for (prior = owner->ast->imports; prior != item; prior = prior->next)
+        if (prior->dll_name && !strcmp(prior->name, item->name)) return prior->module;
+
+    for (other = modules; other; other = other->next)
+        if (other->dll_name && same_dll(other->dll_name, item->dll_name)) {
+            handle_slot = other->dll_handle_slot;
+            break;
+        }
+
+    mod = allocate(sizeof(*mod));
+    mod->name = item->name;
+    mod->dll_name = item->dll_name;
+    mod->id = module_count++;
+    mod->dll_handle_slot = handle_slot >= 0 ? handle_slot : dll_slots++;
+    mod->ast = allocate(sizeof(*mod->ast));
+    mod->next = modules;
+    modules = mod;
+    add_win32_signatures(mod, item->tok);
+    return mod;
+}
+
+static void bind_dll_externs(Module *owner)
+{
+    Function *fn = owner->ast->externs;
+    while (fn) {
+        Function *next = fn->next;
+        ModuleImport *item;
+        Var *param;
+        fn->name = copy_name(fn->name, (size_t)fn->name_len);
+        for (item = owner->ast->imports; item; item = item->next)
+            if (item->dll_name && !strcmp(item->name, fn->extern_namespace) &&
+                import_has_name(item, fn->name)) break;
+        if (!item) error_tok(fn->tok, QMSG_1043, fn->extern_namespace, fn->name);
+        if (fn->ret != TY_VOID && !ffi_type(fn->ret)) error_tok(fn->tok, QMSG_1044);
+        for (param = fn->params; param; param = param->next)
+            if (param->is_ref || param->is_readonly || !ffi_type(param->ty))
+                error_tok(param->tok, QMSG_1044);
+        add_dll_function(item->module, fn);
+        fn = next;
+    }
+    owner->ast->externs = NULL;
+}
