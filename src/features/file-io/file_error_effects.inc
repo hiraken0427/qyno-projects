@@ -8,6 +8,11 @@ static uint64_t fc_gui_errors(Node *n)
         return text | FC_RUNTIME_CODE(ERROR_WINDOW_SIZE) | FC_RUNTIME_CODE(ERROR_WINDOW_ACTIVE) |
                FC_RUNTIME_CODE(ERROR_WINDOW_CREATE) | FC_RUNTIME_CODE(ERROR_RUNTIME_DLL_LOAD) |
                FC_RUNTIME_CODE(ERROR_RUNTIME_DLL_SYMBOL);
+    if (n->val == GUI_DRAW)
+        return FC_RUNTIME_CODE(ERROR_WINDOW_OPERATION) | FC_RUNTIME_CODE(ERROR_RUNTIME_DLL_LOAD) |
+               FC_RUNTIME_CODE(ERROR_RUNTIME_DLL_SYMBOL);
+    if (n->val >= GUI_LINE && n->val <= GUI_PRESENT)
+        return FC_RUNTIME_CODE(ERROR_WINDOW_OPERATION) | (n->val == GUI_TEXT ? text : 0);
     if (n->val == GUI_TITLE) return text | FC_RUNTIME_CODE(ERROR_WINDOW_OPERATION);
     if (n->val == GUI_NEXT || n->val == GUI_CLOSE) return FC_RUNTIME_CODE(ERROR_WINDOW_OPERATION);
     return 0;

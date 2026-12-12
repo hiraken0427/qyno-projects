@@ -102,9 +102,8 @@ static Node *builtin_option_default(Node *node, const BuiltinOptionSpec *spec, i
     return arg;
 }
 
-static int bind_builtin_options(Node *node, Builtin builtin)
+static int bind_option_spec(Node *node, const BuiltinOptionSpec *spec)
 {
-    const BuiltinOptionSpec *spec = builtin_options(builtin);
     Node *options[2] = {NULL, NULL};
     Node **tail = &node->lhs;
     Token *first_name = NULL;
@@ -145,6 +144,11 @@ static int bind_builtin_options(Node *node, Builtin builtin)
     }
     *tail = NULL;
     return 1;
+}
+
+static int bind_builtin_options(Node *node, Builtin builtin)
+{
+    return bind_option_spec(node, builtin_options(builtin));
 }
 
 static void restore_builtin_option_order(Node *node)

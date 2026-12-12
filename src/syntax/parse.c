@@ -64,7 +64,7 @@ static Token *statement_start;
 static Ast *ast;
 static Function *cur_fn;        /* 解析中の関数（ファイル先頭の const の解析中は NULL） */
 static Var *visible;        /* 今見えている変数（内側のブロックから外側へ vnext でつながる） */
-static int window_depth, event_loop_depth;
+static int window_depth, canvas_depth, event_loop_depth;
 static int loop_depth;      /* 今いるループ（for・while）の深さ */
 static int async_group_depth;
 static int block_depth;     /* 今いるブロックの深さ（関数の本体が 1） */
@@ -1771,6 +1771,7 @@ static Node *foreach_stmt(Token *start, int wrapped)
 
     block_depth++;
     if (node->lhs->kind == ND_VAR && node->lhs->var && node->lhs->var->ty == TY_WINDOW) {
+        if (canvas_depth) error_tok(start, QMSG_1072);
         if (index || ref || event_loop_depth) error_tok(start, QMSG_1061);
         /* Event delivery produces a fresh snapshot on each successful wait. */
         node->kind = ND_WHILE;
@@ -2037,26 +2038,41 @@ static Node *window_scope(Token *start)
     Node *scope = new_node(ND_TRY, start);
     Node *open = new_unary(ND_GUI, expr(), start);
     Node *close = new_node(ND_GUI, start);
-    if (window_depth) error_tok(start, QMSG_1063);
-    if (!consume("as") || is_keyword(tok)) error_tok(start, QMSG_1059);
+    Node *call = open->lhs;
+    int draw = call->kind == ND_MODEL_METHOD && !strcmp(call->name, "draw") &&
+               call->lhs->kind == ND_VAR && call->lhs->var && call->lhs->var->ty == TY_WINDOW;
+    if (draw && canvas_depth) error_tok(start, QMSG_1072);
+    if (!draw && window_depth) error_tok(start, QMSG_1063);
+    if (!consume("as") || is_keyword(tok)) error_tok(start, draw ? QMSG_1073 : QMSG_1059);
     Token *name = tok;
     expect_kind(TK_IDENT, QMSG_0395);
     expect(";");
     block_depth++;
-    Var *owner = declare_var(name, TY_WINDOW, 0);
+    Var *owner = declare_var(name, draw ? TY_CANVAS : TY_WINDOW, 0);
     owner->is_readonly = 1;
     block_depth--;
     open->var = close->var = owner;
-    open->val = GUI_OPEN;
-    close->val = GUI_CLOSE;
+    open->val = draw ? GUI_DRAW : GUI_OPEN;
+    close->val = draw ? GUI_DISCARD : GUI_CLOSE;
     scope->try_depth = block_depth;
     scope->var = hidden_var(named_type(start, "io.Error", local_usings), start);
     scope->ref_temp = hidden_var(TY_ADDR, start);
     scope->lhs = new_unary(ND_EXPR_STMT, open, start);
     scope->rhs = new_unary(ND_EXPR_STMT, close, start);
-    window_depth++;
+    if (draw) canvas_depth++;
+    else window_depth++;
     scope->then = block(QMSG_0350);
-    window_depth--;
+    if (draw) {
+        /* Only fallthrough publishes a frame. The finally arm is also
+         * reached on break, continue, return and exceptional exits. */
+        Node *present = new_node(ND_GUI, start);
+        present->val = GUI_PRESENT;
+        present->var = owner;
+        Node **tail = &scope->then;
+        while (*tail) tail = &(*tail)->next;
+        *tail = new_unary(ND_EXPR_STMT, present, start);
+        canvas_depth--;
+    } else window_depth--;
     visible = saved;
     return scope;
 }

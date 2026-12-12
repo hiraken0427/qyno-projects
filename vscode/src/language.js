@@ -1,5 +1,5 @@
 'use strict';
-const { WINDOW_MEMBERS, STANDARD, DLL_SIGNATURES, KEYWORD_COMPLETIONS, properties, TEXT_METHODS } = require('./catalog');
+const { CANVAS_MEMBERS, WINDOW_MEMBERS, STANDARD, DLL_SIGNATURES, KEYWORD_COMPLETIONS, properties, TEXT_METHODS } = require('./catalog');
 const { TYPES, codeContext, visibleSymbols, visibleUsings, functionLabel, typeLabel, scopeContains, lexLine, closing, split, callableOf, hashCollectionShape, taggedShape } = require('./analysis');
 const { initializationContext } = require('./initialization');
 
@@ -378,6 +378,7 @@ function receiverSymbol(env, text, includePrivate = false, requireStart = false)
         if (tagged && name !== 'addr') return tagged.find(item => item.name === name);
         const collection = hashCollectionMembers(symbol);
         if(collection && name !== 'addr' && name !== 'value') return collection.find(item => item.name === name);
+        if (symbol.type === 'gui.Canvas') return CANVAS_MEMBERS.find(item => item.name === name);
         if (symbol.type === 'gui.Window') return WINDOW_MEMBERS.find(item => item.name === name);
         if(symbol.type==='task.Group')return name==='cancel'?properties.cancel:undefined;
         if(symbol.type?.startsWith('async ') && !symbol.taskArray)return name==='cancel'?properties.cancel:name==='done'?{name,type:'bool',kind:'field',rank:0,readonly:true}:name==='state'?{name,type:'task.State',kind:'field',rank:0,readonly:true}:undefined;
@@ -497,6 +498,7 @@ function receiverSymbol(env, text, includePrivate = false, requireStart = false)
 function receiverMembers(project, env, text) {
     const symbol = receiverSymbol(env, text.slice(0, -1));
     if (!symbol || !['variable', 'constant', 'parameter', 'field'].includes(symbol.kind)) return [];
+    if (symbol.type === 'gui.Canvas') return CANVAS_MEMBERS;
     if (symbol.type === 'gui.Window') return WINDOW_MEMBERS;
     if(symbol.type==='task.Group')return [properties.cancel];
     if(symbol.type?.startsWith('async ') && !symbol.taskArray)return [properties.cancel,{name:'done',type:'bool',kind:'field',rank:0,readonly:true},{name:'state',type:'task.State',kind:'field',rank:0,readonly:true}];
@@ -682,7 +684,7 @@ function complete(project, line, character) {
         for (const keyword of KEYWORD_COMPLETIONS) {
             const type = TYPES.has(keyword);
             if (env.names.has(keyword) && !(type && typePosition)) continue;
-            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.32.2',
+            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.32.3',
                 insertText:type && typePosition && !/^(?:\s|\[)/.test(after) ? keyword+' ' : keyword,
                 ...(type && typePosition ? {sortText:'00'+keyword,preselect:keyword===word} : {})});
         }

@@ -44,6 +44,41 @@ static void gen_gui_runtime(void)
     rt_leave();
 }
 
+/* The native bridge borrows a fixed layout of eight-byte argument slots.
+ * Keep the text rooted on the stack until all other arguments are ready. */
+static void gen_drawing_args(Node *node, int op)
+{
+    static const char *names[] = {"draw", "line", "rect", "circle", "text", "present"};
+    if (op == GUI_DRAW) x64_store_imm(RBP, -node->var->offset, 0);
+    if (node->nargs) {
+        x64_sub_imm(RSP, node->nargs * 8);
+        depth += node->nargs;
+        int i = 0;
+        for (Node *arg = node->lhs; arg; arg = arg->next, i++) {
+            if (arg->kind == ND_FORMAT) gen_capture_parts(arg->lhs, 1);
+            else gen_expr(arg);
+            int slot = i;
+            if (node->reversed_options && i >= node->nargs - 2)
+                slot = i == node->nargs - 2 ? i + 1 : i - 1;
+            x64_store(RSP, slot * 8, RAX);
+        }
+    }
+    gen_os_context(node->tok, "gui", names[op - GUI_DRAW]);
+    if (op == GUI_TEXT) {
+        x64_load(RAX, RSP, 16);
+        x64_call(dll_utf16_label);
+        int ready = new_label("gui.text.encoded");
+        x64_load(R11, R14, IO_PENDING);
+        x64_test(R11, R11);
+        x64_jcc(CC_Z, ready);
+        x64_store_imm(R14, GUI_SLOT(drawing.invalid), 1);
+        gen_pending_check();
+        x64_bind(ready);
+        x64_store(RSP, 16, RAX);
+    }
+    x64_mov(RDX, RSP);
+}
+
 static void gen_gui(Node *node)
 {
     int op = (int)node->val;
@@ -54,6 +89,10 @@ static void gen_gui(Node *node)
         return;
     }
 
+    if (op == GUI_CANVAS_WIDTH || op == GUI_CANVAS_HEIGHT) {
+        x64_load(RAX, R14, op == GUI_CANVAS_WIDTH ? GUI_SLOT(drawing.width) : GUI_SLOT(drawing.height));
+        return;
+    }
     if (op == GUI_FOCUSED) {
         x64_load(RAX, R14, GUI_SLOT(input.focused));
         return;
@@ -73,7 +112,17 @@ static void gen_gui(Node *node)
     }
 
     done = new_label("gui.done");
-    if (op == GUI_CLOSE) {
+    if (op >= GUI_DRAW && op <= GUI_PRESENT) {
+        gen_drawing_args(node, op);
+    } else if (op == GUI_DISCARD) {
+        x64_load(RAX, RBP, -node->var->offset);
+        x64_test(RAX, RAX);
+        x64_jcc(CC_Z, done);
+        x64_store_imm(RBP, -node->var->offset, 0);
+        x64_store_imm(R14, GUI_SLOT(drawing.active), 0);
+        x64_bind(done);
+        return;
+    } else if (op == GUI_CLOSE) {
         /* Failed opens, including an attempt to reopen from a helper, must
          * never unwind somebody else's window. */
         x64_load(RAX, RBP, -node->var->offset);
@@ -121,13 +170,17 @@ static void gen_gui(Node *node)
 
     x64_mov_imm(RSI, op);
     x64_call(gui_bridge_label);
+    if (op >= GUI_DRAW && op <= GUI_TEXT && node->nargs) {
+        x64_add_imm(RSP, node->nargs * 8);
+        depth -= node->nargs;
+    }
     int success = new_label("gui.success");
     x64_test(RAX, RAX);
     x64_jcc(CC_Z, success);
     x64_call(gui_failure_label);
     gen_pending_check();
     x64_bind(success);
-    if (op == GUI_OPEN) x64_store_imm(RBP, -node->var->offset, 1);
+    if (op == GUI_OPEN || op == GUI_DRAW) x64_store_imm(RBP, -node->var->offset, 1);
     if (op == GUI_NEXT) {
         x64_load(RCX, R14, GUI_SLOT(event.kind));
         x64_xor(RAX, RAX);

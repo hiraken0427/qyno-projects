@@ -1,4 +1,4 @@
-# QYNO 0.32.2
+# QYNO 0.32.3
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -49,6 +49,8 @@ make clean
 modulesはモジュールの登録と名前解決、i18nは英日表示、utilsは共通処理である。共有ヘッダーはinclude、生成済みのコードとデータはgenerated、Visual Studio Code拡張機能はvscodeに置く。binとbuildはビルド時に作成する。
 
 ## 新機能
+
+0.32.3では、Windowsのウィンドウに線分、矩形、円、文字列を描画できるようにした。
 
 0.32.2では、Windowsのウィンドウでキーボードとマウスの入力を取得できるようにした。キーの操作と確定した文字は別々に受け取る。
 
@@ -776,6 +778,31 @@ breakでforを抜け、withを抜けたときにウィンドウを破棄する�
 ```sh
 qyc main.qy --target windows --gui
 ```
+
+#### 図形と文字の描画
+
+window.drawで描画を開始する。ブロックの末尾まで実行すると画面が切り替わる。
+
+```qyno
+int main();
+	with gui.open("QYNO", 480, 320) as window;
+		with window.draw(0xF8FAFC) as canvas;
+			canvas.line(40, 260, 440, 260, 0x334155)
+			canvas.rect(80, 100, 120, 160, 0x2563EB, fill=true)
+			canvas.circle(320, 180, 80, 0xEA580C, fill=true)
+			canvas.text(40, 24, "QYNO", size=24)
+
+		for event in window;
+			if event.kind == close_requested;
+				break
+	return 0
+```
+
+背景色の既定値は白、描画色は黒である。色は赤、緑、青の順に各8bitで指定する。座標はマウスと同じく左上を原点とする。rectの位置は矩形の左上、circleの位置は円の中心である。
+
+fill=trueで図形を塗りつぶす。線の太さはthickness、文字の高さはsizeで指定する。描画領域の幅と高さはcanvas.widthとcanvas.heightで取得できる。
+
+画面を更新する場合はイベントに応じて再びwindow.drawを使用する。途中でブロックを抜けた場合は直前の画像が残る。
 
 ### Map
 

@@ -2,7 +2,7 @@
 #define QYNO_GUI_RUNTIME_H
 
 #include "gui_api.h"
-enum { GUI_LOG = GUI_IS_MOUSE_DOWN + 1, GUI_REPORT };
+enum { GUI_LOG = GUI_CANVAS_HEIGHT + 1, GUI_REPORT };
 #define EVENT_ID(name) GUI_EVENT_##name,
 #define BUTTON_ID(name) GUI_BUTTON_##name,
 #define KEY_ID(name, vk) GUI_KEY_##name,
@@ -35,12 +35,39 @@ typedef struct {
     uint8_t keys[GUI_KEY_COUNT], buttons[GUI_BUTTON_COUNT];
 } GuiInput;
 
+/* Resolve on the first draw. Reuse the addresses across shapes and windows. */
+#define GUI_GDI_FUNCTIONS(X) \
+    X(CreateCompatibleDC) X(CreateDIBSection) X(SelectObject) X(DeleteObject) X(DeleteDC) \
+    X(BitBlt) X(GetStockObject) X(SetDCBrushColor) X(CreatePen) X(MoveToEx) X(LineTo) \
+    X(SetPixelV) X(Ellipse) X(SetBkMode) X(SetTextColor) X(CreateFontIndirectW) \
+    X(GetTextMetricsW) X(GetGlyphIndicesW) X(TextOutW)
+typedef struct {
+#define GDI_ADDRESS(name) uint64_t name;
+    GUI_GDI_FUNCTIONS(GDI_ADDRESS)
+#undef GDI_ADDRESS
+    uint64_t FillRect, InvalidateRect, SystemParametersInfoW;
+} GuiGraphics;
+
+typedef struct {
+    uint64_t dc, bitmap, original;
+    int width, height, background;
+} GuiSurface;
+
+typedef struct {
+    GuiSurface front, back;
+    uint64_t width, height;
+    uint64_t active, invalid, paint_failed;
+} GuiDrawing;
+
 typedef struct {
     uint64_t load, lookup, last_error, decode;
     uint64_t user, controls, kernel, instance, registered, hwnd;
     uint64_t width, height, allocate_pages, release_pages;
     GuiInput input;
     GuiEvent event;
+    GuiDrawing drawing;
+    uint64_t gdi;
+    GuiGraphics graphics;
     uint64_t def_subclass, post, rect, begin, end;
     uint64_t error_length;
     char message[384];

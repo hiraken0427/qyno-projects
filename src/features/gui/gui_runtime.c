@@ -12,7 +12,7 @@ typedef uint16_t Wide;
 #define USER(name,ret,...) API(LOOKUP(g->user,name),ret,__VA_ARGS__)
 
 enum {
-    WM_WAKE=0, WM_SIZE=5, WM_SETFOCUS=7, WM_KILLFOCUS=8, WM_PAINT=15, WM_CLOSE=16,
+    WM_WAKE=0, WM_SIZE=5, WM_SETFOCUS=7, WM_KILLFOCUS=8, WM_PAINT=15, WM_CLOSE=16, WM_ERASEBKGND=20,
     WM_CANCELMODE=0x1f, WM_NCDESTROY=0x82,
     WM_KEYDOWN=0x100, WM_KEYUP, WM_CHAR, WM_SYSKEYDOWN=0x104, WM_SYSKEYUP,
     WM_MOUSEMOVE=0x200, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_RBUTTONDOWN=0x204, WM_RBUTTONUP,
@@ -61,6 +61,7 @@ static int failure(GuiRuntime *g, int code, const char *api)
 }
 
 #include "gui_input.inc"
+#include "gui_draw.inc"
 
 /* Never call into QYNO from a Windows callback. Modal dialogs and interactive
  * resizing may dispatch messages reentrantly while our outer pump is asleep. */
@@ -86,11 +87,19 @@ static Word WIN window_proc(Word hwnd, Uint msg, Word wp, Word lp, Word id, GuiR
         g->hwnd = 0;
         wake_iterator(g);
         free_queue(g);
+        release_drawing(g);
         *in = (GuiInput){0};
+    } else if (msg == WM_ERASEBKGND && g->drawing.front.dc) {
+        return 1; /* WM_ERASEBKGND: the complete frame covers the client. */
     } else if (msg == WM_PAINT) {
         Word paint[10];
-        API(g->begin,Word,Word,void *)(hwnd,paint);
+        Word dc = API(g->begin,Word,Word,void *)(hwnd,paint);
+        int ok = !g->drawing.front.dc || (dc && paint_frame(g,dc));
         API(g->end,int,Word,void *)(hwnd,paint);
+        if (!ok) {
+            g->drawing.paint_failed = 1;
+            wake_iterator(g);
+        }
         return 0;
     } else {
         input_message(g,msg,wp,lp);
@@ -190,6 +199,10 @@ static int next_event(GuiRuntime *g)
     GuiInput *in = &g->input;
     in->confirming = 0;
     while (g->hwnd) {
+        if (g->drawing.paint_failed) {
+            g->drawing.paint_failed = 0;
+            return draw_error(g,"WM_PAINT");
+        }
         if (in->failed) return failure(g,ERROR_WINDOW_OPERATION,0);
         if (in->opened_pending) {
             in->opened_pending = 0;
@@ -233,6 +246,7 @@ int qyno_gui(GuiRuntime *g, int op, const void *text, int width, int height)
         Word box = LOOKUP(g->user,MessageBoxW);
         if (box && n) API(box,int,Word,Wide *,const Wide *,Uint)(0,g->report,caption,16);
     } else if (op == GUI_OPEN) return open_window(g,text,width,height);
+    else if (op >= GUI_DRAW && op <= GUI_PRESENT) return drawing_op(g,op,text);
     else if (op == GUI_NEXT) return next_event(g);
     else if (op == GUI_TITLE) {
         if (!g->hwnd) return failure(g,ERROR_WINDOW_OPERATION,0);

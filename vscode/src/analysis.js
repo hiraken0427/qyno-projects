@@ -399,9 +399,10 @@ function analyze(text, uri = '', legacyTaskTypes = false) {
                 lineDepths[end] = null;
                 brackets = bracketDepth(tokens[end], brackets);
             }
-            const body = newScope(end, indent + 1, 'window', scope);
+            const drawing = ts[2]?.value === '.' && ts[3]?.value === 'draw';
+            const body = newScope(end, indent + 1, drawing ? 'canvas' : 'window', scope);
             const as = tokens[end].findIndex(t => t.value === 'as');
-            if (as >= 0) declare(tokens[end][as+1], {kind:'variable', type:'gui.Window', rank:0,
+            if (as >= 0) declare(tokens[end][as+1], {kind:'variable', type:drawing ? 'gui.Canvas' : 'gui.Window', rank:0,
                 readonly:true, scopeId:body.id, visibleAfter:0});
             stack.push(body);
             line = end;

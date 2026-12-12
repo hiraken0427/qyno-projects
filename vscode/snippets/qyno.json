@@ -1,4 +1,12 @@
 {
+  "Draw on a window": {
+    "prefix": "guidraw",
+    "body": [
+      "with ${1:window}.draw() as ${2:canvas};",
+      "\\t${0:pass}"
+    ],
+    "description": "描画ブロック"
+  },
   "GUI window": {
     "prefix": "guiwindow",
     "body": [

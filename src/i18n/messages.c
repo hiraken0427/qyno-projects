@@ -1067,6 +1067,12 @@ char qyno_message_1067[192] = "Window dimensions must be positive and fit in a W
 char qyno_message_1068[192] = "Could not create a window";
 char qyno_message_1069[192] = "Window operation failed";
 char qyno_message_1070[192] = "%s expects one gui.%s argument";
+char qyno_message_1071[256] = "Use canvas members only within with window.draw() as canvas";
+char qyno_message_1072[256] = "Cannot start another drawing or event loop while drawing";
+char qyno_message_1073[256] = "Use with window.draw() as canvas; to begin drawing";
+char qyno_message_1074[256] = "Expected width, height, line(), rect(), circle() or text() on canvas";
+char qyno_message_1075[256] = "Invalid argument count for %s";
+char qyno_message_1076[256] = "Argument %d of %s must be %s";
 char qyno_message_1057[144] = "Cannot declare %s.%s as a function. The name is a DLL type or constant";
 char qyno_message_1056[128] = "Cannot access the address of an HWND";
 char qyno_message_1055[128] = "DLL declarations must be synchronous. Remove async after extern";
@@ -2140,6 +2146,12 @@ static const Message messages[] = {
     {qyno_message_1068, "Could not create a window", "ウィンドウを作成できませんでした"},
     {qyno_message_1069, "Window operation failed", "ウィンドウの操作に失敗しました"},
     {qyno_message_1070, "%s expects one gui.%s argument", "%s には gui.%s 型の引数を1つ指定してください"},
+    {qyno_message_1071, "Use canvas members only within with window.draw() as canvas", "canvas は with window.draw() as canvas の中でメンバーを指定して使用してください"},
+    {qyno_message_1072, "Cannot start another drawing or event loop while drawing", "描画中は別の描画やイベント走査を開始できません"},
+    {qyno_message_1073, "Use with window.draw() as canvas; to begin drawing", "描画を開始するには with window.draw() as canvas; を使用してください"},
+    {qyno_message_1074, "Expected width, height, line(), rect(), circle() or text() on canvas", "canvas には width、height、line()、rect()、circle()、text() を指定してください"},
+    {qyno_message_1075, "Invalid argument count for %s", "%s の引数の数が正しくありません"},
+    {qyno_message_1076, "Argument %d of %s must be %s", "第%d引数の型が正しくありません。%s には %s を指定してください"},
     {qyno_message_1057, "Cannot declare %s.%s as a function. The name is a DLL type or constant", "%s.%s は DLL の型名または定数のため、関数として宣言できません"},
     {qyno_message_1056, "Cannot access the address of an HWND", "HWND のアドレスは取得できません"},
     {qyno_message_1055, "DLL declarations must be synchronous. Remove async after extern", "DLL 関数は同期関数として宣言してください。extern の後の async を削除してください"},

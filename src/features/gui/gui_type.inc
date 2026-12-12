@@ -1,13 +1,69 @@
 /* The only owner is the lexical binding. Never expose it as an expression. */
-static void check_gui_title(Node *arg)
+static void check_gui_text(Node *arg, const char *method)
 {
     if (arg->kind == ND_FORMAT) {
         check_print_parts(arg->lhs);
         arg->ty = TY_STR;
     } else {
         check_expr(arg);
-        if (!type_is_text(arg->ty)) error_tok(arg->tok, QMSG_1064);
+        if (!type_is_text(arg->ty)) {
+            if (method) error_tok(arg->tok, QMSG_1076, 3, method, "str / char");
+            error_tok(arg->tok, QMSG_1064);
+        }
     }
+}
+
+/* Reuse the standard optional-argument binder. Restore source order after
+ * checking the declared slots so expressions with side effects run once. */
+static void check_draw_call(Node *node, Node *method, int op)
+{
+    static const BuiltinOptionSpec draw = {0, {{"background", TY_INT, 0xffffff, NULL}}};
+    static const BuiltinOptionSpec line = {4, {
+        {"color", TY_INT, 0, NULL}, {"thickness", TY_INT, 1, NULL}
+    }};
+    static const BuiltinOptionSpec rect = {4, {
+        {"color", TY_INT, 0, NULL}, {"fill", TY_BOOL, 0, NULL}
+    }};
+    static const BuiltinOptionSpec circle = {3, {
+        {"color", TY_INT, 0, NULL}, {"fill", TY_BOOL, 0, NULL}
+    }};
+    static const BuiltinOptionSpec text = {3, {
+        {"color", TY_INT, 0, NULL}, {"size", TY_INT, 16, NULL}
+    }};
+    const BuiltinOptionSpec *spec = op == GUI_DRAW ? &draw : op == GUI_LINE ? &line :
+        op == GUI_RECT ? &rect : op == GUI_CIRCLE ? &circle : &text;
+    int count = spec->required + (op == GUI_DRAW ? 1 : 2);
+    if (method->nargs < spec->required || method->nargs > count)
+        error_tok(method->tok, QMSG_1075, method->name);
+    node->kind = ND_GUI;
+    node->val = op;
+    node->ty = TY_VOID;
+    node->lhs = method->rhs;
+    node->rhs = NULL;
+    node->nargs = method->nargs;
+    bind_option_spec(node, spec);
+    Node **slot = &node->lhs;
+    for (int i=0; i<count; i++) {
+        int option = i - spec->required;
+        if (!*slot) *slot = builtin_option_default(node, spec, option);
+        Node *arg = *slot, *tail = arg->next;
+        arg->next = NULL;
+        if (op == GUI_TEXT && i == 2) {
+            check_gui_text(arg, method->name);
+        } else {
+            check_expr(arg);
+            if (option >= 0 && spec->options[option].default_type == TY_BOOL) {
+                if (arg->ty != TY_BOOL) error_tok(arg->tok, QMSG_1076, i+1, method->name, "bool");
+            } else {
+                if (!type_is_integer(arg->ty)) error_tok(arg->tok, QMSG_1076, i+1, method->name, "int");
+                *slot = coerce(arg, TY_INT, arg->tok, method->name);
+            }
+        }
+        (*slot)->next = tail;
+        slot = &(*slot)->next;
+    }
+    node->nargs = count;
+    restore_builtin_option_order(node);
 }
 
 static void check_gui(Node *node)
@@ -22,13 +78,17 @@ static void check_gui(Node *node)
         node->ty = TY_BOOL;
         return;
     }
-    if (node->val == GUI_CLOSE) return;
+    if (node->val == GUI_DRAW) {
+        check_draw_call(node, call, GUI_DRAW);
+        return;
+    }
+    if (node->val == GUI_CLOSE || node->val == GUI_DISCARD || node->val == GUI_PRESENT) return;
     if (call->kind != ND_CALL || call->var) error_tok(node->tok, QMSG_1059);
     resolve_module_name(call);
     if (call->kind != ND_BUILTIN || call->val != BI_GUI_OPEN ||
         call->nargs < 1 || call->nargs > 3) error_tok(node->tok, QMSG_1059);
     bind_builtin_options(call, BI_GUI_OPEN);
-    check_gui_title(call->lhs);
+    check_gui_text(call->lhs, NULL);
     Node **next = &call->lhs->next;
     for (int i = 0; i < 2; i++) {
         if (!*next) *next = builtin_option_default(call, builtin_options(BI_GUI_OPEN), i);
@@ -48,7 +108,28 @@ static void check_gui(Node *node)
 static int check_window_member(Node *node)
 {
     Node *owner = node->lhs;
-    if (!owner || owner->kind != ND_VAR || !owner->var || owner->var->ty != TY_WINDOW) return 0;
+    if (!owner || owner->kind != ND_VAR || !owner->var) return 0;
+    if (owner->var->ty == TY_CANVAS) {
+        node->var = owner->var;
+        if (node->kind == ND_FIELD) {
+            if (!strcmp(node->name, "width")) node->val = GUI_CANVAS_WIDTH;
+            else if (!strcmp(node->name, "height")) node->val = GUI_CANVAS_HEIGHT;
+            else error_tok(node->tok, QMSG_1074);
+            node->kind = ND_GUI;
+            node->ty = TY_INT;
+            node->lhs = NULL;
+        } else {
+            int op = !strcmp(node->name, "line") ? GUI_LINE :
+                     !strcmp(node->name, "rect") ? GUI_RECT :
+                     !strcmp(node->name, "circle") ? GUI_CIRCLE :
+                     !strcmp(node->name, "text") ? GUI_TEXT : -1;
+            if (op < 0) error_tok(node->tok, QMSG_1074);
+            check_draw_call(node, node, op);
+        }
+        return 1;
+    }
+    if (owner->var->ty != TY_WINDOW) return 0;
+    if (!strcmp(node->name, "draw")) error_tok(node->tok, QMSG_1073);
     if (node->kind == ND_FIELD) {
         if (!strcmp(node->name, "handle")) node->val = GUI_HANDLE;
         else if (!strcmp(node->name, "width")) node->val = GUI_WIDTH;
@@ -69,7 +150,7 @@ static int check_window_member(Node *node)
     } else {
         if (strcmp(node->name, "set_title") || node->nargs != 1) error_tok(node->tok, QMSG_1066);
         reject_named_arguments(node->rhs);
-        check_gui_title(node->rhs);
+        check_gui_text(node->rhs, NULL);
         node->val = GUI_TITLE;
         node->ty = TY_VOID;
     }

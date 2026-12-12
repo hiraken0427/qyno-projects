@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.32.2. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.32.3. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -118,10 +118,30 @@ const TABLE_FUNCTIONS = ['io.csv', 'io.tsv', 'io.dsv'].flatMap(ns => {
 const guiFields = fields => fields.map(([name,type]) => ({
     name, type, kind: 'field', rank: 0, visibility: 'public', builtin: true, readonly: true
 }));
+const integerParams = (...names) => names.map(name => ({name, type:'int'}));
+const drawOption = (name, defaultText, type='int') => ({name, type, optional:true, defaultText});
+const color = drawOption('color','0x000000');
+const fill = drawOption('fill','false','bool');
+const drawingMethod = (name, params, documentation, result='void') => ({
+    ...callable(name, result, params, documentation), namedOptions:true
+});
+const CANVAS_MEMBERS = [
+    ...guiFields([['width','int'],['height','int']]),
+    drawingMethod('line',[...integerParams('x1','y1','x2','y2'), color, drawOption('thickness','1')],
+        '2点を結ぶ線分を描く。'),
+    drawingMethod('rect',[...integerParams('x','y','width','height'), color, fill],
+        '左上の座標と幅、高さを指定して矩形を描く。'),
+    drawingMethod('circle',[...integerParams('x','y','radius'), color, fill],
+        '中心と半径を指定して円を描く。'),
+    drawingMethod('text',[...integerParams('x','y'), {name:'text',type:'str'}, color, drawOption('size','16')],
+        '左上の座標を指定して文字を描く。文字の高さはピクセル単位である。')
+];
 const WINDOW_MEMBERS = [
     ...guiFields([['handle','HWND'],['width','int'],['height','int'],['focused','bool']]),
     callable('is_key_down','bool',[{name:'key',type:'gui.Key'}],'指定したキーの押下状態を返す。'),
     callable('is_mouse_down','bool',[{name:'button',type:'gui.MouseButton'}],'指定したマウスボタンの押下状態を返す。'),
+    drawingMethod('draw',[drawOption('background','0xFFFFFF')],
+        'with window.draw() as canvas; で描画を開始する。', 'gui.Canvas'),
     callable('set_title','void',[{name:'title',type:'str'}],'タイトルを変更する。')
 ];
 const STANDARD = [
@@ -331,4 +351,4 @@ const DLL_SIGNATURES = {
         callable('user32.GetSystemMetrics', 'int', [{ name: 'index', type: 'int' }], '指定したシステム情報を返す。')
     ]
 };
-module.exports = { WINDOW_MEMBERS, STANDARD, DLL_SIGNATURES, KEYWORD_COMPLETIONS, properties, TEXT_METHODS };
+module.exports = { CANVAS_MEMBERS, WINDOW_MEMBERS, STANDARD, DLL_SIGNATURES, KEYWORD_COMPLETIONS, properties, TEXT_METHODS };

@@ -60,6 +60,7 @@ const char *type_name(Type ty)
         return "str";
     case TY_CHAR:
         return "char";
+    case TY_CANVAS: return "gui.Canvas";
     case TY_WINDOW: return "gui.Window";
     case TY_HWND: return "HWND";
     case TY_FILE:
@@ -981,6 +982,8 @@ static void check_expr(Node *node)
     Type ty;
     Node *cmp;
 
+    if (node->kind == ND_VAR && node->var && node->var->ty == TY_CANVAS)
+        error_tok(node->tok, QMSG_1071);
     if (node->kind == ND_VAR && node->var && node->var->ty == TY_WINDOW)
         error_tok(node->tok, QMSG_1060);
     if(node->kind==ND_VAR && node->var && node->explicit_value && (node->var->ty==TY_GROUP || type_is_task(node->var->ty)))error_tok(node->tok,QMSG_0870);
