@@ -1,4 +1,4 @@
-# QYNO 0.32.7
+# QYNO 0.32.8
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -49,6 +49,8 @@ make clean
 modulesはモジュールの登録と名前解決、i18nは英日表示、utilsは共通処理である。共有ヘッダーはinclude、生成済みのコードとデータはgenerated、Visual Studio Code拡張機能はvscodeに置く。binとbuildはビルド時に作成する。
 
 ## 新機能
+
+0.32.8では、ウィンドウの拡大縮小と全画面表示に対応した。数値を指定した範囲に収めるmath.clampを追加した。
 
 0.32.7では、画像のコマ指定、キーとマウスボタンの押下と解放の検出、マウス座標とホイール移動量の取得に対応した。経過時間とフレーム番号、実測FPSを追加した。
 
@@ -786,13 +788,44 @@ int main();
 
 キーの押下と解放はkey_downとkey_upで受け取る。長押しによる繰り返しではevent.repeatがtrueになる。text_inputのevent.textは確定した文字列である。
 
-マウスの移動はmouse_move、ボタンの押下と解放はmouse_downとmouse_upで受け取る。座標の原点は枠を除いた左上である。mouse_wheelではevent.wheel_xは右、event.wheel_yは上が正である。
+マウスの移動はmouse_move、ボタンの押下と解放はmouse_downとmouse_upで受け取る。座標の原点は描画領域の左上である。mouse_wheelではevent.wheel_xは右、event.wheel_yは上が正である。
 
 window.is_key_down(gui.Key.w)とwindow.is_mouse_down(gui.MouseButton.left)で押下状態を取得できる。window.focusedはフォーカスの有無を返す。
 
 matchで一部のイベントだけを扱う場合、末尾にelseを記述する。処理が不要な場合はpassを使う。
 
 breakでforを抜け、withを抜けたときにウィンドウを破棄する。returnや実行時エラーでwithを抜けた場合も同様である。window.handleはMessageBoxWの第1引数に使用できる。
+
+gui.openのscaleで表示方法を指定する。dynamicが既定である。ほかの3種類では、ウィンドウを開いたときに指定した幅と高さを描画に使う。
+
+| scale | サイズ変更時の動作 |
+| --- | --- |
+| dynamic | 描画領域をウィンドウに合わせる。最後に描いた画像は左上を起点に等倍で表示する |
+| fit | 縦横比を保ち、全体が収まる大きさで中央に表示する |
+| stretch | 幅と高さをそれぞれウィンドウに合わせる |
+| integer | 全体が収まる最大の整数倍で中央に表示する。等倍で収まらない場合はfitと同様に縮小する |
+
+window.widthとwindow.heightは描画に使う幅と高さである。実際の表示領域の大きさはwindow.client_widthとwindow.client_height、表示倍率はwindow.scale_xとwindow.scale_yで取得する。
+
+マウス座標は描画と同じ単位で取得する。fitとintegerで生じる黒い余白ではwindow.mouse_insideがfalseになる。余白でもマウスイベントは届く。
+
+fullscreen=trueを指定すると全画面で開く。表示中はwindow.fullscreenに代入して切り替える。解除すると元の位置と大きさに戻る。以下の例ではF11で表示を切り替え、クリックした位置をタイトルに表示する。
+
+```qyno
+int main();
+	auto window = gui.open("QYNO", 800, 420, scale=fit)
+	for event in window;
+		if event.kind == close_requested;
+			break
+		if event.kind == key_down and event.key == f11 and !event.repeat;
+			window.fullscreen = !window.fullscreen
+		if event.kind == mouse_down and window.mouse_inside;
+			window.set_title("QYNO  {event.x}, {event.y}")
+		if event.kind == opened;
+			with window.draw(0xF0F4FA) as canvas;
+				canvas.circle(400, 210, 60, 0x3478BF, fill=true)
+	return 0
+```
 
 同期処理で使用し、同時に開けるウィンドウは1つである。コンソールを表示しない場合は次のようにコンパイルする。
 
@@ -1024,7 +1057,9 @@ lib.ErrorCodeは名前空間付きのエラーコードから作成し、整数�
 
 libとtaskのError、ErrorCodeは、名前空間を付けるか、対象の型をusingで個別に指定して使用する。using libやusing taskではこれらの型を展開しない。
 
-mathは数学関数を提供する。lib.sizeは値のビットサイズ、lib.lengthは文字列や配列の長さ、数値の整数部分の桁数を返す。
+math.clampは値が下限より小さければ下限を、上限より大きければ上限を返す。範囲内の値はそのまま返す。math.clamp(0 <= x <= 100)、math.clamp(100 >= x >= 0)、math.clamp(x, 0, 100)は同じ範囲を指定する。整数と小数に使用でき、戻り値の型はxと同じである。
+
+lib.sizeは値のビットサイズ、lib.lengthは文字列や配列の長さ、数値の整数部分の桁数を返す。
 
 lib.randomは型名と不等式で乱数を生成する。lib.random.intは整数、lib.random.doubleは小数、lib.random.boolは真偽値を返す。シードを指定した生成と、独立した生成器にも対応する。
 

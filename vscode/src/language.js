@@ -536,6 +536,8 @@ function receiverMembers(project, env, text) {
 }
 function enumContext(project,env,line,character,text){
     const call = callAt(project.model,line,character);
+    if (call?.argName === 'scale' && env.resolve(call.path)?.path === 'gui.open')
+        return env.resolve('gui.ScaleMode');
     const query = call && /^(\w+)\.is_(key|mouse)_(?:down|pressed|released)$/.exec(call.path);
     if (query && call.argument === 0 && receiverSymbol(env,query[1])?.type === 'gui.Window' &&
         /^\s*\w*$/.test(project.model.lines[line].slice(call.argStart,character)))
@@ -728,7 +730,7 @@ function complete(project, line, character) {
             if (allowed && !allowed(keyword)) continue;
             const type = TYPES.has(keyword);
             if (env.names.has(keyword) && !(type && typePosition)) continue;
-            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.32.7',
+            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.32.8',
                 insertText:type && typePosition && !/^(?:\s|\[)/.test(after) ? keyword+' ' : keyword,
                 ...(type && typePosition ? {sortText:'00'+keyword,preselect:keyword===word} : {})});
         }
@@ -879,6 +881,13 @@ function signature(project, line, character, call = callAt(project.model, line, 
     if(symbol?.kind!=='function'&&callableOf(symbol))symbol={...callableOf(symbol),expression:symbol.expression,name:symbol.name};
     if(symbol?.kind==='enum')return {symbol,label:call.path+(symbol.path==='lib.ErrorCode'?'(value: io.ErrorCode / task.ErrorCode / lib.ErrorCode)':'(value: integer / str / '+symbol.name+')'),activeParameter:0};
     if(symbol?.path==='io.print')return {symbol,label:functionLabel(symbol,call.path),activeParameter:call.argName==='sep'?1:call.argName==='end'?2:0};
+    if (symbol?.path === 'math.clamp') {
+        const args = {...symbol,params:['x','low','high'].map(name=>({name,type:'T',rank:0}))};
+        const signatures = [{symbol,label:'T '+call.path+'(low <= x <= high)'},
+            {symbol:args,label:functionLabel(args,call.path)}];
+        const activeSignature = Number(call.argument > 0);
+        return {...signatures[activeSignature],signatures,activeSignature,activeParameter:Math.min(call.argument,2)};
+    }
     if (symbol?.mapFallback) {
         const signatures = [symbol, symbol.mapFallback].map(form => ({symbol:form,label:functionLabel(form,call.path)}));
         const activeSignature = Number(call.argument > 0);

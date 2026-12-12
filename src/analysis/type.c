@@ -609,6 +609,53 @@ static void check_file_builtin(Node *node)
 
 #include "standard_calls.inc"
 
+static int compare_values(Value l, Value r, CmpKind kind);
+
+/* A comparison chain normally short circuits. Clamp evaluates all three
+ * operands once, left to right, including the shared middle expression. */
+static void check_clamp(Node *node)
+{
+    Node *args[3];
+    unsigned char *slot = node->clamp_slots;
+    if (node->nargs == 1 && node->lhs->kind == ND_CHAIN) {
+        Node *first = node->lhs->lhs, *second = first->next;
+        if (!second || second->next || first->val != second->val ||
+            (first->val != CMP_LE && first->val != CMP_GE)) error_tok(node->tok, QMSG_1099);
+        args[0] = first->lhs;
+        args[1] = first->rhs;
+        args[2] = second->rhs;
+        slot[CLAMP_VALUE] = 1;
+        slot[CLAMP_LOW] = first->val == CMP_LE ? 0 : 2;
+        slot[CLAMP_HIGH] = 2 - slot[CLAMP_LOW];
+    } else if (node->nargs == 3) {
+        args[0] = node->lhs;
+        args[1] = args[0]->next;
+        args[2] = args[1]->next;
+        for (int i = 0; i < 3; i++) slot[i] = i;
+    } else error_tok(node->tok, QMSG_1099);
+    for (int i = 0; i < 3; i++) {
+        args[i]->next = NULL;
+        check_expr(args[i]);
+        if (!is_numeric(args[i]->ty)) error_tok(args[i]->tok, QMSG_1100);
+    }
+    node->ty = args[slot[CLAMP_VALUE]]->ty;
+    for (int i = 0; i < 3; i++) {
+        args[i] = coerce(args[i], node->ty, args[i]->tok, "math.clamp");
+        if (type_is_real(node->ty) && is_const_expr(args[i])) {
+            Value v = eval_const(args[i]);
+            if (type_is_wide(v.ty) ? !wide_finite(v) : !isfinite(v.d))
+                error_tok(args[i]->tok, QMSG_1102);
+        }
+    }
+    Node *lo = args[slot[CLAMP_LOW]], *hi = args[slot[CLAMP_HIGH]];
+    if (is_const_expr(lo) && is_const_expr(hi) && compare_values(eval_const(lo), eval_const(hi), CMP_GT))
+        error_tok(lo->tok, QMSG_1101);
+    node->lhs = args[0];
+    args[0]->next = args[1];
+    args[1]->next = args[2];
+    node->nargs = 3;
+}
+
 static void check_builtin(Node *node)
 {
     Builtin b;
@@ -634,6 +681,7 @@ static void check_builtin(Node *node)
         return;
     }
     check_builtin_arguments(node, b);
+    if (b == BI_CLAMP) { check_clamp(node); return; }
     if(builtin_is_file_async(b)){
         Node probe=*node;
         if(!cur_func||!cur_func->is_async)error_tok(node->tok,QMSG_0861);
@@ -1740,6 +1788,16 @@ static Value eval_builtin(Node *node)
     Builtin b;
 
     b = (Builtin)node->val;
+    if (b == BI_CLAMP) {
+        Value args[3];
+        Node *arg = node->lhs;
+        for (int i = 0; i < 3; i++, arg = arg->next) args[i] = eval_const(arg);
+        Value value = args[node->clamp_slots[CLAMP_VALUE]];
+        Value lo = args[node->clamp_slots[CLAMP_LOW]], hi = args[node->clamp_slots[CLAMP_HIGH]];
+        if (compare_values(value, lo, CMP_LT)) return lo;
+        if (compare_values(value, hi, CMP_GT)) return hi;
+        return value;
+    }
     if(builtin_is_random(b))const_error(node,QMSG_0503);
     if(builtin_is_directory(b))const_error(node,QMSG_0517);
     if(builtin_is_time(b))return eval_time_builtin(node);
@@ -2516,6 +2574,7 @@ static void check_stmt(Node *node)
         }
         return;
     case ND_STORE:
+        if (check_fullscreen_store(node)) return;
         check_store(node);
         return;
     case ND_RETURN:

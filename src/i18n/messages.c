@@ -1095,6 +1095,13 @@ char qyno_message_1095[256] = "rotate must be a multiple of 90 degrees";
 char qyno_message_1096[256] = "Use image.frame(index, columns, rows=1) as the third argument of canvas.image";
 char qyno_message_1097[256] = "frame requires positive columns and rows";
 char qyno_message_1098[256] = "Frame index must be in the range 0 <= index < columns * rows";
+char qyno_message_1099[256] = "Use math.clamp(low <= value <= high) or math.clamp(value, low, high)";
+char qyno_message_1100[256] = "math.clamp requires integers or real numbers";
+char qyno_message_1101[256] = "The lower bound of math.clamp exceeds the upper bound";
+char qyno_message_1102[256] = "math.clamp requires finite numbers";
+char qyno_message_1103[256] = "Use scale=dynamic, fit, stretch or integer in gui.open";
+char qyno_message_1104[256] = "fullscreen requires a boolean value";
+char qyno_message_1105[256] = "Only simple assignment is supported for window.fullscreen";
 char qyno_message_1057[144] = "Cannot declare %s.%s as a function. The name is a DLL type or constant";
 char qyno_message_1056[128] = "Cannot access the address of an HWND";
 char qyno_message_1055[128] = "DLL declarations must be synchronous. Remove async after extern";
@@ -2196,6 +2203,13 @@ static const Message messages[] = {
     {qyno_message_1096, "Use image.frame(index, columns, rows=1) as the third argument of canvas.image", "image.frame(index, columns, rows=1) は canvas.image の第3引数に直接指定してください"},
     {qyno_message_1097, "frame requires positive columns and rows", "frame の列数と行数には正の整数を指定してください"},
     {qyno_message_1098, "Frame index must be in the range 0 <= index < columns * rows", "コマ番号は 0 <= index < columns * rows の範囲で指定してください"},
+    {qyno_message_1099, "Use math.clamp(low <= value <= high) or math.clamp(value, low, high)", "math.clamp(下限 <= 値 <= 上限) または math.clamp(値, 下限, 上限) と記述してください"},
+    {qyno_message_1100, "math.clamp requires integers or real numbers", "math.clamp には整数または実数を指定してください"},
+    {qyno_message_1101, "The lower bound of math.clamp exceeds the upper bound", "math.clamp の下限が上限を超えています"},
+    {qyno_message_1102, "math.clamp requires finite numbers", "math.clamp には有限の数値を指定してください"},
+    {qyno_message_1103, "Use scale=dynamic, fit, stretch or integer in gui.open", "gui.open の scale には dynamic、fit、stretch、integer のいずれかを指定してください"},
+    {qyno_message_1104, "fullscreen requires a boolean value", "fullscreen には bool 型の値を指定してください"},
+    {qyno_message_1105, "Only simple assignment is supported for window.fullscreen", "window.fullscreen の変更には = を使用してください"},
     {qyno_message_1057, "Cannot declare %s.%s as a function. The name is a DLL type or constant", "%s.%s は DLL の型名または定数のため、関数として宣言できません"},
     {qyno_message_1056, "Cannot access the address of an HWND", "HWND のアドレスは取得できません"},
     {qyno_message_1055, "DLL declarations must be synchronous. Remove async after extern", "DLL 関数は同期関数として宣言してください。extern の後の async を削除してください"},

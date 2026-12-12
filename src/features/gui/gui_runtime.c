@@ -60,6 +60,7 @@ static int failure(GuiRuntime *g, int code, const char *api)
     return code;
 }
 
+#include "gui_view.inc"
 #include "gui_input.inc"
 #include "gui_frame.inc"
 #include "gui_draw.inc"
@@ -80,8 +81,9 @@ static Word WIN window_proc(Word hwnd, Uint msg, Word wp, Word lp, Word id, GuiR
         Rect r;
         if (API(g->rect,int,Word,Rect *)(hwnd,&r)) {
             int changed = g->width != (Uint)r.right || g->height != (Uint)r.bottom;
-            g->width = (Uint)r.right;
-            g->height = (Uint)r.bottom;
+            resize_client(g,r.right,r.bottom);
+            if (changed && g->view.mode != GUI_SCALE_dynamic && g->drawing.front.dc)
+                API(g->graphics.InvalidateRect,int,Word,Rect *,int)(hwnd,NULL,0);
             int paused = wp == 1 || !g->width || !g->height; /* SIZE_MINIMIZED */
             if (g->clock.fps && paused != g->clock.paused) {
                 reset_frames(g);
@@ -128,6 +130,9 @@ static int open_window(GuiRuntime *g, const Wide *title, int width, int height, 
     if (g->hwnd) return failure(g,ERROR_WINDOW_ACTIVE,0);
     if (width <= 0 || height <= 0 || width > INT32_MAX-65536 || height > INT32_MAX-65536)
         return failure(g,ERROR_WINDOW_SIZE,0);
+    if (g->open_scale >= GUI_SCALE_COUNT) return failure(g,ERROR_WINDOW_OPERATION,0);
+    g->view = (GuiView){.mode=(int)g->open_scale,.width=width,.height=height};
+    g->fullscreen = 0;
     if (!g->controls) g->controls = load(g,controls);
     if (!g->kernel) g->kernel = load(g,kernel);
     if (!g->controls || !g->kernel) return failure(g,ERROR_RUNTIME_DLL_LOAD,"LoadLibraryExW");
@@ -189,19 +194,25 @@ static int open_window(GuiRuntime *g, const Wide *title, int width, int height, 
         return err;
     }
     USER(ShowWindow,int,Word,int)(g->hwnd,5);
+    if (g->open_fullscreen) {
+        int err = set_fullscreen(g,1);
+        if (err) {
+            USER(DestroyWindow,int,Word)(g->hwnd);
+            return err;
+        }
+    }
     USER(UpdateWindow,int,Word)(g->hwnd);
     if (!API(g->rect,int,Word,Rect *)(g->hwnd,&r)) {
         int err = failure(g,ERROR_WINDOW_CREATE,"GetClientRect");
         USER(DestroyWindow,int,Word)(g->hwnd);
         return err;
     }
-    g->width = (Uint)r.right;
-    g->height = (Uint)r.bottom;
+    resize_client(g,r.right,r.bottom);
     if (!g->width || !g->height) g->clock.paused = 1;
     g->input.initializing = 0;
     g->input.has_focus = g->input.focused = USER(GetFocus,Word,void)() == g->hwnd;
     g->input.opened_pending = 1;
-    g->event = (GuiEvent){.kind = GUI_EVENT_opened, .width = g->width, .height = g->height};
+    g->event = event_snapshot(g,GUI_EVENT_opened);
     return 0;
 }
 
@@ -282,6 +293,7 @@ int qyno_gui(GuiRuntime *g, int op, const void *text, int width, int height, int
         Word box = LOOKUP(g->user,MessageBoxW);
         if (box && n) API(box,int,Word,Wide *,const Wide *,Uint)(0,g->report,caption,16);
     } else if (op == GUI_OPEN) return open_window(g,text,width,height,fps);
+    else if (op == GUI_SET_FULLSCREEN) return set_fullscreen(g,width);
     else if (op >= GUI_DRAW && op <= GUI_PRESENT) return drawing_op(g,op,text,width);
     else if (op == GUI_LOAD_IMAGE) return load_image(g,text,(Uint)width);
     else if (op == GUI_RELEASE_IMAGE) release_image(g,(GuiImage *)text);

@@ -9,7 +9,8 @@ static uint64_t fc_gui_errors(Node *n)
                FC_RUNTIME_CODE(ERROR_WINDOW_OPERATION) |
                FC_RUNTIME_CODE(ERROR_RUNTIME_DLL_LOAD) | FC_RUNTIME_CODE(ERROR_RUNTIME_DLL_SYMBOL);
     if (n->val == GUI_OPEN)
-        return text | FC_RUNTIME_CODE(ERROR_WINDOW_SIZE) | FC_RUNTIME_CODE(ERROR_WINDOW_ACTIVE) |
+        return text | FC_RUNTIME_CODE(ERROR_WINDOW_OPERATION) |
+               FC_RUNTIME_CODE(ERROR_WINDOW_SIZE) | FC_RUNTIME_CODE(ERROR_WINDOW_ACTIVE) |
                FC_RUNTIME_CODE(ERROR_WINDOW_CREATE) | FC_RUNTIME_CODE(ERROR_RUNTIME_DLL_LOAD) |
                FC_RUNTIME_CODE(ERROR_RUNTIME_DLL_SYMBOL);
     if (n->val == GUI_DRAW)
@@ -17,6 +18,8 @@ static uint64_t fc_gui_errors(Node *n)
                FC_RUNTIME_CODE(ERROR_RUNTIME_DLL_SYMBOL);
     if (n->val >= GUI_LINE && n->val <= GUI_PRESENT)
         return FC_RUNTIME_CODE(ERROR_WINDOW_OPERATION) | (n->val == GUI_TEXT ? text : 0);
+    if (n->val == GUI_SET_FULLSCREEN)
+        return FC_RUNTIME_CODE(ERROR_WINDOW_OPERATION) | FC_RUNTIME_CODE(ERROR_RUNTIME_DLL_SYMBOL);
     if (n->val == GUI_TITLE) return text | FC_RUNTIME_CODE(ERROR_WINDOW_OPERATION);
     if (n->val == GUI_NEXT || n->val == GUI_FRAMES || n->val == GUI_RUN || n->val == GUI_CLOSE) return FC_RUNTIME_CODE(ERROR_WINDOW_OPERATION);
     return 0;
@@ -24,6 +27,9 @@ static uint64_t fc_gui_errors(Node *n)
 
 static uint64_t fc_builtin_errors(Node *n)
 {
+    if (n->val == BI_CLAMP)
+        return FC_RUNTIME_CODE(ERROR_RUNTIME_FAILURE) |
+               (type_is_real(n->ty) ? FC_RUNTIME_CODE(ERROR_RUNTIME_NON_FINITE_VALUE) : 0);
     if (builtin_is_aggregate((int)n->val)) {
         uint64_t codes = n->val == BI_LIB_SUM ? 0 : FC_RUNTIME_CODE(ERROR_RUNTIME_EMPTY_COLLECTION);
         if (type_is_real(array_element(n->lhs->ty)))

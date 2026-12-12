@@ -247,7 +247,7 @@ static void check_gui(Node *node)
     if (call->kind != ND_CALL || call->var) error_tok(node->tok, QMSG_1059);
     resolve_module_name(call);
     if (call->kind != ND_BUILTIN || call->val != BI_GUI_OPEN ||
-        call->nargs < 1 || call->nargs > 4) error_tok(node->tok, QMSG_1059);
+        call->nargs < 1 || call->nargs > GUI_ARG_COUNT + 1) error_tok(node->tok, QMSG_1059);
     if (call->lhs->arg_name) error_tok(call->lhs->arg_name, QMSG_0936);
     check_gui_text(call->lhs, NULL);
 
@@ -262,30 +262,60 @@ static void check_gui(Node *node)
         int slot = count;
         if (name) {
             named = 1;
-            for (slot = 0; slot < 3; slot++) {
+            for (slot = 0; slot < GUI_ARG_COUNT; slot++) {
                 const char *key = spec->options[slot].name;
                 if (same_name(name->loc, name->len, key, (int)strlen(key))) break;
             }
-            if (slot == 3) error_tok(name, QMSG_0934, name->len, name->loc);
+            if (slot == GUI_ARG_COUNT) error_tok(name, QMSG_0934, name->len, name->loc);
             if (used & (1 << slot)) error_tok(name, QMSG_0935, name->len, name->loc);
         } else if (named) error_tok(arg->tok, QMSG_0509);
+        else if (slot >= GUI_ARG_SCALE) error_tok(arg->tok, QMSG_1059);
         used |= 1 << slot;
         node->gui_slots[count++] = slot;
         arg->next = NULL;
-        check_expr(arg);
-        const char *message = slot == 2 ? QMSG_1077 : QMSG_1065;
-        if (!type_is_integer(arg->ty)) error_tok(arg->tok, message);
-        *next = coerce(arg, TY_INT, arg->tok, message);
+        if (slot == GUI_ARG_SCALE) {
+            Type scale = standard_type(cur_ast, "gui", "ScaleMode");
+            check_expected(arg, scale);
+            if (arg->ty != scale) error_tok(arg->tok, QMSG_1103);
+        } else if (slot == GUI_ARG_FULLSCREEN) {
+            check_expr(arg);
+            if (arg->ty != TY_BOOL) error_tok(arg->tok, QMSG_1104);
+        } else {
+            check_expr(arg);
+            const char *message = slot == GUI_ARG_FPS ? QMSG_1077 : QMSG_1065;
+            if (!type_is_integer(arg->ty)) error_tok(arg->tok, message);
+            *next = coerce(arg, TY_INT, arg->tok, message);
+        }
         (*next)->next = tail;
         next = &(*next)->next;
     }
-    for (int slot = 0; slot < 3; slot++) {
+    for (int slot = 0; slot < GUI_ARG_COUNT; slot++) {
         if (used & (1 << slot)) continue;
         node->gui_slots[count++] = slot;
         *next = builtin_option_default(call, spec, slot);
         next = &(*next)->next;
     }
     node->lhs = call->lhs;
+}
+
+/* fullscreen is a property, never a writable address or ref target. */
+static int check_fullscreen_store(Node *node)
+{
+    Node *field = node->lhs;
+    if (field->kind != ND_FIELD || strcmp(field->name, "fullscreen")) return 0;
+    Node *owner = field->lhs;
+    if (owner->kind != ND_VAR || !owner->var || owner->var->ty != TY_WINDOW) return 0;
+    if (owner->explicit_value || node->val != UPDATE_SET) error_tok(node->tok, QMSG_1105);
+    check_expr(node->rhs);
+    if (node->rhs->ty != TY_BOOL) error_tok(node->rhs->tok, QMSG_1104);
+    field->kind = ND_GUI;
+    field->val = GUI_SET_FULLSCREEN;
+    field->ty = TY_VOID;
+    field->var = owner->var;
+    field->lhs = node->rhs;
+    node->kind = ND_EXPR_STMT;
+    node->rhs = NULL;
+    return 1;
 }
 
 static int input_query(const char *name)
@@ -345,6 +375,11 @@ static int check_window_member(Node *node)
         if (!strcmp(node->name, "handle")) node->val = GUI_HANDLE;
         else if (!strcmp(node->name, "width")) node->val = GUI_WIDTH;
         else if (!strcmp(node->name, "height")) node->val = GUI_HEIGHT;
+        else if (!strcmp(node->name, "client_width")) node->val = GUI_CLIENT_WIDTH;
+        else if (!strcmp(node->name, "client_height")) node->val = GUI_CLIENT_HEIGHT;
+        else if (!strcmp(node->name, "scale_x")) node->val = GUI_SCALE_X;
+        else if (!strcmp(node->name, "scale_y")) node->val = GUI_SCALE_Y;
+        else if (!strcmp(node->name, "fullscreen")) node->val = GUI_FULLSCREEN;
         else if (!strcmp(node->name, "focused")) node->val = GUI_FOCUSED;
         else if (!strcmp(node->name, "fps")) node->val = GUI_FPS;
         else if (!strcmp(node->name, "mouse_x")) node->val = GUI_MOUSE_X;
@@ -354,7 +389,8 @@ static int check_window_member(Node *node)
         else if (!strcmp(node->name, "wheel_y")) node->val = GUI_WHEEL_Y;
         else error_tok(node->tok, QMSG_1066);
         node->ty = node->val == GUI_HANDLE ? TY_HWND :
-                   node->val == GUI_FOCUSED || node->val == GUI_MOUSE_INSIDE ? TY_BOOL :
+                   node->val == GUI_FOCUSED || node->val == GUI_MOUSE_INSIDE || node->val == GUI_FULLSCREEN ? TY_BOOL :
+                   node->val == GUI_SCALE_X || node->val == GUI_SCALE_Y ||
                    node->val == GUI_WHEEL_X || node->val == GUI_WHEEL_Y ? TY_DOUBLE : TY_INT;
     } else if (!strcmp(node->name, "run")) {
         if (node->nargs) error_tok(node->tok, QMSG_1075, "run");

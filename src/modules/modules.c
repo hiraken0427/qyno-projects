@@ -323,6 +323,7 @@ Ast *load_program(const char *path, const char **roots, int root_count, Target t
         "enum EventKind;\n" GUI_EVENT_KINDS(GUI_MEMBER)
         "enum Key;\n" GUI_KEYS(GUI_KEY_NAME)
         "enum MouseButton;\n" GUI_BUTTONS(GUI_MEMBER)
+        "enum ScaleMode;\n" GUI_SCALE_MODES(GUI_MEMBER)
         "model Event;\n" GUI_FIELDS(GUI_FIELD));
 #undef GUI_MEMBER
 #undef GUI_KEY_NAME

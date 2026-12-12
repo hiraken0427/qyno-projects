@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.32.7. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.32.8. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -151,7 +151,9 @@ const CANVAS_MEMBERS = [
 ];
 const WINDOW_MEMBERS = [
     ...guiFields([['handle','HWND'],['width','int'],['height','int'],['focused','bool'],['fps','int'],
+        ['client_width','int'],['client_height','int'],['scale_x','double'],['scale_y','double'],
         ['mouse_x','int'],['mouse_y','int'],['mouse_inside','bool'],['wheel_x','double'],['wheel_y','double']]),
+    {...guiFields([['fullscreen','bool']])[0],readonly:false,documentation:'全画面表示を取得、変更する。'},
     callable('is_key_down','bool',[{name:'key',type:'gui.Key'}],'指定したキーの押下状態を返す。'),
     callable('is_mouse_down','bool',[{name:'button',type:'gui.MouseButton'}],'指定したマウスボタンの押下状態を返す。'),
     callable('is_key_pressed','bool',[{name:'key',type:'gui.Key'}],'今回のフレームでキーの押下を検出したか。リピートは含まない。'),
@@ -176,17 +178,20 @@ const STANDARD = [
         'escape','enter','space','tab','backspace','insert','delete','home','end','page_up','page_down',
         'left','right','up','down','left_shift','right_shift','left_ctrl','right_ctrl','left_alt','right_alt',
         'caps_lock','num_lock','scroll_lock']),
+    enumType('gui.ScaleMode', ['dynamic','fit','stretch','integer']),
     enumType('gui.MouseButton', ['unknown','left','right','middle','x1','x2']),
     { name:'Event', path:'gui.Event', type:'gui.Event', kind:'model', builtin:true,
       members:guiFields([['kind','gui.EventKind'],['width','int'],['height','int'],
-          ['key','gui.Key'],['repeat','bool'],['text','str'],['ctrl','bool'],['shift','bool'],['alt','bool'],
+          ['client_width','int'],['client_height','int'],['key','gui.Key'],['repeat','bool'],['text','str'],['ctrl','bool'],['shift','bool'],['alt','bool'],
           ['button','gui.MouseButton'],['x','int'],['y','int'],['wheel_x','double'],['wheel_y','double'],['delta','double'],
           ['elapsed','double'],['index','int_64'],['fps','double']]) },
     { name:'Window', path:'gui.Window', kind:'type', builtin:true, documentation:'スコープで管理するウィンドウ。' },
     { name:'Image', path:'gui.Image', kind:'type', builtin:true, documentation:'読み込み済みのPNG画像。' },
     callable('gui.open', 'gui.Window', [
         {name:'title',type:'str'}, {name:'width',type:'int',optional:true,defaultText:'800'},
-        {name:'height',type:'int',optional:true,defaultText:'600'}, {name:'fps',type:'int',optional:true,defaultText:'0'}
+        {name:'height',type:'int',optional:true,defaultText:'600'}, {name:'fps',type:'int',optional:true,defaultText:'0'},
+        {name:'scale',type:'gui.ScaleMode',optional:true,named:true,defaultText:'dynamic'},
+        {name:'fullscreen',type:'bool',optional:true,named:true,defaultText:'false'}
     ], 'auto window = gui.open("QYNO") でウィンドウを開く。ブロックを出ると閉じる。'),
     {name:'Map',path:'lib.Map',kind:'type',builtin:true,documentation:'キー型と値型を指定して空のMapを宣言する。',
         typeParameters:[{label:'キー型',initial:'str'},{label:'値型',initial:'int'}]},
@@ -253,6 +258,8 @@ const STANDARD = [
     callable('math.abs', 'integer / half / float / double / quadruple', ['x'], '絶対値。複素数は実数の大きさを返します。|x| の表記も使用できます。'),
     callable('math.round', 'integer / half / float / double / quadruple', ['x', { name: 'digits', type: 'int', optional: true, default: '0' }], '指定桁で四捨五入します。'),
     callable('math.ceil', 'integer / half / float / double / quadruple', ['x', { name: 'digits', type: 'int', optional: true, default: '0' }], '指定桁で天井関数に従って丸めます。'),
+    callable('math.clamp', 'T', [{name:'low <= x <= high',type:'T',placeholder:'0 <= x <= 1'}],
+        '整数または小数を両端を含む範囲に収める。clamp(x, low, high) も使用できる。'),
     callable('math.floor', 'integer / half / float / double / quadruple', ['x', { name: 'digits', type: 'int', optional: true, default: '0' }], '指定桁で床関数に従って丸めます。'),
     callable('int','int',[{name:'value',type:'int / float / double / str'},{name:'base',type:'int',optional:true,defaultText:'0'}], '数値を32bit符号付きint（int_32）に範囲検査付きで変換します。64bitはint_64を明示します。strは接頭辞を自動判定し、base=0/2/8/10/16を指定できます。baseはstrの変換にだけ使えます。'),
     ...['half', 'float', 'double', 'quadruple'].map(type => callable(type, type, ['value'], `数値を ${type} に変換します。halfはbinary16、quadrupleはbinary128。half / quadrupleは10進文字列からも変換できます。`)),

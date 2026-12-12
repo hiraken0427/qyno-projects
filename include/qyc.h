@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.32.7"
+#define QYC_VERSION "0.32.8"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -205,6 +205,7 @@ typedef enum {
     BI_ROUND,       /* math.round(x, 桁数?)：絶対値で四捨五入して符号を付ける */
     BI_CEIL,     /* math.ceil(x, 桁数?)：天井関数 */
     BI_FLOOR,   /* math.floor(x, 桁数?)：床関数 */
+    BI_CLAMP,
     BI_INT,         /* int(x) */
     BI_FLOAT,       /* float(x) */
     BI_DOUBLE,      /* double(x) */
@@ -275,10 +276,13 @@ enum { ERROR_RUNTIME_INDEX = 1, ERROR_RUNTIME_FAILURE, ERROR_RUNTIME_DIVISION_BY
        ERROR_RUNTIME_DLL_LOAD, ERROR_RUNTIME_DLL_SYMBOL,
        ERROR_RUNTIME_DLL_INVALID_STRING, ERROR_RUNTIME_DLL_ENCODING,
        ERROR_WINDOW_SIZE, ERROR_WINDOW_ACTIVE, ERROR_WINDOW_CREATE, ERROR_WINDOW_OPERATION };
+enum { CLAMP_VALUE, CLAMP_LOW, CLAMP_HIGH };
 enum { IMG_X, IMG_Y, IMG_SOURCE, IMG_WIDTH, IMG_HEIGHT, IMG_FLIP_X, IMG_FLIP_Y,
        IMG_ROTATE, IMG_SX, IMG_SY, IMG_SW, IMG_SH,
        IMG_INDEX, IMG_COLUMNS, IMG_ROWS, IMG_SLOTS };
+enum { GUI_ARG_WIDTH, GUI_ARG_HEIGHT, GUI_ARG_FPS, GUI_ARG_SCALE, GUI_ARG_FULLSCREEN, GUI_ARG_COUNT };
 enum { GUI_OPEN, GUI_CLOSE, GUI_NEXT, GUI_TITLE, GUI_HANDLE, GUI_WIDTH, GUI_HEIGHT,
+       GUI_CLIENT_WIDTH, GUI_CLIENT_HEIGHT, GUI_SCALE_X, GUI_SCALE_Y, GUI_FULLSCREEN, GUI_SET_FULLSCREEN,
        GUI_FOCUSED, GUI_MOUSE_X, GUI_MOUSE_Y, GUI_MOUSE_INSIDE, GUI_WHEEL_X, GUI_WHEEL_Y,
        GUI_IS_KEY_DOWN, GUI_IS_KEY_PRESSED, GUI_IS_KEY_RELEASED,
        GUI_IS_MOUSE_DOWN, GUI_IS_MOUSE_PRESSED, GUI_IS_MOUSE_RELEASED,
@@ -497,6 +501,7 @@ struct Node {
     int call_stmt;       /* direct call used as a statement */
     int fallback_builtin; /* contextual conversion, encoded as Builtin + 1 */
     int option_index;   /* conversion slot or print keyword ordering */
+    unsigned char clamp_slots[3]; /* value, low, high -> source positions */
     unsigned char gui_slots[IMG_SLOTS]; /* destination slots in evaluation order */
     EmbeddedPng *embedded;
     int reversed_options; /* the last two arguments are in source order, reversed for the ABI */

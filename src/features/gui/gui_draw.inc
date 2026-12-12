@@ -85,6 +85,18 @@ static int paint_frame(GuiRuntime *g, Word dc)
 {
     GuiSurface *s = &g->drawing.front;
     int w = (int)g->width, h = (int)g->height;
+    GuiView v = g->view;
+    if (v.mode != GUI_SCALE_dynamic) {
+        int sw = (int)v.scaled_width, sh = (int)v.scaled_height;
+        if (!sw || !sh) return 1;
+        if (!solid(g,dc,(Rect){0,0,w,v.y},0) ||
+            !solid(g,dc,(Rect){0,v.y+sh,w,h},0) ||
+            !solid(g,dc,(Rect){0,v.y,v.x,v.y+sh},0) ||
+            !solid(g,dc,(Rect){v.x+sw,v.y,w,v.y+sh},0)) return 0;
+        return GDI(SetStretchBltMode,int,Word,int)(dc,3) && /* COLORONCOLOR */
+               GDI(StretchBlt,int,Word,int,int,int,int,Word,int,int,int,int,Uint)
+                   (dc,v.x,v.y,sw,sh,s->dc,0,0,s->width,s->height,0x00cc0020);
+    }
     int x = w < s->width ? w : s->width;
     int y = h < s->height ? h : s->height;
     if (!x || !y) return 1;
@@ -101,8 +113,8 @@ static int begin_drawing(GuiRuntime *g, Word background)
     if (background > 0xffffff) return draw_error(g,"0 <= background <= 0xFFFFFF");
     int error = load_graphics(g);
     if (error) return error;
-    d->width = g->width;
-    d->height = g->height;
+    d->width = g->view.width;
+    d->height = g->view.height;
     d->invalid = 0;
     if (d->width && d->height) {
         GuiSurface *s = &d->back;

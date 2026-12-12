@@ -36,7 +36,8 @@ static GuiEvent event_snapshot(GuiRuntime *g, Uint kind)
 {
     GuiInput *in = &g->input;
     return (GuiEvent){
-        .kind = kind, .width = g->width, .height = g->height,
+        .kind = kind, .width = g->view.width, .height = g->view.height,
+        .client_width = g->width, .client_height = g->height,
         .ctrl = in->held[GUI_KEY_left_ctrl] || in->held[GUI_KEY_right_ctrl],
         .shift = in->held[GUI_KEY_left_shift] || in->held[GUI_KEY_right_shift],
         .alt = in->held[GUI_KEY_left_alt] || in->held[GUI_KEY_right_alt]
@@ -102,20 +103,22 @@ static void deliver(GuiRuntime *g)
         }
         /* fall through */
     case GUI_EVENT_mouse_move: case GUI_EVENT_mouse_wheel:
-        in->mouse_x = e->x;
-        in->mouse_y = e->y;
-        in->mouse_inside = e->x < e->width && e->y < e->height;
+        in->raw_x = e->raw_x;
+        in->raw_y = e->raw_y;
+        in->mouse_present = 1;
+        update_mouse(g,e);
+        e->x = in->mouse_x;
+        e->y = in->mouse_y;
         if (collect && e->kind == GUI_EVENT_mouse_wheel) {
             in->pending.wheel_x += (int64_t)e->wheel_x;
             in->pending.wheel_y += (int64_t)e->wheel_y;
         }
         break;
     case GUI_EVENT_mouse_leave:
-        in->mouse_inside = 0;
+        in->mouse_present = in->mouse_inside = 0;
         break;
     case GUI_EVENT_resized:
-        if ((Word)in->mouse_x >= e->width || (Word)in->mouse_y >= e->height)
-            in->mouse_inside = 0;
+        if (in->mouse_present) update_mouse(g,e);
         break;
     case GUI_EVENT_focus_gained:
         in->focused = 1;
@@ -228,8 +231,8 @@ static void mouse_message(GuiRuntime *g, Uint msg, Word wp, Word lp)
     }
     GuiEvent *e = enqueue(g,kind);
     if (!e) return;
-    e->x = point.x;
-    e->y = point.y;
+    e->raw_x = point.x;
+    e->raw_y = point.y;
     e->button = button;
     if (msg == WM_MOUSEWHEEL) e->wheel_y = (int16_t)(wp >> 16);
     if (msg == WM_MOUSEHWHEEL) e->wheel_x = (int16_t)(wp >> 16);

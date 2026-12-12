@@ -99,9 +99,27 @@ static void gen_gui(Node *node)
 {
     int op = (int)node->val;
     int done;
-    if (op == GUI_HANDLE || op == GUI_WIDTH || op == GUI_HEIGHT) {
-        x64_load(RAX, R14, op == GUI_HANDLE ? GUI_SLOT(hwnd) :
-                 op == GUI_WIDTH ? GUI_SLOT(width) : GUI_SLOT(height));
+    if (op >= GUI_HANDLE && op <= GUI_CLIENT_HEIGHT) {
+        const int offsets[] = {GUI_SLOT(hwnd), GUI_SLOT(view.width), GUI_SLOT(view.height),
+                               GUI_SLOT(width), GUI_SLOT(height)};
+        x64_load(RAX, R14, offsets[op - GUI_HANDLE]);
+        return;
+    }
+    if (op == GUI_FULLSCREEN) {
+        x64_load(RAX, R14, GUI_SLOT(fullscreen));
+        return;
+    }
+    if (op == GUI_SCALE_X || op == GUI_SCALE_Y) {
+        int zero = new_label("gui.scale.zero");
+        x64_load(RAX, R14, op == GUI_SCALE_X ? GUI_SLOT(view.scaled_width) : GUI_SLOT(view.scaled_height));
+        x64_test(RAX, RAX);
+        x64_jcc(CC_Z, zero);
+        x64_load(R11, R14, op == GUI_SCALE_X ? GUI_SLOT(view.width) : GUI_SLOT(view.height));
+        x64_cvtsi2sd(0, RAX);
+        x64_cvtsi2sd(1, R11);
+        x64_sse_sd(SSE_DIV, 0, 1);
+        x64_movq_from_xmm(RAX, 0);
+        x64_bind(zero);
         return;
     }
 
@@ -150,7 +168,11 @@ static void gen_gui(Node *node)
     }
 
     done = new_label("gui.done");
-    if (op == GUI_LOAD_IMAGE) {
+    if (op == GUI_SET_FULLSCREEN) {
+        gen_expr(node->lhs);
+        gen_os_context(node->tok, "gui", "fullscreen");
+        x64_mov(RCX, RAX);
+    } else if (op == GUI_LOAD_IMAGE) {
         x64_store_imm(RBP, -node->var->offset, 0);
         if (node->embedded) {
             EmbeddedPng *png = node->embedded;
@@ -220,13 +242,20 @@ static void gen_gui(Node *node)
             }
         }
         gen_os_context(node->tok, "gui", op == GUI_OPEN ? "open" : "set_title");
-        x64_load(RAX, RSP, op == GUI_OPEN ? 24 : 0);
+        x64_load(RAX, RSP, op == GUI_OPEN ? GUI_ARG_COUNT * 8 : 0);
         x64_call(dll_utf16_label);
         gen_pending_check();
         x64_mov(RDX, RAX);
         if (op == GUI_OPEN) {
             const Reg regs[] = {RCX, R8, R9};
-            for (int i = 2; i >= 0; i--) pop(regs[node->gui_slots[i]]);
+            for (int i = GUI_ARG_COUNT - 1; i >= 0; i--) {
+                int slot = node->gui_slots[i];
+                if (slot < GUI_ARG_SCALE) pop(regs[slot]);
+                else {
+                    pop(R11);
+                    x64_store(R14, slot == GUI_ARG_SCALE ? GUI_SLOT(open_scale) : GUI_SLOT(open_fullscreen), R11);
+                }
+            }
         }
         pop(R11);
     } else {

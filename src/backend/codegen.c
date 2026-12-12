@@ -1991,6 +1991,8 @@ static void gen_real_to_integer(Type from, Type to, Token *tok)
     x64_bind(bad); gen_runtime_raise(tok,QMSG_0665,ERROR_RUNTIME_CONVERSION,EX_SOFTWARE);
     x64_bind(done);
 }
+static void gen_clamp(Node *node);
+
 static void gen_builtin(Node *node)
 {
     Builtin b;
@@ -1999,6 +2001,7 @@ static void gen_builtin(Node *node)
     Type ty;
 
     b = (Builtin)node->val;
+    if (b == BI_CLAMP) { gen_clamp(node); return; }
     x = node->lhs;
     digits = x->next;
     ty = x->ty;
@@ -6137,24 +6140,70 @@ static void gen_while(Node *node)
     x64_bind(end);
 }
 
-/* rax を保持し、NaN / 無限大のヘッダー値を拒否する。 */
-static void gen_for_finite(Type ty, Token *tok, const char *message)
+/* Reject NaN and infinities without changing the argument in RAX. */
+static void gen_finite(Type ty, Token *tok, const char *message, int error)
 {
-    int ok;
     if (type_is_integer(ty)) return;
-    if(type_is_wide(ty)){
-        ok=new_label("for.wide.finite");x64_mov(RCX,RAX);
-        if(ty==TY_QUAD){x64_test(RCX,RCX);x64_jcc(CC_Z,ok);x64_load(RCX,RCX,8);}
-        x64_mov_imm(RDX,ty==TY_HALF?31744:INT64_C(0x7fff000000000000));x64_and(RCX,RDX);x64_cmp(RCX,RDX);x64_jcc(CC_NZ,ok);gen_fail(tok,message,EX_SOFTWARE);x64_bind(ok);return;
-    }
-    ok = new_label("for.finite");
+    int ok = new_label("number.finite");
     x64_mov(RCX, RAX);
-    x64_mov_imm(RDX, ty == TY_FLOAT ? 0x7f800000LL : 0x7ff0000000000000LL);
+    if (ty == TY_QUAD) {
+        x64_test(RCX, RCX);
+        x64_jcc(CC_Z, ok);
+        x64_load(RCX, RCX, 8);
+    }
+    x64_mov_imm(RDX, ty == TY_HALF ? 0x7c00 : ty == TY_FLOAT ? 0x7f800000 :
+                     ty == TY_QUAD ? INT64_C(0x7fff000000000000) : INT64_C(0x7ff0000000000000));
     x64_and(RCX, RDX);
     x64_cmp(RCX, RDX);
     x64_jcc(CC_NZ, ok);
-    gen_fail(tok, message, EX_SOFTWARE);
+    gen_runtime_raise(tok, message, error, EX_SOFTWARE);
     x64_bind(ok);
+}
+
+static void gen_for_finite(Type ty, Token *tok, const char *message)
+{
+    gen_finite(ty, tok, message, ERROR_RUNTIME_FAILURE);
+}
+
+static void gen_clamp_compare(Node *node, int left, int right)
+{
+    Node cmp = {.lhs = node->lhs, .rhs = node->lhs, .cmp_ty = node->ty, .val = CMP_GT};
+    x64_load(RDI, RSP, left);
+    x64_load(RAX, RSP, right);
+    gen_compare(&cmp);
+    x64_test(RAX, RAX);
+}
+
+static void gen_clamp(Node *node)
+{
+    int value = (2 - node->clamp_slots[CLAMP_VALUE]) * 8;
+    int lo = (2 - node->clamp_slots[CLAMP_LOW]) * 8;
+    int hi = (2 - node->clamp_slots[CLAMP_HIGH]) * 8;
+    int valid = new_label("clamp.valid"), below = new_label("clamp.below");
+    int above = new_label("clamp.above"), done = new_label("clamp.done");
+    for (Node *arg = node->lhs; arg; arg = arg->next) {
+        gen_expr(arg);
+        gen_finite(node->ty, arg->tok, QMSG_1102, ERROR_RUNTIME_NON_FINITE_VALUE);
+        push();
+    }
+    gen_clamp_compare(node, lo, hi);
+    x64_jcc(CC_Z, valid);
+    gen_runtime_raise(node->tok, QMSG_1101, ERROR_RUNTIME_FAILURE, EX_SOFTWARE);
+    x64_bind(valid);
+    gen_clamp_compare(node, lo, value);
+    x64_jcc(CC_NZ, below);
+    gen_clamp_compare(node, value, hi);
+    x64_jcc(CC_NZ, above);
+    x64_load(RAX, RSP, value);
+    x64_jmp(done);
+    x64_bind(below);
+    x64_load(RAX, RSP, lo);
+    x64_jmp(done);
+    x64_bind(above);
+    x64_load(RAX, RSP, hi);
+    x64_bind(done);
+    x64_add_imm(RSP, 24);
+    depth -= 3;
 }
 
 /* RAX is the current integer and RDI the step. Leave the range on overflow. */

@@ -5,11 +5,14 @@
 #include "gui_png.h"
 enum { GUI_LOG = GUI_CANVAS_HEIGHT + 1, GUI_REPORT };
 #define EVENT_ID(name) GUI_EVENT_##name,
+#define SCALE_ID(name) GUI_SCALE_##name,
 #define BUTTON_ID(name) GUI_BUTTON_##name,
 #define KEY_ID(name, vk) GUI_KEY_##name,
 enum { GUI_EVENT_KINDS(EVENT_ID) GUI_EVENT_COUNT };
 enum { GUI_BUTTONS(BUTTON_ID) GUI_BUTTON_COUNT };
 enum { GUI_KEYS(KEY_ID) GUI_KEY_COUNT };
+enum { GUI_SCALE_MODES(SCALE_ID) GUI_SCALE_COUNT };
+#undef SCALE_ID
 #undef EVENT_ID
 #undef BUTTON_ID
 #undef KEY_ID
@@ -21,6 +24,7 @@ typedef struct {
     GUI_FIELDS(EVENT_SLOT)
 #undef EVENT_SLOT
     uint64_t utf8;
+    int raw_x, raw_y;
 } GuiEvent;
 
 typedef struct {
@@ -41,6 +45,7 @@ typedef struct {
     uint64_t focused;
     uint8_t keys[GUI_KEY_COUNT], buttons[GUI_BUTTON_COUNT];
     int64_t mouse_x, mouse_y;
+    int raw_x, raw_y, mouse_present;
     uint64_t mouse_inside;
     uint32_t skip_changes;
     GuiChanges pending, frame;
@@ -49,7 +54,7 @@ typedef struct {
 /* Resolve on the first draw. Reuse the addresses across shapes and windows. */
 #define GUI_GDI_FUNCTIONS(X) \
     X(CreateCompatibleDC) X(CreateDIBSection) X(SelectObject) X(DeleteObject) X(DeleteDC) \
-    X(BitBlt) X(GetStockObject) X(SetDCBrushColor) X(CreatePen) X(MoveToEx) X(LineTo) \
+    X(BitBlt) X(StretchBlt) X(SetStretchBltMode) X(GetStockObject) X(SetDCBrushColor) X(CreatePen) X(MoveToEx) X(LineTo) \
     X(SetPixelV) X(Ellipse) X(SetBkMode) X(SetTextColor) X(CreateFontIndirectW) \
     X(GetTextMetricsW) X(GetGlyphIndicesW) X(TextOutW)
 typedef struct {
@@ -88,10 +93,24 @@ typedef struct {
     uint32_t pixels[];
 } GuiImage;
 
+/* Client pixels and logical drawing units only meet at this rectangle. */
+typedef struct {
+    uint64_t width, height, scaled_width, scaled_height;
+    int x, y, mode;
+} GuiView;
+
+typedef struct {
+    uint32_t size, flags, show;
+    int min_x, min_y, max_x, max_y, left, top, right, bottom;
+} GuiPlacement;
+
 typedef struct {
     uint64_t load, lookup, last_error, decode;
     uint64_t user, controls, kernel, instance, registered, hwnd;
     uint64_t width, height, allocate_pages, release_pages;
+    uint64_t open_scale, open_fullscreen, fullscreen, saved_style;
+    GuiPlacement placement;
+    GuiView view;
     GuiInput input;
     GuiClock clock;
     GuiEvent event;

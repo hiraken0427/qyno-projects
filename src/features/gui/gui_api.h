@@ -9,6 +9,8 @@
     X(mouse_up) X(mouse_wheel) X(mouse_leave) X(mouse_cancelled) \
     X(focus_gained) X(focus_lost) X(frame)
 
+#define GUI_SCALE_MODES(X) X(dynamic) X(fit) X(stretch) X(integer)
+
 #define GUI_BUTTONS(X) \
     X(unknown) X(left) X(right) X(middle) X(x1) X(x2)
 
@@ -46,6 +48,7 @@
     X(bool, ctrl) X(bool, shift) X(bool, alt) \
     X(MouseButton, button) X(int, x) X(int, y) \
     X(double, wheel_x) X(double, wheel_y) X(double, delta) \
-    X(double, elapsed) X(int_64, index) X(double, fps)
+    X(double, elapsed) X(int_64, index) X(double, fps) \
+    X(int, client_width) X(int, client_height)
 
 #endif
