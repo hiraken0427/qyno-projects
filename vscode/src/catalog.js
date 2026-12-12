@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.32.5. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.32.6. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -125,11 +125,17 @@ const fill = drawOption('fill','false','bool');
 const drawingMethod = (name, params, documentation, result='void') => ({
     ...callable(name, result, params, documentation), namedOptions:true
 });
-const IMAGE_MEMBERS = guiFields([['width','int'],['height','int']]);
+const imageOption = (name, value, type) => ({...drawOption(name, value, type), named:true});
+const IMAGE_MEMBERS = [
+    ...guiFields([['width','int'],['height','int']]),
+    callable('region','gui.Image',integerParams('x','y','width','height'),
+        '元画像の一部を指定する。canvas.image の第3引数に直接記述する。')
+];
 const CANVAS_MEMBERS = [
     drawingMethod('image',[...integerParams('x','y'), {name:'image',type:'gui.Image'},
-        drawOption('width','image.width'),drawOption('height','image.height')],
-        'PNG画像を描く。拡縮する場合は幅と高さを両方指定する。'),
+        drawOption('width','自然幅'),drawOption('height','自然高'),
+        imageOption('flip_x','false','bool'), imageOption('flip_y','false','bool'), imageOption('rotate','0')],
+        '画像全体または region の範囲を描く。反転後に時計回りに90度単位で回転する。拡縮する場合は幅と高さを両方指定する。'),
     ...guiFields([['width','int'],['height','int']]),
     drawingMethod('line',[...integerParams('x1','y1','x2','y2'), color, drawOption('thickness','1')],
         '2点を結ぶ線分を描く。'),
@@ -148,7 +154,8 @@ const WINDOW_MEMBERS = [
         'with window.draw() as canvas; で描画を開始する。', 'gui.Canvas'),
     callable('run','void',[],'終了要求までイベントを処理する。'),
     callable('frames','gui.Event',[],'for の走査対象として使う。fps が正の場合にフレームを受け取る。'),
-    callable('load_image','gui.Image',[{name:'path',type:'str'}],'PNG画像を読み込む。スコープを抜けると解放する。'),
+    drawingMethod('load_image',[{name:'path',type:'str'},imageOption('embed','false','bool')],
+        'PNG画像を読み込む。embed=true では呼び出し元の .qy からの定数パスを使う。画像の検査はビルド時に行う。','gui.Image'),
     callable('set_title','void',[{name:'title',type:'str'}],'タイトルを変更する。')
 ];
 const STANDARD = [

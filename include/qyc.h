@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.32.5"
+#define QYC_VERSION "0.32.6"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -275,6 +275,8 @@ enum { ERROR_RUNTIME_INDEX = 1, ERROR_RUNTIME_FAILURE, ERROR_RUNTIME_DIVISION_BY
        ERROR_RUNTIME_DLL_LOAD, ERROR_RUNTIME_DLL_SYMBOL,
        ERROR_RUNTIME_DLL_INVALID_STRING, ERROR_RUNTIME_DLL_ENCODING,
        ERROR_WINDOW_SIZE, ERROR_WINDOW_ACTIVE, ERROR_WINDOW_CREATE, ERROR_WINDOW_OPERATION };
+enum { IMG_X, IMG_Y, IMG_SOURCE, IMG_WIDTH, IMG_HEIGHT, IMG_FLIP_X, IMG_FLIP_Y,
+       IMG_ROTATE, IMG_SX, IMG_SY, IMG_SW, IMG_SH, IMG_SLOTS };
 enum { GUI_OPEN, GUI_CLOSE, GUI_NEXT, GUI_TITLE, GUI_HANDLE, GUI_WIDTH, GUI_HEIGHT,
        GUI_FOCUSED, GUI_IS_KEY_DOWN, GUI_IS_MOUSE_DOWN,
        GUI_DRAW, GUI_LINE, GUI_RECT, GUI_CIRCLE, GUI_TEXT, GUI_IMAGE, GUI_PRESENT, GUI_DISCARD,
@@ -429,6 +431,15 @@ typedef enum {
 typedef enum { AM_APPEND, AM_REMOVE_AT, AM_CLEAR } ArrayMethod;
 typedef enum { UPDATE_SET, UPDATE_ADD, UPDATE_SUB, UPDATE_INC, UPDATE_DEC, UPDATE_MUL, UPDATE_DIV, UPDATE_MOD } UpdateKind;
 
+typedef struct EmbeddedPng {
+    struct EmbeddedPng *next, *shared;
+    Token *tok;
+    char *path, *bytes;
+    uint64_t device, file_id;
+    size_t size, offset;
+    uint64_t hash;
+} EmbeddedPng;
+
 struct Node {
     int async_scope;
     NodeKind kind;
@@ -483,7 +494,8 @@ struct Node {
     int call_stmt;       /* direct call used as a statement */
     int fallback_builtin; /* contextual conversion, encoded as Builtin + 1 */
     int option_index;   /* conversion slot or print keyword ordering */
-    unsigned char gui_slots[3]; /* gui.open optional arguments in evaluation order */
+    unsigned char gui_slots[IMG_SLOTS]; /* destination slots in evaluation order */
+    EmbeddedPng *embedded;
     int reversed_options; /* the last two arguments are in source order, reversed for the ABI */
     int nargs;          /* ND_CALL の引数の数 */
     Node *end;          /* ND_PRINT の end= の部分の並び（has_end が 0 なら改行） */
@@ -655,6 +667,7 @@ struct Ast {
     Module *entry;
     int check_only; /* semantic checks without requiring an executable entry */
     int gui_used, gui_subsystem;
+    EmbeddedPng *images;
     int dll_slots;
 };
 
@@ -700,6 +713,7 @@ void warning_tok(Token *tok, const char *fmt, ...);
 QYC_NORETURN void fatal(const char *fmt, ...);
 
 /* modules.c：読み込み・モジュール単位の名前解決 */
+void load_embedded_images(Ast *ast, const char *output);
 Ast *load_program(const char *path, const char **roots, int root_count, Target target);
 void validate_module_names(Ast *program);
 void resolve_module_name(Node *node);

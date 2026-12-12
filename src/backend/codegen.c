@@ -6662,6 +6662,8 @@ static void codegen_pass(Ast *ast, Program *out_prog, FILE *out_text, Target out
     emitting_models = ast->models;emitting_enums=ast->enums;
     time_date_type=standard_type(ast,"time","DateTime");
     x64_begin(prog, text);
+    for (EmbeddedPng *png = ast->images; png; png = png->next)
+        if (!png->shared) png->offset = prog_add_data(prog, png->bytes, png->size);
     gui_enabled = ast->gui_used || ast->gui_subsystem;
     if (gui_enabled) {
         gui_engine_label = new_label("gui.engine");

@@ -1078,10 +1078,20 @@ char qyno_message_1078[192] = "An image can only be used for drawing or reading 
 char qyno_message_1079[192] = "Initialize a local image with window.load_image(path) outside a draw block";
 char qyno_message_1080[192] = "Use window.frames() only in a for loop, without arguments";
 char qyno_message_1081[192] = "Use window.run() outside an event loop or draw block";
-char qyno_message_1082[192] = "Expected canvas.image(x, y, image) or canvas.image(x, y, image, width, height)";
+char qyno_message_1082[192] = "Expected canvas.image(x, y, image[, width, height]) with optional flip_x=, flip_y= or rotate=";
 char qyno_message_1083[192] = "Invalid or unsupported PNG image";
 char qyno_message_1084[192] = "PNG dimensions or decoded image size exceed the limit";
 char qyno_message_1085[192] = "Use a positive fps for window.frames()";
+char qyno_message_1086[256] = "Use a named constant boolean argument embed=true or embed=false";
+char qyno_message_1087[256] = "embed=true requires a nonempty constant string path";
+char qyno_message_1088[256] = "Cannot read embedded PNG '%s' at '%s' as a regular file";
+char qyno_message_1089[256] = "Invalid PNG structure in '%s' at '%s'";
+char qyno_message_1090[256] = "Embedded PNG '%s' at '%s' exceeds the image size limit";
+char qyno_message_1091[256] = "Embedded PNGs exceed 128 MiB with '%s' at '%s'";
+char qyno_message_1092[256] = "Output would overwrite embedded PNG '%s' at '%s'";
+char qyno_message_1093[256] = "Use image.region(x, y, width, height) as the third argument of canvas.image";
+char qyno_message_1094[256] = "region requires nonnegative coordinates and positive dimensions";
+char qyno_message_1095[256] = "rotate must be a multiple of 90 degrees";
 char qyno_message_1057[144] = "Cannot declare %s.%s as a function. The name is a DLL type or constant";
 char qyno_message_1056[128] = "Cannot access the address of an HWND";
 char qyno_message_1055[128] = "DLL declarations must be synchronous. Remove async after extern";
@@ -2166,10 +2176,20 @@ static const Message messages[] = {
     {qyno_message_1079, "Initialize a local image with window.load_image(path) outside a draw block", "描画ブロックの外で window.load_image(パス) を指定して画像を初期化してください"},
     {qyno_message_1080, "Use window.frames() only in a for loop, without arguments", "window.frames() は引数なしで for の走査対象に指定してください"},
     {qyno_message_1081, "Use window.run() outside an event loop or draw block", "window.run() はイベントループと描画ブロックの外で呼び出してください"},
-    {qyno_message_1082, "Expected canvas.image(x, y, image) or canvas.image(x, y, image, width, height)", "canvas.image(x, y, 画像) または canvas.image(x, y, 画像, 幅, 高さ) と記述してください"},
+    {qyno_message_1082, "Expected canvas.image(x, y, image[, width, height]) with optional flip_x=, flip_y= or rotate=", "canvas.image(x, y, 画像[, 幅, 高さ]) に必要に応じて flip_x=、flip_y=、rotate= を指定してください"},
     {qyno_message_1083, "Invalid or unsupported PNG image", "PNG画像が破損しているか、対応していない形式です"},
     {qyno_message_1084, "PNG dimensions or decoded image size exceed the limit", "PNG画像の寸法または展開後のサイズが上限を超えています"},
     {qyno_message_1085, "Use a positive fps for window.frames()", "window.frames() を使用するには正の fps を指定してください"},
+    {qyno_message_1086, "Use a named constant boolean argument embed=true or embed=false", "embed=true または embed=false のように名前付きの bool 定数を指定してください"},
+    {qyno_message_1087, "embed=true requires a nonempty constant string path", "embed=true には空でない定数のパスを指定してください"},
+    {qyno_message_1088, "Cannot read embedded PNG '%s' at '%s' as a regular file", "埋め込み画像 '%s' を通常ファイルとして読み取れません（%s）"},
+    {qyno_message_1089, "Invalid PNG structure in '%s' at '%s'", "埋め込み画像 '%s' の PNG 構造が不正です（%s）"},
+    {qyno_message_1090, "Embedded PNG '%s' at '%s' exceeds the image size limit", "埋め込み画像 '%s' がサイズ上限を超えています（%s）"},
+    {qyno_message_1091, "Embedded PNGs exceed 128 MiB with '%s' at '%s'", "埋め込み画像 '%s' により合計が 128 MiB を超えます（%s）"},
+    {qyno_message_1092, "Output would overwrite embedded PNG '%s' at '%s'", "出力先が埋め込み画像 '%s' と同一です（%s）"},
+    {qyno_message_1093, "Use image.region(x, y, width, height) as the third argument of canvas.image", "image.region(x, y, width, height) は canvas.image の第3引数に直接指定してください"},
+    {qyno_message_1094, "region requires nonnegative coordinates and positive dimensions", "region の座標は 0 以上、幅と高さは正の整数にしてください"},
+    {qyno_message_1095, "rotate must be a multiple of 90 degrees", "rotate は 90 度の倍数にしてください"},
     {qyno_message_1057, "Cannot declare %s.%s as a function. The name is a DLL type or constant", "%s.%s は DLL の型名または定数のため、関数として宣言できません"},
     {qyno_message_1056, "Cannot access the address of an HWND", "HWND のアドレスは取得できません"},
     {qyno_message_1055, "DLL declarations must be synchronous. Remove async after extern", "DLL 関数は同期関数として宣言してください。extern の後の async を削除してください"},

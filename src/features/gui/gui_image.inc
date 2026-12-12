@@ -8,25 +8,6 @@ static void wic_release(WicObject *obj)
     if (obj) API(obj->vtable[2],Uint,WicObject *)(obj);
 }
 
-static Uint png_uint(const unsigned char *p)
-{
-    return (Uint)p[0]<<24 | (Uint)p[1]<<16 | (Uint)p[2]<<8 | p[3];
-}
-
-/* Some WIC decoders accept a stream truncated after the last scanline.
- * Check chunk boundaries and the mandatory end marker before decoding. */
-static int complete_png(const unsigned char *bytes, Uint size)
-{
-    for (Uint offset = 8; size - offset >= 12;) {
-        Uint length = png_uint(bytes + offset);
-        if (length > size - offset - 12) return 0;
-        if (png_uint(bytes + offset + 4) == 0x49454e44) /* IEND */
-            return length == 0 && png_uint(bytes + offset + 8) == 0xae426082;
-        offset += length + 12;
-    }
-    return 0;
-}
-
 static void release_image(GuiRuntime *g, GuiImage *image)
 {
     if (!image) return;
@@ -42,12 +23,9 @@ static int load_image(GuiRuntime *g, const unsigned char *bytes, Uint size)
     static const GuiGuid png = {0x1b7cfaf4,0x713f,0x473c,{0xbb,0xcd,0x61,0x37,0x42,0x5f,0xae,0xaf}};
     static const GuiGuid pbgra = {0x6fddc324,0x4e03,0x4bfe,{0xb1,0x85,0x3d,0x77,0x76,0x8d,0xc9,0x10}};
     g->loaded_image = 0;
-    if (size < 33 || png_uint(bytes) != 0x89504e47 || png_uint(bytes+4) != 0x0d0a1a0a ||
-        png_uint(bytes+8) != 13 || png_uint(bytes+12) != 0x49484452) return GUI_BAD_PNG;
-    Uint w = png_uint(bytes+16), h = png_uint(bytes+20);
-    if (!w || !h) return GUI_BAD_PNG;
-    if (w > 16384 || h > 16384 || (Word)w*h > 16777216) return GUI_IMAGE_LIMIT;
-    if (!complete_png(bytes,size)) return GUI_BAD_PNG;
+    Uint w, h;
+    int check = png_check(bytes, size, &w, &h);
+    if (check) return check;
     Uint length = w*h*4;
     if (g->image_bytes + length > 268435456) return GUI_IMAGE_LIMIT;
     if (!g->ole) g->ole = load(g,ole);
@@ -107,14 +85,28 @@ done:
 
 /* The destination DIB is opaque BGRX. WIC has already multiplied the
  * source channels by alpha. Only the visible rectangle is visited. */
-static int draw_image(GuiRuntime *g, const Word *args, int nargs)
+static int draw_image(GuiRuntime *g, const Word *args, int mask)
 {
-    GuiImage *image = (GuiImage *)args[2];
+    GuiImage *image = (GuiImage *)args[IMG_SOURCE];
     GuiDrawing *d = &g->drawing;
     GuiSurface *s = &d->back;
-    int64_t x=(int)args[0], y=(int)args[1];
-    int w = nargs == 3 ? (int)image->width : (int)args[3];
-    int h = nargs == 3 ? (int)image->height : (int)args[4];
+    int64_t x = (int)args[IMG_X], y = (int)args[IMG_Y];
+    int sx = 0, sy = 0, sw = image->width, sh = image->height;
+    if (mask & (1 << IMG_SX)) {
+        sx = (int)args[IMG_SX];
+        sy = (int)args[IMG_SY];
+        sw = (int)args[IMG_SW];
+        sh = (int)args[IMG_SH];
+        if (sx < 0 || sy < 0 || sw <= 0 || sh <= 0 ||
+            (int64_t)sx + sw > (int64_t)image->width || (int64_t)sy + sh > (int64_t)image->height)
+            return draw_error(g,"image.region");
+    }
+    int angle = mask & (1 << IMG_ROTATE) ? (int)args[IMG_ROTATE] % 360 : 0;
+    if (angle % 90) return draw_error(g,"rotate");
+    if (angle < 0) angle += 360;
+    int rw = angle % 180 ? sh : sw, rh = angle % 180 ? sw : sh;
+    int w = mask & (1 << IMG_WIDTH) ? (int)args[IMG_WIDTH] : rw;
+    int h = mask & (1 << IMG_HEIGHT) ? (int)args[IMG_HEIGHT] : rh;
     if (w < 0 || h < 0) return draw_error(g,"width >= 0, height >= 0");
     if (!w || !h || d->invalid || !d->width || !d->height ||
         x+w <= 0 || y+h <= 0 || x >= s->width || y >= s->height) return 0;
@@ -122,11 +114,30 @@ static int draw_image(GuiRuntime *g, const Word *args, int nargs)
     int bottom = y+h < s->height ? (int)(y+h) : s->height;
     Word flush = LOOKUP(g->gdi,GdiFlush);
     if (!flush || !API(flush,int,void)()) return draw_error(g,"GdiFlush");
+    /* Set up the top left pixel and signed steps once, in source space.
+     * Mirroring precedes clockwise rotation. No intermediate bitmap. */
+    const Uint *origin = image->pixels + sy * image->width + sx;
+    int dx = 1, dy = image->width;
+    if ((mask & (1 << IMG_FLIP_X)) && args[IMG_FLIP_X]) {
+        origin += sw - 1;
+        dx = -dx;
+    }
+    if ((mask & (1 << IMG_FLIP_Y)) && args[IMG_FLIP_Y]) {
+        origin += (sh - 1) * dy;
+        dy = -dy;
+    }
+    for (int turn = 0; turn < angle; turn += 90) {
+        int height = turn % 180 ? sw : sh;
+        origin += (height - 1) * dy;
+        int old_dx = dx;
+        dx = -dy;
+        dy = old_dx;
+    }
     for (int j = y<0 ? 0 : (int)y; j<bottom; j++) {
-        const Uint *row = image->pixels + (j-y)*image->height/h*image->width;
+        const Uint *row = origin + ((j-y)*rh/h)*dy;
         Uint *dest = s->pixels + (Word)j*s->width;
         for (int i = x<0 ? 0 : (int)x; i<right; i++) {
-            Uint src = row[(i-x)*image->width/w], alpha = src>>24;
+            Uint src = row[((i-x)*rw/w)*dx], alpha = src>>24;
             if (!alpha) continue;
             Uint pixel = src & 0xffffff;
             if (alpha < 255) {

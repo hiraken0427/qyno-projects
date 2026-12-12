@@ -50,16 +50,21 @@ static void gen_drawing_args(Node *node, int op)
 {
     static const char *names[] = {"draw", "line", "rect", "circle", "text", "image", "present"};
     if (op == GUI_DRAW) x64_store_imm(RBP, -node->var->offset, 0);
-    if (node->nargs) {
-        x64_sub_imm(RSP, node->nargs * 8);
-        depth += node->nargs;
+    int slots = op == GUI_IMAGE ? IMG_SLOTS : node->nargs;
+    int mask = 0;
+    if (slots) {
+        x64_sub_imm(RSP, slots * 8);
+        depth += slots;
         int i = 0;
         for (Node *arg = node->lhs; arg; arg = arg->next, i++) {
-            if (op == GUI_IMAGE && i == 2) x64_load(RAX, RBP, -arg->var->offset);
+            if (op == GUI_IMAGE && i == IMG_SOURCE) x64_load(RAX, RBP, -arg->var->offset);
             else if (arg->kind == ND_FORMAT) gen_capture_parts(arg->lhs, 1);
             else gen_expr(arg);
             int slot = i;
-            if (node->reversed_options && i >= node->nargs - 2)
+            if (op == GUI_IMAGE) {
+                slot = node->gui_slots[i];
+                mask |= 1 << slot;
+            } else if (node->reversed_options && i >= node->nargs - 2)
                 slot = i == node->nargs - 2 ? i + 1 : i - 1;
             x64_store(RSP, slot * 8, RAX);
         }
@@ -77,7 +82,7 @@ static void gen_drawing_args(Node *node, int op)
         x64_bind(ready);
         x64_store(RSP, 16, RAX);
     }
-    if (op == GUI_IMAGE) x64_mov_imm(RCX, node->nargs);
+    if (op == GUI_IMAGE) x64_mov_imm(RCX, mask);
     x64_mov(RDX, RSP);
 }
 
@@ -125,14 +130,24 @@ static void gen_gui(Node *node)
     done = new_label("gui.done");
     if (op == GUI_LOAD_IMAGE) {
         x64_store_imm(RBP, -node->var->offset, 0);
-        if (node->lhs->kind == ND_FORMAT) gen_capture_parts(node->lhs->lhs, 1);
-        else gen_expr(node->lhs);
-        gen_os_context(node->tok, "gui", "load_image");
-        x64_mov_imm(RDI, 67108864);
-        x64_call(file_bulk_read_label);
-        gen_pending_check();
-        x64_load(RCX, RAX, 0);
-        x64_load(RDX, RAX, 16);
+        if (node->embedded) {
+            EmbeddedPng *png = node->embedded;
+            gen_os_context(node->tok, "gui", "load_image");
+            x64_lea_data(RAX, prog_add_str(prog, png->path, strlen(png->path)));
+            x64_store(R14, FILE_PATH, RAX);
+            if (png->shared) png = png->shared;
+            x64_lea_data(RDX, png->offset);
+            x64_mov_imm(RCX, png->size);
+        } else {
+            if (node->lhs->kind == ND_FORMAT) gen_capture_parts(node->lhs->lhs, 1);
+            else gen_expr(node->lhs);
+            gen_os_context(node->tok, "gui", "load_image");
+            x64_mov_imm(RDI, 67108864);
+            x64_call(file_bulk_read_label);
+            gen_pending_check();
+            x64_load(RCX, RAX, 0);
+            x64_load(RDX, RAX, 16);
+        }
     } else if (op == GUI_RELEASE_IMAGE) {
         x64_load(RDX, RBP, -node->var->offset);
         x64_test(RDX, RDX);
@@ -207,8 +222,9 @@ static void gen_gui(Node *node)
     x64_mov_imm(RSI, op);
     x64_call(gui_bridge_label);
     if (op >= GUI_DRAW && op <= GUI_IMAGE && node->nargs) {
-        x64_add_imm(RSP, node->nargs * 8);
-        depth -= node->nargs;
+        int slots = op == GUI_IMAGE ? IMG_SLOTS : node->nargs;
+        x64_add_imm(RSP, slots * 8);
+        depth -= slots;
     }
     int success = new_label("gui.success");
     x64_test(RAX, RAX);

@@ -4,6 +4,7 @@ LDLIBS = -lm
 .DEFAULT_GOAL := all
 
 SRCS = \
+	src/features/gui/gui_embed.c \
 	src/core/main.c \
 	src/i18n/diagnostics.c \
 	src/i18n/messages.c \

@@ -728,7 +728,7 @@ function complete(project, line, character) {
             if (allowed && !allowed(keyword)) continue;
             const type = TYPES.has(keyword);
             if (env.names.has(keyword) && !(type && typePosition)) continue;
-            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.32.5',
+            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.32.6',
                 insertText:type && typePosition && !/^(?:\s|\[)/.test(after) ? keyword+' ' : keyword,
                 ...(type && typePosition ? {sortText:'00'+keyword,preselect:keyword===word} : {})});
         }
@@ -751,9 +751,15 @@ function complete(project, line, character) {
     const call = callAt(project.model, line, character);
     const callSignature = signature(project, line, character, call);
     const symbol = callSignature?.symbol;
-    if (call && symbol?.params?.[call.argument]?.type === 'gui.Image') {
+    const imageArgument = symbol?.path === 'image' && symbol.params[call.argument]?.type === 'gui.Image';
+    if (imageArgument && !before.endsWith('.')) {
+        const region = IMAGE_MEMBERS.find(s => s.name === 'region');
         items = [...env.names].filter(([,s]) => s.type === 'gui.Image' && !s.captured)
-            .map(([label,s]) => completion(s,label));
+            .flatMap(([label,s]) => [completion(s,label), completion(region,label+'.region')]);
+    } else if (before.endsWith('.')) {
+        const receiver = /([A-Za-z_]\w*)\.$/.exec(before)?.[1];
+        if (env.names.get(receiver)?.type === 'gui.Image')
+            items = items.filter(item => (item.label === 'region') === imageArgument);
     }
     if (symbol?.namedOptions && call.argName === 'type' && symbol.params.some(p=>p.name==='type' && p.type==='type')) {
         const types = ['str','char','bool','half','float','double','quadruple',
@@ -771,7 +777,7 @@ function complete(project, line, character) {
                 label: p.name, kind: 'property', insertText: p.name + (equal ? '' : '='),
                 detail: typeLabel({ ...p, defaultText: p.defaultText ?? p.default })
             }));
-            if (call.namedArgs.size) items = options;
+            if (call.namedArgs.size || symbol.params[positional]?.named) items = options;
             else items.unshift(...options);
         }
     }

@@ -2164,6 +2164,16 @@ extern char qyno_message_1082[];
 extern char qyno_message_1083[];
 extern char qyno_message_1084[];
 extern char qyno_message_1085[];
+extern char qyno_message_1086[];
+extern char qyno_message_1087[];
+extern char qyno_message_1088[];
+extern char qyno_message_1089[];
+extern char qyno_message_1090[];
+extern char qyno_message_1091[];
+extern char qyno_message_1092[];
+extern char qyno_message_1093[];
+extern char qyno_message_1094[];
+extern char qyno_message_1095[];
 #define QMSG_1077 qyno_message_1077
 #define QMSG_1078 qyno_message_1078
 #define QMSG_1079 qyno_message_1079
@@ -2173,4 +2183,14 @@ extern char qyno_message_1085[];
 #define QMSG_1083 qyno_message_1083
 #define QMSG_1084 qyno_message_1084
 #define QMSG_1085 qyno_message_1085
+#define QMSG_1086 qyno_message_1086
+#define QMSG_1087 qyno_message_1087
+#define QMSG_1088 qyno_message_1088
+#define QMSG_1089 qyno_message_1089
+#define QMSG_1090 qyno_message_1090
+#define QMSG_1091 qyno_message_1091
+#define QMSG_1092 qyno_message_1092
+#define QMSG_1093 qyno_message_1093
+#define QMSG_1094 qyno_message_1094
+#define QMSG_1095 qyno_message_1095
 #endif

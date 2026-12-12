@@ -1,4 +1,4 @@
-# QYNO 0.32.5
+# QYNO 0.32.6
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -49,6 +49,8 @@ make clean
 modulesはモジュールの登録と名前解決、i18nは英日表示、utilsは共通処理である。共有ヘッダーはinclude、生成済みのコードとデータはgenerated、Visual Studio Code拡張機能はvscodeに置く。binとbuildはビルド時に作成する。
 
 ## 新機能
+
+0.32.6では、PNG画像の埋め込み、部分描画、反転、回転に対応した。
 
 0.32.5では、ウィンドウと画像の自動解放、PNG画像の描画に対応した。window.runとwindow.framesを追加した。
 
@@ -837,6 +839,24 @@ int main();
 ```
 
 canvas.imageの座標は左上を示す。幅と高さを省略すると元の大きさで描画する。拡大と縮小には最近傍法を使用する。画像の透明度は描画に反映される。
+
+embed=trueを指定すると、ビルド時にPNG画像を実行ファイルへ埋め込む。相対パスの起点はload_imageを記述したソースファイルのディレクトリである。画像の変更は再ビルドで反映される。
+
+以下では256×256のQYNO.pngをソースファイルと同じ場所に置く。左から順に元の画像、左右反転した画像、中央の128×128を時計回りに90度回転した画像を描く。
+
+```qyno
+int main();
+	auto window = gui.open("QYNO", 480, 200)
+	auto logo = window.load_image("QYNO.png", embed=true)
+	with window.draw() as canvas;
+		canvas.image(16, 32, logo, 128, 128)
+		canvas.image(176, 32, logo, 128, 128, flip_x=true)
+		canvas.image(336, 32, logo.region(64, 64, 128, 128), rotate=90)
+	window.run()
+	return 0
+```
+
+regionはcanvas.imageの第3引数に直接記述する。左上の座標、幅、高さの順で指定する。flip_xで左右、flip_yで上下を反転し、rotateで90度単位の回転を行う。描画先の幅と高さは回転後の寸法である。
 
 #### フレーム更新
 

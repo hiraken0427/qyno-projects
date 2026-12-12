@@ -251,14 +251,14 @@ static int draw_text(GuiRuntime *g, int x, int y, const Wide *p, Uint color, int
 
 #include "gui_image.inc"
 
-static int drawing_op(GuiRuntime *g, int op, const Word *a, int nargs)
+static int drawing_op(GuiRuntime *g, int op, const Word *a, int image_mask)
 {
     GuiDrawing *d = &g->drawing;
     if (!g->hwnd) return draw_error(g,"draw");
     if (op == GUI_DRAW) return begin_drawing(g,a[0]);
     if (op == GUI_PRESENT) return present_drawing(g);
     if (!d->active) return draw_error(g,"draw");
-    if (op == GUI_IMAGE) return draw_image(g,a,nargs);
+    if (op == GUI_IMAGE) return draw_image(g,a,image_mask);
     int index = op == GUI_LINE || op == GUI_RECT ? 4 : 3;
     int option = (int)a[index+1];
     if (a[index] > 0xffffff) return draw_error(g,"0 <= color <= 0xFFFFFF");

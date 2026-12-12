@@ -284,15 +284,12 @@ int main(int argc, char **argv)
     typecheck(ast, target);
     diagnostic_phase(0);
     if(check_only){if(!diagnostic_quiet)puts(diagnostic_japanese?"検査が完了しました":"Check completed successfully");return 0;}
+    out_path = output_path ? copy_string(output_path) :
+        replace_extension(input_path, asm_only ? ".s" : target == TARGET_WINDOWS ? ".exe" : "");
+    load_embedded_images(ast, out_path);
     optimize_program(ast);
 
-    /* -S：アセンブリだけを出力して終わる */
     if (asm_only) {
-        if (output_path != NULL) {
-            out_path = copy_string(output_path);
-        } else {
-            out_path = replace_extension(input_path, ".s");
-        }
         write_assembly(ast, out_path, target);
         free(out_path);
         diagnostic_success();return 0;
@@ -303,13 +300,6 @@ int main(int argc, char **argv)
     codegen(ast, &prog, NULL, target);
 
     /* 6. 実行ファイルを書き出す */
-    if (output_path != NULL) {
-        out_path = copy_string(output_path);
-    } else if (target == TARGET_WINDOWS) {
-        out_path = replace_extension(input_path, ".exe");
-    } else {
-        out_path = replace_extension(input_path, "");
-    }
     if (target == TARGET_WINDOWS) {
         write_pe(out_path, &prog, gui);
     } else {

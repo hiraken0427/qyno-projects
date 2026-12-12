@@ -13,6 +13,117 @@ static void check_gui_text(Node *arg, const char *method)
     }
 }
 
+static void check_image_load(Node *node, Node *call)
+{
+    Node *path = call->rhs;
+    if (!path || path->arg_name) error_tok(call->tok, QMSG_1079);
+    Node *flag = path->next;
+    path->next = NULL;
+    node->lhs = path;
+    if (path->kind == ND_FORMAT) {
+        check_print_parts(path->lhs);
+        path->ty = TY_STR;
+    } else {
+        check_expr(path);
+        if (!type_is_text(path->ty)) error_tok(path->tok, QMSG_1079);
+    }
+    if (!flag) return;
+    Token *name = flag->arg_name;
+    if (flag->next || !name || !same_name(name->loc, name->len, "embed", 5))
+        error_tok(flag->tok, QMSG_1086);
+    check_expr(flag);
+    if (flag->ty != TY_BOOL || !is_const_expr(flag)) error_tok(flag->tok, QMSG_1086);
+    if (!eval_const(flag).i) return;
+    if (!is_const_expr(path)) error_tok(path->tok, QMSG_1087);
+    Value value = eval_const(path);
+    if (!value.len || memchr(value.s, 0, value.len)) error_tok(path->tok, QMSG_1087);
+
+    EmbeddedPng *png = calloc(1, sizeof(*png));
+    if (!png || !(png->path = calloc(value.len + 1, 1))) fatal(QMSG_0635);
+    memcpy(png->path, value.s, value.len);
+    png->tok = path->tok;
+    png->next = cur_ast->images;
+    node->embedded = cur_ast->images = png;
+}
+
+/* Flatten the region in place. The argument list remains in source order
+ * for effect analysis and evaluation, independently of the runtime slots. */
+static Node **image_arg(Node *node, Node **tail, Node *arg, int slot)
+{
+    arg->next = NULL;
+    if (slot == IMG_SOURCE) {
+        if (arg->kind != ND_VAR || !arg->var || arg->var->ty != TY_IMAGE || arg->explicit_value)
+            error_tok(arg->tok, QMSG_1082);
+        arg->ty = TY_IMAGE;
+    } else {
+        check_expr(arg);
+        int region = slot >= IMG_SX;
+        int number = region ? slot - IMG_SX + 1 : slot + 1;
+        const char *method = region ? "region" : "image";
+        if (slot == IMG_FLIP_X || slot == IMG_FLIP_Y) {
+            if (arg->ty != TY_BOOL) error_tok(arg->tok, QMSG_1076, number, method, "bool");
+        } else {
+            if (!type_is_integer(arg->ty)) error_tok(arg->tok, QMSG_1076, number, method, "int");
+            arg = coerce(arg, TY_INT, arg->tok, method);
+            if ((region || slot == IMG_ROTATE) && is_const_expr(arg)) {
+                int n = eval_const(arg).i;
+                if (region && n < (slot >= IMG_SW ? 1 : 0)) error_tok(arg->tok, QMSG_1094);
+                if (slot == IMG_ROTATE && n % 90) error_tok(arg->tok, QMSG_1095);
+            }
+        }
+    }
+    node->gui_slots[node->nargs++] = slot;
+    *tail = arg;
+    return &arg->next;
+}
+
+static void check_image_call(Node *node)
+{
+    static const char *keys[] = {"width", "height", "flip_x", "flip_y", "rotate"};
+    if (node->nargs < 3 || node->nargs > 8) error_tok(node->tok, QMSG_1082);
+    Node *arg = node->rhs;
+    node->kind = ND_GUI;
+    node->val = GUI_IMAGE;
+    node->ty = TY_VOID;
+    node->lhs = node->rhs = NULL;
+    node->nargs = 0;
+    Node **tail = &node->lhs;
+    int used = 0, named = 0;
+    for (int i = 0; arg; i++) {
+        Node *next = arg->next;
+        Token *name = arg->arg_name;
+        int slot = i;
+        if (name) {
+            if (i < IMG_WIDTH) error_tok(name, QMSG_0936);
+            named = 1;
+            for (slot = IMG_WIDTH; slot <= IMG_ROTATE; slot++) {
+                const char *key = keys[slot - IMG_WIDTH];
+                if (same_name(name->loc, name->len, key, (int)strlen(key))) break;
+            }
+            if (slot > IMG_ROTATE) error_tok(name, QMSG_0934, name->len, name->loc);
+            if (used & (1 << slot)) error_tok(name, QMSG_0935, name->len, name->loc);
+        } else if (named) error_tok(arg->tok, QMSG_0509);
+        else if (slot > IMG_HEIGHT) error_tok(arg->tok, QMSG_1082);
+        used |= 1 << slot;
+        if (slot == IMG_SOURCE && arg->kind == ND_MODEL_METHOD && !strcmp(arg->name, "region")) {
+            if (arg->nargs != 4) error_tok(arg->tok, QMSG_1093);
+            tail = image_arg(node, tail, arg->lhs, IMG_SOURCE);
+            Node *part = arg->rhs;
+            for (int j = IMG_SX; j <= IMG_SH; j++) {
+                if (part->arg_name) error_tok(part->arg_name, QMSG_1093);
+                Node *after = part->next;
+                tail = image_arg(node, tail, part, j);
+                part = after;
+            }
+        } else {
+            tail = image_arg(node, tail, arg, slot);
+        }
+        arg = next;
+    }
+    if (!!(used & (1 << IMG_WIDTH)) != !!(used & (1 << IMG_HEIGHT)))
+        error_tok(node->tok, QMSG_1082);
+}
+
 /* Reuse the standard optional-argument binder. Restore source order after
  * checking the declared slots so expressions with side effects run once. */
 static void check_draw_call(Node *node, Node *method, int op)
@@ -30,17 +141,11 @@ static void check_draw_call(Node *node, Node *method, int op)
     static const BuiltinOptionSpec text = {3, {
         {"color", TY_INT, 0, NULL}, {"size", TY_INT, 16, NULL}
     }};
-    static const BuiltinOptionSpec image = {3, {
-        {"width", TY_INT, 0, NULL}, {"height", TY_INT, 0, NULL}
-    }};
-    if (op == GUI_IMAGE && method->nargs != 3 && method->nargs != 5)
-        error_tok(method->tok, QMSG_1082);
-    const BuiltinOptionSpec *spec = op == GUI_IMAGE ? &image : op == GUI_DRAW ? &draw : op == GUI_LINE ? &line :
+    const BuiltinOptionSpec *spec = op == GUI_DRAW ? &draw : op == GUI_LINE ? &line :
         op == GUI_RECT ? &rect : op == GUI_CIRCLE ? &circle : &text;
     int count = spec->required + (op == GUI_DRAW ? 1 : 2);
     if (method->nargs < spec->required || method->nargs > count)
         error_tok(method->tok, QMSG_1075, method->name);
-    if (op == GUI_IMAGE && method->nargs == 3) count = 3;
     node->kind = ND_GUI;
     node->val = op;
     node->ty = TY_VOID;
@@ -54,11 +159,7 @@ static void check_draw_call(Node *node, Node *method, int op)
         if (!*slot) *slot = builtin_option_default(node, spec, option);
         Node *arg = *slot, *tail = arg->next;
         arg->next = NULL;
-        if (op == GUI_IMAGE && i == 2) {
-            if (arg->kind != ND_VAR || !arg->var || arg->var->ty != TY_IMAGE || arg->explicit_value)
-                error_tok(arg->tok, QMSG_1082);
-            arg->ty = TY_IMAGE;
-        } else if (op == GUI_TEXT && i == 2) {
+        if (op == GUI_TEXT && i == 2) {
             check_gui_text(arg, method->name);
         } else {
             check_expr(arg);
@@ -85,15 +186,7 @@ static void check_gui(Node *node)
     node->ty = TY_VOID;
     if (node->val == GUI_RELEASE_IMAGE) return;
     if (node->val == GUI_LOAD_IMAGE) {
-        if (call->nargs != 1 || call->rhs->arg_name) error_tok(call->tok, QMSG_1079);
-        node->lhs = call->rhs;
-        if (node->lhs->kind == ND_FORMAT) {
-            check_print_parts(node->lhs->lhs);
-            node->lhs->ty = TY_STR;
-        } else {
-            check_expr(node->lhs);
-            if (!type_is_text(node->lhs->ty)) error_tok(node->lhs->tok, QMSG_1079);
-        }
+        check_image_load(node, call);
         return;
     }
     if (node->val == GUI_NEXT || node->val == GUI_FRAMES) {
@@ -155,6 +248,7 @@ static int check_window_member(Node *node)
     Node *owner = node->lhs;
     if (!owner || owner->kind != ND_VAR || !owner->var) return 0;
     if (owner->var->ty == TY_IMAGE) {
+        if (!strcmp(node->name, "region")) error_tok(node->tok, QMSG_1093);
         if (node->kind != ND_FIELD || (strcmp(node->name,"width") && strcmp(node->name,"height")))
             error_tok(node->tok, QMSG_1078);
         node->kind = ND_GUI;
@@ -180,7 +274,8 @@ static int check_window_member(Node *node)
                      !strcmp(node->name, "text") ? GUI_TEXT :
                      !strcmp(node->name, "image") ? GUI_IMAGE : -1;
             if (op < 0) error_tok(node->tok, QMSG_1074);
-            check_draw_call(node, node, op);
+            if (op == GUI_IMAGE) check_image_call(node);
+            else check_draw_call(node, node, op);
         }
         return 1;
     }
