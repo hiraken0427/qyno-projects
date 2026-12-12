@@ -57,9 +57,10 @@ static Node **image_arg(Node *node, Node **tail, Node *arg, int slot)
         arg->ty = TY_IMAGE;
     } else {
         check_expr(arg);
-        int region = slot >= IMG_SX;
-        int number = region ? slot - IMG_SX + 1 : slot + 1;
-        const char *method = region ? "region" : "image";
+        int frame = slot >= IMG_INDEX;
+        int region = slot >= IMG_SX && !frame;
+        int number = slot + 1 - (frame ? IMG_INDEX : region ? IMG_SX : 0);
+        const char *method = frame ? "frame" : region ? "region" : "image";
         if (slot == IMG_FLIP_X || slot == IMG_FLIP_Y) {
             if (arg->ty != TY_BOOL) error_tok(arg->tok, QMSG_1076, number, method, "bool");
         } else {
@@ -75,6 +76,48 @@ static Node **image_arg(Node *node, Node **tail, Node *arg, int slot)
     node->gui_slots[node->nargs++] = slot;
     *tail = arg;
     return &arg->next;
+}
+
+/* As for region, lower the selection into the drawing call. Keep the
+ * declared slots separate from the order in which arguments are evaluated. */
+static Node **image_frame_args(Node *node, Node **tail, Node *frame)
+{
+    if (frame->nargs < 2 || frame->nargs > 3) error_tok(frame->tok, QMSG_1096);
+    tail = image_arg(node, tail, frame->lhs, IMG_SOURCE);
+    Node *parts[3] = {0};
+    int named = 0, i = 0;
+    for (Node *arg = frame->rhs; arg; i++) {
+        Node *next = arg->next;
+        Token *name = arg->arg_name;
+        int pos = i;
+        if (name) {
+            if (!i) error_tok(name, QMSG_0936);
+            named = 1;
+            if (same_name(name->loc, name->len, "columns", 7)) pos = 1;
+            else if (same_name(name->loc, name->len, "rows", 4)) pos = 2;
+            else error_tok(name, QMSG_0934, name->len, name->loc);
+            if (parts[pos]) error_tok(name, QMSG_0935, name->len, name->loc);
+        } else if (named) error_tok(arg->tok, QMSG_0509);
+        Node **place = tail;
+        tail = image_arg(node, tail, arg, IMG_INDEX + pos);
+        parts[pos] = *place;
+        arg = next;
+    }
+    if (!parts[1]) error_tok(frame->tok, QMSG_1096);
+    int64_t value[3] = {-1, -1, 1};
+    for (int j = 0; j < 3; j++) {
+        if (!parts[j]) continue;
+        if (!is_const_expr(parts[j])) {
+            value[j] = -1;
+            continue;
+        }
+        value[j] = eval_const(parts[j]).i;
+        if (j && value[j] <= 0) error_tok(parts[j]->tok, QMSG_1097);
+        if (!j && value[j] < 0) error_tok(parts[j]->tok, QMSG_1098);
+    }
+    if (value[1] > 0 && value[2] > 0 && value[0] >= value[1] * value[2])
+        error_tok(parts[0]->tok, QMSG_1098);
+    return tail;
 }
 
 static void check_image_call(Node *node)
@@ -105,7 +148,9 @@ static void check_image_call(Node *node)
         } else if (named) error_tok(arg->tok, QMSG_0509);
         else if (slot > IMG_HEIGHT) error_tok(arg->tok, QMSG_1082);
         used |= 1 << slot;
-        if (slot == IMG_SOURCE && arg->kind == ND_MODEL_METHOD && !strcmp(arg->name, "region")) {
+        if (slot == IMG_SOURCE && arg->kind == ND_MODEL_METHOD && !strcmp(arg->name, "frame")) {
+            tail = image_frame_args(node, tail, arg);
+        } else if (slot == IMG_SOURCE && arg->kind == ND_MODEL_METHOD && !strcmp(arg->name, "region")) {
             if (arg->nargs != 4) error_tok(arg->tok, QMSG_1093);
             tail = image_arg(node, tail, arg->lhs, IMG_SOURCE);
             Node *part = arg->rhs;
@@ -243,12 +288,24 @@ static void check_gui(Node *node)
     node->lhs = call->lhs;
 }
 
+static int input_query(const char *name)
+{
+    if (!strcmp(name, "is_key_down")) return GUI_IS_KEY_DOWN;
+    if (!strcmp(name, "is_key_pressed")) return GUI_IS_KEY_PRESSED;
+    if (!strcmp(name, "is_key_released")) return GUI_IS_KEY_RELEASED;
+    if (!strcmp(name, "is_mouse_down")) return GUI_IS_MOUSE_DOWN;
+    if (!strcmp(name, "is_mouse_pressed")) return GUI_IS_MOUSE_PRESSED;
+    if (!strcmp(name, "is_mouse_released")) return GUI_IS_MOUSE_RELEASED;
+    return -1;
+}
+
 static int check_window_member(Node *node)
 {
     Node *owner = node->lhs;
     if (!owner || owner->kind != ND_VAR || !owner->var) return 0;
     if (owner->var->ty == TY_IMAGE) {
         if (!strcmp(node->name, "region")) error_tok(node->tok, QMSG_1093);
+        if (!strcmp(node->name, "frame")) error_tok(node->tok, QMSG_1096);
         if (node->kind != ND_FIELD || (strcmp(node->name,"width") && strcmp(node->name,"height")))
             error_tok(node->tok, QMSG_1078);
         node->kind = ND_GUI;
@@ -280,6 +337,7 @@ static int check_window_member(Node *node)
         return 1;
     }
     if (owner->var->ty != TY_WINDOW) return 0;
+    int query = input_query(node->name);
     if (!strcmp(node->name, "load_image")) error_tok(node->tok, QMSG_1079);
     if (!strcmp(node->name, "frames")) error_tok(node->tok, QMSG_1080);
     if (!strcmp(node->name, "draw")) error_tok(node->tok, QMSG_1073);
@@ -289,21 +347,28 @@ static int check_window_member(Node *node)
         else if (!strcmp(node->name, "height")) node->val = GUI_HEIGHT;
         else if (!strcmp(node->name, "focused")) node->val = GUI_FOCUSED;
         else if (!strcmp(node->name, "fps")) node->val = GUI_FPS;
+        else if (!strcmp(node->name, "mouse_x")) node->val = GUI_MOUSE_X;
+        else if (!strcmp(node->name, "mouse_y")) node->val = GUI_MOUSE_Y;
+        else if (!strcmp(node->name, "mouse_inside")) node->val = GUI_MOUSE_INSIDE;
+        else if (!strcmp(node->name, "wheel_x")) node->val = GUI_WHEEL_X;
+        else if (!strcmp(node->name, "wheel_y")) node->val = GUI_WHEEL_Y;
         else error_tok(node->tok, QMSG_1066);
-        node->ty = node->val == GUI_HANDLE ? TY_HWND : node->val == GUI_FOCUSED ? TY_BOOL : TY_INT;
+        node->ty = node->val == GUI_HANDLE ? TY_HWND :
+                   node->val == GUI_FOCUSED || node->val == GUI_MOUSE_INSIDE ? TY_BOOL :
+                   node->val == GUI_WHEEL_X || node->val == GUI_WHEEL_Y ? TY_DOUBLE : TY_INT;
     } else if (!strcmp(node->name, "run")) {
         if (node->nargs) error_tok(node->tok, QMSG_1075, "run");
         node->val = GUI_RUN;
         node->ty = TY_VOID;
-    } else if (!strcmp(node->name, "is_key_down") || !strcmp(node->name, "is_mouse_down")) {
-        int key = !strcmp(node->name, "is_key_down");
+    } else if (query >= 0) {
+        int key = query <= GUI_IS_KEY_RELEASED;
         const char *type = key ? "Key" : "MouseButton";
         Type expected = standard_type(cur_ast, "gui", type);
         if (node->nargs != 1) error_tok(node->tok, QMSG_1070, node->name, type);
         reject_named_arguments(node->rhs);
         check_expected(node->rhs, expected);
         if (node->rhs->ty != expected) error_tok(node->rhs->tok, QMSG_1070, node->name, type);
-        node->val = key ? GUI_IS_KEY_DOWN : GUI_IS_MOUSE_DOWN;
+        node->val = query;
         node->ty = TY_BOOL;
     } else {
         if (strcmp(node->name, "set_title") || node->nargs != 1) error_tok(node->tok, QMSG_1066);

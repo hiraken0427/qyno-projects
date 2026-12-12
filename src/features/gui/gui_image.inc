@@ -92,7 +92,18 @@ static int draw_image(GuiRuntime *g, const Word *args, int mask)
     GuiSurface *s = &d->back;
     int64_t x = (int)args[IMG_X], y = (int)args[IMG_Y];
     int sx = 0, sy = 0, sw = image->width, sh = image->height;
-    if (mask & (1 << IMG_SX)) {
+    if (mask & (1 << IMG_INDEX)) {
+        int index = (int)args[IMG_INDEX], columns = (int)args[IMG_COLUMNS];
+        int rows = mask & (1 << IMG_ROWS) ? (int)args[IMG_ROWS] : 1;
+        if (columns <= 0 || rows <= 0 || sw % columns || sh % rows)
+            return draw_error(g,"image.frame: grid");
+        if (index < 0 || index >= (int64_t)columns * rows)
+            return draw_error(g,"image.frame: index");
+        sw /= columns;
+        sh /= rows;
+        sx = index % columns * sw;
+        sy = index / columns * sh;
+    } else if (mask & (1 << IMG_SX)) {
         sx = (int)args[IMG_SX];
         sy = (int)args[IMG_SY];
         sw = (int)args[IMG_SW];

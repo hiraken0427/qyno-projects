@@ -84,7 +84,7 @@ static Word WIN window_proc(Word hwnd, Uint msg, Word wp, Word lp, Word id, GuiR
             g->height = (Uint)r.bottom;
             int paused = wp == 1 || !g->width || !g->height; /* SIZE_MINIMIZED */
             if (g->clock.fps && paused != g->clock.paused) {
-                reset_frames(&g->clock);
+                reset_frames(g);
                 g->clock.paused = paused;
                 changed = 1;
             }
@@ -209,7 +209,7 @@ static int next_event(GuiRuntime *g)
 {
     GuiInput *in = &g->input;
     GuiClock *clock = &g->clock;
-    if (in->confirming && clock->fps) reset_frames(clock);
+    if (in->confirming && clock->fps) reset_frames(g);
     in->confirming = 0;
     while (g->hwnd) {
         if (g->drawing.paint_failed) {

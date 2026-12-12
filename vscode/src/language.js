@@ -536,10 +536,10 @@ function receiverMembers(project, env, text) {
 }
 function enumContext(project,env,line,character,text){
     const call = callAt(project.model,line,character);
-    const query = call && /^(\w+)\.(is_key_down|is_mouse_down)$/.exec(call.path);
+    const query = call && /^(\w+)\.is_(key|mouse)_(?:down|pressed|released)$/.exec(call.path);
     if (query && call.argument === 0 && receiverSymbol(env,query[1])?.type === 'gui.Window' &&
         /^\s*\w*$/.test(project.model.lines[line].slice(call.argStart,character)))
-        return env.resolve(query[2] === 'is_key_down' ? 'gui.Key' : 'gui.MouseButton');
+        return env.resolve(query[2] === 'key' ? 'gui.Key' : 'gui.MouseButton');
     if(/^\s*case\b/.test(text)){
         if(!project.model.scopes.some(s=>s.kind==='match'&&scopeContains(project.model,s.id,line,character)))return env.resolve('io.ErrorCode');
         const scope=project.model.scopes.filter(s=>s.kind==='match'&&scopeContains(project.model,s.id,line,character)).at(-1);
@@ -728,7 +728,7 @@ function complete(project, line, character) {
             if (allowed && !allowed(keyword)) continue;
             const type = TYPES.has(keyword);
             if (env.names.has(keyword) && !(type && typePosition)) continue;
-            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.32.6',
+            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.32.7',
                 insertText:type && typePosition && !/^(?:\s|\[)/.test(after) ? keyword+' ' : keyword,
                 ...(type && typePosition ? {sortText:'00'+keyword,preselect:keyword===word} : {})});
         }
@@ -753,13 +753,13 @@ function complete(project, line, character) {
     const symbol = callSignature?.symbol;
     const imageArgument = symbol?.path === 'image' && symbol.params[call.argument]?.type === 'gui.Image';
     if (imageArgument && !before.endsWith('.')) {
-        const region = IMAGE_MEMBERS.find(s => s.name === 'region');
+        const selectors = IMAGE_MEMBERS.filter(s => s.kind === 'function');
         items = [...env.names].filter(([,s]) => s.type === 'gui.Image' && !s.captured)
-            .flatMap(([label,s]) => [completion(s,label), completion(region,label+'.region')]);
+            .flatMap(([label,s]) => [completion(s,label), ...selectors.map(item => completion(item,label+'.'+item.name))]);
     } else if (before.endsWith('.')) {
         const receiver = /([A-Za-z_]\w*)\.$/.exec(before)?.[1];
         if (env.names.get(receiver)?.type === 'gui.Image')
-            items = items.filter(item => (item.label === 'region') === imageArgument);
+            items = items.filter(item => (item.kind === 'function') === imageArgument);
     }
     if (symbol?.namedOptions && call.argName === 'type' && symbol.params.some(p=>p.name==='type' && p.type==='type')) {
         const types = ['str','char','bool','half','float','double','quadruple',
@@ -772,7 +772,7 @@ function complete(project, line, character) {
         if (symbol.inputForms) {
             if (call.argument === 0) items.unshift({label:'prompt', kind:'property',
                 insertText:equal ? 'prompt' : 'prompt=', detail:'入力を促すメッセージ'});
-        } else if (positional >= symbol.params.filter(p => !p.optional && !p.named).length) {
+        } else if (positional >= (symbol.positionalRequired ?? symbol.params.filter(p => !p.optional && !p.named).length)) {
             const options = symbol.params.slice(positional).filter(p => !call.namedArgs.has(p.name)).map(p => ({
                 label: p.name, kind: 'property', insertText: p.name + (equal ? '' : '='),
                 detail: typeLabel({ ...p, defaultText: p.defaultText ?? p.default })

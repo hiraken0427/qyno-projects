@@ -24,6 +24,12 @@ typedef struct {
 } GuiEvent;
 
 typedef struct {
+    uint8_t key_pressed[GUI_KEY_COUNT], key_released[GUI_KEY_COUNT];
+    uint8_t mouse_pressed[GUI_BUTTON_COUNT], mouse_released[GUI_BUTTON_COUNT];
+    int64_t wheel_x, wheel_y;
+} GuiChanges;
+
+typedef struct {
     GuiEvent *queue;
     uint32_t head, count, capacity;
     int failed, initializing, opened_pending, pending_close, confirming, waiting;
@@ -34,6 +40,10 @@ typedef struct {
     /* Public state advances on delivery, even during nested modal loops. */
     uint64_t focused;
     uint8_t keys[GUI_KEY_COUNT], buttons[GUI_BUTTON_COUNT];
+    int64_t mouse_x, mouse_y;
+    uint64_t mouse_inside;
+    uint32_t skip_changes;
+    GuiChanges pending, frame;
 } GuiInput;
 
 /* Resolve on the first draw. Reuse the addresses across shapes and windows. */
@@ -64,6 +74,8 @@ typedef struct {
 typedef struct {
     uint64_t fps, frequency, previous, deadline, remainder;
     uint64_t counter, peek, wait;
+    uint64_t elapsed, next_index;
+    uint64_t sample_start, sample_index, rate_ticks, rate_count;
     int started, paused;
     /* Number of earlier input events at the time the frame came due. */
     uint32_t ahead;

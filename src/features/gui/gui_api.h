@@ -45,6 +45,7 @@
     X(Key, key) X(bool, repeat) X(str, text) \
     X(bool, ctrl) X(bool, shift) X(bool, alt) \
     X(MouseButton, button) X(int, x) X(int, y) \
-    X(double, wheel_x) X(double, wheel_y) X(double, delta)
+    X(double, wheel_x) X(double, wheel_y) X(double, delta) \
+    X(double, elapsed) X(int_64, index) X(double, fps)
 
 #endif

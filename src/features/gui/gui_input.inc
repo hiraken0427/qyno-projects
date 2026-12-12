@@ -48,7 +48,7 @@ static GuiEvent *enqueue(GuiRuntime *g, Uint kind)
     GuiInput *in = &g->input;
     if (in->failed || !g->hwnd) return NULL;
     /* The separate frame slot is a barrier to resize/move coalescing. */
-    if (in->count && (!g->clock.pending || g->clock.ahead < in->count) &&
+    if (in->count > in->skip_changes && (!g->clock.pending || g->clock.ahead < in->count) &&
         (kind == GUI_EVENT_resized || kind == GUI_EVENT_mouse_move)) {
         Uint last = (in->head + in->count - 1) % in->capacity;
         if (in->queue[last].kind == kind) in->count--;
@@ -68,6 +68,11 @@ static void deliver(GuiRuntime *g)
 {
     GuiInput *in = &g->input;
     GuiEvent *e = &g->event;
+    /* A frame exposes a stable snapshot until the next delivery. Events
+     * queued before a resume still update held state, but cannot fire edges. */
+    if (e->kind == GUI_EVENT_frame) in->frame = (GuiChanges){0};
+    int collect = g->clock.fps && !g->clock.paused && !in->skip_changes;
+    if (in->skip_changes) in->skip_changes--;
     *e = in->queue[in->head];
     in->head = (in->head + 1) % in->capacity;
     in->count--;
@@ -77,20 +82,54 @@ static void deliver(GuiRuntime *g)
         in->confirming = 1;
         break;
     case GUI_EVENT_key_down: case GUI_EVENT_key_up:
-        if (e->key) in->keys[e->key] = e->kind == GUI_EVENT_key_down;
+        if (e->key) {
+            int down = e->kind == GUI_EVENT_key_down;
+            if (collect && !e->repeat && in->keys[e->key] != down) {
+                if (down) in->pending.key_pressed[e->key] = 1;
+                else in->pending.key_released[e->key] = 1;
+            }
+            in->keys[e->key] = down;
+        }
         break;
     case GUI_EVENT_mouse_down: case GUI_EVENT_mouse_up:
-        if (e->button) in->buttons[e->button] = e->kind == GUI_EVENT_mouse_down;
+        if (e->button) {
+            int down = e->kind == GUI_EVENT_mouse_down;
+            if (collect && in->buttons[e->button] != down) {
+                if (down) in->pending.mouse_pressed[e->button] = 1;
+                else in->pending.mouse_released[e->button] = 1;
+            }
+            in->buttons[e->button] = down;
+        }
+        /* fall through */
+    case GUI_EVENT_mouse_move: case GUI_EVENT_mouse_wheel:
+        in->mouse_x = e->x;
+        in->mouse_y = e->y;
+        in->mouse_inside = e->x < e->width && e->y < e->height;
+        if (collect && e->kind == GUI_EVENT_mouse_wheel) {
+            in->pending.wheel_x += (int64_t)e->wheel_x;
+            in->pending.wheel_y += (int64_t)e->wheel_y;
+        }
+        break;
+    case GUI_EVENT_mouse_leave:
+        in->mouse_inside = 0;
+        break;
+    case GUI_EVENT_resized:
+        if ((Word)in->mouse_x >= e->width || (Word)in->mouse_y >= e->height)
+            in->mouse_inside = 0;
         break;
     case GUI_EVENT_focus_gained:
         in->focused = 1;
         break;
     case GUI_EVENT_focus_lost:
         in->focused = 0;
+        in->pending = (GuiChanges){0};
         for (int i=0; i<GUI_KEY_COUNT; i++) in->keys[i] = 0;
         /* fall through */
     case GUI_EVENT_mouse_cancelled:
-        for (int i=0; i<GUI_BUTTON_COUNT; i++) in->buttons[i] = 0;
+        for (int i=0; i<GUI_BUTTON_COUNT; i++) {
+            in->buttons[i] = 0;
+            in->pending.mouse_pressed[i] = in->pending.mouse_released[i] = 0;
+        }
         break;
     }
 }

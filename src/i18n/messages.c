@@ -1062,7 +1062,7 @@ char qyno_message_1062[192] = "GUI operations are only available in synchronous 
 char qyno_message_1063[192] = "Only one window can be open at a time";
 char qyno_message_1064[192] = "Window title must be a string";
 char qyno_message_1065[192] = "Window width and height must be int values";
-char qyno_message_1066[256] = "Unknown window member or invalid arguments. Expected handle, width, height, focused, fps, run, frames, load_image, draw, set_title, is_key_down or is_mouse_down";
+char qyno_message_1066[256] = "Unknown window member or invalid arguments";
 char qyno_message_1067[192] = "Window dimensions must be positive and fit in a Win32 rectangle";
 char qyno_message_1068[192] = "Could not create a window";
 char qyno_message_1069[192] = "Window operation failed";
@@ -1092,6 +1092,9 @@ char qyno_message_1092[256] = "Output would overwrite embedded PNG '%s' at '%s'"
 char qyno_message_1093[256] = "Use image.region(x, y, width, height) as the third argument of canvas.image";
 char qyno_message_1094[256] = "region requires nonnegative coordinates and positive dimensions";
 char qyno_message_1095[256] = "rotate must be a multiple of 90 degrees";
+char qyno_message_1096[256] = "Use image.frame(index, columns, rows=1) as the third argument of canvas.image";
+char qyno_message_1097[256] = "frame requires positive columns and rows";
+char qyno_message_1098[256] = "Frame index must be in the range 0 <= index < columns * rows";
 char qyno_message_1057[144] = "Cannot declare %s.%s as a function. The name is a DLL type or constant";
 char qyno_message_1056[128] = "Cannot access the address of an HWND";
 char qyno_message_1055[128] = "DLL declarations must be synchronous. Remove async after extern";
@@ -2160,7 +2163,7 @@ static const Message messages[] = {
     {qyno_message_1063, "Only one window can be open at a time", "同時に開けるウィンドウは 1 つです"},
     {qyno_message_1064, "Window title must be a string", "ウィンドウのタイトルには文字列を指定してください"},
     {qyno_message_1065, "Window width and height must be int values", "ウィンドウの幅と高さには int を指定してください"},
-    {qyno_message_1066, "Unknown window member or invalid arguments. Expected handle, width, height, focused, fps, run, frames, load_image, draw, set_title, is_key_down or is_mouse_down", "ウィンドウのメンバー名または引数が不正です。handle、width、height、focused、fps、run、frames、load_image、draw、set_title、is_key_down、is_mouse_down が使用できます"},
+    {qyno_message_1066, "Unknown window member or invalid arguments", "ウィンドウのメンバー名または引数が不正です"},
     {qyno_message_1067, "Window dimensions must be positive and fit in a Win32 rectangle", "ウィンドウサイズには Win32 で扱える正の値を指定してください"},
     {qyno_message_1068, "Could not create a window", "ウィンドウを作成できませんでした"},
     {qyno_message_1069, "Window operation failed", "ウィンドウの操作に失敗しました"},
@@ -2190,6 +2193,9 @@ static const Message messages[] = {
     {qyno_message_1093, "Use image.region(x, y, width, height) as the third argument of canvas.image", "image.region(x, y, width, height) は canvas.image の第3引数に直接指定してください"},
     {qyno_message_1094, "region requires nonnegative coordinates and positive dimensions", "region の座標は 0 以上、幅と高さは正の整数にしてください"},
     {qyno_message_1095, "rotate must be a multiple of 90 degrees", "rotate は 90 度の倍数にしてください"},
+    {qyno_message_1096, "Use image.frame(index, columns, rows=1) as the third argument of canvas.image", "image.frame(index, columns, rows=1) は canvas.image の第3引数に直接指定してください"},
+    {qyno_message_1097, "frame requires positive columns and rows", "frame の列数と行数には正の整数を指定してください"},
+    {qyno_message_1098, "Frame index must be in the range 0 <= index < columns * rows", "コマ番号は 0 <= index < columns * rows の範囲で指定してください"},
     {qyno_message_1057, "Cannot declare %s.%s as a function. The name is a DLL type or constant", "%s.%s は DLL の型名または定数のため、関数として宣言できません"},
     {qyno_message_1056, "Cannot access the address of an HWND", "HWND のアドレスは取得できません"},
     {qyno_message_1055, "DLL declarations must be synchronous. Remove async after extern", "DLL 関数は同期関数として宣言してください。extern の後の async を削除してください"},

@@ -86,6 +86,15 @@ static void gen_drawing_args(Node *node, int op)
     x64_mov(RDX, RSP);
 }
 
+static void gen_wheel_units(int reg)
+{
+    x64_cvtsi2sd(0, reg);
+    x64_mov_imm(R11, double_bits(120.0));
+    x64_movq_to_xmm(1, R11);
+    x64_sse_sd(SSE_DIV, 0, 1);
+    x64_movq_from_xmm(reg, 0);
+}
+
 static void gen_gui(Node *node)
 {
     int op = (int)node->val;
@@ -113,15 +122,28 @@ static void gen_gui(Node *node)
         x64_load(RAX, R14, GUI_SLOT(input.focused));
         return;
     }
-    if (op == GUI_IS_KEY_DOWN || op == GUI_IS_MOUSE_DOWN) {
-        int key = op == GUI_IS_KEY_DOWN;
+    if (op >= GUI_MOUSE_X && op <= GUI_WHEEL_Y) {
+        const int offsets[] = {
+            GUI_SLOT(input.mouse_x), GUI_SLOT(input.mouse_y), GUI_SLOT(input.mouse_inside),
+            GUI_SLOT(input.frame.wheel_x), GUI_SLOT(input.frame.wheel_y)
+        };
+        x64_load(RAX, R14, offsets[op - GUI_MOUSE_X]);
+        if (op == GUI_WHEEL_X || op == GUI_WHEEL_Y) gen_wheel_units(RAX);
+        return;
+    }
+    if (op >= GUI_IS_KEY_DOWN && op <= GUI_IS_MOUSE_RELEASED) {
+        const int offsets[] = {
+            GUI_SLOT(input.keys), GUI_SLOT(input.frame.key_pressed), GUI_SLOT(input.frame.key_released),
+            GUI_SLOT(input.buttons), GUI_SLOT(input.frame.mouse_pressed), GUI_SLOT(input.frame.mouse_released)
+        };
+        int key = op <= GUI_IS_KEY_RELEASED;
         int valid = new_label("gui.input.valid");
         gen_expr(node->lhs);
         rt_cmp(RAX, key ? GUI_KEY_COUNT : GUI_BUTTON_COUNT);
         x64_jcc(CC_B, valid);
         x64_xor(RAX, RAX);
         x64_bind(valid);
-        x64_lea(RDX, R14, key ? GUI_SLOT(input.keys) : GUI_SLOT(input.buttons));
+        x64_lea(RDX, R14, offsets[op - GUI_IS_KEY_DOWN]);
         x64_add(RDX, RAX);
         x64_load8(RAX, RDX, 0);
         return;
@@ -282,24 +304,25 @@ static void gen_gui(Node *node)
         for (unsigned i=0; i<sizeof(slots)/sizeof(*slots); i++) {
             if (slots[i] == GUI_SLOT(event.text)) x64_mov(RCX, RAX);
             else x64_load(RCX, R14, slots[i]);
-            if (slots[i] == GUI_SLOT(event.delta)) {
-                /* Non-frame events and the first frame already have +0 bits.
-                 * A disabled clock has no frequency to divide by. */
-                int zero = new_label("gui.delta.zero");
+            if (slots[i] == GUI_SLOT(event.delta) || slots[i] == GUI_SLOT(event.elapsed) ||
+                slots[i] == GUI_SLOT(event.fps)) {
+                /* Zero covers non-frame events, the first frame and incomplete samples. */
+                int zero = new_label("gui.clock.zero");
                 x64_test(RCX, RCX);
                 x64_jcc(CC_Z, zero);
                 x64_cvtsi2sd(0, RCX);
                 x64_load(R11, R14, GUI_SLOT(clock.frequency));
                 x64_cvtsi2sd(1, R11);
+                if (slots[i] == GUI_SLOT(event.fps)) {
+                    x64_sse_sd(SSE_MUL, 0, 1);
+                    x64_load(R11, R14, GUI_SLOT(clock.rate_ticks));
+                    x64_cvtsi2sd(1, R11);
+                }
                 x64_sse_sd(SSE_DIV, 0, 1);
                 x64_movq_from_xmm(RCX, 0);
                 x64_bind(zero);
             } else if (slots[i] == GUI_SLOT(event.wheel_x) || slots[i] == GUI_SLOT(event.wheel_y)) {
-                x64_cvtsi2sd(0, RCX);
-                x64_mov_imm(R11, double_bits(120.0));
-                x64_movq_to_xmm(1, R11);
-                x64_sse_sd(SSE_DIV, 0, 1);
-                x64_movq_from_xmm(RCX, 0);
+                gen_wheel_units(RCX);
             }
             x64_store(RDX, i*8, RCX);
         }

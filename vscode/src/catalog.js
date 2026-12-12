@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.32.6. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.32.7. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -128,6 +128,9 @@ const drawingMethod = (name, params, documentation, result='void') => ({
 const imageOption = (name, value, type) => ({...drawOption(name, value, type), named:true});
 const IMAGE_MEMBERS = [
     ...guiFields([['width','int'],['height','int']]),
+    {...drawingMethod('frame',[...integerParams('index','columns'), drawOption('rows','1')],
+        '画像を等分し、左上から横方向に0始まりの番号でコマを選ぶ。canvas.image の第3引数に直接記述する。','gui.Image'),
+        positionalRequired:1},
     callable('region','gui.Image',integerParams('x','y','width','height'),
         '元画像の一部を指定する。canvas.image の第3引数に直接記述する。')
 ];
@@ -135,7 +138,7 @@ const CANVAS_MEMBERS = [
     drawingMethod('image',[...integerParams('x','y'), {name:'image',type:'gui.Image'},
         drawOption('width','自然幅'),drawOption('height','自然高'),
         imageOption('flip_x','false','bool'), imageOption('flip_y','false','bool'), imageOption('rotate','0')],
-        '画像全体または region の範囲を描く。反転後に時計回りに90度単位で回転する。拡縮する場合は幅と高さを両方指定する。'),
+        '画像全体、region の範囲、frame の1コマを描く。反転後に時計回りに90度単位で回転する。拡縮する場合は幅と高さを両方指定する。'),
     ...guiFields([['width','int'],['height','int']]),
     drawingMethod('line',[...integerParams('x1','y1','x2','y2'), color, drawOption('thickness','1')],
         '2点を結ぶ線分を描く。'),
@@ -147,9 +150,14 @@ const CANVAS_MEMBERS = [
         '左上の座標を指定して文字を描く。文字の高さはピクセル単位である。')
 ];
 const WINDOW_MEMBERS = [
-    ...guiFields([['handle','HWND'],['width','int'],['height','int'],['focused','bool'],['fps','int']]),
+    ...guiFields([['handle','HWND'],['width','int'],['height','int'],['focused','bool'],['fps','int'],
+        ['mouse_x','int'],['mouse_y','int'],['mouse_inside','bool'],['wheel_x','double'],['wheel_y','double']]),
     callable('is_key_down','bool',[{name:'key',type:'gui.Key'}],'指定したキーの押下状態を返す。'),
     callable('is_mouse_down','bool',[{name:'button',type:'gui.MouseButton'}],'指定したマウスボタンの押下状態を返す。'),
+    callable('is_key_pressed','bool',[{name:'key',type:'gui.Key'}],'今回のフレームでキーの押下を検出したか。リピートは含まない。'),
+    callable('is_key_released','bool',[{name:'key',type:'gui.Key'}],'今回のフレームでキーの解放を検出したか。'),
+    callable('is_mouse_pressed','bool',[{name:'button',type:'gui.MouseButton'}],'今回のフレームでボタンの押下を検出したか。'),
+    callable('is_mouse_released','bool',[{name:'button',type:'gui.MouseButton'}],'今回のフレームでボタンの解放を検出したか。'),
     drawingMethod('draw',[drawOption('background','0xFFFFFF')],
         'with window.draw() as canvas; で描画を開始する。', 'gui.Canvas'),
     callable('run','void',[],'終了要求までイベントを処理する。'),
@@ -172,7 +180,8 @@ const STANDARD = [
     { name:'Event', path:'gui.Event', type:'gui.Event', kind:'model', builtin:true,
       members:guiFields([['kind','gui.EventKind'],['width','int'],['height','int'],
           ['key','gui.Key'],['repeat','bool'],['text','str'],['ctrl','bool'],['shift','bool'],['alt','bool'],
-          ['button','gui.MouseButton'],['x','int'],['y','int'],['wheel_x','double'],['wheel_y','double'],['delta','double']]) },
+          ['button','gui.MouseButton'],['x','int'],['y','int'],['wheel_x','double'],['wheel_y','double'],['delta','double'],
+          ['elapsed','double'],['index','int_64'],['fps','double']]) },
     { name:'Window', path:'gui.Window', kind:'type', builtin:true, documentation:'スコープで管理するウィンドウ。' },
     { name:'Image', path:'gui.Image', kind:'type', builtin:true, documentation:'読み込み済みのPNG画像。' },
     callable('gui.open', 'gui.Window', [

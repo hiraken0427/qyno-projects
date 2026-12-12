@@ -1,4 +1,4 @@
-# QYNO 0.32.6
+# QYNO 0.32.7
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -49,6 +49,8 @@ make clean
 modulesはモジュールの登録と名前解決、i18nは英日表示、utilsは共通処理である。共有ヘッダーはinclude、生成済みのコードとデータはgenerated、Visual Studio Code拡張機能はvscodeに置く。binとbuildはビルド時に作成する。
 
 ## 新機能
+
+0.32.7では、画像のコマ指定、キーとマウスボタンの押下と解放の検出、マウス座標とホイール移動量の取得に対応した。経過時間とフレーム番号、実測FPSを追加した。
 
 0.32.6では、PNG画像の埋め込み、部分描画、反転、回転に対応した。
 
@@ -858,11 +860,36 @@ int main();
 
 regionはcanvas.imageの第3引数に直接記述する。左上の座標、幅、高さの順で指定する。flip_xで左右、flip_yで上下を反転し、rotateで90度単位の回転を行う。描画先の幅と高さは回転後の寸法である。
 
+frameで画像を等分し、左上から横方向に0から番号を振る。次の例では左側に元画像を表示し、右側には4列2行に分けた画像を毎秒4コマずつ表示する。
+
+```qyno
+int main();
+	auto window = gui.open("QYNO", 512, 256, fps=60)
+	auto sheet = window.load_image("QYNO.png", embed=true)
+
+	for frame in window.frames();
+		if window.is_key_pressed(escape);
+			break
+		int i = int(frame.elapsed * 4.0) % 8
+
+		with window.draw() as canvas;
+			canvas.image(0, 0, sheet)
+			canvas.image(320, 0, sheet.frame(i, columns=4, rows=2), 128, 256)
+
+	return 0
+```
+
 #### フレーム更新
 
 gui.openでfpsを指定すると、入力がない間もframeを受け取る。1から1000までの整数で1秒あたりの更新回数を指定する。0または省略時はframeを受け取らない。window.fpsは指定した値を返す。
 
 event.deltaは前回のframeからの経過秒数である。最初のframeと、最小化から復帰した直後や終了を取り消した直後のframeでは0.0となる。frame以外のイベントでも0.0である。
+
+frame.elapsedは最初のフレームからの経過秒数、frame.indexは0から始まるフレーム番号である。frame.fpsは実測値で、1秒以上の計測区間ごとに更新する。計測中の初期値は0.0である。
+
+is_key_pressedはキーを押したとき、is_key_releasedは離したときにtrueを返す。マウスではis_mouse_pressedとis_mouse_releasedを使う。前回のフレームから今回までに押して離した場合は両方がtrueになる。キーの自動リピートは押下に含めない。
+
+window.mouse_xとwindow.mouse_yは描画領域の左上を原点とする。window.mouse_insideはポインターが領域内にあるかを返す。window.wheel_xとwindow.wheel_yはフレーム内のホイール移動量である。
 
 最小化中は更新を休止する。描画が遅れた場合は、遅れた分をまとめて1回のframeで受け取る。
 

@@ -1,7 +1,11 @@
 /* No timer messages or worker thread. A due frame owns a separate slot
  * behind the already queued input, so it cannot consume input capacity. */
-static void reset_frames(GuiClock *clock)
+static void reset_frames(GuiRuntime *g)
 {
+    GuiClock *clock = &g->clock;
+    g->input.pending = (GuiChanges){0};
+    g->input.skip_changes = g->input.count;
+    clock->rate_count = clock->rate_ticks = 0;
     clock->started = clock->pending = 0;
     clock->ahead = 0;
     clock->remainder = 0;
@@ -60,8 +64,27 @@ static int frame_ready(GuiRuntime *g, Word now)
     }
     if (clock->ahead) return 0;
     g->event = clock->frame;
-    if (clock->started) g->event.delta = now - clock->previous;
-    else clock->deadline = now;
+    g->input.frame = g->input.pending;
+    g->input.pending = (GuiChanges){0};
+    g->event.index = clock->next_index++;
+    if (clock->started) {
+        g->event.delta = now - clock->previous;
+        clock->elapsed += g->event.delta;
+    } else {
+        clock->deadline = now;
+        clock->sample_start = now;
+        clock->sample_index = g->event.index;
+    }
+    /* Count delivered intervals, not scheduled deadlines. Keep all clocks
+     * in integer ticks until the compiler converts the public event fields. */
+    if (now - clock->sample_start >= clock->frequency) {
+        clock->rate_ticks = now - clock->sample_start;
+        clock->rate_count = g->event.index - clock->sample_index;
+        clock->sample_index = g->event.index;
+        clock->sample_start = now;
+    }
+    g->event.fps = clock->rate_count;
+    g->event.elapsed = clock->elapsed;
     clock->started = 1;
     clock->previous = now;
     clock->pending = 0;
