@@ -87,3 +87,15 @@ wide-blob:
 	python3 -c 'import pathlib,subprocess,sys; p=pathlib.Path(sys.argv[1]); sections=subprocess.check_output(["size",str(p/"runtime.elf")],text=True).splitlines()[-1].split(); assert sections[1:3]==["0","0"]; symbols=subprocess.check_output(["nm",str(p/"runtime.elf")],text=True).splitlines(); entry=next(int(s.split()[0],16) for s in symbols if s.endswith(" T wide_execute")); data=(p/"runtime.bin").read_bytes(); target=pathlib.Path("generated/wide_blob.h"); notice=target.read_text().split("#define WIDE_ENTRY_OFFSET",1)[0]; lines=[f"#define WIDE_ENTRY_OFFSET {entry}","static const unsigned char wide_blob[] = {"]; lines += ["    "+",".join(f"0x{b:02x}" for b in data[i:i+16])+"," for i in range(0,len(data),16)]; target.write_text(notice+"\n".join(lines+["};",""]))' "$$widetmp"
 
 .PHONY: wide-blob
+
+# Freestanding Win64 window procedure and message pump, built on Linux x64.
+gui-blob:
+	@set -eu; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+	$(CC) -Iinclude -std=c99 -O2 -fPIC -fvisibility=hidden -ffreestanding -fno-builtin -fno-stack-protector -fno-asynchronous-unwind-tables -fno-jump-tables -mno-red-zone -maccumulate-outgoing-args -mgeneral-regs-only -Wall -Wextra -c src/features/gui/gui_runtime.c -o "$$tmp/gui.o"; \
+	printf '%s\n' 'ENTRY(qyno_gui)' 'SECTIONS { . = 0; .text : { *(.text .text.*) *(.rodata .rodata.*) } /DISCARD/ : { *(.eh_frame*) *(.comment) *(.note*) } }' > "$$tmp/gui.ld"; \
+	ld -T "$$tmp/gui.ld" --gc-sections -o "$$tmp/gui.elf" "$$tmp/gui.o"; \
+	test -z "$$(nm -u "$$tmp/gui.elf")"; \
+	objcopy -O binary --only-section=.text "$$tmp/gui.elf" "$$tmp/gui.bin"; \
+	python3 -c 'import pathlib,subprocess,sys; p=pathlib.Path(sys.argv[1]); assert subprocess.check_output(["size",str(p/"gui.elf")],text=True).splitlines()[-1].split()[1:3]==["0","0"]; entry=next(int(s.split()[0],16) for s in subprocess.check_output(["nm",str(p/"gui.elf")],text=True).splitlines() if s.endswith(" T qyno_gui")); data=(p/"gui.bin").read_bytes(); lines=["/* Generated from gui_runtime.c by make gui-blob. */",f"#define GUI_ENTRY_OFFSET {entry}","static const unsigned char gui_blob[] = {"]; lines += ["    "+",".join(f"0x{b:02x}" for b in data[i:i+16])+"," for i in range(0,len(data),16)]; pathlib.Path("generated/gui_blob.h").write_text("\n".join(lines+["};",""]))' "$$tmp"
+
+.PHONY: gui-blob

@@ -1,7 +1,7 @@
 'use strict';
-// Reference: QYNO 0.32.0. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.32.1. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
-    'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
+    'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
     'io.file.open', 'io.file.try_open', 'io.file.seek', 'io.dir.list', 'io.path.info',
     'math.round', 'math.ceil', 'math.floor',
@@ -24,7 +24,8 @@ const TASK_STATE=enumType('task.State',['pending','running','waiting','cancellin
 const TASK_ERROR_CODE=enumType('task.ErrorCode',['no_error','cancelled','timed_out','group_failed','invalid_state']);
 const COMMON_ERROR_CODE=enumType('lib.ErrorCode',['no_error','index_out_of_range','runtime_failure',
     'division_by_zero','conversion_failed','invalid_input','end_of_input',
-    'empty_collection','non_finite_value','arithmetic_overflow','key_not_found','empty_option','invalid_result_access','dll_load_failed','dll_symbol_not_found','dll_invalid_string','dll_encoding_failed']);
+    'empty_collection','non_finite_value','arithmetic_overflow','key_not_found','empty_option','invalid_result_access','dll_load_failed','dll_symbol_not_found','dll_invalid_string','dll_encoding_failed',
+    'invalid_window_size','window_already_open','window_creation_failed','window_operation_failed']);
 for (const member of COMMON_ERROR_CODE.members.slice(1)) member.enumValue += 131072;
 const COMMON_ERROR={name:'Error',path:'lib.Error',type:'lib.Error',kind:'model',builtin:true,
     members:[['code','lib.ErrorCode',0],['message','str',0],['source','str',0],['line','int',0],['column','int',0],['domain','str',0],['errors','lib.Error',1]].map(([name,type,rank])=>({name,type,rank,kind:'field',visibility:'public',readonly:true,builtin:true}))};
@@ -114,7 +115,21 @@ const TABLE_FUNCTIONS = ['io.csv', 'io.tsv', 'io.dsv'].flatMap(ns => {
         callable(ns + '.write', 'int_64', [path, table, ...delimiter, ...writeOptions], '表を書き込み、バイト数を返す。')
     ];
 });
+const guiFields = fields => fields.map(([name,type]) => ({
+    name, type, kind: 'field', rank: 0, visibility: 'public', builtin: true, readonly: true
+}));
+const WINDOW_MEMBERS = [
+    ...guiFields([['handle','HWND'],['width','int'],['height','int']]),
+    callable('set_title','void',[{name:'title',type:'str'}],'タイトルを変更する。')
+];
 const STANDARD = [
+    enumType('gui.EventKind', ['opened','resized','close_requested']),
+    { name:'Event', path:'gui.Event', type:'gui.Event', kind:'model', builtin:true,
+      members:guiFields([['kind','gui.EventKind'],['width','int'],['height','int']]) },
+    callable('gui.open', 'gui.Window', [
+        {name:'title',type:'str'}, {name:'width',type:'int',optional:true,defaultText:'800'},
+        {name:'height',type:'int',optional:true,defaultText:'600'}
+    ], 'with gui.open("QYNO") as window; でウィンドウを開く。ブロックを出ると閉じる。'),
     {name:'Map',path:'lib.Map',kind:'type',builtin:true,documentation:'キー型と値型を指定して空のMapを宣言する。',
         typeParameters:[{label:'キー型',initial:'str'},{label:'値型',initial:'int'}]},
     {name:'Set',path:'lib.Set',kind:'type',builtin:true,documentation:'要素型を指定して空のSetを宣言する。',
@@ -303,4 +318,4 @@ const DLL_SIGNATURES = {
         callable('user32.GetSystemMetrics', 'int', [{ name: 'index', type: 'int' }], '指定したシステム情報を返す。')
     ]
 };
-module.exports = { STANDARD, DLL_SIGNATURES, KEYWORD_COMPLETIONS, properties, TEXT_METHODS };
+module.exports = { WINDOW_MEMBERS, STANDARD, DLL_SIGNATURES, KEYWORD_COMPLETIONS, properties, TEXT_METHODS };

@@ -392,6 +392,21 @@ function analyze(text, uri = '', legacyTaskTypes = false) {
             }
             continue;
         }
+        if (indent > 0 && ts[0].value === 'with') {
+            let end = line;
+            while (brackets > 0 && end + 1 < tokens.length) {
+                end++;
+                lineDepths[end] = null;
+                brackets = bracketDepth(tokens[end], brackets);
+            }
+            const body = newScope(end, indent + 1, 'window', scope);
+            const as = tokens[end].findIndex(t => t.value === 'as');
+            if (as >= 0) declare(tokens[end][as+1], {kind:'variable', type:'gui.Window', rank:0,
+                readonly:true, scopeId:body.id, visibleAfter:0});
+            stack.push(body);
+            line = end;
+            continue;
+        }
         if (indent > 0 && asyncGroupHeader(ts)) {
             const body=newScope(line,indent+1,'asyncGroup',scope);
             const as=ts.findIndex(t=>t.value==='as');

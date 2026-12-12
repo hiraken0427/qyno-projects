@@ -1,5 +1,5 @@
 'use strict';
-const { STANDARD, DLL_SIGNATURES, KEYWORD_COMPLETIONS, properties, TEXT_METHODS } = require('./catalog');
+const { WINDOW_MEMBERS, STANDARD, DLL_SIGNATURES, KEYWORD_COMPLETIONS, properties, TEXT_METHODS } = require('./catalog');
 const { TYPES, codeContext, visibleSymbols, visibleUsings, functionLabel, typeLabel, scopeContains, lexLine, closing, split, callableOf, hashCollectionShape, taggedShape } = require('./analysis');
 const { initializationContext } = require('./initialization');
 
@@ -30,7 +30,7 @@ function environment(project, line, character, headerEnvironments = new Map()) {
         return symbols.filter(s => (dll || s.kind === 'function') && declarations.some(i => i.member === s.name));
     };
     const exported = (path) => {
-        if (['io', 'math', 'lib', 'lib.random', 'time', 'task'].includes(path) ||
+        if (['io', 'math', 'lib', 'lib.random', 'time', 'task', 'gui'].includes(path) ||
             (path.startsWith('io.') && ioSubmodules.includes(path.slice(3)))) return namespace(path);
         const randomPrefix = 'lib.random.';
         const builtinPath = path.startsWith(randomPrefix)
@@ -77,7 +77,7 @@ function environment(project, line, character, headerEnvironments = new Map()) {
         return [...result.values()];
     };
     for (const symbol of STANDARD) if (!symbol.path.includes('.')) names.set(symbol.name, symbol);
-    for (const root of ['io', 'math', 'lib', 'time', 'task', ...imports.map(p => p.split('.')[0])]) names.set(root, exported(root) || namespace(root));
+    for (const root of ['io', 'math', 'lib', 'time', 'task', 'gui', ...imports.map(p => p.split('.')[0])]) names.set(root, exported(root) || namespace(root));
     // Resolve module aliases first; fixed-point iteration handles global forward references.
     for (let pass = 0; pass <= usings.length; pass++) for (const u of usings) if (u.alias) {
         const target = resolve(u.path);
@@ -126,7 +126,8 @@ function environment(project, line, character, headerEnvironments = new Map()) {
         if (symbol.iterationSource) {
             const header = headerEnvironment(symbol.line);
             const source = receiverSymbol(header, symbol.iterationSource);
-            if (source?.rank && (!source.type.startsWith('async ') || source.taskArray)) {
+            if (source?.type === 'gui.Window') names.set(name, {...symbol, type:'gui.Event', rank:0});
+            else if (source?.rank && (!source.type.startsWith('async ') || source.taskArray)) {
                 const item = receiverSymbol(header, '(' + symbol.iterationSource + ')[0]');
                 if (item) names.set(name, {...symbol, type:item.type, rank:item.rank,
                     taskArray:item.taskArray, resultRank:item.resultRank});
@@ -377,6 +378,7 @@ function receiverSymbol(env, text, includePrivate = false, requireStart = false)
         if (tagged && name !== 'addr') return tagged.find(item => item.name === name);
         const collection = hashCollectionMembers(symbol);
         if(collection && name !== 'addr' && name !== 'value') return collection.find(item => item.name === name);
+        if (symbol.type === 'gui.Window') return WINDOW_MEMBERS.find(item => item.name === name);
         if(symbol.type==='task.Group')return name==='cancel'?properties.cancel:undefined;
         if(symbol.type?.startsWith('async ') && !symbol.taskArray)return name==='cancel'?properties.cancel:name==='done'?{name,type:'bool',kind:'field',rank:0,readonly:true}:name==='state'?{name,type:'task.State',kind:'field',rank:0,readonly:true}:undefined;
         if(name==='value')return env.modelType(symbol)?.kind==='interface'?undefined:symbol;
@@ -495,6 +497,7 @@ function receiverSymbol(env, text, includePrivate = false, requireStart = false)
 function receiverMembers(project, env, text) {
     const symbol = receiverSymbol(env, text.slice(0, -1));
     if (!symbol || !['variable', 'constant', 'parameter', 'field'].includes(symbol.kind)) return [];
+    if (symbol.type === 'gui.Window') return WINDOW_MEMBERS;
     if(symbol.type==='task.Group')return [properties.cancel];
     if(symbol.type?.startsWith('async ') && !symbol.taskArray)return [properties.cancel,{name:'done',type:'bool',kind:'field',rank:0,readonly:true},{name:'state',type:'task.State',kind:'field',rank:0,readonly:true}];
     const tagged = taggedMembers(symbol);
@@ -645,7 +648,7 @@ function complete(project, line, character) {
             return candidates.filter(s => s.name.startsWith(word)).map(s => ({ ...completion(s), insertText: s.name, snippet: false, range }));
         }
         const base = part.includes('.') ? part.slice(0, part.lastIndexOf('.')) : '';
-        const paths = [...new Set(['io', 'io.file', 'math', ...(project.moduleNames || []), ...(clause[1] === 'import' ? Object.keys(DLL_SIGNATURES) : []),
+        const paths = [...new Set(['io', 'io.file', 'math', 'gui', ...(project.moduleNames || []), ...(clause[1] === 'import' ? Object.keys(DLL_SIGNATURES) : []),
             ...project.model.imports.map(i => clause[1] === 'import' && i.dll ? i.dll : i.path), ...[...env.names].filter(([, s]) => s.kind === 'namespace').map(([name]) => name)])];
         const moduleItems = new Map();
         for (const path of paths) if (!base || path.startsWith(base + '.')) {
@@ -671,7 +674,7 @@ function complete(project, line, character) {
         for (const keyword of KEYWORD_COMPLETIONS) {
             const type = TYPES.has(keyword);
             if (env.names.has(keyword) && !(type && typePosition)) continue;
-            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.32.0',
+            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.32.1',
                 insertText:type && typePosition && !/^(?:\s|\[)/.test(after) ? keyword+' ' : keyword,
                 ...(type && typePosition ? {sortText:'00'+keyword,preselect:keyword===word} : {})});
         }

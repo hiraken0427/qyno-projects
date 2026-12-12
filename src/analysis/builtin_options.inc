@@ -12,6 +12,9 @@ typedef struct {
 
 static const BuiltinOptionSpec *builtin_options(Builtin builtin)
 {
+    static const BuiltinOptionSpec window = {1, {
+        {"width", TY_INT, 800, NULL}, {"height", TY_INT, 600, NULL}
+    }};
     static const BuiltinOptionSpec read_text = {1, {{"max_bytes", TY_I64, 67108864, NULL}}};
     static const BuiltinOptionSpec read_lines = {1, {
         {"max_bytes", TY_I64, 67108864, NULL}, {"max_lines", TY_I64, 1048576, NULL}
@@ -67,6 +70,7 @@ static const BuiltinOptionSpec *builtin_options(Builtin builtin)
     case BI_DSV_READ: case BI_DSV_PARSE: return &read_dsv;
     case BI_DSV_FORMAT: return &format_dsv;
     case BI_DSV_WRITE: return &write_dsv;
+    case BI_GUI_OPEN: return &window;
     case BI_FILE_OPEN: return &mode;
     case BI_FILE_TRY_OPEN: return &try_mode;
     case BI_FILE_SEEK: return &seek;

@@ -51,6 +51,7 @@ static void usage(int status)
         fprintf(out,"  --legacy-task-types     旧版のタスク型の表記を使う\n");
         fprintf(out,"  -I <ディレクトリ>       import の探索ルートを追加する（複数指定可）\n");
         fprintf(out,"  --target windows|linux  出力先OSを指定する（既定は実行中のOS）\n");
+        fprintf(out,"  --gui                   Windows向けにコンソールなしで起動する実行ファイルを生成する\n");
         fprintf(out,"  --jp, --japanese        日本語の表示を使う（大文字も使用可）\n");
         fprintf(out,"  --color=auto|always|never  コンパイラ診断の色を指定する\n");
         fprintf(out,"  --diagnostics=plain     ツール向けの位置情報形式を使う\n");
@@ -66,6 +67,7 @@ static void usage(int status)
         fprintf(out,"  --legacy-task-types     Interpret task declarations using the old syntax\n");
         fprintf(out,"  -I <directory>          Add an import search root (repeatable)\n");
         fprintf(out,"  --target windows|linux  Set the target OS (default: host OS)\n");
+        fprintf(out,"  --gui                   Build a Windows application without a console\n");
         fprintf(out,"  --jp, --japanese        Use Japanese messages (case-insensitive)\n");
         fprintf(out,"  --color=auto|always|never  Control compiler diagnostic colors\n");
         fprintf(out,"  --diagnostics=plain     Use source locations suitable for tools\n");
@@ -169,6 +171,7 @@ int main(int argc, char **argv)
     Ast *ast;
     Program prog;
     Target target;
+    int gui = 0;
     int asm_only,check_only=0;
     int i;
     const char **roots;
@@ -232,6 +235,7 @@ int main(int argc, char **argv)
             asm_only = 1;
             continue;
         }
+        if (!strcmp(argv[i], "--gui")) { gui = 1; continue; }
         if (strcmp(argv[i], "--target") == 0) {
             if (i + 1 >= argc) {
                 usage(1);
@@ -269,7 +273,9 @@ int main(int argc, char **argv)
 
     /* 1–3. 全モジュールを読み込み、各ソース位置を保持して解析する。 */
     diagnostic_phase(1);
+    if (gui && target != TARGET_WINDOWS) fatal(QMSG_1058);
     ast = load_program(input_path, roots, root_count, target);
+    ast->gui_subsystem = gui;
     free(roots);
 
     /* 4. 型検査 */
@@ -305,7 +311,7 @@ int main(int argc, char **argv)
         out_path = replace_extension(input_path, "");
     }
     if (target == TARGET_WINDOWS) {
-        write_pe(out_path, &prog);
+        write_pe(out_path, &prog, gui);
     } else {
         write_elf(out_path, &prog);
     }

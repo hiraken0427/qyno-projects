@@ -39,7 +39,7 @@ static Token *transaction_untracked(Node *list, const TransactionCall *calls, in
     for (Node *n = list; n; n = n->next) {
         if (--*remaining < 0) return n->tok;
         switch (n->kind) {
-        case ND_GROUP: case ND_AWAIT: case ND_TASK_CANCEL: case ND_GROUP_CANCEL:
+        case ND_GUI: case ND_GROUP: case ND_AWAIT: case ND_TASK_CANCEL: case ND_GROUP_CANCEL:
         case ND_PRINT: case ND_INPUT: case ND_ADDR: case ND_ADDR_ASSIGN: case ND_REFARG:
         case ND_INVOKE: case ND_CONSTRUCT: case ND_MODEL_NEW:
             return n->tok;

@@ -47,6 +47,8 @@
 #include "../features/tasks/async_runtime.h"
 #include "../features/tabular/table_runtime.h"
 #include "../../generated/async_blob.h"
+#include "../features/gui/gui_runtime.h"
+#include "../../generated/gui_blob.h"
 #include <math.h>
 
 #include <stdlib.h>
@@ -63,6 +65,7 @@ static Program *prog;
 static FILE *text;
 static Target target;
 static Ast *emitting_ast;
+static int gui_enabled, gui_offset, gui_engine_label, gui_bridge_label, gui_failure_label;
 static int async_enabled,file_async_enabled;
 static int async_file_lines_label;
 static int async_file_label,async_shutdown_label,async_file_error_label,async_file_fatal_label;
@@ -303,6 +306,14 @@ static void gen_entry_windows(void)
     x64_mov(RSP, R15);
     x64_mov(RBX, RAX);
     x64_call(file_cleanup_label);
+    if (emitting_ast->gui_subsystem) {
+        int skip = x64_new_label(".L.gui.no.report");
+        x64_test(R14, R14);
+        x64_jcc(CC_Z, skip);
+        x64_mov_imm(RSI, GUI_REPORT);
+        x64_call(gui_bridge_label);
+        x64_bind(skip);
+    }
 
     /* コンソールの設定を戻し、main の戻り値で終了する */
     x64_load(RCX, RSP, 32);
@@ -367,6 +378,18 @@ static void gen_write(int label, int to_err)
     x64_lea(R9, RBP, -24);      /* 書き込んだバイト数の受け取り先 */
     x64_store_imm(RSP, 32, 0);  /* lpOverlapped = NULL */
     x64_call_import(IMP_WRITE_FILE);
+    if (to_err && emitting_ast->gui_subsystem) {
+        int written = x64_new_label(".L.gui.stderr.written");
+        x64_test(RAX, RAX);
+        x64_jcc(CC_NZ, written);
+        x64_test(R14, R14);
+        x64_jcc(CC_Z, written);
+        x64_load(RDX, RBP, -8);
+        x64_load(RCX, RBP, -16);
+        x64_mov_imm(RSI, GUI_LOG);
+        x64_call(gui_bridge_label);
+        x64_bind(written);
+    }
     x64_mov(RSP, RBP);
     x64_pop(RBP);
     x64_ret();
@@ -2133,10 +2156,19 @@ static void input_labels(void)
 /* エントリ処理で、実行時の状態の領域を確保して r14 に置く */
 static void gen_input_state_init(void)
 {
-    x64_mov_imm(RDI, STATE_SIZE + (int64_t)8 * emitting_ast->dll_slots);
+    gui_offset = STATE_SIZE + 8 * emitting_ast->dll_slots;
+    x64_mov_imm(RDI, gui_offset + (gui_enabled ? sizeof(GuiRuntime) : 0));
     x64_call(alloc_label);
     x64_mov(R14, RAX);
     x64_store(R14,ASYNC_STATE_TOP,R15);
+    if (gui_enabled) {
+        Import apis[] = {IMP_LOAD_LIBRARY_EX_W, IMP_GET_PROC_ADDRESS,
+                         IMP_GET_LAST_ERROR, IMP_MULTI_BYTE_TO_WIDE_CHAR};
+        for (int i=0; i<4; i++) {
+            x64_load_import(RCX, apis[i]);
+            x64_store(R14, gui_offset + i*8, RCX);
+        }
+    }
     x64_store_imm(R14, OUTPUT_SINK, 0);
     if (target == TARGET_LINUX) {
         gen_lineedit_init();
@@ -5638,6 +5670,9 @@ static void gen_call(Node *node)
 /* 式を評価し、結果を rax に入れる */
 static void gen_array_slice(Node *node);
 static void gen_tagged_access(Node *node);
+static void gen_capture_parts(Node *parts,int literal);
+#include "../features/gui/gui_codegen.inc"
+
 static void gen_expr_inner(Node *node);
 static void gen_expr(Node *node)
 {
@@ -5655,6 +5690,7 @@ static void gen_expr(Node *node)
 static void gen_expr_inner(Node *node)
 {
     switch (node->kind) {
+    case ND_GUI: gen_gui(node); return;
     case ND_COMPLEX:
         x64_mov_imm(RAX, double_bits(node->fval)); x64_mov_imm(RDI, double_bits(node->imag));
         x64_call(complex_make_labels[node->ty == TY_C128]); return;
@@ -6626,6 +6662,12 @@ static void codegen_pass(Ast *ast, Program *out_prog, FILE *out_text, Target out
     emitting_models = ast->models;emitting_enums=ast->enums;
     time_date_type=standard_type(ast,"time","DateTime");
     x64_begin(prog, text);
+    gui_enabled = ast->gui_used || ast->gui_subsystem;
+    if (gui_enabled) {
+        gui_engine_label = new_label("gui.engine");
+        gui_bridge_label = new_label("gui.bridge");
+        gui_failure_label = new_label("gui.failure");
+    }
     async_engine_label=new_label("async.engine");async_create_label=new_label("async.create");
     async_await_label=new_label("async.await");async_run_label=new_label("async.run");
     async_yield_label=new_label("async.yield");async_delay_label=new_label("async.delay");
@@ -6752,7 +6794,7 @@ static void codegen_pass(Ast *ast, Program *out_prog, FILE *out_text, Target out
     io_report_label=x64_new_label(".L.qy_io_report");
     file_error_label = x64_new_label(".L.qy_file_error");
     file_validate_label = x64_new_label(".L.qy_file_validate");
-    if (target == TARGET_WINDOWS && ast->dll_slots) {
+    if (target == TARGET_WINDOWS && (ast->dll_slots || ast->gui_used)) {
         dll_utf8_label = new_label("dll.utf8");
         dll_utf16_label = new_label("dll.utf16");
     }
@@ -6846,6 +6888,7 @@ static void codegen_pass(Ast *ast, Program *out_prog, FILE *out_text, Target out
     gen_text_method_runtime();
     gen_model_runtime();
     gen_async_runtime(ast);
+    gen_gui_runtime();
 
     /* ユーザーのプログラム */
     for (fn = ast->funcs; fn != NULL; fn = fn->next) {

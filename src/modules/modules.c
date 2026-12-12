@@ -249,7 +249,7 @@ Ast *load_program(const char *path, const char **roots, int root_count, Target t
     load_depth = 0;
     for (i = 0; i < BI_COUNT; i++) {
         const char *name = builtin_namespace((Builtin)i);
-        if (i >= BI_TABLE_COLUMN) continue;
+        if (i >= BI_TABLE_COLUMN || (i == BI_GUI_OPEN && target != TARGET_WINDOWS)) continue;
         if (name != NULL && standard_module(name) == NULL) {
             Module *standard = allocate(sizeof(*standard));
             standard->name = copy_name(name, strlen(name));
@@ -297,6 +297,7 @@ Ast *load_program(const char *path, const char **roots, int root_count, Target t
         "\ttask_cancelled=65537\n\ttask_timed_out\n\ttask_group_failed\n\ttask_invalid_state\n"
         "\tindex_out_of_range=131073\n\truntime_failure\n\tdivision_by_zero\n\tconversion_failed\n"
         "\tinvalid_input\n\tend_of_input\n\tempty_collection\n\tnon_finite_value\n\tarithmetic_overflow\n\tkey_not_found\n\tempty_option\n\tinvalid_result_access\n\tdll_load_failed\n\tdll_symbol_not_found\n\tdll_invalid_string\n\tdll_encoding_failed\n"
+        "\tinvalid_window_size\n\twindow_already_open\n\twindow_creation_failed\n\twindow_operation_failed\n"
         "model Error;\n\tErrorCode code\n\tstr message\n\tstr source\n\tint line\n\tint column\n\tstr domain\n\tError errors[]\n" QYNO_COLLECTIONS_SOURCE);
     standard_source("task",
         "enum State;\n\tpending\n\trunning\n\twaiting\n\tcancelling\n\tcompleted\n\tfailed\n\tcancelled\n"
@@ -314,6 +315,9 @@ Ast *load_program(const char *path, const char **roots, int root_count, Target t
     standard_source("io.file","enum SeekOrigin;\n\tbegin\n\tcurrent\n\tend\n");
     standard_source("io.path","enum PathKind;\n\tother\n\tregular_file\n\tdirectory\n\tlink\n"
         "model PathInfo;\n\tPathKind kind\n\tbool has_size\n\tint_64 size_bytes\n\tquadruple modified_at\n");
+    if (target == TARGET_WINDOWS) standard_source("gui",
+        "enum EventKind;\n\topened\n\tresized\n\tclose_requested\n"
+        "model Event;\n\tEventKind kind\n\tint width\n\tint height\n");
     standard_source("time",standard_time_source);
     standard_source("lib.random","model Random;\n\tprivate uint_64 a\n\tprivate uint_64 b\n\tprivate uint_64 c\n\tprivate uint_64 d\n\tvoid init(uint_64 seed=0);\n\t\tlib.random._seed(ref this,seed)\n");
     dll_slots = 0;

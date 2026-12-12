@@ -64,6 +64,7 @@ static Token *statement_start;
 static Ast *ast;
 static Function *cur_fn;        /* 解析中の関数（ファイル先頭の const の解析中は NULL） */
 static Var *visible;        /* 今見えている変数（内側のブロックから外側へ vnext でつながる） */
+static int window_depth, event_loop_depth;
 static int loop_depth;      /* 今いるループ（for・while）の深さ */
 static int async_group_depth;
 static int block_depth;     /* 今いるブロックの深さ（関数の本体が 1） */
@@ -1769,6 +1770,24 @@ static Node *foreach_stmt(Token *start, int wrapped)
     expect(";");
 
     block_depth++;
+    if (node->lhs->kind == ND_VAR && node->lhs->var && node->lhs->var->ty == TY_WINDOW) {
+        if (index || ref || event_loop_depth) error_tok(start, QMSG_1061);
+        /* Event delivery produces a fresh snapshot on each successful wait. */
+        node->kind = ND_WHILE;
+        node->cond = new_node(ND_GUI, start);
+        node->cond->val = GUI_NEXT;
+        node->cond->var = declare_var(element, TY_NONE, 0);
+        node->cond->var->is_readonly = 1;
+        node->lhs = NULL;
+        block_depth--;
+        loop_depth++;
+        event_loop_depth++;
+        node->then = block(QMSG_0200);
+        event_loop_depth--;
+        loop_depth--;
+        visible = saved;
+        return node;
+    }
     node->foreach_index = index ? declare_var(index, TY_I64, 0) : hidden_var(TY_I64, start);
     node->foreach_index->is_loop = node->foreach_index->is_readonly = 1;
     node->var = declare_var(element, TY_NONE, 0);
@@ -2010,6 +2029,38 @@ static int async_group_header(Token *start)
 }
 
 /* stmt = return 文 | print 文 | if 文 | while 文 | for 文 | break() | continue() | const 定数 | 変数宣言 | 更新 */
+/* A window scope uses the same unwinding paths as a try/finally.
+ * The owning slot stays zero until open succeeds. */
+static Node *window_scope(Token *start)
+{
+    Var *saved = visible;
+    Node *scope = new_node(ND_TRY, start);
+    Node *open = new_unary(ND_GUI, expr(), start);
+    Node *close = new_node(ND_GUI, start);
+    if (window_depth) error_tok(start, QMSG_1063);
+    if (!consume("as") || is_keyword(tok)) error_tok(start, QMSG_1059);
+    Token *name = tok;
+    expect_kind(TK_IDENT, QMSG_0395);
+    expect(";");
+    block_depth++;
+    Var *owner = declare_var(name, TY_WINDOW, 0);
+    owner->is_readonly = 1;
+    block_depth--;
+    open->var = close->var = owner;
+    open->val = GUI_OPEN;
+    close->val = GUI_CLOSE;
+    scope->try_depth = block_depth;
+    scope->var = hidden_var(named_type(start, "io.Error", local_usings), start);
+    scope->ref_temp = hidden_var(TY_ADDR, start);
+    scope->lhs = new_unary(ND_EXPR_STMT, open, start);
+    scope->rhs = new_unary(ND_EXPR_STMT, close, start);
+    window_depth++;
+    scope->then = block(QMSG_0350);
+    window_depth--;
+    visible = saved;
+    return scope;
+}
+
 static Node *stmt(void)
 {
     Node *node;
@@ -2047,6 +2098,7 @@ static Node *stmt(void)
         }
         expect(";");node->then=block(QMSG_0350);visible=saved;async_group_depth--;return node;
     }
+    if (consume("with")) return window_scope(start);
     if (consume("try")) return try_stmt(start);
     if (consume("throw")) {
         node=new_node(ND_THROW,start);expect(";");

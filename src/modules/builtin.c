@@ -52,6 +52,7 @@ static const BuiltinInfo builtins[BI_COUNT] = {
     { "io.file", "read_text_async" }, { "io.file", "write_text_async" },
     { "io.file", "append_text_async" }, { "io.file", "read_lines_async" }, { "io.file", "write_lines_async" },
     { "io.file", "read_bytes_async" }, { "io.file", "write_bytes_async" }, { "io.file", "append_bytes_async" },
+    { "gui", "open" },
     { "io.file", "open" },
     { "io.file", "close" },
     { "io.file", "is_open" },

@@ -9,10 +9,10 @@
 #define FC_IO_INVALID_DATA (1u << ERROR_IO_INVALID_DATA)
 #define FC_RUNTIME_CODE(code) (UINT64_C(1) << (ERROR_IO_INVALID_DATA + (unsigned)(code)))
 /* Keep the runtime and task bits disjoint, including indirect/unknown calls. */
-#define FC_TASK_CODE(code) (UINT64_C(1) << (ERROR_IO_INVALID_DATA + ERROR_RUNTIME_DLL_ENCODING + (code)))
+#define FC_TASK_CODE(code) (UINT64_C(1) << (ERROR_IO_INVALID_DATA + ERROR_WINDOW_OPERATION + (code)))
 enum { FC_LAST_TASK = 4 }; /* task.ErrorCode.invalid_state */
 #define FC_ALL_ERRORS (FC_TASK_CODE(FC_LAST_TASK + 1) - 2)
-typedef char FcErrorMaskFits[(ERROR_IO_INVALID_DATA + ERROR_RUNTIME_DLL_ENCODING + FC_LAST_TASK + 1 < 64) ? 1 : -1];
+typedef char FcErrorMaskFits[(ERROR_IO_INVALID_DATA + ERROR_WINDOW_OPERATION + FC_LAST_TASK + 1 < 64) ? 1 : -1];
 #define FC_IO_SYSTEM_ERRORS (FC_IO_INVALID_DATA - 2u)
 #define FC_IO_ERROR_CODES (FC_IO_SYSTEM_ERRORS | FC_IO_INVALID_DATA)
 
@@ -641,6 +641,11 @@ static FcMap *fc_eval(FcContext *ctx, FcState *s, Node *n)
         m = fc_slice(m, fc_key(index));
         if (n->ty == TY_FILE) return fc_scalar(fc_get(ctx, m, ""));
         return m;
+    }
+    if (n->kind == ND_GUI) {
+        for (p = n->lhs; p; p = p->next) fc_eval(ctx, s, p);
+        fc_error(ctx, s, n, fc_gui_errors(n));
+        return fc_empty();
     }
     if (n->kind == ND_BUILTIN) {
         if(builtin_is_random((int)n->val)&&n->rhs){fc_eval(ctx,s,n->rhs->rhs);fc_eval(ctx,s,n->rhs->lhs);}

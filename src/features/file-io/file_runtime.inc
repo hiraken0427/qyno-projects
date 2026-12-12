@@ -192,7 +192,7 @@ static void gen_native_string(int label, int wide, int dll)
 static void gen_file_path_runtime(void)
 {
     gen_native_string(file_path_label, target == TARGET_WINDOWS, 0);
-    if (target == TARGET_WINDOWS && emitting_ast->dll_slots) {
+    if (target == TARGET_WINDOWS && (emitting_ast->dll_slots || emitting_ast->gui_used)) {
         gen_native_string(dll_utf8_label, 0, 1);
         gen_native_string(dll_utf16_label, 1, 1);
     }

@@ -73,10 +73,12 @@ async function checkProject(command, project, signal) {
         const roots = project.roots || (isFile ? [path.dirname(fileURLToPath(project.model.uri))] : []);
         for (const root of roots) await fs.mkdir(snapshotPath(root), { recursive: true });
         const rootArgs = roots.flatMap(root => ['-I', snapshotPath(root)]);
-        // DLL bindings use the Windows target even when the editor runs on Linux.
-        const hasDll = [project.model, ...project.modules.values()].some(source => source.imports?.some(item => item.dll));
+        // Check Windows-only bindings even when the editor runs on Linux.
+        const windows = [project.model, ...project.modules.values()].some(source =>
+            source.imports?.some(item => item.dll) || source.scopes?.some(s => s.kind === 'window') ||
+            source.usings?.some(u => u.path === 'gui' || u.path.startsWith('gui.')));
         const execution = await new Promise(resolve => {
-            execFile(command, [entry, '--check', ...(hasDll ? ['--target', 'windows'] : []), ...(project.legacyTaskTypes ? ['--legacy-task-types'] : []), ...rootArgs],
+            execFile(command, [entry, '--check', ...(windows ? ['--target', 'windows'] : []), ...(project.legacyTaskTypes ? ['--legacy-task-types'] : []), ...rootArgs],
                 { env: { ...process.env, QYNO_DIAGNOSTICS: 'plain', QYNO_QUIET: '1', NO_COLOR: '1' }, cwd: directory, encoding: 'utf8', windowsHide: true, timeout: 10000, maxBuffer: 1024 * 1024, signal },
                 (error, stdout, stderr) => resolve({ error, stderr }));
         });
@@ -85,7 +87,7 @@ async function checkProject(command, project, signal) {
         let issue;
         if (execution.error && !diagnostics.some(d => d.severity === 'error')) {
             issue = execution.error.code === 'ENOENT'
-                ? 'qyc が見つかりません。QYNO 0.32.0 のコンパイラをインストールし、qyno.compilerPath に実行ファイルを指定してください。'
+                ? 'qyc が見つかりません。QYNO 0.32.1 のコンパイラをインストールし、qyno.compilerPath に実行ファイルを指定してください。'
                 : `qyc の検査を完了できません: ${execution.stderr.trim() || execution.error.message}`;
         }
         return { diagnostics, issue };

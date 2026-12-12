@@ -1,5 +1,18 @@
 /* Error sets for file-close checking. Keep this independent of ownership:
  * a pure computation can transfer control to a caller's case or finally. */
+static uint64_t fc_gui_errors(Node *n)
+{
+    uint64_t text = FC_RUNTIME_CODE(ERROR_RUNTIME_DLL_INVALID_STRING) |
+                    FC_RUNTIME_CODE(ERROR_RUNTIME_DLL_ENCODING);
+    if (n->val == GUI_OPEN)
+        return text | FC_RUNTIME_CODE(ERROR_WINDOW_SIZE) | FC_RUNTIME_CODE(ERROR_WINDOW_ACTIVE) |
+               FC_RUNTIME_CODE(ERROR_WINDOW_CREATE) | FC_RUNTIME_CODE(ERROR_RUNTIME_DLL_LOAD) |
+               FC_RUNTIME_CODE(ERROR_RUNTIME_DLL_SYMBOL);
+    if (n->val == GUI_TITLE) return text | FC_RUNTIME_CODE(ERROR_WINDOW_OPERATION);
+    if (n->val == GUI_NEXT || n->val == GUI_CLOSE) return FC_RUNTIME_CODE(ERROR_WINDOW_OPERATION);
+    return 0;
+}
+
 static uint64_t fc_builtin_errors(Node *n)
 {
     if (builtin_is_aggregate((int)n->val)) {
@@ -55,7 +68,7 @@ static uint64_t fc_arm_codes(Node *arm, uint64_t remaining)
         if (!code) continue;
         if (domain == ERROR_DOMAIN_IO && code <= ERROR_IO_INVALID_DATA)
             codes |= UINT64_C(1) << code;
-        if (domain == ERROR_DOMAIN_RUNTIME && code <= ERROR_RUNTIME_DLL_ENCODING)
+        if (domain == ERROR_DOMAIN_RUNTIME && code <= ERROR_WINDOW_OPERATION)
             codes |= FC_RUNTIME_CODE(code);
         if (domain == ERROR_DOMAIN_TASK && code <= FC_LAST_TASK) codes |= FC_TASK_CODE(code);
     }
@@ -89,6 +102,7 @@ static uint64_t fc_effects(Node *list, uint64_t caught)
             if (!fn->is_async) codes |= fc_info(fn)->effects;
             break;
         }
+        case ND_GUI: codes |= fc_gui_errors(n); break;
         case ND_BUILTIN: codes |= fc_builtin_errors(n); break;
         case ND_INDEX: case ND_SLICE:
             if (!n->field) codes |= FC_RUNTIME_CODE(ERROR_RUNTIME_INDEX);

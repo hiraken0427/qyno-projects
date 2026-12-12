@@ -1,4 +1,14 @@
 {
+  "GUI window": {
+    "prefix": "guiwindow",
+    "body": [
+      "with gui.open(\"${1:QYNO}\", ${2:800}, ${3:600}) as ${4:window};",
+      "\tfor ${5:event} in $4;",
+      "\t\tif $5.kind == gui.EventKind.close_requested;",
+      "\t\t\tbreak"
+    ],
+    "description": "ウィンドウを開いて終了要求を待つ"
+  },
   "Main": {
     "prefix": "main",
     "body": [

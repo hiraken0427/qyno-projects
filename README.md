@@ -1,4 +1,4 @@
-# QYNO 0.32.0
+# QYNO 0.32.1
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -36,7 +36,7 @@ Linux x64では、ソースコードを取得したディレクトリで次の�
 make
 ```
 
-生成されるコンパイラはbin/qycである。Windowsではbin/qyc.exeとなる。中間生成物はbuildに置く。タスク実行基盤や非同期ファイルのワーカーを変更した場合は、Linux x64でmake async-blobを実行してgenerated内の同梱ヘッダーを更新する。make async-file-blobでも同じヘッダーを更新できる。再生成にはGCC、binutils、Python 3を使用する。数値や文字の実行時処理を変更した場合は、make wide-blobで同梱ヘッダーを更新する。ビルド時の生成物は次のコマンドで削除できる。
+生成されるコンパイラはbin/qycである。Windowsではbin/qyc.exeとなる。中間生成物はbuildに置く。タスク実行基盤や非同期ファイルのワーカーを変更した場合は、Linux x64でmake async-blobを実行してgenerated内の同梱ヘッダーを更新する。make async-file-blobでも同じヘッダーを更新できる。再生成にはGCC、binutils、Python 3を使用する。数値や文字の実行時処理を変更した場合は、make wide-blobで同梱ヘッダーを更新する。ウィンドウの実行時処理を変更した場合はmake gui-blobで更新する。ビルド時の生成物は次のコマンドで削除できる。
 
 ```sh
 make clean
@@ -49,6 +49,8 @@ make clean
 modulesはモジュールの登録と名前解決、i18nは英日表示、utilsは共通処理である。共有ヘッダーはinclude、生成済みのコードとデータはgenerated、Visual Studio Code拡張機能はvscodeに置く。binとbuildはビルド時に作成する。
 
 ## 新機能
+
+0.32.1では、Windows x64向けの標準モジュールguiを追加した。ウィンドウの生成、タイトルの変更、サイズ変更や終了要求の取得に対応した。
 
 0.32.0では、Windows x64でウィンドウハンドルの取得とメッセージボックスの表示に対応した。関数の引数は複数行に分けて記述できる。
 
@@ -730,6 +732,29 @@ int main();
 ## 標準モジュール
 
 io、math、lib、time、taskはimportなしで使用できる。名前を省略する場合はusingが必要である。using ioを記述した場合はprintとinputを使用でき、記述しない場合はio.printとio.inputを使用する。
+
+### gui
+
+Windows x64ではguiをimportなしで使用できる。
+
+```text
+int main();
+	with gui.open("QYNO", 800, 600) as window;
+		for event in window;
+			if event.kind == gui.EventKind.close_requested;
+				break
+	return 0
+```
+
+幅と高さは枠を除いた領域のサイズである。省略時は800×600となる。forはイベントが届くまで待機する。表示時にはopened、サイズ変更時にはresized、閉じる操作ではclose_requestedを受け取る。
+
+breakでforを抜け、withを抜けたときにウィンドウを破棄する。returnや実行時エラーでwithを抜けた場合も同様である。window.handleはMessageBoxWの第1引数に使用できる。
+
+同期処理で使用し、同時に開けるウィンドウは1つである。コンソールを表示しない場合は次のようにコンパイルする。
+
+```sh
+qyc main.qy --target windows --gui
+```
 
 ### Map
 

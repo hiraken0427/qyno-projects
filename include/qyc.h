@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.32.0"
+#define QYC_VERSION "0.32.1"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -166,6 +166,7 @@ typedef enum {
     TY_VOID,    /* unique value (), logical width zero; scalar ABI slot retained */
     TY_ADDR,    /* 変数の場所（x.addr・none。指す先の型は cmp_ty） */
     TY_GROUP,   /* lexical async ownership scope, opaque */
+    TY_WINDOW,  /* Bound by with gui.open only */
     TY_HWND,    /* Borrowed Win32 window handle, zero means none. */
     TY_ARRAY    /* この値以降は types.c で管理する配列・モデル・interface・未解決の名前付き型のID */
 } Type;
@@ -226,6 +227,7 @@ typedef enum {
     BI_FILE_READ_TEXT_ASYNC, BI_FILE_WRITE_TEXT_ASYNC, BI_FILE_APPEND_TEXT_ASYNC,
     BI_FILE_READ_LINES_ASYNC, BI_FILE_WRITE_LINES_ASYNC,
     BI_FILE_READ_BYTES_ASYNC, BI_FILE_WRITE_BYTES_ASYNC, BI_FILE_APPEND_BYTES_ASYNC,
+    BI_GUI_OPEN,
     BI_FILE_OPEN,
     BI_FILE_CLOSE,
     BI_FILE_IS_OPEN,
@@ -269,7 +271,9 @@ enum { ERROR_RUNTIME_INDEX = 1, ERROR_RUNTIME_FAILURE, ERROR_RUNTIME_DIVISION_BY
        ERROR_RUNTIME_EMPTY_COLLECTION, ERROR_RUNTIME_NON_FINITE_VALUE, ERROR_RUNTIME_ARITHMETIC_OVERFLOW, ERROR_RUNTIME_KEY_NOT_FOUND,
        ERROR_RUNTIME_EMPTY_OPTION, ERROR_RUNTIME_INVALID_RESULT_ACCESS,
        ERROR_RUNTIME_DLL_LOAD, ERROR_RUNTIME_DLL_SYMBOL,
-       ERROR_RUNTIME_DLL_INVALID_STRING, ERROR_RUNTIME_DLL_ENCODING };
+       ERROR_RUNTIME_DLL_INVALID_STRING, ERROR_RUNTIME_DLL_ENCODING,
+       ERROR_WINDOW_SIZE, ERROR_WINDOW_ACTIVE, ERROR_WINDOW_CREATE, ERROR_WINDOW_OPERATION };
+enum { GUI_OPEN, GUI_CLOSE, GUI_NEXT, GUI_TITLE, GUI_HANDLE, GUI_WIDTH, GUI_HEIGHT };
 enum { ERROR_IO_NOT_FOUND = 1, ERROR_IO_OUT_OF_RANGE = 13, ERROR_IO_INVALID_DATA = 17 };
 enum { ERROR_CODE_SHIFT=16, ERROR_CODE_MASK=65535, ERROR_DOMAIN_SLOT=56,
        ERROR_TASK_CANCELLED=(ERROR_DOMAIN_TASK<<ERROR_CODE_SHIFT)|1 };
@@ -336,7 +340,7 @@ struct Var {
 
 typedef enum {
     ND_ENUM_CONVERT, ND_MATCH, ND_CASE, ND_TRY, ND_THROW,
-    ND_GROUP, ND_TASK_CANCEL, ND_GROUP_CANCEL,
+    ND_GUI, ND_GROUP, ND_TASK_CANCEL, ND_GROUP_CANCEL,
     ND_AWAIT, ND_TASK_DONE, ND_TASK_STATE,
     ND_UNIT,
     ND_WIDE,
@@ -537,6 +541,7 @@ struct Function {
     int is_math_form;   /* double f(double x) = 式 の形で定義したら 1 */
     Node *body;         /* 文の連結リスト */
     Var *locals;        /* ローカル変数（const を含み、引数は含まない） */
+    int gui_effect;
     int io_effect;     /* inferred recoverable I/O effect */
     int io_caught;     /* reachable through a recovering handler */
     int has_transaction;
@@ -642,6 +647,7 @@ struct Ast {
     Module *modules;
     Module *entry;
     int check_only; /* semantic checks without requiring an executable entry */
+    int gui_used, gui_subsystem;
     int dll_slots;
 };
 
@@ -927,7 +933,7 @@ void codegen(Ast *ast, Program *prog, FILE *text, Target target);
 
 /* pe.c：Windows 用の実行ファイルを書き出す */
 const char *import_name(Import imp);
-void write_pe(const char *path, const Program *prog);
+void write_pe(const char *path, const Program *prog, int gui);
 
 /* elf.c：Linux 用の実行ファイルを書き出す */
 void write_elf(const char *path, const Program *prog);

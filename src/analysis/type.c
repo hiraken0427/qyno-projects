@@ -60,6 +60,7 @@ const char *type_name(Type ty)
         return "str";
     case TY_CHAR:
         return "char";
+    case TY_WINDOW: return "gui.Window";
     case TY_HWND: return "HWND";
     case TY_FILE:
         return "file";
@@ -616,6 +617,7 @@ static void check_builtin(Node *node)
     Value v;
 
     b = (Builtin)node->val;
+    if (b == BI_GUI_OPEN) error_tok(node->tok, QMSG_1059);
     if (b == BI_IO_PRINT) {
         allow_void = 0;
         lower_print_call(node);
@@ -972,11 +974,15 @@ static void check_call(Node *node)
 
 }
 
+#include "../features/gui/gui_type.inc"
+
 static void check_expr(Node *node)
 {
     Type ty;
     Node *cmp;
 
+    if (node->kind == ND_VAR && node->var && node->var->ty == TY_WINDOW)
+        error_tok(node->tok, QMSG_1060);
     if(node->kind==ND_VAR && node->var && node->explicit_value && (node->var->ty==TY_GROUP || type_is_task(node->var->ty)))error_tok(node->tok,QMSG_0870);
     if (node->kind == ND_VAR && node->var && type_is_interface(node->var->ty) &&
         (allowed_interface_use != node || node->explicit_value))
@@ -990,6 +996,7 @@ static void check_expr(Node *node)
     if(node->kind==ND_VAR&&!node->var&&enum_initial_owner)enum_context_name(node,enum_initial_owner->ty);
     if (node->kind == ND_VAR && node->var == NULL) resolve_module_name(node);
     switch (node->kind) {
+    case ND_GUI: check_gui(node); return;
     case ND_AWAIT:
         if (!cur_func || !cur_func->is_async) error_tok(node->tok,QMSG_0863);
         check_expr(node->lhs);
@@ -1023,6 +1030,7 @@ static void check_expr(Node *node)
     case ND_MODEL_COPY:
         check_expr(node->lhs); node->ty = node->lhs->ty; return;
     case ND_FIELD:
+        if (check_window_member(node)) return;
         check_expr(node->lhs);
         if (type_is_task(node->lhs->ty)) {
             if (!strcmp(node->name,"done")) {node->kind=ND_TASK_DONE;node->ty=TY_BOOL;return;}
@@ -1053,6 +1061,7 @@ static void check_expr(Node *node)
         }
         check_model_field(node); return;
     case ND_MODEL_METHOD:
+        if (check_window_member(node)) return;
         if(node->lhs){
             check_interface_receiver(node->lhs);
             if(type_is_task(node->lhs->ty) || node->lhs->ty==TY_GROUP){
@@ -2680,6 +2689,7 @@ void typecheck(Ast *ast, Target out_target)
     check_implementations(ast);
     for (fn = ast->funcs; fn; fn = fn->next) if (fn->is_initializer) check_initializer_completion(fn);
     specialize_interfaces(ast);
+    check_gui_calls(ast);
     check_async_program(ast);
     check_transactions(ast);
     check_io_effects(ast);
