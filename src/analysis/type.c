@@ -1098,7 +1098,9 @@ static void check_expr(Node *node)
             if (is_const_expr(node->rhs)) {
                 long long index = eval_const(node->rhs).i;
                 long long maximum = expression_max_length(node->lhs);
-                if (index < 0 || (maximum >= 0 && index >= maximum)) {
+                int array = type_is_array(node->lhs->ty);
+                if ((!array && index < 0) ||
+                    (maximum >= 0 && (index >= maximum || index < -maximum))) {
                     error_tok(node->rhs->tok, QMSG_0060, type_is_array(node->lhs->ty) ? QMSG_0748 : QMSG_0670);
                 }
             }
@@ -1897,6 +1899,7 @@ static Value eval_const_inner(Node *node)
             return eval_const(cmp->lhs);
         }
         if (type_is_array(l.ty)) {
+            if (r.i < 0) r.i += l.len;
             if (r.i < 0 || r.i >= l.len) const_error(node, QMSG_0761);
             cmp = l.items;
             while (r.i-- > 0) cmp = cmp->next;

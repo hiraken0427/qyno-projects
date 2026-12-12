@@ -15,7 +15,7 @@ static int check_text_method(Node *node)
         if(!type_is_text(arg->ty))error_tok(arg->tok,QMSG_0037,names[op]);
     }
     node->kind=ND_TEXT_METHOD;node->val=op;
-    node->ty=op<=TEXT_ENDS?TY_BOOL:op==TEXT_FIND?TY_I64:op==TEXT_SPLIT?array_type(TY_STR):TY_STR;
+    node->ty=op<=TEXT_ENDS?TY_BOOL:op==TEXT_FIND?checked_option_type(node->tok, TY_I64):op==TEXT_SPLIT?array_type(TY_STR):TY_STR;
     if(is_const_expr(node))(void)eval_text_method(node);
     else if((op==TEXT_SPLIT||op==TEXT_REPLACE)&&is_const_expr(node->rhs)&&!eval_const(node->rhs).len)
         error_tok(node->rhs->tok,QMSG_0040,names[op]);

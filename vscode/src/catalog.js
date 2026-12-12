@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.31.7. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.31.8. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -244,7 +244,7 @@ const TEXT_METHODS = [
     callable('contains','bool',[{name:'value',type:'str / char'}],'書記素境界で完全一致する部分を含むか。空検索はtrue。'),
     callable('starts_with','bool',[{name:'value',type:'str / char'}],'書記素境界で先頭から完全一致するか。'),
     callable('ends_with','bool',[{name:'value',type:'str / char'}],'書記素境界で末尾まで完全一致するか。'),
-    callable('find','int_64',[{name:'value',type:'str / char'}],'最初の一致の書記素番号。未検出は-1、空検索は0。'),
+    callable('find','lib.Option(int_64)',[{name:'value',type:'str / char'}],'最初の一致の書記素番号を返す。未検出なら空のOption。'),
     callable('trim','str',[],'両端のUnicode 17 White_Spaceクラスタを除いた新しい文字列。'),
     {...callable('split','str',[{name:'separator',type:'str / char'}],'完全一致で分割し、空要素を保持。空区切りはエラー。'),rank:1},
     callable('replace','str',[{name:'old',type:'str / char'},{name:'new',type:'str / char'}],'元の文字列の重ならない一致を全置換。空oldはエラー。')

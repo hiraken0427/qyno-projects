@@ -235,30 +235,55 @@ static char *fc_key(long long index)
     snprintf(key, sizeof(key), "[%lld]", index);
     return fc_join(key, "");
 }
-static char *fc_index(FcState *s, Node *n)
+static int fc_subscript(FcState *s, Node *access, FcMap *base, long long *index)
+{
+    if (!fc_integer(s, access->rhs, index)) return 0;
+    if (*index < 0 && type_is_array(access->lhs->ty)) {
+        if (base->length < 0) return 0;
+        *index += base->length;
+    }
+    return 1;
+}
+static char *fc_index(FcState *s, Node *access, FcMap *base)
 {
     long long index;
-    return fc_integer(s, n, &index) ? fc_key(index) : NULL;
+    return fc_subscript(s, access, base, &index) ? fc_key(index) : NULL;
 }
 static FcMap *fc_place(FcContext *ctx, FcState *s, Node *n)
 {
     if (n->kind == ND_VAR) return fc_value(s, n->var);
     if (n->kind == ND_INDEX) {
-        char *key = fc_index(s, n->rhs);
         FcMap *base = fc_place(ctx, s, n->lhs);
+        char *key = fc_index(s, n, base);
         if (!key) { FcMap *u = fc_empty(); u->origin = -1; return u; }
         return fc_slice(base, key);
     }
     return fc_empty();
 }
+typedef struct { Var *root; const char *path; } FcPlace;
+
+static FcPlace fc_capture_place(FcState *s, Node *target)
+{
+    if (target->kind == ND_VAR) return (FcPlace){target->var, ""};
+    if (target->kind != ND_INDEX) return (FcPlace){0};
+    FcPlace place = fc_capture_place(s, target->lhs);
+    if (!place.path) return place;
+    FcMap *base = fc_value(s, place.root);
+    if (*place.path) base = fc_slice(base, place.path);
+    char *key = fc_index(s, target, base);
+    place.path = key ? fc_join(place.path, key) : NULL;
+    return place;
+}
+static void fc_store_place(FcContext *ctx, FcState *s, FcPlace target, FcMap *m)
+{
+    if (!target.root) return;
+    if (!target.path || *target.path)
+        m = fc_replace_path(ctx, fc_value(s, target.root), target.path, m);
+    fc_set(ctx, s, target.root, m);
+}
 static void fc_store(FcContext *ctx, FcState *s, Node *target, FcMap *m)
 {
-    if (target->kind == ND_VAR) fc_set(ctx, s, target->var, m);
-    else if (target->kind == ND_INDEX) {
-        char *key = fc_index(s, target->rhs);
-        FcMap *base = fc_place(ctx, s, target->lhs);
-        fc_store(ctx, s, target->lhs, fc_replace_path(ctx, base, key, m));
-    }
+    fc_store_place(ctx, s, fc_capture_place(s, target), m);
 }
 static int fc_truth(FcContext *ctx, FcState *s, Node *n)
 {
@@ -369,9 +394,12 @@ static FcMap *fc_call(FcContext *ctx, FcState *s, Node *n)
     FcInfo *callee = fc_info(n->func); FcMap **args; Node *arg; Var *p; FcFlow *f; FcMap *owned = fc_empty();
     int i, id;
     args = fc_new((size_t)(n->nargs + 1) * sizeof(*args));
+    FcPlace *targets = fc_new((size_t)(n->nargs + 1) * sizeof(*targets));
     i = 0; for (arg = n->lhs; arg; arg = arg->next) {
         if (arg->kind == ND_REFARG && arg->rhs) fc_set(ctx, s, arg->ref_temp ? arg->ref_temp : arg->lhs->var, fc_eval(ctx, s, arg->rhs));
-        args[i++] = fc_eval(ctx, s, arg->kind == ND_REFARG ? arg->lhs : arg);
+        args[i] = fc_eval(ctx, s, arg->kind == ND_REFARG ? arg->lhs : arg);
+        if (arg->kind == ND_REFARG) targets[i] = fc_capture_place(s, arg->lhs);
+        i++;
     }
     if (!callee->relevant) return fc_empty();
     if (callee->status == 1) error_tok(n->tok, QMSG_0574);
@@ -388,7 +416,7 @@ static FcMap *fc_call(FcContext *ctx, FcState *s, Node *n)
         callee->exits=f;f->next=NULL;
         i=1;p=callee->fn->params;
         for(arg=n->lhs;arg;arg=arg->next,p=p->next,i++)if(p->is_ref&&fc_file_type(p->ty))
-            fc_store(ctx,failed,arg->lhs,fc_transfer(ctx,failed,callee,args,i,n,moved));
+            fc_store_place(ctx,failed,targets[i - 1],fc_transfer(ctx,failed,callee,args,i,n,moved));
         f->next=saved_next;callee->exits=saved_exits;
         fc_error(ctx,failed,n,f->error_codes);
     }
@@ -403,7 +431,7 @@ static FcMap *fc_call(FcContext *ctx, FcState *s, Node *n)
     }
     i = 1; p = callee->fn->params;
     for (arg = n->lhs; arg; arg = arg->next, p = p->next, i++)
-        if (p->is_ref && fc_file_type(p->ty)) fc_store(ctx, s, arg->lhs, fc_transfer(ctx, s, callee, args, i, n, owned));
+        if (p->is_ref && fc_file_type(p->ty)) fc_store_place(ctx, s, targets[i - 1], fc_transfer(ctx, s, callee, args, i, n, owned));
     {FcMap *result=fc_transfer(ctx,s,callee,args,0,n,owned);
      if(n->ty==TY_BOOL){FcEntry *e;for(e=owned->entries;e;e=e->next){int matches=1,has_true=0,has_false=0;
        for(f=callee->exits;f;f=f->next){int live=0;Var *q;
@@ -596,14 +624,13 @@ static FcMap *fc_eval(FcContext *ctx, FcState *s, Node *n)
         return fc_empty();
     }
     if (n->kind == ND_INDEX) {
-        char *key; m = fc_eval(ctx, s, n->lhs); fc_eval(ctx, s, n->rhs); key = fc_index(s, n->rhs);
-        if(!n->field){
-            long long index;
-            if(!fc_integer(s,n->rhs,&index) || index<0 || index>=m->length)
-                fc_error(ctx,s,n,FC_RUNTIME_CODE(ERROR_RUNTIME_INDEX));
-        }
-        if (!key) { FcMap *u = fc_empty(); u->origin = -1; return u; }
-        m = fc_slice(m, key);
+        long long index;
+        m = fc_eval(ctx, s, n->lhs); fc_eval(ctx, s, n->rhs);
+        int known = fc_subscript(s, n, m, &index);
+        if (!n->field && (!known || index < 0 || index >= m->length))
+            fc_error(ctx, s, n, FC_RUNTIME_CODE(ERROR_RUNTIME_INDEX));
+        if (!known) { FcMap *u = fc_empty(); u->origin = -1; return u; }
+        m = fc_slice(m, fc_key(index));
         if (n->ty == TY_FILE) return fc_scalar(fc_get(ctx, m, ""));
         return m;
     }
@@ -644,10 +671,12 @@ static FcMap *fc_eval(FcContext *ctx, FcState *s, Node *n)
     if(n->kind==ND_TEXT_METHOD){fc_eval(ctx,s,n->lhs);for(p=n->rhs;p;p=p->next)fc_eval(ctx,s,p);return fc_empty();}
     if (n->kind == ND_METHOD) {
         fc_eval(ctx, s, n->lhs);
+        FcPlace target = fc_capture_place(s, n->lhs);
         {
             FcMap *item = fc_eval(ctx, s, n->rhs); FcMap *copy = fc_empty(); FcEntry *e;
             /* The argument can update the destination through a reference. */
-            m = fc_place(ctx, s, n->lhs);
+            m = target.root && target.path ? fc_value(s, target.root) : fc_empty();
+            if (target.path && *target.path) m = fc_slice(m, target.path);
             copy->origin = m->origin; copy->prefix = m->prefix; copy->length = m->length;
             for (e = m->entries; e; e = e->next) fc_put(copy, e->path, e->id);
             if (n->val == AM_APPEND && m->length >= 0) {
@@ -655,7 +684,7 @@ static FcMap *fc_eval(FcContext *ctx, FcState *s, Node *n)
                 if (array_element(n->lhs->ty) == TY_FILE) fc_put(copy, key, fc_get(ctx, item, ""));
                 else for (e = item->entries; e; e = e->next) fc_put(copy, fc_join(key, e->path), e->id);
             } else { copy = fc_empty(); copy->origin = n->val == AM_CLEAR ? 0 : -1; copy->length = n->val == AM_CLEAR ? 0 : -1; }
-            fc_store(ctx, s, n->lhs, copy);
+            fc_store_place(ctx, s, target, copy);
         }
         return fc_empty();
     }
@@ -1015,7 +1044,10 @@ static FcFlow *fc_step(FcContext *ctx, FcState *s, Node *n)
         if (n->lhs->kind == ND_MAP_OP && n->val == UPDATE_SET) {
             fc_eval(ctx, s, n->lhs->lhs); fc_eval(ctx, s, n->lhs->rhs);
         } else fc_eval(ctx, s, n->lhs);
-        { FcMap *m = fc_eval(ctx, s, n->rhs); if (fc_file_type(n->lhs->ty)) fc_store(ctx, s, n->lhs, m); }
+        FcPlace target = {0};
+        if (fc_file_type(n->lhs->ty)) target = fc_capture_place(s, n->lhs);
+        FcMap *m = fc_eval(ctx, s, n->rhs);
+        fc_store_place(ctx, s, target, m);
     } else if (n->kind == ND_ADDR_ASSIGN) {
         if (n->lhs->kind == ND_ADDR) fc_env(s, n->var)->alias = fc_reference_target(s, n->lhs->lhs->var);
         else { fc_env(s, n->var)->alias = NULL; fc_set(ctx, s, n->var, fc_empty()); }

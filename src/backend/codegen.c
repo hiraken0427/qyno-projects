@@ -4971,6 +4971,7 @@ static void gen_real_to_float(int range)
 #include "../features/filesystem/path_info_runtime.inc"
 #include "../core/arguments_codegen.inc"
 #include "../features/random/random_codegen.inc"
+static void gen_option_lookup_result(Model *option, Token *site);
 #include "../features/text/text_codegen.inc"
 #include "../features/enums/enums_codegen.inc"
 
@@ -5286,7 +5287,7 @@ static void gen_input_pattern(Node *node)
     i=0;
     for(f=node->fields;f;f=f->next,i++){
         InputField *previous=node->fields;int j;
-        place_resolve(&plans[i],plans[i].count-plans[i].text_last);
+        place_resolve(&plans[i],plans[i].count-plans[i].text_last,0);
         place_save(&plans[i],plans[i].count+1,RAX);x64_load(RAX,RAX,0);
         for(j=0;j<i;j++,previous=previous->next){
             int other=new_label("input.different.owner");
@@ -5721,11 +5722,11 @@ static void gen_expr_inner(Node *node)
             gen_expr(node->lhs);
             if (node->kind == ND_LENGTH) x64_load(RAX, RAX, 0);
             else if (node->field && type_is_model(node->lhs->ty)) {
-                collection_context(node->tok); gen_slot_address(node); x64_load(RAX, RAX, 0);
+                collection_context(node->tok); gen_slot_address(node,1); x64_load(RAX, RAX, 0);
             }
             else {
                 push(); gen_expr(node->rhs); x64_mov(RDI, RAX); pop(RAX);
-                collection_context(node->tok); gen_slot_address(node); x64_load(RAX, RAX, 0);
+                collection_context(node->tok); gen_slot_address(node,1); x64_load(RAX, RAX, 0);
             }
         } else gen_text_operation(node);
         return;

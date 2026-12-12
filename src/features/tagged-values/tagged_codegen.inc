@@ -13,7 +13,7 @@ static void gen_aggregate_copy(Type value, Token *site)
     }
 }
 
-/* Map lookup returns a presence flag in RDI and the payload in RSI. */
+/* RDI holds the presence flag; RSI holds the payload if found. */
 static void gen_option_lookup_result(Model *option, Token *site)
 {
     int empty = rt_label("option.lookup.empty");

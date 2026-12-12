@@ -96,7 +96,7 @@ static void array_bounds(void)
 }
 
 /* RAX=owner, RDI=index. Field identity was checked before optimization. */
-static void gen_slot_address(Node *access)
+static void gen_slot_address(Node *access, int relative)
 {
     if (access && access->field && type_is_model(access->lhs->ty)) {
         x64_load(RAX, RAX, 24);
@@ -106,7 +106,14 @@ static void gen_slot_address(Node *access)
     if (!access) array_bounds();
     else if (access->opt_bounds != 1 || access->opt_proof_owner != emitting_function) {
         int ok=rt_label("array.index.valid");
-        x64_load(RCX,RAX,0); x64_cmp(RDI,RCX); x64_jcc(CC_B,ok);
+        x64_load(RCX, RAX, 0);
+        if (relative) {
+            int absolute = rt_label("array.index.absolute");
+            x64_test(RDI, RDI); x64_jcc(CC_NS, absolute);
+            x64_add(RDI, RCX);
+            x64_bind(absolute);
+        }
+        x64_cmp(RDI, RCX); x64_jcc(CC_B, ok);
         gen_fail(access->tok,QMSG_0761,EX_SOFTWARE);
         x64_bind(ok);
     }
@@ -118,7 +125,7 @@ static void gen_array_access_runtime(void)
 {
     array_bounds_failure_label = rt_label("array.bounds.bad");
     x64_bind(array_slot_label);
-    gen_slot_address(NULL);
+    gen_slot_address(NULL, 0);
     x64_ret();
     x64_bind(array_get_label);
     x64_call(array_slot_label);
