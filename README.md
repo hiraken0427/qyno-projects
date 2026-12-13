@@ -1,4 +1,4 @@
-# QYNO 0.34.0
+# QYNO 0.34.1
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -49,6 +49,8 @@ make clean
 modulesはモジュールの登録と名前解決、i18nは英日表示、utilsは共通処理である。共有ヘッダーはinclude、生成済みのコードとデータはgenerated、Visual Studio Code拡張機能はvscodeに置く。binとbuildはビルド時に作成する。
 
 ## 新機能
+
+0.34.1では、io.encode と io.decode で UTF-8、UTF-16LE、UTF-16BE、ASCII を相互に変換できる。io.base64 でバイト列を符号化、復号できる。
 
 0.34.0では、標準モジュール net を追加した。ホスト名の取得、ローカルアドレスの列挙、IPv4 と IPv6 の名前解決に対応した。
 

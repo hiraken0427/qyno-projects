@@ -1115,6 +1115,7 @@ char qyno_message_1115[320] = "Matrix is singular at working precision";
 char qyno_message_1116[320] = "Matrix columns are linearly dependent at working precision";
 char qyno_message_1117[320] = "Invalid or duplicate argument for %s.%s";
 char qyno_message_1118[320] = "Missing argument '%s' for %s.%s";
+char qyno_message_1119[320] = "Unknown text encoding or invalid BOM option";
 char qyno_message_1057[144] = "Cannot declare %s.%s as a function. The name is a DLL type or constant";
 char qyno_message_1056[128] = "Cannot access the address of an HWND";
 char qyno_message_1055[128] = "DLL declarations must be synchronous. Remove async after extern";
@@ -2236,6 +2237,7 @@ static const Message messages[] = {
     {qyno_message_1116, "Matrix columns are linearly dependent at working precision", "計算精度の範囲で行列の列が一次従属です"},
     {qyno_message_1117, "Invalid or duplicate argument for %s.%s", "%s.%s の引数が不正または重複しています"},
     {qyno_message_1118, "Missing argument '%s' for %s.%s", "引数 '%s' が %s.%s に必要です"},
+    {qyno_message_1119, "Unknown text encoding or invalid BOM option", "文字コードまたは BOM 指定が不正です"},
     {qyno_message_1057, "Cannot declare %s.%s as a function. The name is a DLL type or constant", "%s.%s は DLL の型名または定数のため、関数として宣言できません"},
     {qyno_message_1056, "Cannot access the address of an HWND", "HWND のアドレスは取得できません"},
     {qyno_message_1055, "DLL declarations must be synchronous. Remove async after extern", "DLL 関数は同期関数として宣言してください。extern の後の async を削除してください"},

@@ -23,6 +23,21 @@ static void check_network(Node *n)
         args[1] = (NetParam){"family", family};
         args[2] = (NetParam){"timeout", TY_DOUBLE};
         break;
+    case BI_NET_ENCODE:
+    case BI_NET_DECODE:
+    case BI_NET_B64_ENCODE:
+    case BI_NET_B64_DECODE: {
+        int text = b == BI_NET_ENCODE || b == BI_NET_B64_DECODE;
+        n->ty = text ? array_type(TY_U8) : TY_STR;
+        required = positional = 1;
+        args[0] = text ? (NetParam){"text", TY_STR} : (NetParam){"data", array_type(TY_U8)};
+        if (b == BI_NET_ENCODE || b == BI_NET_DECODE) {
+            positional = 2;
+            args[1] = (NetParam){"encoding", TY_STR};
+            args[2] = (NetParam){"bom", TY_BOOL};
+        }
+        break;
+    }
     default:
         break;
     }
@@ -47,6 +62,32 @@ static void check_network(Node *n)
         check_expected(p, args[j].type);
         *link = coerce(p, args[j].type, p->tok, args[j].name);
         (*link)->next = next;
+    }
+    if (b == BI_NET_ENCODE || b == BI_NET_DECODE) {
+        int ascii = 0, bom = 0, i = 0;
+        for (Node *p = n->lhs; p; p = p->next, i++)
+            if (n->net_slots[i] && is_const_expr(p)) {
+                Value val = eval_const(p);
+                if (n->net_slots[i] == 2) {
+                    bom = val.i;
+                    continue;
+                }
+                char s[12] = {0};
+                if (val.len < 1 || val.len > 10)
+                    error_tok(p->tok, QMSG_1119);
+                for (int j = 0; j < val.len; j++) {
+                    int ch = val.s[j];
+                    if (!ch)
+                        error_tok(p->tok, QMSG_1119);
+                    s[j] = ch >= 'A' && ch <= 'Z' ? ch + 32 : ch;
+                }
+                ascii = !strcmp(s, "ascii");
+                if (!ascii && strcmp(s, "utf-8") && strcmp(s, "utf8") && strcmp(s, "utf-16le") &&
+                    strcmp(s, "utf16le") && strcmp(s, "utf-16be") && strcmp(s, "utf16be"))
+                    error_tok(p->tok, QMSG_1119);
+            }
+        if (ascii && bom)
+            error_tok(n->tok, QMSG_1119);
     }
     for (int j = 0; j < required; j++)
         if (!(n->net_mask & (1u << j)))

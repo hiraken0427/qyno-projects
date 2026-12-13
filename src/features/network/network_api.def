@@ -1,3 +1,7 @@
 NET_API(HOSTNAME,"net","hostname")
 NET_API(ADDRESSES,"net","addresses")
 NET_API(RESOLVE,"net","resolve")
+NET_API(ENCODE,"io","encode")
+NET_API(DECODE,"io","decode")
+NET_API(B64_ENCODE,"io.base64","encode")
+NET_API(B64_DECODE,"io.base64","decode")

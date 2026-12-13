@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.34.0. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.34.1. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -13,6 +13,8 @@ const NAMED_OPTION_CALLS = new Set([
     'math.rfftfreq',
     'net.addresses',
     'net.resolve',
+    'io.encode',
+    'io.decode',
     'math.round', 'math.ceil', 'math.floor',
     'time.to_datetime', 'time.iso_format', 'time.format', 'time.format_duration',
     'lib.random.char', 'lib.random.str', 'lib.random.normal', 'lib.random.choice',
@@ -359,6 +361,10 @@ const STANDARD = [
     callable('net.hostname', 'str', [], 'ローカルのホスト名。ドメイン名の補完や外部照会はしない'),
     callable('net.addresses', 'str[]', [{name:'family',type:'net.Family',optional:true,named:true}, {name:'loopback',type:'bool',optional:true,named:true}], '有効なローカルインターフェースのユニキャストアドレス。該当なしは空配列'),
     callable('net.resolve', 'str[]', ['host', {name:'family',type:'net.Family',optional:true,named:true}, {name:'timeout',type:'double',optional:true,named:true}], '指定ホストのアドレス。指定系列の候補がない場合はname_not_found'),
+    callable('io.encode', 'uint_8[]', ['text', {name:'encoding',type:'str',optional:true,named:true}, {name:'bom',type:'bool',optional:true,named:true}], 'strを指定した文字コードのバイト列にする'),
+    callable('io.decode', 'str', ['data', {name:'encoding',type:'str',optional:true,named:true}, {name:'bom',type:'bool',optional:true,named:true}], 'uint_8[]を厳密に復号する'),
+    callable('io.base64.encode', 'str', ['data'], 'strを指定した文字コードのバイト列にする'),
+    callable('io.base64.decode', 'uint_8[]', ['text'], 'uint_8[]を厳密に復号する'),
     callable('math.clamp', 'T', [{name:'low <= x <= high',type:'T',placeholder:'0 <= x <= 1'}],
         '整数または小数を両端を含む範囲に収める。clamp(x, low, high) も使用できる。'),
     callable('math.floor', 'integer / half / float / double / quadruple', ['x', { name: 'digits', type: 'int', optional: true, default: '0' }], '指定桁で床関数に従って丸めます。'),

@@ -231,6 +231,7 @@ static void address(NetRequest *q, int family, const U8 *a)
     }
     append(q, v, (Word)bytes(q, tmp, n));
 }
+#include "../text/codec_runtime.inc"
 #include "windows.inc"
 static Word millis(double d)
 {
@@ -307,7 +308,8 @@ static const char *error_message(Word status, int jp)
 void net_execute(NetRequest *q)
 {
     q->domain = 3;
-    names(q);
+    if(q->op>=NET_ENCODE&&q->op<=NET_B64_DECODE)codec(q);
+    else names(q);
     if (q->status && !q->message)
         q->message = str(q, error_message(q->status, q->jp));
 }
