@@ -637,11 +637,11 @@ static void check_clamp(Node *node)
     for (int i = 0; i < 3; i++) {
         args[i]->next = NULL;
         check_expr(args[i]);
-        if (!is_numeric(args[i]->ty)) error_tok(args[i]->tok, QMSG_1100);
+        if (!is_numeric(i==slot[CLAMP_VALUE]?array_base(args[i]->ty):args[i]->ty)) error_tok(args[i]->tok, QMSG_1100);
     }
     node->ty = args[slot[CLAMP_VALUE]]->ty;
     for (int i = 0; i < 3; i++) {
-        args[i] = coerce(args[i], node->ty, args[i]->tok, "math.clamp");
+        if(i!=slot[CLAMP_VALUE])args[i] = coerce(args[i], array_base(node->ty), args[i]->tok, "math.clamp");
         if (type_is_real(node->ty) && is_const_expr(args[i])) {
             Value v = eval_const(args[i]);
             if (type_is_wide(v.ty) ? !wide_finite(v) : !isfinite(v.d))
@@ -651,6 +651,10 @@ static void check_clamp(Node *node)
     Node *lo = args[slot[CLAMP_LOW]], *hi = args[slot[CLAMP_HIGH]];
     if (is_const_expr(lo) && is_const_expr(hi) && compare_values(eval_const(lo), eval_const(hi), CMP_GT))
         error_tok(lo->tok, QMSG_1101);
+    if(type_is_array(node->ty)){
+        node->val=BI_MATH_SIGN;node->numeric_operation=NM_ECLAMP;
+        for(int j=0;j<3;j++)node->numeric_slots[slot[j]]=j;
+    }
     node->lhs = args[0];
     args[0]->next = args[1];
     args[1]->next = args[2];
@@ -775,6 +779,7 @@ static void check_builtin(Node *node)
         }
         return;
     }
+    if ((b==BI_SQRT||b==BI_ABS)&&check_elementwise(node,b==BI_SQRT?NM_ESQRT:NM_EABS))return;
     if (b == BI_SQRT && type_is_complex(x->ty)) { node->ty = x->ty; return; }
     if (b == BI_ABS && type_is_complex(x->ty)) { node->ty = complex_component(x->ty); return; }
     if (!is_numeric(x->ty)) {
@@ -1223,6 +1228,7 @@ static void check_expr(Node *node)
         return;
     case ND_ABS:
         check_expr(node->lhs);
+        if(check_elementwise(node,NM_EABS))return;
         if (!is_number(node->lhs->ty)) {
             error_tok(node->tok, QMSG_0727,
                      type_name(node->lhs->ty));
@@ -1291,6 +1297,7 @@ static void check_expr(Node *node)
     case ND_POW:
         check_expr(node->lhs);
         check_expr(node->rhs);
+        if(check_elementwise(node,NM_EPOW))return;
         if (!is_number(node->lhs->ty)) {
             error_tok(node->tok, QMSG_0091,
                      type_name(node->lhs->ty));
@@ -1317,6 +1324,7 @@ static void check_expr(Node *node)
         return;
     case ND_NEG:
         check_expr(node->lhs);
+        if(check_elementwise(node,NM_ENEG))return;
         if (!is_number(node->lhs->ty)) {
             error_tok(node->tok, QMSG_0582,
                      type_name(node->lhs->ty));
@@ -1330,6 +1338,7 @@ static void check_expr(Node *node)
         check_expr(node->lhs);
         check_expr(node->rhs);
         if (node->kind == ND_SUB && check_set_operation(node)) return;
+        if(check_elementwise(node,node->kind==ND_ADD?NM_EADD:node->kind==ND_SUB?NM_ESUB:node->kind==ND_MUL?NM_EMUL:NM_EDIV))return;
         if (type_is_text(node->lhs->ty) || type_is_text(node->rhs->ty)) {
             if (node->kind == ND_ADD && type_is_text(node->lhs->ty) && type_is_text(node->rhs->ty)) {
                 node->ty = TY_STR;

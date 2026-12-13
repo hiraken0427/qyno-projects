@@ -150,6 +150,7 @@ static int nm_precision(int a, int b)
 #include "math_elementary.inc"
 #include "math_special.inc"
 #include "math_arrays.inc"
+#include "math_elementwise.inc"
 static void math_execute(MathRequest *r)
 {
     Q v[6] = {0};
@@ -158,6 +159,14 @@ static void math_execute(MathRequest *r)
     r->status = 0;
     if (op == NM_ARANGE || op == NM_LINSPACE) {
         nm_range(r);
+        return;
+    }
+    if (r->rank[0] || r->rank[1]) {
+        nm_map(r);
+        return;
+    }
+    if (op >= NM_EADD) {
+        nm_element(r);
         return;
     }
     if (t >= NM_C64) {

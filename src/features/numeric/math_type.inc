@@ -81,15 +81,16 @@ static void check_numeric(Node *node)
         node->nargs = 5;
     }
     int need = arity[op], k = 0, used = 0;
-    if (node->nargs < need || node->nargs > (op == NM_ISCLOSE ? 4 : need))
+    if (node->nargs < need || node->nargs > ((op == NM_ISCLOSE || op == NM_ALLCLOSE) ? 4 : need))
         math_bad(node);
+    int rank = 0;
     Type precision = TY_HALF;
     for (Node *p = node->lhs; p; p = p->next, k++) {
         int j = k;
         if (range && k < 3)
             j = k == 1 ? 0 : (k == 0) ^ reverse ? 1 : 2;
         if (p->arg_name) {
-            if (op != NM_ISCLOSE || k < 2)
+            if ((op != NM_ISCLOSE && op != NM_ALLCLOSE) || k < 2)
                 math_bad(node);
             Token *name = p->arg_name;
             j = same_name(name->loc, name->len, "rtol", 4)   ? 2
@@ -104,16 +105,25 @@ static void check_numeric(Node *node)
         used |= 1 << j;
         node->numeric_slots[k] = j;
         check_expr(p);
-        if (type_is_complex(p->ty) && (op == NM_CONJ || op == NM_ARG || op == NM_EXP || op == NM_LOG ||
-                                       op == NM_SIN || op == NM_COS || op == NM_TAN)) {
-            precision = op == NM_ARG ? (p->ty == TY_C64 ? TY_FLOAT : TY_DOUBLE) : p->ty;
+        Type elem = array_base(p->ty);
+        int dims = array_rank(p->ty);
+        if (op == NM_ALLCLOSE && k < 2) {
+            if (!dims || (rank && rank != dims))
+                math_bad(node);
+        } else if (dims && need != 1 && !(op == NM_REMAP && j == 0))
+            math_bad(node);
+        if (dims)
+            rank = dims;
+        if (type_is_complex(elem) && (op == NM_CONJ || op == NM_ARG || op == NM_EXP || op == NM_LOG ||
+                                      op == NM_SIN || op == NM_COS || op == NM_TAN)) {
+            precision = op == NM_ARG ? (elem == TY_C64 ? TY_FLOAT : TY_DOUBLE) : elem;
             continue;
         }
-        if (op == NM_CONJ || op == NM_ARG || !is_numeric(p->ty))
+        if (op == NM_CONJ || op == NM_ARG || !is_numeric(elem))
             math_bad(node);
         if (k < need)
-            precision = math_precision(precision, p->ty);
-        if (k >= need && is_const_expr(p) && compare_values(eval_const(p), (Value){.ty = p->ty}, CMP_LT))
+            precision = math_precision(precision, elem);
+        if (k >= need && is_const_expr(p) && compare_values(eval_const(p), (Value){.ty = elem}, CMP_LT))
             error_tok(p->tok, QMSG_1106);
     }
     Node *x = node->lhs;
@@ -125,6 +135,7 @@ static void check_numeric(Node *node)
     case NM_ISFINITE:
     case NM_ISINF:
     case NM_ISNAN:
+    case NM_ALLCLOSE:
     case NM_ISCLOSE:
         node->ty = TY_BOOL;
         break;
@@ -141,8 +152,13 @@ static void check_numeric(Node *node)
         break;
     case NM_TRUNC:
     case NM_ROUNDEVEN:
-        node->ty = x->ty;
+        node->ty = array_base(x->ty);
         break;
+    }
+    if (rank) {
+        if (op != NM_ALLCLOSE)
+            node->ty = nm_rank_type(node->ty, rank);
+        return;
     }
     if (is_const_expr(node))
         (void)eval_numeric(node);

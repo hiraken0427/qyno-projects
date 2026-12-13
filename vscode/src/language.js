@@ -449,7 +449,11 @@ function receiverSymbol(env, text, includePrivate = false, requireStart = false)
             }else if(token.value==='('){
                 const end=closing(tokens,i);if(end<0 || !['function','model','enum'].includes(symbol.kind)&&!callableOf(symbol))break;
                 if(symbol.kind!=='function'&&callableOf(symbol))symbol={...callableOf(symbol),name:symbol.name};
-                if (symbol.mapFallback) {
+                if (symbol.path?.startsWith('math.') && (symbol.params?.length === 1 || ['clamp','remap'].includes(symbol.name))) {
+                    const part = split(tokens.slice(i + 1, end))[0];
+                    const input = part?.length && receiverSymbol(env, text.slice(part[0].start, part.at(-1).end), includePrivate);
+                    symbol = {...valueOf(symbol),rank:input?.rank || 0};
+                } else if (symbol.mapFallback) {
                     const args = split(tokens.slice(i + 1, end));
                     symbol = valueOf(args.length === 2 ? symbol.mapFallback : symbol);
                 } else if (symbol.optionConstructor) {
@@ -741,7 +745,7 @@ function complete(project, line, character) {
             if (allowed && !allowed(keyword)) continue;
             const type = TYPES.has(keyword);
             if (env.names.has(keyword) && !(type && typePosition)) continue;
-            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.33.4',
+            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.33.5',
                 insertText:type && typePosition && !/^(?:\s|\[)/.test(after) ? keyword+' ' : keyword,
                 ...(type && typePosition ? {sortText:'00'+keyword,preselect:keyword===word} : {})});
         }

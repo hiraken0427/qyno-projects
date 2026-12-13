@@ -73,19 +73,40 @@ static void gen_numeric(Node *node)
         x64_load(RCX, RSP, MATH_SLOT(result) + 8);
         x64_store(RAX, 8, RCX);
     }
+    x64_load(R9, RSP, MATH_SLOT(detail));
     x64_add_imm(RSP, frame + 8 * k);
     depth -= frame / 8 + k;
     int done = new_label("math.ok");
     x64_test(R8, R8);
     x64_jcc(CC_Z, done);
-    const int codes[] = {0, ERROR_MATH_DOMAIN, ERROR_RUNTIME_DIVISION_BY_ZERO,
-                         ERROR_RUNTIME_NON_FINITE_VALUE, ERROR_RUNTIME_ARITHMETIC_OVERFLOW};
-    const char *messages[] = {NULL, QMSG_1106, QMSG_1110, QMSG_1111, QMSG_1109};
-    for (int j = 1; j <= NM_OVERFLOW; j++) {
+    const int codes[] = {0,
+                         ERROR_MATH_DOMAIN,
+                         ERROR_RUNTIME_DIVISION_BY_ZERO,
+                         ERROR_RUNTIME_NON_FINITE_VALUE,
+                         ERROR_RUNTIME_ARITHMETIC_OVERFLOW,
+                         ERROR_SHAPE_MISMATCH};
+    const char *messages[] = {NULL, QMSG_1106, QMSG_1110, QMSG_1111, QMSG_1109, QMSG_1112};
+    for (int j = 1; j <= NM_SHAPE; j++) {
         int next = new_label("math.next");
         rt_cmp(R8, j);
         x64_jcc(CC_NZ, next);
-        gen_runtime_raise(node->tok, messages[j], codes[j], EX_SOFTWARE);
+        if (runtime_error_can_propagate()) {
+            int plain = new_label("math.plain");
+            x64_lea_data(RAX, prog_add_str(prog, messages[j], strlen(messages[j])));
+            x64_test(R9, R9);
+            x64_jcc(CC_Z, plain);
+            x64_mov(RDI, R9);
+            x64_call(concat_label);
+            x64_bind(plain);
+            push();
+            gen_os_context(node->tok, NULL, NULL);
+            pop(RAX);
+            x64_mov_imm(RDI, codes[j]);
+            x64_mov_imm(RSI, EX_SOFTWARE);
+            x64_call(runtime_raise_label);
+            gen_pending_check();
+        } else
+            gen_runtime_raise(node->tok, messages[j], codes[j], EX_SOFTWARE);
         x64_bind(next);
     }
     x64_bind(done);

@@ -52,3 +52,45 @@ static void check_math_range(Node *node, int op)
     }
     node->ty = array_type(base);
 }
+static Type nm_rank_type(Type base, int rank)
+{
+    while (rank--)
+        base = array_type(base);
+    return base;
+}
+static int check_elementwise(Node *node, int op)
+{
+    Node *a = node->lhs, *b = node->rhs;
+    int left = array_rank(a->ty), right = b ? array_rank(b->ty) : 0;
+    if (!left && !right)
+        return 0;
+    if (left && right && left != right)
+        error_tok(node->tok, QMSG_1112);
+    Type x = array_base(a->ty), y = b ? array_base(b->ty) : TY_NONE, base = x;
+    if (!is_number(x) || (b && !is_number(y)))
+        error_tok(node->tok, QMSG_0019, type_name(x), type_name(y));
+    if (op == NM_EPOW) {
+        if (type_is_real(y) && is_numeric(x)) {
+            op = NM_POW_REAL;
+            base = math_precision(math_precision(TY_HALF, x), y);
+        } else if (!type_is_integer(y))
+            error_tok(node->tok, QMSG_0092, type_name(y));
+    } else if (b) {
+        Node l = {.kind = ND_VAR, .ty = x, .tok = a->tok}, r = {.kind = ND_VAR, .ty = y, .tok = b->tok};
+        base = binary_type(left ? &l : a, right ? &r : b);
+    } else if (op == NM_EABS && type_is_complex(x))
+        base = complex_component(x);
+    else if (op == NM_ESQRT && type_is_integer(x))
+        base = type_is_wide(x) ? TY_QUAD : TY_DOUBLE;
+    node->kind = ND_BUILTIN;
+    node->val = BI_MATH_SIGN;
+    node->numeric_operation = op;
+    node->ty = nm_rank_type(base, left ? left : right);
+    if (b) {
+        a->next = b;
+        node->rhs = NULL;
+        node->numeric_slots[1] = 1;
+    }
+    node->nargs = b ? 2 : 1;
+    return 1;
+}

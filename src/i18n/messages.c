@@ -1108,6 +1108,7 @@ char qyno_message_1108[320] = "Expected remap(a <= x <= b, c, d) or remap(x, a, 
 char qyno_message_1109[320] = "Numeric result out of range";
 char qyno_message_1110[320] = "Division by zero";
 char qyno_message_1111[320] = "Expected finite numeric input";
+char qyno_message_1112[320] = "Array shapes do not match";
 char qyno_message_1057[144] = "Cannot declare %s.%s as a function. The name is a DLL type or constant";
 char qyno_message_1056[128] = "Cannot access the address of an HWND";
 char qyno_message_1055[128] = "DLL declarations must be synchronous. Remove async after extern";
@@ -2222,6 +2223,7 @@ static const Message messages[] = {
     {qyno_message_1109, "Numeric result out of range", "数値の計算結果が型の範囲外です"},
     {qyno_message_1110, "Division by zero", "零では割れません"},
     {qyno_message_1111, "Expected finite numeric input", "有限の数値を指定してください"},
+    {qyno_message_1112, "Array shapes do not match", "配列の形状が一致しません"},
     {qyno_message_1057, "Cannot declare %s.%s as a function. The name is a DLL type or constant", "%s.%s は DLL の型名または定数のため、関数として宣言できません"},
     {qyno_message_1056, "Cannot access the address of an HWND", "HWND のアドレスは取得できません"},
     {qyno_message_1055, "DLL declarations must be synchronous. Remove async after extern", "DLL 関数は同期関数として宣言してください。extern の後の async を削除してください"},
