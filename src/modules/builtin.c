@@ -22,6 +22,9 @@ static const BuiltinInfo builtins[BI_COUNT] = {
     { "math", "ceil" },
     { "math", "floor" },
     { "math", "clamp" },
+#define MATH_API(id, ns, name, arity) {ns,name},
+#include "../features/numeric/math_api.def"
+#undef MATH_API
     { NULL, "int" },
     { NULL, "float" },
     { NULL, "double" },
@@ -186,7 +189,7 @@ const TimeSpec *time_spec(int op)
 }
 int builtin_may_raise(int b)
 {
-    return b == BI_CLAMP || builtin_is_aggregate(b) || builtin_is_file_async(b) || b==BI_TASK_YIELD || b==BI_TIME_SLEEP_ASYNC || b==BI_TASK_ALL || b==BI_TASK_TIMEOUT || (builtin_is_random(b)&&random_operation(b)!=0)||builtin_is_directory(b)||(b>=BI_FILE_OPEN&&b!=BI_FILE_IS_OPEN&&b!=BI_FILE_TRY_OPEN)||
+    return numeric_builtin(b) || b == BI_CLAMP || builtin_is_aggregate(b) || builtin_is_file_async(b) || b==BI_TASK_YIELD || b==BI_TIME_SLEEP_ASYNC || b==BI_TASK_ALL || b==BI_TASK_TIMEOUT || (builtin_is_random(b)&&random_operation(b)!=0)||builtin_is_directory(b)||(b>=BI_FILE_OPEN&&b!=BI_FILE_IS_OPEN&&b!=BI_FILE_TRY_OPEN)||
         (builtin_is_time(b)&&(b<=BI_TIME_SLEEP_UNTIL||b>=BI_TIME_TICKS));
 }
 int builtin_node_may_raise(Node *n)

@@ -9,10 +9,10 @@
 #define FC_IO_INVALID_DATA (1u << ERROR_IO_INVALID_DATA)
 #define FC_RUNTIME_CODE(code) (UINT64_C(1) << (ERROR_IO_INVALID_DATA + (unsigned)(code)))
 /* Keep the runtime and task bits disjoint, including indirect/unknown calls. */
-#define FC_TASK_CODE(code) (UINT64_C(1) << (ERROR_IO_INVALID_DATA + ERROR_WINDOW_OPERATION + (code)))
+#define FC_TASK_CODE(code) (UINT64_C(1) << (ERROR_IO_INVALID_DATA + ERROR_RUNTIME_LAST + (code)))
 enum { FC_LAST_TASK = 4 }; /* task.ErrorCode.invalid_state */
 #define FC_ALL_ERRORS (FC_TASK_CODE(FC_LAST_TASK + 1) - 2)
-typedef char FcErrorMaskFits[(ERROR_IO_INVALID_DATA + ERROR_WINDOW_OPERATION + FC_LAST_TASK + 1 < 64) ? 1 : -1];
+typedef char FcErrorMaskFits[(ERROR_IO_INVALID_DATA + ERROR_RUNTIME_LAST + FC_LAST_TASK + 1 < 64) ? 1 : -1];
 #define FC_IO_SYSTEM_ERRORS (FC_IO_INVALID_DATA - 2u)
 #define FC_IO_ERROR_CODES (FC_IO_SYSTEM_ERRORS | FC_IO_INVALID_DATA)
 

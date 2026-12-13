@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.32.8"
+#define QYC_VERSION "0.33.0"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -206,6 +206,9 @@ typedef enum {
     BI_CEIL,     /* math.ceil(x, 桁数?)：天井関数 */
     BI_FLOOR,   /* math.floor(x, 桁数?)：床関数 */
     BI_CLAMP,
+#define MATH_API(id, ns, name, arity) BI_MATH_##id,
+#include "../src/features/numeric/math_api.def"
+#undef MATH_API
     BI_INT,         /* int(x) */
     BI_FLOAT,       /* float(x) */
     BI_DOUBLE,      /* double(x) */
@@ -260,6 +263,7 @@ enum { TABLE_BUILTIN_NONE, TABLE_BUILTIN_READ, TABLE_BUILTIN_PARSE, TABLE_BUILTI
 int builtin_table_operation(int b);
 int builtin_returns_fresh_table(const Node *node);
 int builtin_returns_fresh_table_groups(const Node *node);
+static inline int numeric_builtin(int b) { return b > BI_CLAMP && b < BI_INT; }
 int builtin_is_aggregate(int b);
 int builtin_is_random(int b);
 int random_builtin_find(const char *name,int length);
@@ -275,7 +279,8 @@ enum { ERROR_RUNTIME_INDEX = 1, ERROR_RUNTIME_FAILURE, ERROR_RUNTIME_DIVISION_BY
        ERROR_RUNTIME_EMPTY_OPTION, ERROR_RUNTIME_INVALID_RESULT_ACCESS,
        ERROR_RUNTIME_DLL_LOAD, ERROR_RUNTIME_DLL_SYMBOL,
        ERROR_RUNTIME_DLL_INVALID_STRING, ERROR_RUNTIME_DLL_ENCODING,
-       ERROR_WINDOW_SIZE, ERROR_WINDOW_ACTIVE, ERROR_WINDOW_CREATE, ERROR_WINDOW_OPERATION };
+       ERROR_WINDOW_SIZE, ERROR_WINDOW_ACTIVE, ERROR_WINDOW_CREATE, ERROR_WINDOW_OPERATION,
+       ERROR_MATH_DOMAIN, ERROR_RUNTIME_LAST = ERROR_MATH_DOMAIN };
 enum { CLAMP_VALUE, CLAMP_LOW, CLAMP_HIGH };
 enum { IMG_X, IMG_Y, IMG_SOURCE, IMG_WIDTH, IMG_HEIGHT, IMG_FLIP_X, IMG_FLIP_Y,
        IMG_ROTATE, IMG_SX, IMG_SY, IMG_SW, IMG_SH,
@@ -501,6 +506,7 @@ struct Node {
     int call_stmt;       /* direct call used as a statement */
     int fallback_builtin; /* contextual conversion, encoded as Builtin + 1 */
     int option_index;   /* conversion slot or print keyword ordering */
+    unsigned char numeric_slots[6];
     unsigned char clamp_slots[3]; /* value, low, high -> source positions */
     unsigned char gui_slots[IMG_SLOTS]; /* destination slots in evaluation order */
     EmbeddedPng *embedded;

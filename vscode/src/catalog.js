@@ -1,9 +1,10 @@
 'use strict';
-// Reference: QYNO 0.32.8. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.33.0. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
     'io.file.open', 'io.file.try_open', 'io.file.seek', 'io.dir.list', 'io.path.info',
+    'math.isclose',
     'math.round', 'math.ceil', 'math.floor',
     'time.to_datetime', 'time.iso_format', 'time.format', 'time.format_duration',
     'lib.random.char', 'lib.random.str',
@@ -25,7 +26,7 @@ const TASK_ERROR_CODE=enumType('task.ErrorCode',['no_error','cancelled','timed_o
 const COMMON_ERROR_CODE=enumType('lib.ErrorCode',['no_error','index_out_of_range','runtime_failure',
     'division_by_zero','conversion_failed','invalid_input','end_of_input',
     'empty_collection','non_finite_value','arithmetic_overflow','key_not_found','empty_option','invalid_result_access','dll_load_failed','dll_symbol_not_found','dll_invalid_string','dll_encoding_failed',
-    'invalid_window_size','window_already_open','window_creation_failed','window_operation_failed']);
+    'invalid_window_size','window_already_open','window_creation_failed','window_operation_failed','math_domain']);
 for (const member of COMMON_ERROR_CODE.members.slice(1)) member.enumValue += 131072;
 const COMMON_ERROR={name:'Error',path:'lib.Error',type:'lib.Error',kind:'model',builtin:true,
     members:[['code','lib.ErrorCode',0],['message','str',0],['source','str',0],['line','int',0],['column','int',0],['domain','str',0],['errors','lib.Error',1]].map(([name,type,rank])=>({name,type,rank,kind:'field',visibility:'public',readonly:true,builtin:true}))};
@@ -258,6 +259,23 @@ const STANDARD = [
     callable('math.abs', 'integer / half / float / double / quadruple', ['x'], '絶対値。複素数は実数の大きさを返します。|x| の表記も使用できます。'),
     callable('math.round', 'integer / half / float / double / quadruple', ['x', { name: 'digits', type: 'int', optional: true, default: '0' }], '指定桁で四捨五入します。'),
     callable('math.ceil', 'integer / half / float / double / quadruple', ['x', { name: 'digits', type: 'int', optional: true, default: '0' }], '指定桁で天井関数に従って丸めます。'),
+    callable('math.sign', 'int', ['x'], 'Rの符号。負なら−1、±0なら0、正なら1'),
+    callable('math.lerp', 'T', ['a', 'b', 't'], 'aからbへ割合tで補間。t=0、1では端点をそのまま返し、外挿を許す'),
+    callable('math.hypot', 'T', ['x', 'y'], '原点からのユークリッド距離'),
+    callable('math.distance', 'T', ['x1', 'y1', 'x2', 'y2'], '2点間のユークリッド距離'),
+    callable('math.remap', 'T', ['x', 'a', 'b', 'c', 'd'], 'aをc、bをdへ移す。a < b を要求し、c > d と c=d も許す'),
+    callable('math.cbrt', 'T', ['x'], '負数も含む実立方根。±0の符号を維持'),
+    callable('math.gcd', 'T', ['a', 'b'], '同じ型の整数2個を受け非負の結果を返す。gcd(0,0)=0。片方が零ならlcmは0'),
+    callable('math.lcm', 'T', ['a', 'b'], '同じ型の整数2個を受け非負の結果を返す。gcd(0,0)=0。片方が零ならlcmは0'),
+    callable('math.trunc', 'T', ['x'], 'Rを零方向、または最近接偶数に丸める。整数なら恒等写像'),
+    callable('math.roundeven', 'T', ['x'], 'Rを零方向、または最近接偶数に丸める。整数なら恒等写像'),
+    callable('math.fmod', 'T', ['x', 'y'], '商を零方向に丸めた剰余。結果の符号はx。y=0はZ'),
+    callable('math.isclose', 'bool', ['a', 'b', {name:'rtol',type:'value',optional:true,named:true}, {name:'atol',type:'value',optional:true,named:true}], '相対・絶対許容誤差による比較。許容誤差は名前付き指定'),
+    callable('math.isfinite', 'bool', ['x'], 'Rを分類する。整数は順にtrue、false、false'),
+    callable('math.isinf', 'bool', ['x'], 'Rを分類する。整数は順にtrue、false、false'),
+    callable('math.isnan', 'bool', ['x'], 'Rを分類する。整数は順にtrue、false、false'),
+    callable('math.copysign', 'T', ['x', 'y'], '小数xの大きさと小数yの符号を組み合わせる。負の零を含む'),
+    callable('math.fma', 'T', ['a', 'b', 'c'], 'Pに変換した3値について積と和を無限精度で求め、最終結果のみ丸めた値'),
     callable('math.clamp', 'T', [{name:'low <= x <= high',type:'T',placeholder:'0 <= x <= 1'}],
         '整数または小数を両端を含む範囲に収める。clamp(x, low, high) も使用できる。'),
     callable('math.floor', 'integer / half / float / double / quadruple', ['x', { name: 'digits', type: 'int', optional: true, default: '0' }], '指定桁で床関数に従って丸めます。'),

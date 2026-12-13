@@ -610,6 +610,7 @@ static void check_file_builtin(Node *node)
 #include "standard_calls.inc"
 
 static int compare_values(Value l, Value r, CmpKind kind);
+#include "../features/numeric/math_type.inc"
 
 /* A comparison chain normally short circuits. Clamp evaluates all three
  * operands once, left to right, including the shared middle expression. */
@@ -680,6 +681,7 @@ static void check_builtin(Node *node)
         check_input(node);
         return;
     }
+    if (numeric_builtin(b)) { check_numeric(node); return; }
     check_builtin_arguments(node, b);
     if (b == BI_CLAMP) { check_clamp(node); return; }
     if(builtin_is_file_async(b)){
@@ -1788,6 +1790,7 @@ static Value eval_builtin(Node *node)
     Builtin b;
 
     b = (Builtin)node->val;
+    if (numeric_builtin(b)) return eval_numeric(node);
     if (b == BI_CLAMP) {
         Value args[3];
         Node *arg = node->lhs;

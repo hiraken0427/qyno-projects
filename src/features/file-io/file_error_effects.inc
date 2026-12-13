@@ -27,6 +27,9 @@ static uint64_t fc_gui_errors(Node *n)
 
 static uint64_t fc_builtin_errors(Node *n)
 {
+    if (numeric_builtin((int)n->val))
+        return FC_RUNTIME_CODE(ERROR_MATH_DOMAIN) | FC_RUNTIME_CODE(ERROR_RUNTIME_DIVISION_BY_ZERO) |
+               FC_RUNTIME_CODE(ERROR_RUNTIME_NON_FINITE_VALUE) | FC_RUNTIME_CODE(ERROR_RUNTIME_ARITHMETIC_OVERFLOW);
     if (n->val == BI_CLAMP)
         return FC_RUNTIME_CODE(ERROR_RUNTIME_FAILURE) |
                (type_is_real(n->ty) ? FC_RUNTIME_CODE(ERROR_RUNTIME_NON_FINITE_VALUE) : 0);
@@ -83,7 +86,7 @@ static uint64_t fc_arm_codes(Node *arm, uint64_t remaining)
         if (!code) continue;
         if (domain == ERROR_DOMAIN_IO && code <= ERROR_IO_INVALID_DATA)
             codes |= UINT64_C(1) << code;
-        if (domain == ERROR_DOMAIN_RUNTIME && code <= ERROR_WINDOW_OPERATION)
+        if (domain == ERROR_DOMAIN_RUNTIME && code <= ERROR_RUNTIME_LAST)
             codes |= FC_RUNTIME_CODE(code);
         if (domain == ERROR_DOMAIN_TASK && code <= FC_LAST_TASK) codes |= FC_TASK_CODE(code);
     }

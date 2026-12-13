@@ -1991,6 +1991,7 @@ static void gen_real_to_integer(Type from, Type to, Token *tok)
     x64_bind(bad); gen_runtime_raise(tok,QMSG_0665,ERROR_RUNTIME_CONVERSION,EX_SOFTWARE);
     x64_bind(done);
 }
+#include "../features/numeric/math_codegen.inc"
 static void gen_clamp(Node *node);
 
 static void gen_builtin(Node *node)
@@ -2001,6 +2002,7 @@ static void gen_builtin(Node *node)
     Type ty;
 
     b = (Builtin)node->val;
+    if (numeric_builtin(b)) { gen_numeric(node); return; }
     if (b == BI_CLAMP) { gen_clamp(node); return; }
     x = node->lhs;
     digits = x->next;
@@ -6925,6 +6927,8 @@ static void codegen_pass(Ast *ast, Program *out_prog, FILE *out_text, Target out
     gen_wide_runtime();
     gen_map_runtime();
     gen_aggregate_runtime();
+    numeric_label = rt_label("numeric");
+    gen_wide_request_runtime(numeric_label, W_MATH);
     gen_presentation_runtime();
     gen_complex_runtime();
     gen_input_routines();
