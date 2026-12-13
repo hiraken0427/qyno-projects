@@ -152,6 +152,8 @@ static int inspect(Transfer *t)
         t->location = NULL;
     if (t->location || q->op == NET_HEAD || t->code == 204 || t->code == 205 || t->code == 304)
         t->discard = 1;
+    if (q->op == NET_DOWNLOAD && t->code != 200)
+        t->discard = 1;
     if (!t->discard && t->expected != UINT64_MAX && t->expected > t->limit) {
         q->status = TOO_BIG;
         return 0;
@@ -213,10 +215,11 @@ static void http_operation(NetRequest *q)
     if (q->status)
         return;
     q->host = str(q, u.host);
-    Word limit = q->mask & 8 ? q->arg[3] : 16777216;
+    int download = q->op == NET_DOWNLOAD, upload = q->op == NET_UPLOAD;
+    Word limit = q->mask & 8 ? q->arg[3] : download ? 1073741824 : 16777216;
     Word redirects = q->arg[4];
-    q->ms = millis(q->mask & 4 ? (Real){.u = q->arg[2]}.d : 30);
-    if (!q->ms || limit > JSON_MAX || redirects > 10) {
+    q->ms = millis(q->mask & 4 ? (Real){.u = q->arg[2]}.d : download || upload ? 300 : 30);
+    if (!q->ms || limit > (download ? 2147483647 : JSON_MAX) || redirects > 10) {
         q->status = BAD_ARG;
         return;
     }
@@ -230,6 +233,39 @@ static void http_operation(NetRequest *q)
                                     : "DELETE";
     t.follow = redirects && (q->op == NET_GET || q->op == NET_HEAD);
     const char *content = NULL;
+    if (download || upload) {
+        Bytes *path = (Bytes *)q->arg[8];
+        if (!path->n || path->n > 131071) {
+            q->domain = 0;
+            q->status = 4;
+        }
+        for (Word i = 0; i < path->n; i++)
+            if (!path->s[i]) {
+                q->domain = 0;
+                q->status = 4;
+            }
+        if (q->status) {
+            q->host = path;
+            q->message = str(q, q->jp ? "パスが不正です" : "Invalid file path");
+            return;
+        }
+        if (download) {
+            t.method = "GET";
+            t.follow = redirects != 0;
+            t.absolute = alloc(q, 131072);
+        } else {
+            Bytes *method = (Bytes *)q->arg[11];
+            t.method = !method || match(method->s, method->n, "post") ? "POST"
+                       : match(method->s, method->n, "put")           ? "PUT"
+                                                                      : NULL;
+            t.upload_limit = q->mask & 1024 ? q->arg[10] : 1073741824;
+            if (!t.method || t.upload_limit > 2147483647) {
+                q->status = BAD_ARG;
+                return;
+            }
+            content = "Content-Type: application/octet-stream";
+        }
+    }
     if (q->arg[5]) {
         content = "Content-Type: text/plain; charset=utf-8";
         t.send = (Bytes *)q->arg[5];
@@ -277,7 +313,19 @@ static void http_operation(NetRequest *q)
             win_http(&t);
         if (!q->status && !t.discard && t.expected != UINT64_MAX && t.size != t.expected)
             q->status = LOST;
-        if (!q->status && !t.location) {
+        if (q->status && !q->domain) {
+            q->host = (Bytes *)q->arg[8];
+            q->message = str(q, q->jp ? "ファイルの処理に失敗しました" : "File operation failed");
+        }
+        if (!q->status && !t.location && download) {
+            Vector *v = vector(q, 5, 0);
+            q->result = (Word)v;
+            v->v[0] = t.code;
+            v->v[1] = (Word)visited[step];
+            v->v[2] = (Word)str(q, t.absolute);
+            v->v[3] = t.code == 200;
+            v->v[4] = t.code == 200 ? t.size : 0;
+        } else if (!q->status && !t.location) {
             Vector *v = vector(q, 5, 0);
             q->result = (Word)v;
             v->v[0] = t.code;

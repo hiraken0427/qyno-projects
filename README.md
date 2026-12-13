@@ -1,4 +1,4 @@
-# QYNO 0.34.4
+# QYNO 0.34.5
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -51,6 +51,8 @@ modulesはモジュールの登録と名前解決、i18nは英日表示、utils�
 ## 新機能
 
 ### 0.34シリーズ：ネットワーク・通信アップデート
+
+0.34.5: `net.http.download` と `net.http.upload` を追加した。ファイルの内容を分割して送受信できる。
 
 0.34.4: `net.http` に GET、HEAD、POST、PUT、PATCH、DELETE を追加した。本文には文字列、バイト列、JSON を指定できる。
 
@@ -265,6 +267,8 @@ int main(str[] args);
 ```
 
 `response.bytes` は受信したバイト列である。`response.body` は UTF-8 として読み取る。文字コードを指定する場合は `io.decode(response.bytes, "utf-16le")` のように記述する。`io.json.parse(response.body, type=Summary)` は JSON から指定した型の値を作る。
+
+ファイルを受信するには `net.http.download(url, path)` を使用する。ステータスが 200 の場合に限り、受信を終えた一時ファイルを指定先に移動する。既存のファイルを置き換えるには `overwrite=true` を指定する。`net.http.upload(url, path)` はファイル本体を POST で送信する。送信中はファイルを変更しないこと。通信が途切れた場合でも相手にデータが届いていることがある。
 
 Linux x64 で名前解決や通信を含む実行ファイルは glibc を使用する。HTTP 通信には TLS と非同期 DNS に対応した libcurl.so.4 が必要である。Windows x64 では Winsock と WinHTTP を使用する。通信処理を変更した場合は Linux x64 で libcurl の開発用ヘッダーを用意し、`make net-blob` で同梱ヘッダーを更新する。
 

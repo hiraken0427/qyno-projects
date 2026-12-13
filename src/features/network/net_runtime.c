@@ -324,7 +324,7 @@ void net_execute(NetRequest *q)
     q->domain = 3;
     if (q->method >= HR_BODY)
         response_field(q);
-    else if (q->op >= NET_GET && q->op <= NET_DELETE)
+    else if (q->op >= NET_GET && q->op <= NET_UPLOAD)
         http_operation(q);
     else if (q->op >= NET_ENCODE && q->op <= NET_B64_DECODE)
         codec(q);

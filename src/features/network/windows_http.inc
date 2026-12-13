@@ -10,14 +10,18 @@ static uint16_t *wide_ascii(NetRequest *q, const char *s)
     ret(__attribute__((ms_abi)) * name)(__VA_ARGS__) = (__typeof__(name))q->symbol(lib, #name);              \
     if (!name)                                                                                               \
     goto done
+#include "windows_file.inc"
 static void win_http(Transfer *t)
 {
     NetRequest *q = t->q;
+    WinFile file = {0};
     q->status = UNAVAILABLE;
     void *session = 0, *conn = 0, *req = 0;
     void *lib = q->load((const uint16_t *)u"winhttp.dll", 0, 2048);
     void *kernel = q->load((const uint16_t *)u"kernel32.dll", 0, 2048);
     if (!lib || !kernel)
+        goto done;
+    if ((q->op == NET_DOWNLOAD || q->op == NET_UPLOAD) && !win_prepare(t, &file, kernel))
         goto done;
     API(kernel, unsigned, GetLastError, void);
     API(kernel, Word, GetTickCount64, void);
@@ -27,6 +31,7 @@ static void win_http(Transfer *t)
     API(lib, int, WinHttpSetOption, void *, int, void *, int);
     API(lib, int, WinHttpSetTimeouts, void *, int, int, int, int);
     API(lib, int, WinHttpAddRequestHeaders, void *, uint16_t *, int, unsigned);
+    API(lib, int, WinHttpWriteData, void *, void *, unsigned, unsigned *);
     API(lib, int, WinHttpSendRequest, void *, void *, unsigned, void *, unsigned, unsigned, Word);
     API(lib, int, WinHttpReceiveResponse, void *, void *);
     API(lib, int, WinHttpQueryHeaders, void *, unsigned, void *, void *, unsigned *, void *);
@@ -69,9 +74,29 @@ static void win_http(Transfer *t)
     } while (0)
     DEADLINE();
     unsigned size = t->send ? t->send->n : 0;
-    if (!WinHttpSendRequest(req, 0, 0, t->send ? t->send->s : 0, size, size, 0))
+    if (!WinHttpSendRequest(req, 0, 0, t->send ? t->send->s : 0, size,
+                            q->op == NET_UPLOAD ? t->upload_size : size, 0))
         goto failed;
     DEADLINE();
+    if (q->op == NET_UPLOAD) {
+        U8 *chunk = alloc(q, 65536);
+        while (t->sent < t->upload_size) {
+            DEADLINE();
+            unsigned n = t->upload_size - t->sent, got = 0;
+            if (!file.read(file.handle, chunk, n < 65536 ? n : 65536, &got, 0) || !got) {
+                win_file_error(t, 0);
+                goto cleanup;
+            }
+            for (unsigned pos = 0; pos < got;) {
+                unsigned wrote = 0;
+                if (!WinHttpWriteData(req, chunk + pos, got - pos, &wrote) || !wrote)
+                    goto failed;
+                pos += wrote;
+                t->sent += wrote;
+            }
+        }
+        DEADLINE();
+    }
     if (!WinHttpReceiveResponse(req, 0))
         goto failed;
     unsigned code = 0, n = 4;
@@ -94,6 +119,8 @@ static void win_http(Transfer *t)
     q->status = 0;
     if (!inspect(t) || t->discard)
         goto cleanup;
+    if (q->op == NET_DOWNLOAD && !win_begin(t, &file))
+        goto cleanup;
     U8 *tmp = alloc(q, 65536);
     while (1) {
         DEADLINE();
@@ -105,6 +132,18 @@ static void win_http(Transfer *t)
         if (got > t->limit - t->size) {
             q->status = TOO_BIG;
             goto cleanup;
+        }
+        if (q->op == NET_DOWNLOAD) {
+            for (unsigned pos = 0; pos < got;) {
+                unsigned wrote = 0;
+                if (!file.write(file.handle, tmp + pos, got - pos, &wrote, 0) || !wrote) {
+                    win_file_error(t, file.last());
+                    goto cleanup;
+                }
+                pos += wrote;
+                t->size += wrote;
+            }
+            continue;
         }
         if (t->size + got > t->capacity) {
             Word cap = t->capacity ? 2 * t->capacity : 65536;
@@ -163,6 +202,7 @@ cleanup:
     if (session)
         WinHttpCloseHandle(session);
 done:
+    win_finish(t, &file);
     if (lib)
         q->unload(lib);
     if (kernel)

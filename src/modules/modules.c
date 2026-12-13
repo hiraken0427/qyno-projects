@@ -305,6 +305,7 @@ Ast *load_program(const char *path, const char **roots, int root_count, Target t
         "enum ErrorCode;\n\tno_error\n\tcancelled\n\ttimed_out\n\tgroup_failed\n\tinvalid_state\n"
         "model Error;\n\tErrorCode code\n\tstr message\n\tstr source\n\tint line\n\tint column\n\tlib.Error errors[]\n");
     standard_source("net.http",
+        "model Download;\n\tpublic int status\n\tpublic str url\n\tpublic str path\n\tpublic bool saved\n\tpublic int_64 written\n"
         "model Response;\n\tpublic int status\n\tpublic bool ok\n\tpublic str url\n"
         "\tprivate str payload\n\tprivate str fields\n");
     standard_source("io.json",

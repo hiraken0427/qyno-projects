@@ -7,6 +7,7 @@ static Word now_ms(void)
     clock_gettime(CLOCK_MONOTONIC, &t);
     return (Word)t.tv_sec * 1000 + t.tv_nsec / 1000000;
 }
+#include "linux_file.inc"
 static size_t header_cb(char *s, size_t a, size_t b, void *data)
 {
     Transfer *t = data;
@@ -34,6 +35,8 @@ static size_t header_cb(char *s, size_t a, size_t b, void *data)
     if (n == 2 && s[0] == '\r' && (t->code >= 200 || t->code == 101)) {
         if (!t->inspect(t))
             return 0;
+        if (t->q->op == NET_DOWNLOAD && t->code == 200 && !start_download(t))
+            return 0;
         t->checked = 1;
     }
     return n;
@@ -51,6 +54,12 @@ static size_t body_cb(char *s, size_t a, size_t b, void *data)
     if (n > t->limit - t->size) {
         t->q->status = TOO_BIG;
         return 0;
+    }
+    if (t->q->op == NET_DOWNLOAD) {
+        if (!save_chunk(t, s, n))
+            return 0;
+        t->size += n;
+        return n;
     }
     if (t->size + n > t->capacity) {
         size_t cap = t->capacity ? 2 * t->capacity : 16384;
@@ -105,7 +114,7 @@ static int net_error(CURLcode code, long os)
         return OS_ERROR;
     }
 }
-static void linux_http(Transfer *t)
+static void perform_http(Transfer *t)
 {
     NetRequest *q = t->q;
     t->release = release_body;
@@ -171,6 +180,12 @@ static void linux_http(Transfer *t)
     if (q->op == NET_HEAD) {
         SET(NOBODY, 1L);
     }
+    if (q->op == NET_UPLOAD) {
+        SET(UPLOAD, 1L);
+        SET(INFILESIZE_LARGE, (curl_off_t)t->upload_size);
+        SET(READFUNCTION, send_file);
+        SET(READDATA, t);
+    }
     if (t->send) {
         SET(POSTFIELDS, (char *)t->send->s);
         SET(POSTFIELDSIZE_LARGE, (curl_off_t)t->send->n);
@@ -196,4 +211,13 @@ static void linux_http(Transfer *t)
 end:
     slist_free_all(headers);
     easy_cleanup(c);
+}
+
+static void linux_http(Transfer *t)
+{
+    LocalFile f = {.dir = -1, .fd = -1};
+    t->file = &f;
+    if ((t->q->op != NET_DOWNLOAD && t->q->op != NET_UPLOAD) || prepare_local(t, &f))
+        perform_http(t);
+    finish_local(t, &f);
 }

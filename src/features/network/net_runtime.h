@@ -73,4 +73,7 @@ struct Transfer {
     Word expected;
     const unsigned char *location;
     int location_size;
+    void *file;
+    char *absolute;
+    Word upload_limit, upload_size, sent;
 };

@@ -77,6 +77,8 @@ static void check_network(Node *n)
     case BI_NET_PUT:
     case BI_NET_PATCH:
     case BI_NET_DELETE:
+    case BI_NET_DOWNLOAD:
+    case BI_NET_UPLOAD:
         required = positional = 1;
         args[0] = (NetParam){"url", TY_STR};
         args[1] = (NetParam){"headers", TY_NONE};
@@ -88,7 +90,18 @@ static void check_network(Node *n)
             args[6] = (NetParam){"bytes", array_type(TY_U8)};
             args[7] = (NetParam){"json", TY_NONE};
         }
-        n->ty = standard_type(cur_ast, "net.http", "Response");
+        if (b == BI_NET_DOWNLOAD || b == BI_NET_UPLOAD) {
+            positional = 2;
+            args[8] = (NetParam){"path", TY_STR};
+            if (b == BI_NET_DOWNLOAD)
+                args[9] = (NetParam){"overwrite", TY_BOOL};
+            else {
+                args[4] = (NetParam){0};
+                args[10] = (NetParam){"max_upload_bytes", TY_I64};
+                args[11] = (NetParam){"method", TY_STR};
+            }
+        }
+        n->ty = standard_type(cur_ast, "net.http", b == BI_NET_DOWNLOAD ? "Download" : "Response");
         break;
     default:
         break;
@@ -101,17 +114,19 @@ static void check_network(Node *n)
         int j = k;
         if (name) {
             named = 1;
-            for (j = 0; j < 16 && args[j].name; j++)
-                if (same_name(name->loc, name->len, args[j].name, strlen(args[j].name)))
+            for (j = 0; j < 16; j++)
+                if (args[j].name && same_name(name->loc, name->len, args[j].name, strlen(args[j].name)))
                     break;
         } else if (named || j >= positional)
             j = 16;
+        if (!name && positional == 2 && j == 1 && (b == BI_NET_DOWNLOAD || b == BI_NET_UPLOAD))
+            j = 8;
         if (j >= 16 || !args[j].name || (n->net_mask & (1u << j)))
             error_tok(name ? name : p->tok, QMSG_1117, builtin_namespace(b), builtin_name(b));
         n->net_slots[k] = j;
         n->net_mask |= 1u << j;
         p->next = NULL;
-        if (b >= BI_NET_GET && b <= BI_NET_DELETE && j == 1) {
+        if (b >= BI_NET_GET && b <= BI_NET_UPLOAD && j == 1) {
             check_expr(p);
             if (!type_is_hash_collection(p->ty) || type_model(p->ty)->map_key != TY_STR ||
                 type_model(p->ty)->map_value != TY_STR)
@@ -133,7 +148,7 @@ static void check_network(Node *n)
         *link = coerce(p, args[j].type, p->tok, args[j].name);
         (*link)->next = next;
     }
-    if (b >= BI_NET_GET && b <= BI_NET_DELETE) {
+    if (b >= BI_NET_GET && b <= BI_NET_UPLOAD) {
         unsigned bodies = n->net_mask & 224;
         if (bodies & (bodies - 1))
             error_tok(n->tok, QMSG_1117, builtin_namespace(b), builtin_name(b));
@@ -166,6 +181,8 @@ static void check_network(Node *n)
     }
     if (b == BI_NET_JSON_PARSE || b == BI_NET_JSON_READ)
         json_metadata(n, n->ty, 1);
+    if ((b == BI_NET_DOWNLOAD || b == BI_NET_UPLOAD) && !(n->net_mask & 256))
+        error_tok(n->tok, QMSG_1118, "path", builtin_namespace(b), builtin_name(b));
     for (int j = 0; j < required; j++)
         if (!(n->net_mask & (1u << j)))
             error_tok(n->tok, QMSG_1118, args[j].name, builtin_namespace(b), builtin_name(b));

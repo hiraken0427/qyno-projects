@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.34.4. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.34.5. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -25,6 +25,8 @@ const NAMED_OPTION_CALLS = new Set([
     'net.http.put',
     'net.http.patch',
     'net.http.delete',
+    'net.http.download',
+    'net.http.upload',
     'math.round', 'math.ceil', 'math.floor',
     'time.to_datetime', 'time.iso_format', 'time.format', 'time.format_duration',
     'lib.random.char', 'lib.random.str', 'lib.random.normal', 'lib.random.choice',
@@ -244,6 +246,8 @@ const STANDARD = [
         members:[...Object.entries({status:'int',ok:'bool',url:'str',body:'str',bytes:'uint_8[]',length:'int_64'}).map(([name,type])=>({name,type,kind:'field',visibility:'public',readonly:true,builtin:true})),
             callable('net.http.Response.header','lib.Option(str)',['name'],'先頭のヘッダーを返す。'),
             callable('net.http.Response.headers','str[]',['name'],'同名のヘッダーを順に返す。')]},
+    {name:'Download',path:'net.http.Download',type:'net.http.Download',kind:'model',builtin:true,
+        members:Object.entries({status:'int',url:'str',path:'str',saved:'bool',written:'int_64'}).map(([name,type])=>({name,type,kind:'field',visibility:'public',readonly:true,builtin:true}))},
     TASK_STATE,
     callable('task.group','task.Group',[],'asyncスコープで子タスクの終了と後始末を管理する。'),
     callable('task.all','auto',[{name:'jobs',type:'tasks'}],'同じ完了型のタスクを待ち、入力順の配列を返すタスクを作る。'),
@@ -402,6 +406,8 @@ const STANDARD = [
     callable('net.http.put', 'net.http.Response', ['url', {name:'headers',type:'lib.Map(str,str)',optional:true,named:true}, {name:'timeout',type:'double',optional:true,named:true}, {name:'max_bytes',type:'int_64',optional:true,named:true}, {name:'redirects',type:'int',optional:true,named:true}, {name:'body',type:'str',optional:true,named:true}, {name:'bytes',type:'uint_8[]',optional:true,named:true}, {name:'json',type:'value',optional:true,named:true}], '`net.http` に GET、HEAD、POST、PUT、PATCH、DELETE を追加した。本文には文字列、バイト列、JSON を指定できる。'),
     callable('net.http.patch', 'net.http.Response', ['url', {name:'headers',type:'lib.Map(str,str)',optional:true,named:true}, {name:'timeout',type:'double',optional:true,named:true}, {name:'max_bytes',type:'int_64',optional:true,named:true}, {name:'redirects',type:'int',optional:true,named:true}, {name:'body',type:'str',optional:true,named:true}, {name:'bytes',type:'uint_8[]',optional:true,named:true}, {name:'json',type:'value',optional:true,named:true}], '`net.http` に GET、HEAD、POST、PUT、PATCH、DELETE を追加した。本文には文字列、バイト列、JSON を指定できる。'),
     callable('net.http.delete', 'net.http.Response', ['url', {name:'headers',type:'lib.Map(str,str)',optional:true,named:true}, {name:'timeout',type:'double',optional:true,named:true}, {name:'max_bytes',type:'int_64',optional:true,named:true}, {name:'redirects',type:'int',optional:true,named:true}], '`net.http` に GET、HEAD、POST、PUT、PATCH、DELETE を追加した。本文には文字列、バイト列、JSON を指定できる。'),
+    callable('net.http.download', 'net.http.Download', ['url', 'path', {name:'headers',type:'lib.Map(str,str)',optional:true,named:true}, {name:'timeout',type:'double',optional:true,named:true}, {name:'max_bytes',type:'int_64',optional:true,named:true}, {name:'redirects',type:'int',optional:true,named:true}, {name:'overwrite',type:'bool',optional:true,named:true}], 'GETの200だけを指定したファイルに保存する'),
+    callable('net.http.upload', 'net.http.Response', ['url', 'path', {name:'headers',type:'lib.Map(str,str)',optional:true,named:true}, {name:'timeout',type:'double',optional:true,named:true}, {name:'max_bytes',type:'int_64',optional:true,named:true}, {name:'max_upload_bytes',type:'int_64',optional:true,named:true}, {name:'method',type:'str',optional:true,named:true}], 'ファイル本体をPOSTする。本文の型はapplication/octet-stream'),
     callable('math.clamp', 'T', [{name:'low <= x <= high',type:'T',placeholder:'0 <= x <= 1'}],
         '整数または小数を両端を含む範囲に収める。clamp(x, low, high) も使用できる。'),
     callable('math.floor', 'integer / half / float / double / quadruple', ['x', { name: 'digits', type: 'int', optional: true, default: '0' }], '指定桁で床関数に従って丸めます。'),

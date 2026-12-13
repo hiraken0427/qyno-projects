@@ -8,7 +8,7 @@ static void gen_network(Node *n)
     int frame = (sizeof(NetRequest) + 15) & ~15;
     Builtin b = n->val;
     int os = b == BI_NET_HOSTNAME || b == BI_NET_ADDRESSES || b == BI_NET_RESOLVE ||
-             (b >= BI_NET_GET && b <= BI_NET_DELETE);
+             (b >= BI_NET_GET && b <= BI_NET_UPLOAD);
     for (Node *p = n->lhs; p; p = p->next) {
         gen_expr(p);
         push();
@@ -31,7 +31,7 @@ static void gen_network(Node *n)
         collection_shape(n->ty, NULL, RDI);
         x64_store(RSP, NSLOT(shape), RDI);
     }
-    if (b >= BI_NET_GET && b <= BI_NET_DELETE) {
+    if (b >= BI_NET_GET && b <= BI_NET_UPLOAD) {
         const char agent[] = "QYNO/" QYC_VERSION;
         x64_lea_data(RAX, prog_add_data(prog, agent, sizeof(agent)));
         x64_store(RSP, NSLOT(agent), RAX);
