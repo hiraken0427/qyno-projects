@@ -156,6 +156,7 @@ static int nm_precision(int a, int b)
 #include "math_matrix.inc"
 #include "math_solver.inc"
 #include "math_sampling.inc"
+#include "math_fourier.inc"
 static void math_execute(MathRequest *r)
 {
     Q v[6] = {0};
@@ -176,6 +177,10 @@ static void math_execute(MathRequest *r)
     }
     if (op >= NM_SOLVE && op <= NM_POLYVAL) {
         nm_solver(r);
+        return;
+    }
+    if (op >= NM_FFT && op <= NM_RFFTFREQ) {
+        nm_fourier(r);
         return;
     }
     if (op == NM_ARANGE || op == NM_LINSPACE) {

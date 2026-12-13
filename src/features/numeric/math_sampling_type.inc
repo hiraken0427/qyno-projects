@@ -3,7 +3,7 @@ static void check_sampling(Node *node)
     int normal = node->val == BI_RANDOM_NORMAL, shuffle = node->val == BI_RANDOM_SHUFFLE;
     const char *names[] = {"mean", "std", "size", "replace"};
     Node *args[4] = {0};
-    int k = 0;
+    int k = 0, named = 0;
     if (node->nargs > (shuffle ? 1 : 3) || (!normal && !node->nargs))
         math_bad(node);
     Node **link = &node->lhs;
@@ -12,12 +12,13 @@ static void check_sampling(Node *node)
         Token *name = p->arg_name;
         int slot = k;
         if (name) {
+            named = 1;
             for (slot = 0; slot < 4; slot++)
                 if (same_name(name->loc, name->len, names[slot], strlen(names[slot])))
                     break;
             if (slot == 4 || (normal ? slot == 3 : !k || slot < 2))
                 math_bad(node);
-        } else if (normal ? k > 1 : k != 0)
+        } else if (named || (normal ? k > 1 : k != 0))
             math_bad(node);
         if (args[slot])
             math_bad(node);

@@ -1,4 +1,4 @@
-# QYNO 0.33.10
+# QYNO 0.33.11
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -50,6 +50,10 @@ modulesはモジュールの登録と名前解決、i18nは英日表示、utils�
 
 ## 新機能
 
+### 0.33シリーズ　数学・数値解析アップデート
+
+0.33.11では、一次元の高速フーリエ変換と逆変換を追加した。実数信号にはmath.rfftとmath.irfft、周波数の計算にはmath.rfftfreqを使う。
+
 0.33.10では、lib.randomとRandomに正規乱数のnormal、配列から抽出するchoice、順序を入れ替えるshuffleを追加した。
 
 0.33.9では、連立一次方程式を解くmath.solveと最小二乗法のmath.lstsqを追加した。多項式の係数は定数項から順に並べる。
@@ -71,6 +75,8 @@ modulesはモジュールの登録と名前解決、i18nは英日表示、utils�
 0.33.1では、mathに数学定数、三角関数、双曲線関数、角度変換を追加した。finfoとiinfoで型ごとの精度や表現範囲を取得できる。
 
 0.33.0では、数学・数値解析アップデートの最初の機能として、mathに17関数を追加した。距離と線形補間、範囲変換、整数の最大公約数と最小公倍数、近似比較、融合積和演算などを扱える。
+
+### 0.32シリーズ以前
 
 0.32.8では、ウィンドウの拡大縮小と全画面表示に対応した。数値を指定した範囲に収めるmath.clampを追加した。
 
@@ -1113,6 +1119,32 @@ modified_atはquadrupleのUNIX時刻である。io.file.modified_atと同じ秒�
 相対パスは実行時の作業ディレクトリを基準とする。ルート、.、..も取得できる。末尾の区切りはルート以外で取り除くため、file/はfileと同じ対象を調べる。途中の階層にあるリンクは通常のパス解決に従う。
 
 結果は取得時点の値である。フィールドを書き換えてもファイルには反映されない。必要な情報を取得できない場合はio.Errorとなり、途中の結果は返さない。内部の開閉はライブラリが行う。
+
+### 配列の数値計算
+
+lib.arangeは刻み幅を、lib.linspaceは標本の個数を指定する。配列同士の四則演算と累乗は対応する要素ごとに行う。行列積にはmath.matmulを使用する。
+
+次の例では1秒間に1024点を取り、振幅が最大となる周波数を求める。時刻1秒は次の周期の始点と重なるため含めていない。結果は64 Hzとなる。
+
+```qyno
+int main();
+	int n = 1024
+	double[] t = lib.linspace(0 <= i < 1, n)
+	double[] signal = math.sin(math.tau * 64 * t)
+	complex_128[] spectrum = math.rfft(signal)
+	double[] hz = math.rfftfreq(n, d=1.0 / n)
+	int peak = lib.argmax(math.abs(spectrum))
+	io.print("{hz[peak]} Hz")
+	return 0
+```
+
+math.fftは全周波数成分を、math.rfftは実数信号の非負周波数成分を返す。逆変換にはそれぞれmath.ifftとmath.irfftを使用する。元の信号が奇数長の場合、math.irfftにはnで元の点数を指定する。
+
+lib.varとlib.stdは既定で標本数を分母に取る。標本数から1を引く場合はddof=1を指定する。測定間隔が一定でないデータの微分にはlib.gradient、積分にはlib.trapezoidを使用する。
+
+math.solveは正方行列の連立一次方程式を解く。math.lstsqは最小二乗解を求める。math.polyfitとmath.polyvalは定数項から昇順に係数を扱う。
+
+定義域外はmath_domain、配列の形状が合わない場合はshape_mismatchとなる。math.solveの特異行列はsingular_matrix、最小二乗法で列が一次従属となる場合はrank_deficientとなる。実行時に発生した場合はlib.ErrorCodeで判定できる。
 
 ### 数式の表示
 

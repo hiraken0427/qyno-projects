@@ -449,7 +449,12 @@ function receiverSymbol(env, text, includePrivate = false, requireStart = false)
             }else if(token.value==='('){
                 const end=closing(tokens,i);if(end<0 || !['function','model','enum'].includes(symbol.kind)&&!callableOf(symbol))break;
                 if(symbol.kind!=='function'&&callableOf(symbol))symbol={...callableOf(symbol),name:symbol.name};
-                if (symbol.path === 'math.matmul' || symbol.path === 'math.polyval') {
+                if (symbol.path?.startsWith('lib.random.') && ['normal','choice'].includes(symbol.name)) {
+                    const args = split(tokens.slice(i + 1, end));
+                    const part = args[0];
+                    const input = symbol.name === 'choice' && part?.length && receiverSymbol(env, text.slice(part[0].start,part.at(-1).end),includePrivate);
+                    symbol = {...valueOf(symbol),type:input?.type || symbol.type,rank:args.some(arg=>arg[0]?.value==='size' && arg[1]?.value==='=') ? 1 : 0};
+                } else if (symbol.path === 'math.matmul' || symbol.path === 'math.polyval') {
                     const part = split(tokens.slice(i + 1, end))[1];
                     const right = part?.length && receiverSymbol(env, text.slice(part[0].start, part.at(-1).end), includePrivate);
                     symbol = {...valueOf(symbol), rank:right?.rank ?? (symbol.path === 'math.polyval' ? 0 : 1)};
@@ -749,7 +754,7 @@ function complete(project, line, character) {
             if (allowed && !allowed(keyword)) continue;
             const type = TYPES.has(keyword);
             if (env.names.has(keyword) && !(type && typePosition)) continue;
-            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.33.10',
+            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.33.11',
                 insertText:type && typePosition && !/^(?:\s|\[)/.test(after) ? keyword+' ' : keyword,
                 ...(type && typePosition ? {sortText:'00'+keyword,preselect:keyword===word} : {})});
         }
@@ -900,6 +905,14 @@ function signature(project, line, character, call = callAt(project.model, line, 
     if(symbol?.kind!=='function'&&callableOf(symbol))symbol={...callableOf(symbol),expression:symbol.expression,name:symbol.name};
     if(symbol?.kind==='enum')return {symbol,label:call.path+(symbol.path==='lib.ErrorCode'?'(value: io.ErrorCode / task.ErrorCode / lib.ErrorCode)':'(value: integer / str / '+symbol.name+')'),activeParameter:0};
     if(symbol?.path==='io.print')return {symbol,label:functionLabel(symbol,call.path),activeParameter:call.argName==='sep'?1:call.argName==='end'?2:0};
+    if (symbol?.path === 'math.remap' || symbol?.path === 'math.matmul') {
+        const forms = symbol.name === 'remap'
+            ? ['(a <= x <= b, c, d)', '(x, a, b, c, d)']
+            : ['(T[][] A, T[] b)', '(T[][] A, T[][] B)'];
+        const signatures = forms.map(form => ({symbol,label:call.path+form}));
+        const activeSignature = Number(symbol.name === 'remap' && call.argument >= 3);
+        return {...signatures[activeSignature],signatures,activeSignature,activeParameter:call.argument};
+    }
     if (symbol?.path === 'math.clamp') {
         const args = {...symbol,params:['x','low','high'].map(name=>({name,type:'T',rank:0}))};
         const signatures = [{symbol,label:'T '+call.path+'(low <= x <= high)'},

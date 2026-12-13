@@ -12,7 +12,7 @@ static void check_math_range(Node *node, int op)
     if (node->nargs != 1 + linear || chain->kind != ND_CHAIN || chain->arg_name)
         math_bad(node);
     Node *a = chain->lhs, *b = a->next;
-    if (!b || b->next || a->rhs->kind != ND_VAR)
+    if (!b || b->next || a->rhs->kind != ND_VAR || (a->rhs->name && strchr(a->rhs->name, '.')))
         math_bad(node);
     int down = a->val == CMP_GT || a->val == CMP_GE;
     if ((!down && a->val != CMP_LT && a->val != CMP_LE) ||
@@ -209,4 +209,38 @@ static void check_solver(Node *node, int op)
             error_tok(p[2]->tok, QMSG_1106);
     }
     node->ty = nm_rank_type(analysis_real(a, b), rank);
+}
+static void check_fourier(Node *node, int op)
+{
+    int freq = op == NM_FFTFREQ || op == NM_RFFTFREQ;
+    Node *p[2] = {0};
+    const char *option[] = {freq ? "d" : "n"};
+    int positional = freq && node->nargs == 2 && !node->lhs->next->arg_name;
+    nm_args(node, 1 + positional, option, !positional && (freq || op == NM_IRFFT), p);
+    if (freq) {
+        if (p[0]->ty != TY_INT)
+            math_bad(node);
+        if (is_const_expr(p[0]) && eval_const(p[0]).i <= 0)
+            error_tok(p[0]->tok, QMSG_1106);
+        if (p[1]) {
+            if (!is_numeric(p[1]->ty))
+                math_bad(node);
+            p[0]->next = coerce(p[1], TY_DOUBLE, node->tok, "d");
+            if (is_const_expr(p[0]->next) && eval_const(p[0]->next).d <= 0)
+                error_tok(p[1]->tok, QMSG_1106);
+        }
+    } else {
+        Type t = nm_input(p[0], 1, 1);
+        int complex = type_is_complex(t);
+        if ((op == NM_RFFT && complex) || ((op == NM_IFFT || op == NM_IRFFT) && !complex) ||
+            t == TY_QUAD || (type_is_integer(t) && integer_width(t) > 32))
+            math_bad(node);
+        if (p[1]) {
+            if (p[1]->ty != TY_INT)
+                math_bad(node);
+            if (is_const_expr(p[1]) && eval_const(p[1]).i <= 0)
+                error_tok(p[1]->tok, QMSG_1106);
+        }
+    }
+    node->ty = array_type(freq || op == NM_IRFFT ? TY_DOUBLE : TY_C128);
 }

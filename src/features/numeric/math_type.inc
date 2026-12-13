@@ -70,6 +70,10 @@ static void check_numeric(Node *node)
         check_solver(node, op);
         return;
     }
+    if (op >= NM_FFT && op <= NM_RFFTFREQ) {
+        check_fourier(node, op);
+        return;
+    }
     if (op == NM_ARANGE || op == NM_LINSPACE) {
         check_math_range(node, op);
         return;
