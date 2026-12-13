@@ -30,6 +30,38 @@ static void gen_network(Node *n)
         collection_shape(n->ty, NULL, RDI);
         x64_store(RSP, NSLOT(shape), RDI);
     }
+    if (n->json_schema) {
+        x64_lea_data(RAX, prog_add_data(prog, n->json_schema, n->schema_size));
+        x64_store(RSP, NSLOT(schema), RAX);
+        x64_lea_label(RAX, wide_engine_label);
+        x64_store(RSP, NSLOT(wide), RAX);
+    }
+    x64_store_imm(RSP, NSLOT(method), n->net_method);
+    if (b == BI_NET_JSON_READ) {
+        gen_os_context(n->tok, "io.json", "read");
+        x64_load(RAX, RSP, NSLOT(arg[0]));
+        x64_push(RAX);
+        if (n->net_mask & 4)
+            x64_load(RAX, RSP, NSLOT(arg[2]) + 8);
+        else
+            x64_mov_imm(RAX, 16777216);
+        int valid = rt_label("json.limit.valid"), invalid = rt_label("json.limit.invalid");
+        rt_cmp(RAX, 0);
+        x64_jcc(CC_LE, invalid);
+        rt_cmp(RAX, 67108864);
+        x64_jcc(CC_LE, valid);
+        int skip = rt_label("json.limit.skip");
+        x64_bind(invalid);
+        x64_add_imm(RSP, 8);
+        x64_jmp(skip);
+        x64_bind(valid);
+        x64_push(RAX);
+        x64_call(file_labels[BI_FILE_READ_TEXT - BI_FILE_OPEN]);
+        x64_add_imm(RSP, 16);
+        gen_pending_check();
+        x64_store(RSP, NSLOT(arg[0]), RAX);
+        x64_bind(skip);
+    }
     x64_lea_label(RAX, numeric_alloc);
     x64_store(RSP, NSLOT(allocate), RAX);
     for (int i = 0; i < 4; i++)
@@ -52,6 +84,15 @@ static void gen_network(Node *n)
     x64_load(RCX, RSP, NSLOT(domain));
     x64_store(RAX, ERROR_DOMAIN_SLOT, RCX);
     x64_bind(done);
+    if (b == BI_NET_JSON_WRITE) {
+        gen_pending_check();
+        gen_os_context(n->tok, "io.json", "write");
+        x64_load(RCX, RSP, NSLOT(arg[0]));
+        x64_push(RCX);
+        x64_push(RAX);
+        x64_call(file_labels[BI_FILE_WRITE_TEXT - BI_FILE_OPEN]);
+        x64_add_imm(RSP, 16);
+    }
     x64_add_imm(RSP, frame + 8 * k);
     depth -= frame / 8 + k;
     gen_pending_check();
@@ -77,11 +118,11 @@ static void gen_network_runtime(void)
     x64_jmp(net_label);
     rt_enter(net_label, 0);
     if (target == TARGET_WINDOWS) {
-        for (int i = 0; i < 32; i++) {
+        for (int i = 0; i < 64; i++) {
             x64_sub_imm(RSP, 4096);
             x64_store_imm(RSP, 0, 0);
         }
-        x64_add_imm(RSP, 131072);
+        x64_add_imm(RSP, 262144);
     }
     x64_and_imm(RSP, -16);
     x64_call(net_entry);

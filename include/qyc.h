@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.34.2"
+#define QYC_VERSION "0.34.3"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -516,6 +516,9 @@ struct Node {
     Type numeric_hint;
     unsigned char net_slots[16];
     unsigned net_mask;
+    int net_method;
+    char *json_schema;
+    size_t schema_size;
     unsigned char numeric_slots[6];
     unsigned char clamp_slots[3]; /* value, low, high -> source positions */
     unsigned char gui_slots[IMG_SLOTS]; /* destination slots in evaluation order */

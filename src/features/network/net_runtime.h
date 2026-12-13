@@ -49,4 +49,7 @@ struct NetRequest {
     void (*address)(NetRequest *, int, const unsigned char *);
     char name[256];
     Word family, loopback, ms;
+    Word method;
+    const void *schema;
+    void (*wide)(void *);
 };

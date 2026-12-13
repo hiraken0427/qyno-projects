@@ -233,6 +233,7 @@ static void address(NetRequest *q, int family, const U8 *a)
 }
 #include "../text/codec_runtime.inc"
 #include "url.inc"
+#include "../json/runtime.inc"
 #include "windows.inc"
 static Word millis(double d)
 {
@@ -313,6 +314,8 @@ void net_execute(NetRequest *q)
     q->domain = 3;
     if (q->op >= NET_ENCODE && q->op <= NET_B64_DECODE)
         codec(q);
+    else if (q->op >= NET_JSON_PARSE && q->op <= NET_JSON_WRITE)
+        json_operation(q);
     else if (q->op >= NET_URL_PARSE && q->op <= NET_URL_JOIN)
         url_operation(q);
     else

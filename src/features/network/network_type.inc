@@ -51,6 +51,26 @@ static void check_network(Node *n)
         args[0] = (NetParam){"text", TY_STR};
         n->ty = b == BI_NET_URL_PARSE ? standard_type(cur_ast, "net.url", "Url") : TY_STR;
         break;
+    case BI_NET_JSON_PARSE:
+    case BI_NET_JSON_READ:
+        required = positional = 1;
+        args[0] = (NetParam){b == BI_NET_JSON_PARSE ? "text" : "path", TY_STR};
+        args[1] = (NetParam){"type", TY_NONE};
+        if (b == BI_NET_JSON_READ)
+            args[2] = (NetParam){"max_bytes", TY_I64};
+        n->ty = standard_type(cur_ast, "io.json", "Value");
+        break;
+    case BI_NET_JSON_FORMAT:
+    case BI_NET_JSON_WRITE: {
+        int slot = b == BI_NET_JSON_WRITE;
+        required = positional = 1 + slot;
+        if (slot)
+            args[0] = (NetParam){"path", TY_STR};
+        args[slot] = (NetParam){"value", TY_NONE};
+        args[slot + 1] = (NetParam){"indent", TY_INT};
+        n->ty = slot ? TY_I64 : TY_STR;
+        break;
+    }
     default:
         break;
     }
@@ -72,6 +92,16 @@ static void check_network(Node *n)
         n->net_slots[k] = j;
         n->net_mask |= 1u << j;
         p->next = NULL;
+        if (!args[j].type) {
+            if (b == BI_NET_JSON_PARSE || b == BI_NET_JSON_READ)
+                n->ty = json_target(p);
+            else {
+                check_expr(p);
+                json_metadata(n, p->ty, 0);
+            }
+            p->next = next;
+            continue;
+        }
         check_expected(p, args[j].type);
         *link = coerce(p, args[j].type, p->tok, args[j].name);
         (*link)->next = next;
@@ -102,6 +132,8 @@ static void check_network(Node *n)
         if (ascii && bom)
             error_tok(n->tok, QMSG_1119);
     }
+    if (b == BI_NET_JSON_PARSE || b == BI_NET_JSON_READ)
+        json_metadata(n, n->ty, 1);
     for (int j = 0; j < required; j++)
         if (!(n->net_mask & (1u << j)))
             error_tok(n->tok, QMSG_1118, args[j].name, builtin_namespace(b), builtin_name(b));

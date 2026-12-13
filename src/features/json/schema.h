@@ -1,0 +1,9 @@
+#pragma once
+/* Little-endian, position-independent preorder tree. Child offsets use bytes. */
+enum { JS_BOOL = 3000, JS_STR, JS_CHAR, JS_ARRAY, JS_MODEL, JS_OPTION, JS_MAP, JS_ENUM, JS_VALUE };
+enum { JV_NONE, JV_KIND_LENGTH, JV_KEYS, JV_CONTAINS, JV_KEY, JV_INDEX, JV_READ };
+typedef struct __attribute__((packed)) {
+    int tag;
+    unsigned bytes;
+    long long count;
+} Schema;

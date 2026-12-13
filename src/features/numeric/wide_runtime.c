@@ -192,7 +192,7 @@ static int integer_format(WideRequest *r) {
     r->buffer[pos]=0;r->out=parts((unsigned)pos);return 0;
 }
 static int real_format(WideRequest *r) {
-    Quad q; Big num,den,a,b,tmp; U m,n;int e,k,neg,pos=0,digits=r->ty==W_HALF?5:36,scale,c,i,len;char ds[40];
+    Quad q; Big num,den,a,b,tmp; U m,n;int e,k,neg,pos=0,digits=r->ty==W_HALF?5:r->aux==-1&&r->ty==W_DOUBLE?17:r->aux==-1&&r->ty==W_FLOAT?9:36,scale,c,i,len;char ds[40];
     q.q=real(r->a,r->ty);neg=(int)(q.u>>127);m=q.u&(((U)1<<112)-1);e=(int)((q.u>>112)&32767);
     if(neg && !(e==32767&&m))r->buffer[pos++]='-';
     if(e==32767) { const char *s=m?"nan":"inf";for(i=0;i<3;i++)r->buffer[pos++]=s[i]; }

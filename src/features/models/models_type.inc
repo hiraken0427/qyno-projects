@@ -115,7 +115,7 @@ static void check_model_method(Node *node)
     allow_void = 0; check_interface_receiver(node->lhs); allow_void = allow;
     if (type_is_hash_collection(node->lhs->ty)) { check_hash_collection_method(node); return; }
     if (tagged_value_type(node->lhs->ty)) { check_tagged_method(node); return; }
-    if(check_random_method(node)||check_table_method(node))return;
+    if(json_method(node)||check_random_method(node)||check_table_method(node))return;
     reject_named_arguments(node->rhs);
     if(type_is_array(node->lhs->ty)){
         int count=0;Node *arg;

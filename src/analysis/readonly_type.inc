@@ -23,10 +23,11 @@ static Node *place_root(Node *n)
     return n;
 }
 
+static int standard_immutable(Type t){return standard_type_named(t,"net.url","Url")||standard_type_named(t,"io.json","Value");}
 static int readonly_place(Node *n)
 {
     for(Node *p=n;p&&(p->kind==ND_INDEX||p->kind==ND_FIELD);p=p->lhs)
-        if(p->field&&standard_type_named(p->field->model->ty,"net.url","Url"))return 1;
+        if(p->field&&standard_immutable(p->field->model->ty))return 1;
     n = place_root(n);
     return n && n->kind == ND_VAR && (n->var->is_const || n->var->is_readonly);
 }

@@ -488,6 +488,9 @@ static void require_bool(Node *node, const char *what)
 static int check_random_method(Node *node);
 static int check_table_method(Node *node);
 #include "../features/text/text_type.inc"
+static void prepare_model_builder(Ast *,Model *);
+static void finish_model_builder(Model *);
+#include "../features/json/json_type.inc"
 #include "../features/models/models_type.inc"
 #include "initialization_type.inc"
 #include "../features/tagged-values/tagged_type.inc"
@@ -1153,6 +1156,9 @@ static void check_expr(Node *node)
     case ND_LENGTH:
     case ND_INDEX:
         check_expr(node->lhs);
+        if(node->kind==ND_LENGTH&&standard_type_named(node->lhs->ty,"io.json","Value")){
+            json_member(node,JV_KIND_LENGTH,TY_INT);return;
+        }
         if (type_is_hash_collection(node->lhs->ty)) {
             Model *map = type_model(node->lhs->ty);
             if (node->kind == ND_INDEX) {

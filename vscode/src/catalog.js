@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.34.2. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.34.3. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -15,6 +15,10 @@ const NAMED_OPTION_CALLS = new Set([
     'net.resolve',
     'io.encode',
     'io.decode',
+    'io.json.parse',
+    'io.json.format',
+    'io.json.read',
+    'io.json.write',
     'math.round', 'math.ceil', 'math.floor',
     'time.to_datetime', 'time.iso_format', 'time.format', 'time.format_duration',
     'lib.random.char', 'lib.random.str', 'lib.random.normal', 'lib.random.choice',
@@ -223,6 +227,13 @@ const STANDARD = [
     {...TASK_ERROR,path:'net.Error',type:'net.Error',members:[['code','net.ErrorCode'],['message','str'],['operation','str'],['host','str'],['os_code','int_64'],['source','str'],['line','int'],['column','int']].map(([name,type])=>({name,type,rank:0,kind:'field',visibility:'public',builtin:true}))},
     {name:'Url',path:'net.url.Url',type:'net.url.Url',kind:'model',builtin:true,
         members:[...Object.entries({scheme:'str',host:'str',port:'int',explicit_port:'bool',path:'str',query:'lib.Option(str)',fragment:'lib.Option(str)'}).map(([name,type])=>({name,type,kind:'field',visibility:'public',readonly:true,builtin:true})),callable('net.url.Url.text','str',[],'URLを再構成する。')]},
+    enumType('io.json.Kind',['null_value','boolean','number','string','array','object']),
+    {name:'Value',path:'io.json.Value',type:'io.json.Value',kind:'model',builtin:true,
+        members:[{name:'kind',type:'io.json.Kind',kind:'field',builtin:true},{name:'length',type:'int',kind:'field',builtin:true},
+            callable('io.json.Value.get','lib.Option(io.json.Value)',['key'],'キーまたは添字を指定して取得する。'),
+            callable('io.json.Value.contains','bool',['key'],'キーの有無を返す。'),
+            callable('io.json.Value.keys','str[]',[],'キーの一覧を返す。'),
+            callable('io.json.Value.read','auto',['type'],'指定した型で読み込む。')]},
     TASK_STATE,
     callable('task.group','task.Group',[],'asyncスコープで子タスクの終了と後始末を管理する。'),
     callable('task.all','auto',[{name:'jobs',type:'tasks'}],'同じ完了型のタスクを待ち、入力順の配列を返すタスクを作る。'),
@@ -371,6 +382,10 @@ const STANDARD = [
     callable('net.url.encode', 'str', ['text'], 'パスの1区画やクエリ値のUTF-8をパーセント符号化する'),
     callable('net.url.decode', 'str', ['text'], 'パーセント表記を1回だけ復号する'),
     callable('net.url.join', 'str', ['base', 'reference'], '絶対URLに対し相対参照を解決する。両引数はstr'),
+    callable('io.json.parse', 'io.json.Value', ['text', {name:'type',type:'value',optional:true,named:true}], 'io.json.Value'),
+    callable('io.json.format', 'str', ['value', {name:'indent',type:'value',optional:true,named:true}], 'str'),
+    callable('io.json.read', 'io.json.Value', ['path', {name:'type',type:'value',optional:true,named:true}, {name:'max_bytes',type:'value',optional:true,named:true}], '指定型。typeを省略するとValue'),
+    callable('io.json.write', 'int_64', ['path', 'value', {name:'indent',type:'value',optional:true,named:true}], 'int_64。UTF-8で書いたバイト数'),
     callable('math.clamp', 'T', [{name:'low <= x <= high',type:'T',placeholder:'0 <= x <= 1'}],
         '整数または小数を両端を含む範囲に収める。clamp(x, low, high) も使用できる。'),
     callable('math.floor', 'integer / half / float / double / quadruple', ['x', { name: 'digits', type: 'int', optional: true, default: '0' }], '指定桁で床関数に従って丸めます。'),

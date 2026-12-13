@@ -29,7 +29,7 @@ static int transaction_builtin(Builtin b)
 {
     const char *ns = builtin_namespace(b);
     int table = builtin_table_operation(b);
-    return (b>=BI_NET_ENCODE&&b<=BI_NET_URL_JOIN) || !ns || numeric_builtin(b) || !strcmp(ns,"math") || b == BI_LIB_SIZE || b == BI_LIB_LENGTH || builtin_is_aggregate(b) ||
+    return (b>=BI_NET_ENCODE&&b<=BI_NET_JSON_FORMAT) || !ns || numeric_builtin(b) || !strcmp(ns,"math") || b == BI_LIB_SIZE || b == BI_LIB_LENGTH || builtin_is_aggregate(b) ||
         table == TABLE_BUILTIN_PARSE || table == TABLE_BUILTIN_FORMAT ||
         (b >= BI_TABLE_COLUMN && b <= BI_TABLE_JOIN);
 }
