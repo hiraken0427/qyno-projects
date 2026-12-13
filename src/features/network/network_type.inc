@@ -71,6 +71,25 @@ static void check_network(Node *n)
         n->ty = slot ? TY_I64 : TY_STR;
         break;
     }
+    case BI_NET_GET:
+    case BI_NET_HEAD:
+    case BI_NET_POST:
+    case BI_NET_PUT:
+    case BI_NET_PATCH:
+    case BI_NET_DELETE:
+        required = positional = 1;
+        args[0] = (NetParam){"url", TY_STR};
+        args[1] = (NetParam){"headers", TY_NONE};
+        args[2] = (NetParam){"timeout", TY_DOUBLE};
+        args[3] = (NetParam){"max_bytes", TY_I64};
+        args[4] = (NetParam){"redirects", TY_INT};
+        if (b == BI_NET_POST || b == BI_NET_PUT || b == BI_NET_PATCH) {
+            args[5] = (NetParam){"body", TY_STR};
+            args[6] = (NetParam){"bytes", array_type(TY_U8)};
+            args[7] = (NetParam){"json", TY_NONE};
+        }
+        n->ty = standard_type(cur_ast, "net.http", "Response");
+        break;
     default:
         break;
     }
@@ -92,6 +111,14 @@ static void check_network(Node *n)
         n->net_slots[k] = j;
         n->net_mask |= 1u << j;
         p->next = NULL;
+        if (b >= BI_NET_GET && b <= BI_NET_DELETE && j == 1) {
+            check_expr(p);
+            if (!type_is_hash_collection(p->ty) || type_model(p->ty)->map_key != TY_STR ||
+                type_model(p->ty)->map_value != TY_STR)
+                error_tok(p->tok, QMSG_1117, builtin_namespace(b), builtin_name(b));
+            p->next = next;
+            continue;
+        }
         if (!args[j].type) {
             if (b == BI_NET_JSON_PARSE || b == BI_NET_JSON_READ)
                 n->ty = json_target(p);
@@ -105,6 +132,11 @@ static void check_network(Node *n)
         check_expected(p, args[j].type);
         *link = coerce(p, args[j].type, p->tok, args[j].name);
         (*link)->next = next;
+    }
+    if (b >= BI_NET_GET && b <= BI_NET_DELETE) {
+        unsigned bodies = n->net_mask & 224;
+        if (bodies & (bodies - 1))
+            error_tok(n->tok, QMSG_1117, builtin_namespace(b), builtin_name(b));
     }
     if (b == BI_NET_ENCODE || b == BI_NET_DECODE) {
         int ascii = 0, bom = 0, i = 0;

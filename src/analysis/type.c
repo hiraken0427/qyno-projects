@@ -1156,6 +1156,9 @@ static void check_expr(Node *node)
     case ND_LENGTH:
     case ND_INDEX:
         check_expr(node->lhs);
+        if(node->kind==ND_LENGTH&&standard_type_named(node->lhs->ty,"net.http","Response")){
+            json_member(node,HR_LENGTH,TY_I64);return;
+        }
         if(node->kind==ND_LENGTH&&standard_type_named(node->lhs->ty,"io.json","Value")){
             json_member(node,JV_KIND_LENGTH,TY_INT);return;
         }

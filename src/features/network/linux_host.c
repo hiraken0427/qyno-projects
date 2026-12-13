@@ -91,10 +91,15 @@ static void resolve(NetRequest *q)
             address(q, a->ai_addr);
     release(j);
 }
+#include "linux_http.inc"
 void linux_call(NetRequest *q)
 {
     if (q->abi != 1) {
         q->status = UNAVAILABLE;
+        return;
+    }
+    if (q->transfer) {
+        linux_http(q->transfer);
         return;
     }
     if (q->op == NET_RESOLVE) {

@@ -29,6 +29,7 @@ static FcErrors fc_builtin_errors(Node *n)
 {
     if(n->val>=BI_NET_ENCODE&&n->val<=BI_NET_B64_DECODE)return FC_IO_INVALID_DATA|FC_BIT(ERROR_IO_OUT_OF_RANGE);
     if(n->val>=BI_NET_JSON_PARSE&&n->val<=BI_NET_JSON_WRITE)return FC_IO_ERROR_CODES;
+    if(n->val>=BI_NET_GET&&n->val<=BI_NET_DELETE)return FC_NET_ERRORS|FC_IO_ERROR_CODES;
     if (builtin_network(n->val)) return FC_NET_ERRORS;
     if (numeric_builtin((int)n->val)||(builtin_is_random((int)n->val)&&random_operation((int)n->val)>=6))
         return FC_RUNTIME_CODE(ERROR_RUNTIME_EMPTY_COLLECTION) | FC_RUNTIME_CODE(ERROR_SHAPE_MISMATCH) | FC_RUNTIME_CODE(ERROR_SINGULAR_MATRIX) |

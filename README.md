@@ -1,4 +1,4 @@
-# QYNO 0.34.3
+# QYNO 0.34.4
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -51,6 +51,8 @@ modulesはモジュールの登録と名前解決、i18nは英日表示、utils�
 ## 新機能
 
 ### 0.34シリーズ：ネットワーク・通信アップデート
+
+0.34.4: `net.http` に GET、HEAD、POST、PUT、PATCH、DELETE を追加した。本文には文字列、バイト列、JSON を指定できる。
 
 0.34.3: `io.json` で JSON と model、配列、Map、Option を相互に変換できる。読み込み時に型を省略すると `io.json.Value` を返す。
 
@@ -240,6 +242,31 @@ int main();
 切り出しの両端は一度ずつ評価する。結果は可変長配列であり、多次元配列では外側の要素を選ぶ。選ばれる添字が範囲外なら `lib.ErrorCode.index_out_of_range` が発生する。
 
 ## 標準モジュール
+
+### 通信とデータ変換
+
+`net.hostname()` はホスト名、`net.addresses()` はローカルアドレスの配列を返す。`net.resolve("localhost", family=net.Family.ipv4)` のようにアドレスの種類を指定できる。
+
+`net.http` の呼び出しは同期処理である。タイムアウトは秒単位で指定する。HTTP のステータスは応答から取得し、接続失敗は `try` で処理する。リダイレクトの既定値は 0 回である。GET と HEAD で回数を指定した場合は同一オリジンへの転送に限り追従する。
+
+```qyno
+model Summary;
+	double mean
+	int count
+
+int main(str[] args);
+	Summary data = {mean=22.5, count=4}
+	try;
+		auto response = net.http.post(args[0], json=data, timeout=5.0)
+		io.print(response.status, response.body)
+	case as error;
+		io.print(error.message)
+	return 0
+```
+
+`response.bytes` は受信したバイト列である。`response.body` は UTF-8 として読み取る。文字コードを指定する場合は `io.decode(response.bytes, "utf-16le")` のように記述する。`io.json.parse(response.body, type=Summary)` は JSON から指定した型の値を作る。
+
+Linux x64 で名前解決や通信を含む実行ファイルは glibc を使用する。HTTP 通信には TLS と非同期 DNS に対応した libcurl.so.4 が必要である。Windows x64 では Winsock と WinHTTP を使用する。通信処理を変更した場合は Linux x64 で libcurl の開発用ヘッダーを用意し、`make net-blob` で同梱ヘッダーを更新する。
 
 io、math、lib、time、taskはimportなしで使用できる。名前を省略する場合はusingが必要である。using ioを記述した場合はprintとinputを使用でき、記述しない場合はio.printとio.inputを使用する。
 

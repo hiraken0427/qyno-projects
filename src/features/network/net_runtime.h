@@ -49,7 +49,28 @@ struct NetRequest {
     void (*address)(NetRequest *, int, const unsigned char *);
     char name[256];
     Word family, loopback, ms;
+    void *transfer;
+    const char *agent;
     Word method;
     const void *schema;
     void (*wide)(void *);
+};
+typedef struct Transfer Transfer;
+struct Transfer {
+    NetRequest *q;
+    const char *method, *url, *target, *host, *agent;
+    Word port, secure, limit, deadline, follow, code, discard;
+    Bytes *send;
+    char **headers;
+    int count;
+    unsigned char *received;
+    Word size, capacity;
+    char *raw;
+    Word raw_len;
+    int (*inspect)(Transfer *);
+    void (*release)(Transfer *);
+    int checked;
+    Word expected;
+    const unsigned char *location;
+    int location_size;
 };

@@ -304,6 +304,9 @@ Ast *load_program(const char *path, const char **roots, int root_count, Target t
         "enum State;\n\tpending\n\trunning\n\twaiting\n\tcancelling\n\tcompleted\n\tfailed\n\tcancelled\n"
         "enum ErrorCode;\n\tno_error\n\tcancelled\n\ttimed_out\n\tgroup_failed\n\tinvalid_state\n"
         "model Error;\n\tErrorCode code\n\tstr message\n\tstr source\n\tint line\n\tint column\n\tlib.Error errors[]\n");
+    standard_source("net.http",
+        "model Response;\n\tpublic int status\n\tpublic bool ok\n\tpublic str url\n"
+        "\tprivate str payload\n\tprivate str fields\n");
     standard_source("io.json",
         "enum Kind;\n\tnull_value\n\tboolean\n\tnumber\n\tstring\n\tarray\n\tobject\n"
         "model Value;\n\tpublic Kind kind\n\tprivate int count\n\tprivate str raw\n");

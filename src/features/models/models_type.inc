@@ -93,6 +93,10 @@ static void check_model_field(Node *node)
     ModelField *f; Node *index;
     check_expr(node->lhs);
     if (!type_is_model(node->lhs->ty)) error_tok(node->tok, QMSG_0025, type_name(node->lhs->ty), node->name);
+    if(standard_type_named(node->lhs->ty,"net.http","Response")){
+        if(!strcmp(node->name,"body")){json_member(node,HR_BODY,TY_STR);return;}
+        if(!strcmp(node->name,"bytes")){json_member(node,HR_BYTES,array_type(TY_U8));return;}
+    }
     f = find_model_field(type_model(node->lhs->ty), node->name);
     if (!f) error_tok(node->tok, QMSG_0445, type_name(node->lhs->ty), node->name);
     check_member_access(node, f->model, f->is_private, f->name, f->tok);
@@ -115,6 +119,12 @@ static void check_model_method(Node *node)
     allow_void = 0; check_interface_receiver(node->lhs); allow_void = allow;
     if (type_is_hash_collection(node->lhs->ty)) { check_hash_collection_method(node); return; }
     if (tagged_value_type(node->lhs->ty)) { check_tagged_method(node); return; }
+    if(standard_type_named(node->lhs->ty,"net.http","Response")&&node->rhs&&!node->rhs->next&&
+       (!strcmp(node->name,"header")||!strcmp(node->name,"headers"))){
+        int many=!strcmp(node->name,"headers");check_expr(node->rhs);
+        node->rhs=coerce(node->rhs,TY_STR,node->rhs->tok,"header");
+        json_member(node,many?HR_HEADERS:HR_HEADER,many?array_type(TY_STR):checked_option_type(node->tok,TY_STR));return;
+    }
     if(json_method(node)||check_random_method(node)||check_table_method(node))return;
     reject_named_arguments(node->rhs);
     if(type_is_array(node->lhs->ty)){

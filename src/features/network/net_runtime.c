@@ -235,6 +235,7 @@ static void address(NetRequest *q, int family, const U8 *a)
 #include "url.inc"
 #include "../json/runtime.inc"
 #include "windows.inc"
+#include "http.inc"
 static Word millis(double d)
 {
     if (!(d > 0 && d <= 86400))
@@ -297,6 +298,15 @@ static const char *error_message(Word status, int jp)
     case id:                                                                                                 \
         return jp ? ja : en
     switch (status) {
+        MSG(BAD_HEADER, "Invalid HTTP header", "HTTP ヘッダーが不正です");
+        MSG(BAD_REPLY, "Invalid HTTP response", "HTTP 応答が不正です");
+        MSG(REFUSED, "Connection refused", "接続が拒否されました");
+        MSG(LOST, "Connection lost", "接続が切断されました");
+        MSG(UNREACHABLE, "Host unreachable", "接続先に到達できません");
+        MSG(TLS_FAILURE, "TLS negotiation failed", "TLS 接続に失敗しました");
+        MSG(BAD_CERT, "Certificate verification failed", "証明書を検証できません");
+        MSG(LOOP, "Redirect limit exceeded", "リダイレクトの上限を超えました");
+        MSG(DENIED, "Redirect denied", "リダイレクト先が許可されていません");
         MSG(BAD_URL, "Invalid URL", "URL が不正です");
         MSG(TOO_BIG, "Size limit exceeded", "サイズの上限を超えました");
         MSG(BAD_ARG, "Invalid network argument", "通信の引数が不正です");
@@ -312,7 +322,11 @@ static const char *error_message(Word status, int jp)
 void net_execute(NetRequest *q)
 {
     q->domain = 3;
-    if (q->op >= NET_ENCODE && q->op <= NET_B64_DECODE)
+    if (q->method >= HR_BODY)
+        response_field(q);
+    else if (q->op >= NET_GET && q->op <= NET_DELETE)
+        http_operation(q);
+    else if (q->op >= NET_ENCODE && q->op <= NET_B64_DECODE)
         codec(q);
     else if (q->op >= NET_JSON_PARSE && q->op <= NET_JSON_WRITE)
         json_operation(q);
