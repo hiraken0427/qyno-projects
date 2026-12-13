@@ -148,12 +148,17 @@ static int nm_precision(int a, int b)
     return a > b ? a : b;
 }
 #include "math_elementary.inc"
+#include "math_special.inc"
 static void math_execute(MathRequest *r)
 {
     Q v[6] = {0};
     WideBits raw[6] = {{0, 0}};
     int op = r->op, t = r->tag[0], to = r->to;
     r->status = 0;
+    if (t >= NM_C64) {
+        nm_complex(r);
+        return;
+    }
     for (int i = 0; i < 6; i++)
         if (r->tag[i]) {
             int ty = r->tag[i];
@@ -167,6 +172,16 @@ static void math_execute(MathRequest *r)
         }
     Q x = v[0], y = v[1], z = v[2], value = 0;
     switch (op) {
+    case NM_ERF:
+    case NM_ERFC:
+        value = nm_error_function(x, op == NM_ERFC);
+        break;
+    case NM_GAMMA:
+    case NM_LGAMMA:
+        value = nm_gamma(r, x);
+        if (r->status)
+            return;
+        break;
     case NM_EXP:
         value = nm_exp(x);
         break;

@@ -2,7 +2,10 @@
  * see ordinary expression slots throughout evaluation. */
 static int numeric_label;
 #define MATH_SLOT(field) ((int)offsetof(MathRequest, field))
-static int numeric_tag(Type ty) { return ty == TY_BOOL ? 1 : wide_tag(ty); }
+static int numeric_tag(Type ty)
+{
+    return ty == TY_C64 ? NM_C64 : ty == TY_C128 ? NM_C128 : ty == TY_BOOL ? 1 : wide_tag(ty);
+}
 static void gen_numeric(Node *node)
 {
     int frame = (sizeof(MathRequest) + 15) & ~15;
@@ -28,7 +31,7 @@ static void gen_numeric(Node *node)
     x64_call(numeric_label);
     x64_load(R8, RSP, MATH_SLOT(status));
     x64_load(RAX, RSP, MATH_SLOT(result));
-    if (type_is_wide(node->ty) && node->ty != TY_HALF) {
+    if (type_is_complex(node->ty) || (type_is_wide(node->ty) && node->ty != TY_HALF)) {
         x64_mov_imm(RDI, 16);
         x64_call(alloc_label);
         x64_load(RCX, RSP, MATH_SLOT(result));

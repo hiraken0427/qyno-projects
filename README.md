@@ -1,4 +1,4 @@
-# QYNO 0.33.2
+# QYNO 0.33.3
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -49,6 +49,8 @@ make clean
 modulesはモジュールの登録と名前解決、i18nは英日表示、utilsは共通処理である。共有ヘッダーはinclude、生成済みのコードとデータはgenerated、Visual Studio Code拡張機能はvscodeに置く。binとbuildはビルド時に作成する。
 
 ## 新機能
+
+0.33.3では、複素数の共役と偏角をconjとargで求められる。exp、log、sin、cos、tanは複素数にも対応した。誤差関数とガンマ関数を追加した。
 
 0.33.2では、exp、exp2、expm1、log、log2、log10、log1pを追加した。累乗の指数に小数を指定できる。整数の指数では従来の型を保つ。
 

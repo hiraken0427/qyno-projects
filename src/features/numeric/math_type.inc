@@ -1,5 +1,8 @@
 /* Argument slots follow the written order; the engine receives canonical positions. */
-static int math_tag(Type ty) { return ty == TY_BOOL ? 1 : wide_tag(ty); }
+static int math_tag(Type ty)
+{
+    return ty == TY_C64 ? NM_C64 : ty == TY_C128 ? NM_C128 : ty == TY_BOOL ? 1 : wide_tag(ty);
+}
 static Type math_precision(Type p, Type ty)
 {
     if (type_is_integer(ty))
@@ -16,9 +19,14 @@ static Value eval_numeric(Node *node)
     q.to = math_tag(node->ty);
     for (Node *p = node->lhs; p; p = p->next) {
         int j = node->numeric_slots[k++];
-        raw[j] = value_bits(eval_const(p));
+        Value val = eval_const(p);
+        raw[j] = value_bits(val);
+        if (type_is_complex(val.ty))
+            memcpy(&raw[j].hi, &val.imag, 8);
         q.tag[j] = math_tag(p->ty);
-        q.arg[j] = type_is_wide(p->ty) && p->ty != TY_HALF ? (uintptr_t)&raw[j] : raw[j].lo;
+        q.arg[j] = type_is_complex(p->ty) || (type_is_wide(p->ty) && p->ty != TY_HALF)
+                       ? (uintptr_t)&raw[j]
+                       : raw[j].lo;
     }
     WideRequest r = {0};
     r.op = W_MATH;
@@ -29,7 +37,10 @@ static Value eval_numeric(Node *node)
                           : q.status == NM_FINITE   ? QMSG_1111
                           : q.status == NM_OVERFLOW ? QMSG_1109
                                                     : QMSG_1106);
-    return bits_value(q.result, node->ty);
+    Value ret = bits_value(q.result, node->ty);
+    if (type_is_complex(node->ty))
+        memcpy(&ret.imag, &q.result.hi, 8);
+    return ret;
 }
 
 static void math_bad(Node *node) { error_tok(node->tok, QMSG_1107, builtin_name((Builtin)node->val)); }
@@ -88,7 +99,12 @@ static void check_numeric(Node *node)
         used |= 1 << j;
         node->numeric_slots[k] = j;
         check_expr(p);
-        if (!is_numeric(p->ty))
+        if (type_is_complex(p->ty) && (op == NM_CONJ || op == NM_ARG || op == NM_EXP || op == NM_LOG ||
+                                       op == NM_SIN || op == NM_COS || op == NM_TAN)) {
+            precision = op == NM_ARG ? (p->ty == TY_C64 ? TY_FLOAT : TY_DOUBLE) : p->ty;
+            continue;
+        }
+        if (op == NM_CONJ || op == NM_ARG || !is_numeric(p->ty))
             math_bad(node);
         if (k < need)
             precision = math_precision(precision, p->ty);

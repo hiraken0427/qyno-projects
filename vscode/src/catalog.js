@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.33.2. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.33.3. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -303,6 +303,12 @@ const STANDARD = [
     callable('math.log2', 'T', ['x'], 'Pの自然対数、二進対数、常用対数'),
     callable('math.log10', 'T', ['x'], 'Pの自然対数、二進対数、常用対数'),
     callable('math.log1p', 'T', ['x'], 'Pの ln(1+x)。微小なxでも変化を残す'),
+    callable('math.conj', 'K', ['z'], '実部を保ち、虚部の符号を反転。±0も反転'),
+    callable('math.arg', 'T', ['z'], 'atan2(z.imag, z.real)。偏角の単位はラジアン'),
+    callable('math.erf', 'T', ['x'], '誤差関数と相補誤差関数'),
+    callable('math.erfc', 'T', ['x'], '誤差関数と相補誤差関数'),
+    callable('math.gamma', 'T', ['x'], 'Γ(x) と ln(絶対値Γ(x))。零と負の整数はD'),
+    callable('math.lgamma', 'T', ['x'], 'Γ(x) と ln(絶対値Γ(x))。零と負の整数はD'),
     callable('math.clamp', 'T', [{name:'low <= x <= high',type:'T',placeholder:'0 <= x <= 1'}],
         '整数または小数を両端を含む範囲に収める。clamp(x, low, high) も使用できる。'),
     callable('math.floor', 'integer / half / float / double / quadruple', ['x', { name: 'digits', type: 'int', optional: true, default: '0' }], '指定桁で床関数に従って丸めます。'),
