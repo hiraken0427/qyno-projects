@@ -84,9 +84,10 @@ static void gen_numeric(Node *node)
                          ERROR_RUNTIME_DIVISION_BY_ZERO,
                          ERROR_RUNTIME_NON_FINITE_VALUE,
                          ERROR_RUNTIME_ARITHMETIC_OVERFLOW,
-                         ERROR_SHAPE_MISMATCH};
-    const char *messages[] = {NULL, QMSG_1106, QMSG_1110, QMSG_1111, QMSG_1109, QMSG_1112};
-    for (int j = 1; j <= NM_SHAPE; j++) {
+                         ERROR_SHAPE_MISMATCH,
+                         ERROR_RUNTIME_EMPTY_COLLECTION};
+    const char *messages[] = {NULL, QMSG_1106, QMSG_1110, QMSG_1111, QMSG_1109, QMSG_1112, QMSG_0975};
+    for (int j = 1; j <= NM_EMPTY; j++) {
         int next = new_label("math.next");
         rt_cmp(R8, j);
         x64_jcc(CC_NZ, next);

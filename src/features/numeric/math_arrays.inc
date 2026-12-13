@@ -10,8 +10,9 @@ static void *nm_alloc(MathRequest *r, Word n)
 {
     if (!n)
         return 0;
-    void *p = r->allocate(r, n);
-    return p;
+    /* Managed blocks start at an 8-byte boundary. Q work arrays need 16. */
+    Word p = (Word)r->allocate(r, n + 8);
+    return (void *)((p + 15) & ~(Word)15);
 }
 static Samples *nm_new(MathRequest *r, int n)
 {
@@ -25,7 +26,15 @@ static Samples *nm_new(MathRequest *r, int n)
 static Word nm_box(MathRequest *r, WideBits v, int t)
 {
     if (width(t) == 128 || t >= W_QUAD) {
-        WideBits *p = nm_alloc(r, 16);
+        /* Box immutable results in pages. The collector marks interior
+         * pointers, so a retained single element also keeps its page alive. */
+        if (!r->remaining) {
+            r->remaining = 1024;
+            r->pool = (Word)nm_alloc(r, 16 * r->remaining);
+        }
+        WideBits *p = (WideBits *)r->pool;
+        r->remaining--;
+        r->pool += 16;
         *p = v;
         return (Word)p;
     }

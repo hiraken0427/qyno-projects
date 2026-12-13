@@ -94,3 +94,75 @@ static int check_elementwise(Node *node, int op)
     node->nargs = b ? 2 : 1;
     return 1;
 }
+/* Resolve required and named parameters without changing evaluation order. */
+static void nm_args(Node *node, int required, const char *const options[], int count, Node **args)
+{
+    if (node->nargs < required || node->nargs > required + count)
+        math_bad(node);
+    int k = 0;
+    for (Node *p = node->lhs; p; p = p->next, k++) {
+        int j = k;
+        Token *name = p->arg_name;
+        if (k < required) {
+            if (name)
+                math_bad(node);
+        } else {
+            if (!name)
+                math_bad(node);
+            for (j = required; j < required + count; j++)
+                if (same_name(name->loc, name->len, options[j - required], strlen(options[j - required])))
+                    break;
+            if (j == required + count)
+                error_tok(name, QMSG_0934, name->len, name->loc);
+            if (args[j])
+                error_tok(name, QMSG_0935, name->len, name->loc);
+        }
+        args[j] = p;
+        node->numeric_slots[k] = j;
+        check_expr(p);
+    }
+}
+static Type nm_input(Node *p, int rank, int complex_ok)
+{
+    Type t = array_base(p->ty);
+    if (array_rank(p->ty) != rank || !(complex_ok ? is_number(t) : is_numeric(t)))
+        error_tok(p->tok, QMSG_1113);
+    return t;
+}
+static Type nm_sum_type(Type t)
+{
+    if (type_is_real(t))
+        return t == TY_QUAD ? TY_QUAD : TY_DOUBLE;
+    int wide = integer_width(t) >= 64;
+    return integer_unsigned(t) ? (wide ? TY_U128 : TY_U64) : (wide ? TY_I128 : TY_I64);
+}
+static void check_stats(Node *node, int op)
+{
+    Node *p[2] = {0};
+    const char *options[] = {"ddof"};
+    nm_args(node, op >= NM_QUANTILE ? 2 : 1, options, op == NM_VAR || op == NM_STD, p);
+    Type t = nm_input(p[0], 1, 0);
+    if (p[1]) {
+        nm_input(p[1], 0, 0);
+        if (op < NM_QUANTILE && p[1]->ty != TY_INT)
+            math_bad(node);
+        if (is_const_expr(p[1])) {
+            Value v = eval_const(p[1]);
+            if (compare_values(v, (Value){.ty = v.ty}, CMP_LT))
+                error_tok(p[1]->tok, QMSG_1106);
+            if (op >= NM_QUANTILE) {
+                int lim = op == NM_QUANTILE ? 1 : 100;
+                if (compare_values(v,
+                                   wide_calculate(node, W_CONVERT, (Value){.ty = TY_INT, .i = lim},
+                                                  (Value){0}, v.ty, 0),
+                                   CMP_GT))
+                    error_tok(p[1]->tok, QMSG_1106);
+            }
+        }
+    }
+    node->ty = (op == NM_ARGMIN || op == NM_ARGMAX) ? TY_INT
+               : op >= NM_MEDIAN                    ? analysis_real(t, t)
+                                                    : nm_sum_type(t);
+    if (op == NM_CUMSUM || op == NM_CUMPROD)
+        node->ty = array_type(node->ty);
+}

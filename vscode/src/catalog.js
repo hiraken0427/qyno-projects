@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.33.5. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.33.6. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -7,6 +7,8 @@ const NAMED_OPTION_CALLS = new Set([
     'math.isclose',
     'lib.arange',
     'lib.allclose',
+    'lib.var',
+    'lib.std',
     'math.round', 'math.ceil', 'math.floor',
     'time.to_datetime', 'time.iso_format', 'time.format', 'time.format_duration',
     'lib.random.char', 'lib.random.str',
@@ -314,6 +316,17 @@ const STANDARD = [
     callable('lib.arange', 'I[]', ['range', {name:'step',type:'value',optional:true,named:true}], '始点aを含み、終点bを含まない。刻み幅1'),
     callable('lib.linspace', 'W[]', ['range', 'n'], '始点と終点を含むn点。Wは両端から決める'),
     callable('lib.allclose', 'bool', ['a', 'b', {name:'rtol',type:'value',optional:true,named:true}, {name:'atol',type:'value',optional:true,named:true}], '同形の実数配列を比較しboolを返す。許容値の規則と参照側はiscloseと共通'),
+    callable('lib.prod', 'S', ['a'], '空積は1。積を求める'),
+    callable('lib.cumsum', 'S[]', ['a'], '空は空。先頭から対象の要素を含む累積値'),
+    callable('lib.cumprod', 'S[]', ['a'], '空は空。先頭から対象の要素を含む累積値'),
+    callable('lib.argmin', 'int', ['a'], '空はE。同値は最初の添字を返す'),
+    callable('lib.argmax', 'int', ['a'], '空はE。同値は最初の添字を返す'),
+    callable('lib.ptp', 'S', ['a'], '空はE。最大値と最小値の差を拡張した型で計算'),
+    callable('lib.median', 'W', ['a'], '空はE。偶数個なら中央2値の中点'),
+    callable('lib.var', 'W', ['a', {name:'ddof',type:'value',optional:true,named:true}], '空はE。ddofは名前付きのintで 0≤ddof<N。違反はD'),
+    callable('lib.std', 'W', ['a', {name:'ddof',type:'value',optional:true,named:true}], '空はE。ddofは名前付きのintで 0≤ddof<N。違反はD'),
+    callable('lib.quantile', 'W', ['a', 'q'], '空はE。qは0〜1、pは0〜100の有限な実数。両端を含み範囲外はD'),
+    callable('lib.percentile', 'W', ['a', 'p'], '空はE。qは0〜1、pは0〜100の有限な実数。両端を含み範囲外はD'),
     callable('math.clamp', 'T', [{name:'low <= x <= high',type:'T',placeholder:'0 <= x <= 1'}],
         '整数または小数を両端を含む範囲に収める。clamp(x, low, high) も使用できる。'),
     callable('math.floor', 'integer / half / float / double / quadruple', ['x', { name: 'digits', type: 'int', optional: true, default: '0' }], '指定桁で床関数に従って丸めます。'),

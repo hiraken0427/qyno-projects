@@ -54,6 +54,10 @@ static void check_numeric(Node *node)
 #undef MATH_API
     };
     int op = node->numeric_operation ? node->numeric_operation : node->val - BI_MATH_SIGN;
+    if (op >= NM_PROD && op <= NM_PERCENTILE) {
+        check_stats(node, op);
+        return;
+    }
     if (op == NM_ARANGE || op == NM_LINSPACE) {
         check_math_range(node, op);
         return;
