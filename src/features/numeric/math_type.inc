@@ -58,6 +58,10 @@ static void check_numeric(Node *node)
         check_stats(node, op);
         return;
     }
+    if (op >= NM_DIFF && op <= NM_INTERP) {
+        check_calculus(node, op);
+        return;
+    }
     if (op == NM_ARANGE || op == NM_LINSPACE) {
         check_math_range(node, op);
         return;

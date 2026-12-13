@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.33.6. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.33.7. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -327,6 +327,10 @@ const STANDARD = [
     callable('lib.std', 'W', ['a', {name:'ddof',type:'value',optional:true,named:true}], '空はE。ddofは名前付きのintで 0≤ddof<N。違反はD'),
     callable('lib.quantile', 'W', ['a', 'q'], '空はE。qは0〜1、pは0〜100の有限な実数。両端を含み範囲外はD'),
     callable('lib.percentile', 'W', ['a', 'p'], '空はE。qは0〜1、pは0〜100の有限な実数。両端を含み範囲外はD'),
+    callable('lib.diff', 'W[]', ['y'], '空・1点は空。N≥2なら y[i+1] - y[i] をN−1個返す'),
+    callable('lib.gradient', 'W[]', ['y', 'x'], 'N≥2、xは狭義単調。両端を含むN個の近似微分値'),
+    callable('lib.trapezoid', 'W', ['y', 'x'], '空はE、1点は0。与えた順序で符号付き面積を求める'),
+    callable('lib.interp', 'W', ['x', 'xp', 'fp'], 'xpとfpは長さ2以上、xpは狭義昇順。問い合わせxはスカラーまたは1次元配列'),
     callable('math.clamp', 'T', [{name:'low <= x <= high',type:'T',placeholder:'0 <= x <= 1'}],
         '整数または小数を両端を含む範囲に収める。clamp(x, low, high) も使用できる。'),
     callable('math.floor', 'integer / half / float / double / quadruple', ['x', { name: 'digits', type: 'int', optional: true, default: '0' }], '指定桁で床関数に従って丸めます。'),

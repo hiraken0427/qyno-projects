@@ -152,6 +152,7 @@ static int nm_precision(int a, int b)
 #include "math_arrays.inc"
 #include "math_elementwise.inc"
 #include "math_stats.inc"
+#include "math_calculus.inc"
 static void math_execute(MathRequest *r)
 {
     Q v[6] = {0};
@@ -160,6 +161,10 @@ static void math_execute(MathRequest *r)
     r->status = 0;
     if (op >= NM_PROD && op <= NM_PERCENTILE) {
         nm_stats(r);
+        return;
+    }
+    if (op >= NM_DIFF && op <= NM_INTERP) {
+        nm_calculus(r);
         return;
     }
     if (op == NM_ARANGE || op == NM_LINSPACE) {

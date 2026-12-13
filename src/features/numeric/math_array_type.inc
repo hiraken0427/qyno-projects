@@ -166,3 +166,15 @@ static void check_stats(Node *node, int op)
     if (op == NM_CUMSUM || op == NM_CUMPROD)
         node->ty = array_type(node->ty);
 }
+static void check_calculus(Node *node, int op)
+{
+    Node *p[3] = {0};
+    int n = op == NM_DIFF ? 1 : op == NM_INTERP ? 3 : 2;
+    nm_args(node, n, NULL, 0, p);
+    Type out = TY_DOUBLE;
+    for (int j = 0; j < n; j++) {
+        int rank = j == 0 && op == NM_INTERP && !type_is_array(p[j]->ty) ? 0 : 1;
+        out = analysis_real(out, nm_input(p[j], rank, 0));
+    }
+    node->ty = op == NM_TRAPEZOID || (op == NM_INTERP && !array_rank(p[0]->ty)) ? out : array_type(out);
+}
