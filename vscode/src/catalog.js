@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.33.8. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.33.9. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -30,7 +30,7 @@ const TASK_ERROR_CODE=enumType('task.ErrorCode',['no_error','cancelled','timed_o
 const COMMON_ERROR_CODE=enumType('lib.ErrorCode',['no_error','index_out_of_range','runtime_failure',
     'division_by_zero','conversion_failed','invalid_input','end_of_input',
     'empty_collection','non_finite_value','arithmetic_overflow','key_not_found','empty_option','invalid_result_access','dll_load_failed','dll_symbol_not_found','dll_invalid_string','dll_encoding_failed',
-    'invalid_window_size','window_already_open','window_creation_failed','window_operation_failed','math_domain','shape_mismatch']);
+    'invalid_window_size','window_already_open','window_creation_failed','window_operation_failed','math_domain','shape_mismatch','singular_matrix','rank_deficient']);
 for (const member of COMMON_ERROR_CODE.members.slice(1)) member.enumValue += 131072;
 const COMMON_ERROR={name:'Error',path:'lib.Error',type:'lib.Error',kind:'model',builtin:true,
     members:[['code','lib.ErrorCode',0],['message','str',0],['source','str',0],['line','int',0],['column','int',0],['domain','str',0],['errors','lib.Error',1]].map(([name,type,rank])=>({name,type,rank,kind:'field',visibility:'public',readonly:true,builtin:true}))};
@@ -336,6 +336,10 @@ const STANDARD = [
     callable('math.norm', 'W', ['a'], 'ベクトルの2ノルム、行列のフロベニウスノルム'),
     callable('math.matmul', 'W[][]', ['a', 'b'], '(m) の配列'),
     callable('lib.transpose', 'T[][]', ['a'], '入力と同じ要素型で (n,m)。共役は取らない'),
+    callable('math.solve', 'W[]', ['a', 'b'], '長さnのW[]。Ax=bの解'),
+    callable('math.lstsq', 'W[]', ['a', 'b'], '長さnのW[]。二乗残差を最小にする係数'),
+    callable('math.polyfit', 'W[]', ['x', 'y', 'degree'], '長さdegree+1のW[]。定数項から昇順'),
+    callable('math.polyval', 'W', ['c', 'x'], 'スカラーならW、配列ならW[]'),
     callable('math.clamp', 'T', [{name:'low <= x <= high',type:'T',placeholder:'0 <= x <= 1'}],
         '整数または小数を両端を含む範囲に収める。clamp(x, low, high) も使用できる。'),
     callable('math.floor', 'integer / half / float / double / quadruple', ['x', { name: 'digits', type: 'int', optional: true, default: '0' }], '指定桁で床関数に従って丸めます。'),

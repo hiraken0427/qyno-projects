@@ -66,6 +66,10 @@ static void check_numeric(Node *node)
         check_matrix(node, op);
         return;
     }
+    if (op >= NM_SOLVE && op <= NM_POLYVAL) {
+        check_solver(node, op);
+        return;
+    }
     if (op == NM_ARANGE || op == NM_LINSPACE) {
         check_math_range(node, op);
         return;

@@ -13,7 +13,7 @@ enum {
 #undef MATH_API
     NM_COUNT, NM_POW_REAL,NM_EADD,NM_ESUB,NM_EMUL,NM_EDIV,NM_ENEG,NM_EPOW,NM_EABS,NM_ESQRT,NM_ECLAMP
 };
-enum { NM_OK, NM_DOMAIN, NM_ZERO, NM_FINITE, NM_OVERFLOW,NM_SHAPE,NM_EMPTY };
+enum { NM_OK, NM_DOMAIN, NM_ZERO, NM_FINITE, NM_OVERFLOW,NM_SHAPE,NM_EMPTY,NM_SINGULAR,NM_RANK };
 typedef struct MathRequest {
     void *(*allocate)(struct MathRequest *,uint64_t);
     uint64_t saved[4],shape,detail,pool,remaining;

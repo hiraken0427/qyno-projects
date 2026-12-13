@@ -154,6 +154,7 @@ static int nm_precision(int a, int b)
 #include "math_stats.inc"
 #include "math_calculus.inc"
 #include "math_matrix.inc"
+#include "math_solver.inc"
 static void math_execute(MathRequest *r)
 {
     Q v[6] = {0};
@@ -170,6 +171,10 @@ static void math_execute(MathRequest *r)
     }
     if (op >= NM_DOT && op <= NM_TRANSPOSE) {
         nm_matrix(r);
+        return;
+    }
+    if (op >= NM_SOLVE && op <= NM_POLYVAL) {
+        nm_solver(r);
         return;
     }
     if (op == NM_ARANGE || op == NM_LINSPACE) {

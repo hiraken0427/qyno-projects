@@ -5,6 +5,30 @@ typedef struct {
     int rows, cols, type, rank;
 } Matrix;
 static Word *nm_row(Matrix a, int i) { return a.rank == 1 ? a.data : nm_data(a.data[i]); }
+static char *nm_count_text(char *p, int n)
+{
+    if (n >= 10)
+        p = nm_count_text(p, n / 10);
+    *p++ = '0' + n % 10;
+    return p;
+}
+static void nm_columns(MathRequest *r, int expected, int actual)
+{
+    Word *message = nm_alloc(r, 40);
+    char *begin = (char *)(message + 1), *p = begin;
+    *p++ = ' ';
+    *p++ = ' ';
+    *p++ = '(';
+    p = nm_count_text(p, expected);
+    *p++ = ' ';
+    *p++ = '!';
+    *p++ = '=';
+    *p++ = ' ';
+    p = nm_count_text(p, actual);
+    *p++ = ')';
+    *message = p - begin;
+    r->detail = (Word)message;
+}
 static Matrix nm_matrix_input(MathRequest *r, int slot)
 {
     Word raw = r->arg[slot];
@@ -17,6 +41,7 @@ static Matrix nm_matrix_input(MathRequest *r, int slot)
     for (int i = 1; i < n; i++)
         if (nm_length(a.data[i]) != a.cols) {
             r->status = NM_SHAPE;
+            nm_columns(r, a.cols, nm_length(a.data[i]));
             nm_index(r, i);
             return a;
         }

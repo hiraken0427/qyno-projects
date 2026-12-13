@@ -449,10 +449,10 @@ function receiverSymbol(env, text, includePrivate = false, requireStart = false)
             }else if(token.value==='('){
                 const end=closing(tokens,i);if(end<0 || !['function','model','enum'].includes(symbol.kind)&&!callableOf(symbol))break;
                 if(symbol.kind!=='function'&&callableOf(symbol))symbol={...callableOf(symbol),name:symbol.name};
-                if (symbol.path === 'math.matmul') {
+                if (symbol.path === 'math.matmul' || symbol.path === 'math.polyval') {
                     const part = split(tokens.slice(i + 1, end))[1];
                     const right = part?.length && receiverSymbol(env, text.slice(part[0].start, part.at(-1).end), includePrivate);
-                    symbol = {...valueOf(symbol), rank:right?.rank || 1};
+                    symbol = {...valueOf(symbol), rank:right?.rank ?? (symbol.path === 'math.polyval' ? 0 : 1)};
                 } else if (symbol.path === 'lib.interp' || symbol.path?.startsWith('math.') && symbol.name !== 'norm' && (symbol.params?.length === 1 || ['clamp','remap'].includes(symbol.name))) {
                     const part = split(tokens.slice(i + 1, end))[0];
                     const input = part?.length && receiverSymbol(env, text.slice(part[0].start, part.at(-1).end), includePrivate);
@@ -749,7 +749,7 @@ function complete(project, line, character) {
             if (allowed && !allowed(keyword)) continue;
             const type = TYPES.has(keyword);
             if (env.names.has(keyword) && !(type && typePosition)) continue;
-            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.33.8',
+            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.33.9',
                 insertText:type && typePosition && !/^(?:\s|\[)/.test(after) ? keyword+' ' : keyword,
                 ...(type && typePosition ? {sortText:'00'+keyword,preselect:keyword===word} : {})});
         }

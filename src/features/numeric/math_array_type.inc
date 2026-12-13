@@ -196,3 +196,17 @@ static void check_matrix(Node *node, int op)
     Type base = type_is_complex(a) ? (op == NM_NORM ? TY_DOUBLE : TY_C128) : analysis_real(a, b);
     node->ty = op == NM_TRANSPOSE ? p[0]->ty : op == NM_MATMUL ? nm_rank_type(base, second) : base;
 }
+static void check_solver(Node *node, int op)
+{
+    Node *p[3] = {0};
+    nm_args(node, op == NM_POLYFIT ? 3 : 2, NULL, 0, p);
+    int rank = op == NM_POLYVAL && !type_is_array(p[1]->ty) ? 0 : 1;
+    Type a = nm_input(p[0], op == NM_SOLVE || op == NM_LSTSQ ? 2 : 1, 0), b = nm_input(p[1], rank, 0);
+    if (p[2]) {
+        if (p[2]->ty != TY_INT)
+            math_bad(node);
+        if (is_const_expr(p[2]) && eval_const(p[2]).i < 0)
+            error_tok(p[2]->tok, QMSG_1106);
+    }
+    node->ty = nm_rank_type(analysis_real(a, b), rank);
+}
