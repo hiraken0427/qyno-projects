@@ -146,7 +146,7 @@ int builtin_returns_fresh_table_groups(const Node *node)
     return node->kind == ND_BUILTIN && node->val == BI_TABLE_GROUP_BY;
 }
 int builtin_is_aggregate(int b){return b>=BI_LIB_SUM&&b<=BI_LIB_MEAN;}
-int builtin_is_random(int b){return b>=BI_RANDOM_INT8&&b<=BI_RANDOM_INIT;}
+int builtin_is_random(int b){return b>=BI_RANDOM_INT8&&b<=BI_RANDOM_SHUFFLE;}
 int random_builtin_find(const char *name, int length)
 {
     static const struct { const char *name; Builtin operation; } aliases[] = {
@@ -157,7 +157,7 @@ int random_builtin_find(const char *name, int length)
         {"unsigned_int_64", BI_RANDOM_UINT64},
         {"unsigned_int_128", BI_RANDOM_UINT128}
     };
-    for (int b = BI_RANDOM_INT8; b <= BI_RANDOM_INIT; b++) {
+    for (int b = BI_RANDOM_INT8; b <= BI_RANDOM_SHUFFLE; b++) {
         const char *canonical = builtin_name((Builtin)b);
         if ((int)strlen(canonical) == length && !memcmp(name, canonical, (size_t)length)) return b;
     }
@@ -193,7 +193,7 @@ int builtin_may_raise(int b)
         (builtin_is_time(b)&&(b<=BI_TIME_SLEEP_UNTIL||b>=BI_TIME_TICKS));
 }
 int builtin_node_may_raise(Node *n)
-{return builtin_may_raise((int)n->val)&&!(builtin_is_random((int)n->val)&&n->rhs);}
+{return builtin_may_raise((int)n->val)&&!(builtin_is_random((int)n->val)&&n->rhs&&random_operation((int)n->val)<6);}
 Type standard_type(Ast *ast,const char *ns,const char *name)
 {
     Module *mod;Model *m;EnumDef *e;

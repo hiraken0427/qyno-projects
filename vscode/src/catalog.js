@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.33.9. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.33.10. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -11,7 +11,7 @@ const NAMED_OPTION_CALLS = new Set([
     'lib.std',
     'math.round', 'math.ceil', 'math.floor',
     'time.to_datetime', 'time.iso_format', 'time.format', 'time.format_duration',
-    'lib.random.char', 'lib.random.str',
+    'lib.random.char', 'lib.random.str', 'lib.random.normal', 'lib.random.choice',
     ...['io.csv', 'io.tsv', 'io.dsv'].flatMap(ns => ['read', 'parse', 'format', 'write'].map(name => ns + '.' + name))
 ]);
 const callable = (path, type, params, documentation) => ({
@@ -46,6 +46,9 @@ const STOPWATCH={name:'Stopwatch',path:'time.Stopwatch',type:'time.Stopwatch',ki
 const RANDOM_FUNCTIONS = [
     ...['int_8','int_16','int','int_32','int_64','int_128','uint_8','uint_16','uint','uint_32','uint_64','uint_128'].map(name=>callable('lib.random.'+name,name,[{name:'min <= i < max',type:'range',range:true,optional:true,placeholder:'0 <= i < 10'}],'不等式の整数解から一様に生成。省略時は型の全域。中央の名前は宣言不要の仮の名前です。')),
     ...['half','float','double','quadruple'].map(name=>callable('lib.random.'+name,name,[{name:'min < x < max',type:'range',range:true,placeholder:'0 < x < 1'}],'有限の小数範囲を不等式で指定。開いた端点を返しません。範囲省略不可。')),
+    callable('lib.random.normal','double',[{name:'mean',type:'double',optional:true},{name:'std',type:'double',optional:true},{name:'size',type:'int',optional:true,named:true}],'正規分布から標本を生成する。sizeを指定すると配列を返す。'),
+    callable('lib.random.choice','T',['values',{name:'size',type:'int',optional:true,named:true},{name:'replace',type:'bool',optional:true,named:true}],'配列から抽出する。replace=falseで同じ添字を除く。'),
+    callable('lib.random.shuffle','void',[{name:'values',type:'T',rank:1,ref:true}],'配列の順序を無作為に入れ替える。'),
     callable('lib.random.bool','bool',[],'trueとfalseを各1/2で生成します。'),
     callable('lib.random.char','char',[{name:'candidates',type:'str',optional:true,placeholder:'"ABCDEF"'}],'候補の書記素クラスタから抽選。省略時は印字可能ASCII。'),
     callable('lib.random.str','str',[{name:'count',type:'int_64',placeholder:'8'},{name:'candidates',type:'str',optional:true,placeholder:'"ABCDEF0123456789"'}],'指定長のASCII文字列。候補は印字可能ASCII。暗号用ではありません。'),

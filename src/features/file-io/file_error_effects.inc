@@ -27,7 +27,7 @@ static uint64_t fc_gui_errors(Node *n)
 
 static uint64_t fc_builtin_errors(Node *n)
 {
-    if (numeric_builtin((int)n->val))
+    if (numeric_builtin((int)n->val)||(builtin_is_random((int)n->val)&&random_operation((int)n->val)>=6))
         return FC_RUNTIME_CODE(ERROR_RUNTIME_EMPTY_COLLECTION) | FC_RUNTIME_CODE(ERROR_SHAPE_MISMATCH) | FC_RUNTIME_CODE(ERROR_SINGULAR_MATRIX) |
                FC_RUNTIME_CODE(ERROR_RANK_DEFICIENT) | FC_RUNTIME_CODE(ERROR_MATH_DOMAIN) | FC_RUNTIME_CODE(ERROR_RUNTIME_DIVISION_BY_ZERO) |
                FC_RUNTIME_CODE(ERROR_RUNTIME_NON_FINITE_VALUE) | FC_RUNTIME_CODE(ERROR_RUNTIME_ARITHMETIC_OVERFLOW);

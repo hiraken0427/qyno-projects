@@ -1,4 +1,4 @@
-# QYNO 0.33.9
+# QYNO 0.33.10
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -49,6 +49,8 @@ make clean
 modulesはモジュールの登録と名前解決、i18nは英日表示、utilsは共通処理である。共有ヘッダーはinclude、生成済みのコードとデータはgenerated、Visual Studio Code拡張機能はvscodeに置く。binとbuildはビルド時に作成する。
 
 ## 新機能
+
+0.33.10では、lib.randomとRandomに正規乱数のnormal、配列から抽出するchoice、順序を入れ替えるshuffleを追加した。
 
 0.33.9では、連立一次方程式を解くmath.solveと最小二乗法のmath.lstsqを追加した。多項式の係数は定数項から順に並べる。
 

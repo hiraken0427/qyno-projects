@@ -602,6 +602,7 @@ static void check_file_builtin(Node *node)
  *   math.round・ceil・floor(x, 桁数?)  x は数値、桁数は int。戻り値は x の型
  *   int(x)・float(x)・double(x)  x は数値
  */
+static void check_sampling(Node*);
 #include "../features/random/random_type.inc"
 #include "../features/filesystem/directory_type.inc"
 #include "../modules/library_type.inc"
@@ -611,6 +612,7 @@ static void check_file_builtin(Node *node)
 
 static int compare_values(Value l, Value r, CmpKind kind);
 #include "../features/numeric/math_type.inc"
+#include "../features/numeric/math_sampling_type.inc"
 
 /* A comparison chain normally short circuits. Clamp evaluates all three
  * operands once, left to right, including the shared middle expression. */
@@ -687,6 +689,7 @@ static void check_builtin(Node *node)
     }
     if(node->inc&&b!=BI_MATH_ARANGE)error_tok(node->tok,QMSG_0201);
     if (numeric_builtin(b)) { check_numeric(node); return; }
+    if(builtin_is_random(b)&&random_operation(b)>=6){check_sampling(node);return;}
     check_builtin_arguments(node, b);
     if (b == BI_CLAMP) { check_clamp(node); return; }
     if(builtin_is_file_async(b)){

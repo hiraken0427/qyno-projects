@@ -155,6 +155,7 @@ static int nm_precision(int a, int b)
 #include "math_calculus.inc"
 #include "math_matrix.inc"
 #include "math_solver.inc"
+#include "math_sampling.inc"
 static void math_execute(MathRequest *r)
 {
     Q v[6] = {0};
@@ -183,6 +184,10 @@ static void math_execute(MathRequest *r)
     }
     if (r->rank[0] || r->rank[1]) {
         nm_map(r);
+        return;
+    }
+    if (op >= NM_NORMAL && op <= NM_SHUFFLE) {
+        nm_sampling(r);
         return;
     }
     if (op >= NM_EADD) {
