@@ -56,7 +56,7 @@ static const char *import_names[IMP_COUNT] = {
     "GetCurrentProcess", "GetProcessTimes", "Sleep",
     "GetCurrentDirectoryW", "SetCurrentDirectoryW", "WideCharToMultiByte",
     "GetCommandLineW", "CreateDirectoryW", "GetFileInformationByHandleEx", "SetFileInformationByHandle", "GetFileAttributesW", "SetLastError", "CreateThread", "CreateEventW", "SetEvent", "WaitForSingleObject", "VirtualAlloc", "VirtualFree", "GetFullPathNameW",
-    "LoadLibraryExW", "GetProcAddress", "BCryptGenRandom", "RtlNtStatusToDosError"
+    "LoadLibraryExW", "GetProcAddress", "FreeLibrary", "BCryptGenRandom", "RtlNtStatusToDosError"
 };
 
 const char *import_name(Import imp)

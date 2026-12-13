@@ -176,7 +176,7 @@ static int is_float_literal(Node *node)
     case ND_INT_PARSE:
     case ND_INT_FORMAT:
     case ND_BUILTIN:
-        if(node->kind==ND_BUILTIN&&(type_is_array(node->ty)||(node->val>=BI_MATH_ARANGE&&node->val<BI_INT)||node->val==BI_TASK_YIELD||node->val==BI_TIME_SLEEP_ASYNC||node->val==BI_TASK_GROUP||node->val==BI_TASK_ALL||node->val==BI_TASK_TIMEOUT||builtin_is_file_async((int)node->val)||node->val>=BI_FILE_OPEN||builtin_is_aggregate((int)node->val)||builtin_is_random((int)node->val)||builtin_is_directory((int)node->val)||(builtin_is_time((int)node->val)&&!time_pure_builtin((int)node->val))))return 0;
+        if(node->kind==ND_BUILTIN&&(builtin_network(node->val)||type_is_array(node->ty)||(node->val>=BI_MATH_ARANGE&&node->val<BI_INT)||node->val==BI_TASK_YIELD||node->val==BI_TIME_SLEEP_ASYNC||node->val==BI_TASK_GROUP||node->val==BI_TASK_ALL||node->val==BI_TASK_TIMEOUT||builtin_is_file_async((int)node->val)||node->val>=BI_FILE_OPEN||builtin_is_aggregate((int)node->val)||builtin_is_random((int)node->val)||builtin_is_directory((int)node->val)||(builtin_is_time((int)node->val)&&!time_pure_builtin((int)node->val))))return 0;
         for (arg = node->lhs; arg != NULL; arg = arg->next) {
             if (!is_float_literal(arg)) {
                 return 0;
@@ -612,6 +612,7 @@ static void check_sampling(Node*);
 
 static int compare_values(Value l, Value r, CmpKind kind);
 #include "../features/numeric/math_type.inc"
+#include "../features/network/network_type.inc"
 #include "../features/numeric/math_sampling_type.inc"
 
 /* A comparison chain normally short circuits. Clamp evaluates all three
@@ -688,6 +689,7 @@ static void check_builtin(Node *node)
         return;
     }
     if(node->inc&&b!=BI_MATH_ARANGE)error_tok(node->tok,QMSG_0201);
+    if (builtin_network(b)) { check_network(node); return; }
     if (numeric_builtin(b)) { check_numeric(node); return; }
     if(builtin_is_random(b)&&random_operation(b)>=6){check_sampling(node);return;}
     check_builtin_arguments(node, b);
@@ -2139,7 +2141,7 @@ static int is_const_expr(Node *node)
     case ND_INT_PARSE:
     case ND_INT_FORMAT:
     case ND_BUILTIN:
-        if(node->kind==ND_BUILTIN&&(type_is_array(node->ty)||(node->val>=BI_MATH_ARANGE&&node->val<BI_INT)||node->val==BI_TASK_YIELD||node->val==BI_TIME_SLEEP_ASYNC||node->val==BI_TASK_GROUP||node->val==BI_TASK_ALL||node->val==BI_TASK_TIMEOUT||builtin_is_file_async((int)node->val)||node->val>=BI_FILE_OPEN||builtin_is_aggregate((int)node->val)||builtin_is_random((int)node->val)||builtin_is_directory((int)node->val)||(builtin_is_time((int)node->val)&&!time_pure_builtin((int)node->val))))return 0;
+        if(node->kind==ND_BUILTIN&&(builtin_network(node->val)||type_is_array(node->ty)||(node->val>=BI_MATH_ARANGE&&node->val<BI_INT)||node->val==BI_TASK_YIELD||node->val==BI_TIME_SLEEP_ASYNC||node->val==BI_TASK_GROUP||node->val==BI_TASK_ALL||node->val==BI_TASK_TIMEOUT||builtin_is_file_async((int)node->val)||node->val>=BI_FILE_OPEN||builtin_is_aggregate((int)node->val)||builtin_is_random((int)node->val)||builtin_is_directory((int)node->val)||(builtin_is_time((int)node->val)&&!time_pure_builtin((int)node->val))))return 0;
         for (cmp = node->lhs; cmp != NULL; cmp = cmp->next) {
             if (!is_const_expr(cmp)) {
                 return 0;

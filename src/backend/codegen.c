@@ -1992,6 +1992,7 @@ static void gen_real_to_integer(Type from, Type to, Token *tok)
     x64_bind(done);
 }
 #include "../features/numeric/math_codegen.inc"
+#include "../features/network/network_codegen.inc"
 static void gen_clamp(Node *node);
 
 static void gen_builtin(Node *node)
@@ -5797,7 +5798,8 @@ static void gen_expr_inner(Node *node)
     case ND_BUILTIN:
         if(node->val==BI_TASK_YIELD||node->val==BI_TIME_SLEEP_ASYNC||node->val==BI_TASK_ALL||node->val==BI_TASK_TIMEOUT||builtin_is_file_async((int)node->val)){gen_async_builtin(node);return;}
         if (node->val == BI_COMPLEX) { gen_complex_constructor(node); return; }
-        if(builtin_is_random((int)node->val))gen_random_builtin(node);
+        if(builtin_network(node->val))gen_network(node);
+        else if(builtin_is_random((int)node->val))gen_random_builtin(node);
         else if(builtin_is_directory((int)node->val))gen_directory_builtin(node);
         else if(builtin_is_time((int)node->val))gen_time_builtin(node);
         else if(node->val>=BI_LIB_SIZE && node->val<BI_FILE_OPEN) gen_library_builtin(node);
@@ -6930,6 +6932,7 @@ static void codegen_pass(Ast *ast, Program *out_prog, FILE *out_text, Target out
     numeric_label = rt_label("numeric");
     gen_wide_request_runtime(numeric_label, W_MATH);
     gen_math_allocator();
+    gen_network_runtime();
     gen_presentation_runtime();
     gen_complex_runtime();
     gen_input_routines();

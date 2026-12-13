@@ -100,3 +100,7 @@ gui-blob:
 	python3 -c 'import pathlib,subprocess,sys; p=pathlib.Path(sys.argv[1]); assert subprocess.check_output(["size",str(p/"gui.elf")],text=True).splitlines()[-1].split()[1:3]==["0","0"]; entry=next(int(s.split()[0],16) for s in subprocess.check_output(["nm",str(p/"gui.elf")],text=True).splitlines() if s.endswith(" T qyno_gui")); data=(p/"gui.bin").read_bytes(); lines=["/* Generated from gui_runtime.c by make gui-blob. */",f"#define GUI_ENTRY_OFFSET {entry}","static const unsigned char gui_blob[] = {"]; lines += ["    "+",".join(f"0x{b:02x}" for b in data[i:i+16])+"," for i in range(0,len(data),16)]; pathlib.Path("generated/gui_blob.h").write_text("\n".join(lines+["};",""]))' "$$tmp"
 
 .PHONY: gui-blob
+
+.PHONY: net-blob
+net-blob:
+	python3 src/features/network/build.py

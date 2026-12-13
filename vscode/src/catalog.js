@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.33.11. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.34.0. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -11,6 +11,8 @@ const NAMED_OPTION_CALLS = new Set([
     'math.irfft',
     'math.fftfreq',
     'math.rfftfreq',
+    'net.addresses',
+    'net.resolve',
     'math.round', 'math.ceil', 'math.floor',
     'time.to_datetime', 'time.iso_format', 'time.format', 'time.format_duration',
     'lib.random.char', 'lib.random.str', 'lib.random.normal', 'lib.random.choice',
@@ -214,6 +216,9 @@ const STANDARD = [
         typeParameters:[{label:'成功時の型',initial:'int'},{label:'失敗理由の型',initial:'str'}]},
     callable('lib.ok','lib.Result(T, E)',[{name:'value',type:'T'}],'期待するResult型の成功結果を作る。'),
     callable('lib.err','lib.Result(T, E)',[{name:'reason',type:'E'}],'期待するResult型の失敗結果を作る。'),
+    enumType('net.Family',['any','ipv4','ipv6']),
+    enumType('net.ErrorCode',['no_error', 'invalid_argument', 'name_not_found', 'resolve_failed', 'timeout', 'connection_refused', 'unreachable', 'connection_lost', 'tls_failed', 'certificate_invalid', 'invalid_url', 'invalid_header', 'invalid_response', 'redirect_limit', 'redirect_denied', 'size_limit', 'unavailable', 'system_error']),
+    {...TASK_ERROR,path:'net.Error',type:'net.Error',members:[['code','net.ErrorCode'],['message','str'],['operation','str'],['host','str'],['os_code','int_64'],['source','str'],['line','int'],['column','int']].map(([name,type])=>({name,type,rank:0,kind:'field',visibility:'public',builtin:true}))},
     TASK_STATE,
     callable('task.group','task.Group',[],'asyncスコープで子タスクの終了と後始末を管理する。'),
     callable('task.all','auto',[{name:'jobs',type:'tasks'}],'同じ完了型のタスクを待ち、入力順の配列を返すタスクを作る。'),
@@ -351,6 +356,9 @@ const STANDARD = [
     callable('math.irfft', 'double[]', [{name:'spectrum',type:'complex_128',rank:1}, {name:'n',type:'int',optional:true,named:true}], 'double[]、n点の実数時系列'),
     callable('math.fftfreq', 'double[]', ['n', {name:'d',type:'double',optional:true,named:true}], 'FFTの周波数。dは標本間隔。'),
     callable('math.rfftfreq', 'double[]', ['n', {name:'d',type:'double',optional:true,named:true}], '実数FFTの周波数。dは標本間隔。'),
+    callable('net.hostname', 'str', [], 'ローカルのホスト名。ドメイン名の補完や外部照会はしない'),
+    callable('net.addresses', 'str[]', [{name:'family',type:'net.Family',optional:true,named:true}, {name:'loopback',type:'bool',optional:true,named:true}], '有効なローカルインターフェースのユニキャストアドレス。該当なしは空配列'),
+    callable('net.resolve', 'str[]', ['host', {name:'family',type:'net.Family',optional:true,named:true}, {name:'timeout',type:'double',optional:true,named:true}], '指定ホストのアドレス。指定系列の候補がない場合はname_not_found'),
     callable('math.clamp', 'T', [{name:'low <= x <= high',type:'T',placeholder:'0 <= x <= 1'}],
         '整数または小数を両端を含む範囲に収める。clamp(x, low, high) も使用できる。'),
     callable('math.floor', 'integer / half / float / double / quadruple', ['x', { name: 'digits', type: 'int', optional: true, default: '0' }], '指定桁で床関数に従って丸めます。'),

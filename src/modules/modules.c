@@ -298,18 +298,22 @@ Ast *load_program(const char *path, const char **roots, int root_count, Target t
         "\ttask_cancelled=65537\n\ttask_timed_out\n\ttask_group_failed\n\ttask_invalid_state\n"
         "\tindex_out_of_range=131073\n\truntime_failure\n\tdivision_by_zero\n\tconversion_failed\n"
         "\tinvalid_input\n\tend_of_input\n\tempty_collection\n\tnon_finite_value\n\tarithmetic_overflow\n\tkey_not_found\n\tempty_option\n\tinvalid_result_access\n\tdll_load_failed\n\tdll_symbol_not_found\n\tdll_invalid_string\n\tdll_encoding_failed\n"
-        "\tinvalid_window_size\n\twindow_already_open\n\twindow_creation_failed\n\twindow_operation_failed\n\tmath_domain\n\tshape_mismatch\n\tsingular_matrix\n\trank_deficient\n"
+        "\tinvalid_window_size\n\twindow_already_open\n\twindow_creation_failed\n\twindow_operation_failed\n\tmath_domain\n\tshape_mismatch\n\tsingular_matrix\n\trank_deficient\n\tnet_invalid_argument=196609\n\tnet_name_not_found\n\tnet_resolve_failed\n\tnet_timeout\n\tnet_connection_refused\n\tnet_unreachable\n\tnet_connection_lost\n\tnet_tls_failed\n\tnet_certificate_invalid\n\tnet_invalid_url\n\tnet_invalid_header\n\tnet_invalid_response\n\tnet_redirect_limit\n\tnet_redirect_denied\n\tnet_size_limit\n\tnet_unavailable\n\tnet_system_error\n"
         "model Error;\n\tErrorCode code\n\tstr message\n\tstr source\n\tint line\n\tint column\n\tstr domain\n\tError errors[]\n" QYNO_COLLECTIONS_SOURCE);
     standard_source("task",
         "enum State;\n\tpending\n\trunning\n\twaiting\n\tcancelling\n\tcompleted\n\tfailed\n\tcancelled\n"
         "enum ErrorCode;\n\tno_error\n\tcancelled\n\ttimed_out\n\tgroup_failed\n\tinvalid_state\n"
         "model Error;\n\tErrorCode code\n\tstr message\n\tstr source\n\tint line\n\tint column\n\tlib.Error errors[]\n");
+    standard_source("net",
+        "enum Family;\n\tany\n\tipv4\n\tipv6\n"
+        "enum ErrorCode;\n\tno_error\n\tinvalid_argument\n\tname_not_found\n\tresolve_failed\n\ttimeout\n\tconnection_refused\n\tunreachable\n\tconnection_lost\n\ttls_failed\n\tcertificate_invalid\n\tinvalid_url\n\tinvalid_header\n\tinvalid_response\n\tredirect_limit\n\tredirect_denied\n\tsize_limit\n\tunavailable\n\tsystem_error\n"
+        "model Error;\n\tErrorCode code\n\tstr message\n\tstr operation\n\tstr host\n\tint_64 os_code\n\tstr source\n\tint line\n\tint column\n");
     /* Qualified spellings are printable but cannot be selected as enum members.
      * Common codes are obtained from their nominal io/task constants. */
     {EnumDef *e;EnumMember *member;
      for(e=standard_module("lib")->ast->enums;e;e=e->next)if(!strcmp(e->name,"ErrorCode"))
         for(member=e->members;member;member=member->next){
-            const char *ns=!strncmp(member->name,"io_",3)?"io":!strncmp(member->name,"task_",5)?"task":NULL;
+            const char *ns=!strncmp(member->name,"io_",3)?"io":!strncmp(member->name,"task_",5)?"task":!strncmp(member->name,"net_",4)?"net":NULL;
             if(ns){const char *name=member->name+strlen(ns)+1;size_t n=strlen(ns)+strlen(name)+12;
                 char *full=allocate(n);snprintf(full,n,"%s.ErrorCode.%s",ns,name);member->name=full;member->symbol->name=full;member->symbol->name_len=(int)strlen(full);}
         }}

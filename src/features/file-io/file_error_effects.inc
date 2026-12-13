@@ -1,11 +1,11 @@
 /* Error sets for file-close checking. Keep this independent of ownership:
  * a pure computation can transfer control to a caller's case or finally. */
-static uint64_t fc_gui_errors(Node *n)
+static FcErrors fc_gui_errors(Node *n)
 {
-    uint64_t text = FC_RUNTIME_CODE(ERROR_RUNTIME_DLL_INVALID_STRING) |
+    FcErrors text = FC_RUNTIME_CODE(ERROR_RUNTIME_DLL_INVALID_STRING) |
                     FC_RUNTIME_CODE(ERROR_RUNTIME_DLL_ENCODING);
     if (n->val == GUI_LOAD_IMAGE)
-        return (n->embedded ? FC_IO_INVALID_DATA | (1u << ERROR_IO_OUT_OF_RANGE) : FC_IO_ERROR_CODES) |
+        return (n->embedded ? FC_IO_INVALID_DATA | (FC_BIT(ERROR_IO_OUT_OF_RANGE)) : FC_IO_ERROR_CODES) |
                FC_RUNTIME_CODE(ERROR_WINDOW_OPERATION) |
                FC_RUNTIME_CODE(ERROR_RUNTIME_DLL_LOAD) | FC_RUNTIME_CODE(ERROR_RUNTIME_DLL_SYMBOL);
     if (n->val == GUI_OPEN)
@@ -25,8 +25,9 @@ static uint64_t fc_gui_errors(Node *n)
     return 0;
 }
 
-static uint64_t fc_builtin_errors(Node *n)
+static FcErrors fc_builtin_errors(Node *n)
 {
+    if (builtin_network(n->val)) return FC_NET_ERRORS;
     if (numeric_builtin((int)n->val)||(builtin_is_random((int)n->val)&&random_operation((int)n->val)>=6))
         return FC_RUNTIME_CODE(ERROR_RUNTIME_EMPTY_COLLECTION) | FC_RUNTIME_CODE(ERROR_SHAPE_MISMATCH) | FC_RUNTIME_CODE(ERROR_SINGULAR_MATRIX) |
                FC_RUNTIME_CODE(ERROR_RANK_DEFICIENT) | FC_RUNTIME_CODE(ERROR_MATH_DOMAIN) | FC_RUNTIME_CODE(ERROR_RUNTIME_DIVISION_BY_ZERO) |
@@ -35,20 +36,20 @@ static uint64_t fc_builtin_errors(Node *n)
         return FC_RUNTIME_CODE(ERROR_RUNTIME_FAILURE) |
                (type_is_real(n->ty) ? FC_RUNTIME_CODE(ERROR_RUNTIME_NON_FINITE_VALUE) : 0);
     if (builtin_is_aggregate((int)n->val)) {
-        uint64_t codes = n->val == BI_LIB_SUM ? 0 : FC_RUNTIME_CODE(ERROR_RUNTIME_EMPTY_COLLECTION);
+        FcErrors codes = n->val == BI_LIB_SUM ? 0 : FC_RUNTIME_CODE(ERROR_RUNTIME_EMPTY_COLLECTION);
         if (type_is_real(array_element(n->lhs->ty)))
             codes |= FC_RUNTIME_CODE(ERROR_RUNTIME_NON_FINITE_VALUE);
         if (n->val == BI_LIB_SUM || n->val == BI_LIB_MEAN)
             codes |= FC_RUNTIME_CODE(ERROR_RUNTIME_ARITHMETIC_OVERFLOW);
         return codes;
     } else if (builtin_node_may_raise(n)) {
-        uint64_t codes = FC_IO_SYSTEM_ERRORS;
+        FcErrors codes = FC_IO_SYSTEM_ERRORS;
         if (n->val >= BI_CSV_READ) {
             int table = builtin_table_operation((int)n->val);
             if (table == TABLE_BUILTIN_PARSE || table == TABLE_BUILTIN_FORMAT)
-                codes = 1u << ERROR_IO_OUT_OF_RANGE;
+                codes = FC_BIT(ERROR_IO_OUT_OF_RANGE);
             if (n->val >= BI_TABLE_COLUMN)
-                codes = (1u << ERROR_IO_NOT_FOUND) | (1u << ERROR_IO_OUT_OF_RANGE);
+                codes = (FC_BIT(ERROR_IO_NOT_FOUND)) | (FC_BIT(ERROR_IO_OUT_OF_RANGE));
             codes |= FC_IO_INVALID_DATA;
         }
         return codes;
@@ -58,7 +59,7 @@ static uint64_t fc_builtin_errors(Node *n)
     return 0;
 }
 
-static uint64_t fc_operator_errors(Node *n, FcState *state)
+static FcErrors fc_operator_errors(Node *n, FcState *state)
 {
     long long value;
     if ((n->kind == ND_DIV || n->kind == ND_MOD) && type_is_integer(n->ty)) {
@@ -71,22 +72,23 @@ static uint64_t fc_operator_errors(Node *n, FcState *state)
         return FC_RUNTIME_CODE(ERROR_RUNTIME_CONVERSION);
     } else if (n->kind == ND_METHOD) {
         /* A borrowed array cannot be resized. Append also checks the limit. */
-        uint64_t codes = FC_RUNTIME_CODE(ERROR_RUNTIME_FAILURE);
+        FcErrors codes = FC_RUNTIME_CODE(ERROR_RUNTIME_FAILURE);
         if (n->val == AM_REMOVE_AT) codes |= FC_RUNTIME_CODE(ERROR_RUNTIME_INDEX);
         return codes;
     }
     return 0;
 }
 
-static uint64_t fc_arm_codes(Node *arm, uint64_t remaining)
+static FcErrors fc_arm_codes(Node *arm, FcErrors remaining)
 {
     if (!arm->lhs) return remaining;
-    uint64_t codes = 0;
+    FcErrors codes = 0;
     for (Node *p = arm->lhs; p; p = p->next) {
         unsigned domain = p->val >> ERROR_CODE_SHIFT, code = p->val & ERROR_CODE_MASK;
         if (!code) continue;
         if (domain == ERROR_DOMAIN_IO && code <= ERROR_IO_INVALID_DATA)
-            codes |= UINT64_C(1) << code;
+            codes |= FC_BIT(code);
+        if (domain == ERROR_DOMAIN_NET && code <= FC_LAST_NET) codes |= FC_NET_CODE(code);
         if (domain == ERROR_DOMAIN_RUNTIME && code <= ERROR_RUNTIME_LAST)
             codes |= FC_RUNTIME_CODE(code);
         if (domain == ERROR_DOMAIN_TASK && code <= FC_LAST_TASK) codes |= FC_TASK_CODE(code);
@@ -94,20 +96,20 @@ static uint64_t fc_arm_codes(Node *arm, uint64_t remaining)
     return codes & remaining;
 }
 
-static uint64_t fc_effects(Node *list, uint64_t caught)
+static FcErrors fc_effects(Node *list, FcErrors caught)
 {
-    uint64_t codes = 0;
+    FcErrors codes = 0;
     for (Node *n = list; n; n = n->next) {
         switch (n->kind) {
         case ND_TRY: {
-            uint64_t rest = fc_effects(n->cond, caught) | fc_effects(n->lhs, caught) |
+            FcErrors rest = fc_effects(n->cond, caught) | fc_effects(n->lhs, caught) |
                             fc_effects(n->then, caught);
             for (Node *arm = n->els; arm; arm = arm->next) {
                 if (arm->try_success) {
                     codes |= fc_effects(arm->then, caught);
                     continue;
                 }
-                uint64_t handled = fc_arm_codes(arm, rest);
+                FcErrors handled = fc_arm_codes(arm, rest);
                 if (handled) codes |= fc_effects(arm->then, handled);
                 rest &= ~handled;
             }
@@ -160,10 +162,10 @@ static uint64_t fc_effects(Node *list, uint64_t caught)
     return codes;
 }
 
-static uint64_t fc_function_errors(Function *fn)
+static FcErrors fc_function_errors(Function *fn)
 {
     if (!fn->dll) return fc_effects(fn->body, 0);
-    uint64_t codes = FC_RUNTIME_CODE(ERROR_RUNTIME_DLL_LOAD) | FC_RUNTIME_CODE(ERROR_RUNTIME_DLL_SYMBOL);
+    FcErrors codes = FC_RUNTIME_CODE(ERROR_RUNTIME_DLL_LOAD) | FC_RUNTIME_CODE(ERROR_RUNTIME_DLL_SYMBOL);
     for (Var *p = fn->params; p; p = p->next)
         if (p->ty == TY_STR)
             codes |= FC_RUNTIME_CODE(ERROR_RUNTIME_DLL_INVALID_STRING) | FC_RUNTIME_CODE(ERROR_RUNTIME_DLL_ENCODING);

@@ -16,6 +16,7 @@
 #endif
 
 #include "qyc.h"
+#include "../../../generated/net_host.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -63,7 +64,7 @@ static void apply_relocs(unsigned char *img, const Program *prog, size_t data_of
         if (r->kind != RELOC_DATA) {
             fatal(QMSG_0537);
         }
-        pos = CODE_OFFSET + r->pos;
+        pos = (prog->uses_net ? sizeof(net_host) : CODE_OFFSET) + r->pos;
         disp = (long)(data_offset + r->target) - (long)(pos + 4);
         put_u32(img + pos, (uint32_t)(int32_t)disp);
     }
@@ -77,7 +78,8 @@ void write_elf(const char *path, const Program *prog)
     unsigned char *ph;
     FILE *fp;
 
-    data_offset = (CODE_OFFSET + prog->text.len + 15) / 16 * 16;
+    size_t offset=prog->uses_net ? sizeof(net_host) : CODE_OFFSET;
+    data_offset = (offset + prog->text.len + 15) / 16 * 16;
     file_size = data_offset + prog->data.len;
     img = calloc(1, file_size);
     if (img == NULL) {
@@ -120,7 +122,13 @@ void write_elf(const char *path, const Program *prog)
     put_u64(ph + 48, 16);                               /* p_align */
 
     /* 機械語とデータ */
-    memcpy(img + CODE_OFFSET, prog->text.data, prog->text.len);
+    if (prog->uses_net) {
+        if(prog->entry || file_size-offset>INT32_MAX)fatal(QMSG_0437);
+        memcpy(img,net_host,sizeof(net_host));
+        put_u64(img+NET_LOAD_PH+32,file_size-offset);
+        put_u64(img+NET_LOAD_PH+40,file_size-offset);
+    }
+    memcpy(img + offset, prog->text.data, prog->text.len);
     if (prog->data.len > 0) {
         memcpy(img + data_offset, prog->data.data, prog->data.len);
     }

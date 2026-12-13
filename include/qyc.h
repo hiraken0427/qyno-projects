@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.33.11"
+#define QYC_VERSION "0.34.0"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -87,7 +87,7 @@ typedef enum {
     IMP_GET_FILE_ATTRIBUTES_W, IMP_SET_LAST_ERROR,
     IMP_CREATE_THREAD, IMP_CREATE_EVENT_W, IMP_SET_EVENT, IMP_WAIT_FOR_SINGLE_OBJECT,
     IMP_VIRTUAL_ALLOC, IMP_VIRTUAL_FREE, IMP_GET_FULL_PATH_NAME_W,
-    IMP_LOAD_LIBRARY_EX_W, IMP_GET_PROC_ADDRESS,
+    IMP_LOAD_LIBRARY_EX_W, IMP_GET_PROC_ADDRESS, IMP_FREE_LIBRARY,
     /* Import groups: kernel32 above, then bcrypt, then ntdll. */
     IMP_BCRYPT_GEN_RANDOM, IMP_RTL_NTSTATUS_TO_DOS_ERROR,
     IMP_COUNT
@@ -110,6 +110,7 @@ typedef struct {
     Buffer text;        /* 機械語 */
     Buffer data;        /* 読み取り専用データ（文字列） */
     Reloc *relocs;
+    int uses_net;
     int reloc_count;
     int reloc_cap;
     size_t entry;       /* text 内のエントリポイントの位置 */
@@ -223,6 +224,9 @@ typedef enum {
 #define RANDOM_API(id,name,ty,op) BI_RANDOM_##id,
 #include "../src/features/random/random_api.def"
 #undef RANDOM_API
+#define NET_API(id,ns,name) BI_NET_##id,
+#include "../src/features/network/network_api.def"
+#undef NET_API
     BI_LIB_SIZE, BI_LIB_LENGTH, BI_LIB_SUM, BI_LIB_MIN, BI_LIB_MAX, BI_LIB_MEAN, BI_LIB_SOME, BI_LIB_OK, BI_LIB_ERR,
     BI_PATH_JOIN, BI_PATH_BASENAME, BI_PATH_DIRNAME, BI_PATH_EXTENSION,
     BI_PATH_STEM, BI_PATH_IS_ABSOLUTE, BI_PATH_IS_RELATIVE,
@@ -272,7 +276,7 @@ int random_operation(int b);
 int builtin_may_raise(int b);
 int builtin_node_may_raise(Node *n);
 /* Tagged common error codes; nominal io/task enums keep their own values. */
-enum { ERROR_DOMAIN_IO, ERROR_DOMAIN_TASK, ERROR_DOMAIN_RUNTIME };
+enum { ERROR_DOMAIN_IO, ERROR_DOMAIN_TASK, ERROR_DOMAIN_RUNTIME, ERROR_DOMAIN_NET };
 enum { ERROR_RUNTIME_INDEX = 1, ERROR_RUNTIME_FAILURE, ERROR_RUNTIME_DIVISION_BY_ZERO,
        ERROR_RUNTIME_CONVERSION, ERROR_RUNTIME_INVALID_INPUT, ERROR_RUNTIME_END_OF_INPUT,
        ERROR_RUNTIME_EMPTY_COLLECTION, ERROR_RUNTIME_NON_FINITE_VALUE, ERROR_RUNTIME_ARITHMETIC_OVERFLOW, ERROR_RUNTIME_KEY_NOT_FOUND,
@@ -509,6 +513,8 @@ struct Node {
     int numeric_flags;
     int numeric_operation; /* internal operators without a public builtin name */
     Type numeric_hint;
+    unsigned char net_slots[16];
+    unsigned net_mask;
     unsigned char numeric_slots[6];
     unsigned char clamp_slots[3]; /* value, low, high -> source positions */
     unsigned char gui_slots[IMG_SLOTS]; /* destination slots in evaluation order */
@@ -711,6 +717,7 @@ struct Module {
 };
 
 /* builtin.c：組み込み関数の一覧 */
+int builtin_network(int b);
 const char *builtin_name(Builtin b);
 const char *builtin_namespace(Builtin b);          /* 型変換は NULL */
 int builtin_find(Token *ns, Token *name);           /* 見つからなければ -1 */

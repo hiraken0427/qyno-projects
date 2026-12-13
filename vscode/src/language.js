@@ -31,7 +31,7 @@ function environment(project, line, character, headerEnvironments = new Map()) {
         return symbols.filter(s => (dll || s.kind === 'function') && declarations.some(i => i.member === s.name));
     };
     const exported = (path) => {
-        if (['io', 'math', 'lib', 'lib.random', 'time', 'task', 'gui'].includes(path) ||
+        if (['io', 'math', 'lib', 'lib.random', 'time', 'task', 'net', 'gui'].includes(path) ||
             (path.startsWith('io.') && ioSubmodules.includes(path.slice(3)))) return namespace(path);
         const randomPrefix = 'lib.random.';
         const builtinPath = path.startsWith(randomPrefix)
@@ -78,7 +78,7 @@ function environment(project, line, character, headerEnvironments = new Map()) {
         return [...result.values()];
     };
     for (const symbol of STANDARD) if (!symbol.path.includes('.')) names.set(symbol.name, symbol);
-    for (const root of ['io', 'math', 'lib', 'time', 'task', 'gui', ...imports.map(p => p.split('.')[0])]) names.set(root, exported(root) || namespace(root));
+    for (const root of ['io', 'math', 'lib', 'time', 'task', 'net', 'gui', ...imports.map(p => p.split('.')[0])]) names.set(root, exported(root) || namespace(root));
     // Resolve module aliases first; fixed-point iteration handles global forward references.
     for (let pass = 0; pass <= usings.length; pass++) for (const u of usings) if (u.alias) {
         const target = resolve(u.path);
@@ -754,7 +754,7 @@ function complete(project, line, character) {
             if (allowed && !allowed(keyword)) continue;
             const type = TYPES.has(keyword);
             if (env.names.has(keyword) && !(type && typePosition)) continue;
-            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.33.11',
+            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.34.0',
                 insertText:type && typePosition && !/^(?:\s|\[)/.test(after) ? keyword+' ' : keyword,
                 ...(type && typePosition ? {sortText:'00'+keyword,preselect:keyword===word} : {})});
         }

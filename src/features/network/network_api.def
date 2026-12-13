@@ -1,0 +1,3 @@
+NET_API(HOSTNAME,"net","hostname")
+NET_API(ADDRESSES,"net","addresses")
+NET_API(RESOLVE,"net","resolve")

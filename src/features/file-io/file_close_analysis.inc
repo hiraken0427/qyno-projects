@@ -6,15 +6,19 @@
 #define FC_MAX_RESOURCES 1024
 #define FC_MAX_PATHS 128
 #define FC_MAX_LOOP_STEPS 4096
-#define FC_IO_INVALID_DATA (1u << ERROR_IO_INVALID_DATA)
-#define FC_RUNTIME_CODE(code) (UINT64_C(1) << (ERROR_IO_INVALID_DATA + (unsigned)(code)))
-/* Keep the runtime and task bits disjoint, including indirect/unknown calls. */
-#define FC_TASK_CODE(code) (UINT64_C(1) << (ERROR_IO_INVALID_DATA + ERROR_RUNTIME_LAST + (code)))
-enum { FC_LAST_TASK = 4 }; /* task.ErrorCode.invalid_state */
-#define FC_ALL_ERRORS (FC_TASK_CODE(FC_LAST_TASK + 1) - 2)
-typedef char FcErrorMaskFits[(ERROR_IO_INVALID_DATA + ERROR_RUNTIME_LAST + FC_LAST_TASK + 1 < 64) ? 1 : -1];
-#define FC_IO_SYSTEM_ERRORS (FC_IO_INVALID_DATA - 2u)
-#define FC_IO_ERROR_CODES (FC_IO_SYSTEM_ERRORS | FC_IO_INVALID_DATA)
+__extension__ typedef unsigned __int128 FcErrors;
+enum { FC_LAST_TASK = 4, FC_LAST_NET = 17 };
+typedef char FcErrorMaskFits[(ERROR_IO_INVALID_DATA<=32 && ERROR_RUNTIME_LAST<=32 && FC_LAST_TASK<=32 && FC_LAST_NET<=32)?1:-1];
+#define FC_BIT(code) ((FcErrors)1 << ((code)-1))
+#define FC_RUNTIME_CODE(code) (FC_BIT(code)<<32)
+#define FC_TASK_CODE(code) (FC_BIT(code)<<64)
+#define FC_NET_CODE(code) (FC_BIT(code)<<96)
+#define FC_IO_INVALID_DATA FC_BIT(ERROR_IO_INVALID_DATA)
+#define FC_IO_SYSTEM_ERRORS (FC_IO_INVALID_DATA-1)
+#define FC_IO_ERROR_CODES (FC_IO_SYSTEM_ERRORS|FC_IO_INVALID_DATA)
+#define FC_NET_ERRORS ((FC_BIT(FC_LAST_NET+1)-1)<<96)
+#define FC_ALL_ERRORS (FC_IO_ERROR_CODES | ((FC_BIT(ERROR_RUNTIME_LAST+1)-1)<<32) | ((FC_BIT(FC_LAST_TASK+1)-1)<<64) | FC_NET_ERRORS)
+
 
 typedef struct FcEntry FcEntry;
 typedef struct FcMap FcMap;
@@ -36,11 +40,11 @@ struct FcState {
     FcPredicate *predicates;
     FcCounter *counter;
 };
-struct FcFlow { FcFlow *next; FcState *state; int kind; int truth; uint64_t error_codes; FcMap *value; };
+struct FcFlow { FcFlow *next; FcState *state; int kind; int truth; FcErrors error_codes; FcMap *value; };
 typedef struct { Node *site; int parameter; char *path; } FcResource;
-struct FcContext { FcInfo *info; int count, loop_steps; uint64_t caught_codes; FcFlow *errors; FcResource resources[FC_MAX_RESOURCES]; };
+struct FcContext { FcInfo *info; int count, loop_steps; FcErrors caught_codes; FcFlow *errors; FcResource resources[FC_MAX_RESOURCES]; };
 struct FcInfo {
-    FcInfo *next; Function *fn; int owns_files, status; uint64_t effects; FcContext *context;
+    FcInfo *next; Function *fn; int owns_files, status; FcErrors effects; FcContext *context;
     FcFlow *exits, *errors;
 };
 static FcInfo *fc_infos;
@@ -50,7 +54,7 @@ static void fc_analyze(FcInfo *info);
 static FcFlow *fc_flow(FcState *s,int kind,FcMap *value);
 static FcFlow *fc_append(FcFlow *a,FcFlow *b,Token *site);
 static FcState *fc_clone(FcState *s);
-static void fc_error(FcContext *ctx,FcState *s,Node *site,uint64_t codes)
+static void fc_error(FcContext *ctx,FcState *s,Node *site,FcErrors codes)
 {
     FcFlow *f;
     if (!io_has_recovery || !codes) return;
@@ -705,7 +709,7 @@ static FcMap *fc_eval(FcContext *ctx, FcState *s, Node *n)
         fc_eval(ctx, s, n->lhs);
         for (field = n->fields; field; field = field->next) fc_eval(ctx, s, field->var);
         if (!n->input_pattern || n->input_stmt) {
-            uint64_t codes=FC_RUNTIME_CODE(ERROR_RUNTIME_END_OF_INPUT);
+            FcErrors codes=FC_RUNTIME_CODE(ERROR_RUNTIME_END_OF_INPUT);
             if(n->ty!=TY_STR || n->input_pattern)codes|=FC_RUNTIME_CODE(ERROR_RUNTIME_INVALID_INPUT);
             fc_error(ctx,s,n,codes);
         }
@@ -785,10 +789,10 @@ static FcFlow *fc_try(FcContext *ctx,FcState *s,Node *n)
             else if(keep<0)fc_merge_optional(ctx,f->state,original);
         }
         if(f->kind==4){
-            uint64_t rest=f->error_codes,saved=ctx->caught_codes;
+            FcErrors rest=f->error_codes,saved=ctx->caught_codes;
             for(arm=n->els;arm;arm=arm->next){
                 if (arm->try_success) continue;
-                uint64_t codes = fc_arm_codes(arm, rest);
+                FcErrors codes = fc_arm_codes(arm, rest);
                 if (!codes) continue;
                 rest &= ~codes;
                 ctx->caught_codes=codes;
@@ -1111,7 +1115,7 @@ static void check_file_closes(Ast *ast)
     if (io_has_recovery) do {
         changed = 0;
         for (i = fc_infos; i; i = i->next) {
-            uint64_t codes = fc_function_errors(i->fn);
+            FcErrors codes = fc_function_errors(i->fn);
             if (codes & ~i->effects) { i->effects |= codes; changed = 1; }
         }
     } while (changed);

@@ -44,6 +44,7 @@ static void check_try(Node *n)
         }
         arm->val=domain;
         if(arm->var)arm->var->ty=domain==0?io_standard_type("Error"):
+            domain==ERROR_DOMAIN_NET?standard_type(cur_ast,"net","Error"):
             domain==1?standard_type(cur_ast,"task","Error"):standard_type(cur_ast,"lib","Error");
     }
     n->var->ty=common?standard_type(cur_ast,"lib","Error"):io_standard_type("Error");
