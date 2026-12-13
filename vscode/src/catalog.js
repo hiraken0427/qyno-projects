@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.33.7. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.33.8. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -331,6 +331,11 @@ const STANDARD = [
     callable('lib.gradient', 'W[]', ['y', 'x'], 'N≥2、xは狭義単調。両端を含むN個の近似微分値'),
     callable('lib.trapezoid', 'W', ['y', 'x'], '空はE、1点は0。与えた順序で符号付き面積を求める'),
     callable('lib.interp', 'W', ['x', 'xp', 'fp'], 'xpとfpは長さ2以上、xpは狭義昇順。問い合わせxはスカラーまたは1次元配列'),
+    callable('math.dot', 'W', ['a', 'b'], 'Σaᵢbᵢ。複素数でも共役を取らない'),
+    callable('math.vdot', 'W', ['a', 'b'], 'Σconj(aᵢ)bᵢ。実数ではdotと同じ'),
+    callable('math.norm', 'W', ['a'], 'ベクトルの2ノルム、行列のフロベニウスノルム'),
+    callable('math.matmul', 'W[][]', ['a', 'b'], '(m) の配列'),
+    callable('lib.transpose', 'T[][]', ['a'], '入力と同じ要素型で (n,m)。共役は取らない'),
     callable('math.clamp', 'T', [{name:'low <= x <= high',type:'T',placeholder:'0 <= x <= 1'}],
         '整数または小数を両端を含む範囲に収める。clamp(x, low, high) も使用できる。'),
     callable('math.floor', 'integer / half / float / double / quadruple', ['x', { name: 'digits', type: 'int', optional: true, default: '0' }], '指定桁で床関数に従って丸めます。'),

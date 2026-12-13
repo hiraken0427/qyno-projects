@@ -62,6 +62,10 @@ static void check_numeric(Node *node)
         check_calculus(node, op);
         return;
     }
+    if (op >= NM_DOT && op <= NM_TRANSPOSE) {
+        check_matrix(node, op);
+        return;
+    }
     if (op == NM_ARANGE || op == NM_LINSPACE) {
         check_math_range(node, op);
         return;

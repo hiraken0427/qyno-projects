@@ -178,3 +178,21 @@ static void check_calculus(Node *node, int op)
     }
     node->ty = op == NM_TRAPEZOID || (op == NM_INTERP && !array_rank(p[0]->ty)) ? out : array_type(out);
 }
+static void check_matrix(Node *node, int op)
+{
+    Node *p[2] = {0};
+    nm_args(node, op == NM_NORM || op == NM_TRANSPOSE ? 1 : 2, NULL, 0, p);
+    int first = array_rank(p[0]->ty), second = p[1] ? array_rank(p[1]->ty) : 0;
+    if (op == NM_MATMUL && first == 1 && second == 1)
+        error_tok(node->tok, QMSG_1114);
+    if (op == NM_NORM        ? (first < 1 || first > 2)
+        : op == NM_TRANSPOSE ? first != 2
+        : op == NM_MATMUL    ? (first != 2 || second < 1 || second > 2)
+                             : (first != 1 || second != 1))
+        math_bad(node);
+    Type a = nm_input(p[0], first, 1), b = p[1] ? nm_input(p[1], second, 1) : a;
+    if (type_is_complex(a) != type_is_complex(b))
+        math_bad(node);
+    Type base = type_is_complex(a) ? (op == NM_NORM ? TY_DOUBLE : TY_C128) : analysis_real(a, b);
+    node->ty = op == NM_TRANSPOSE ? p[0]->ty : op == NM_MATMUL ? nm_rank_type(base, second) : base;
+}

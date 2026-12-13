@@ -153,6 +153,7 @@ static int nm_precision(int a, int b)
 #include "math_elementwise.inc"
 #include "math_stats.inc"
 #include "math_calculus.inc"
+#include "math_matrix.inc"
 static void math_execute(MathRequest *r)
 {
     Q v[6] = {0};
@@ -165,6 +166,10 @@ static void math_execute(MathRequest *r)
     }
     if (op >= NM_DIFF && op <= NM_INTERP) {
         nm_calculus(r);
+        return;
+    }
+    if (op >= NM_DOT && op <= NM_TRANSPOSE) {
+        nm_matrix(r);
         return;
     }
     if (op == NM_ARANGE || op == NM_LINSPACE) {
