@@ -17,7 +17,7 @@
  * ただし float と「小数リテラル」の演算は float にする。
  *
  * %：int 同士のみ。結果は int（余りの符号は割られる数と同じ）。
- * ^：底は int・float・double、指数は int。結果は底と同じ型（型をそろえる変換はしない）。
+ * ^：整数指数は底の型を保ち、実数指数は小数型とする。
  *
  * 比較：数値同士は上と同じ規則で型をそろえて比べる。bool 同士・str 同士は == と != のみ。
  * and・or・not・if の条件は bool のみ。
@@ -60,6 +60,10 @@ const char *type_name(Type ty)
         return "str";
     case TY_CHAR:
         return "char";
+    case TY_IMAGE: return "gui.Image";
+    case TY_CANVAS: return "gui.Canvas";
+    case TY_WINDOW: return "gui.Window";
+    case TY_HWND: return "HWND";
     case TY_FILE:
         return "file";
     case TY_VOID:
@@ -110,6 +114,16 @@ typedef struct {
 static Value eval_const(Node *node);
 static int is_const_expr(Node *node);
 static void check_expr(Node *node);
+static void check_slice(Node *node, Type expected);
+static int contains_hash_collection(Type ty, int depth);
+static Type checked_option_type(Token *tok, Type value);
+static void check_option_some(Node *node);
+static void check_tagged_method(Node *node);
+static void check_result_constructor(Node *node, Type expected);
+static int is_result_constructor(Builtin builtin)
+{
+    return builtin == BI_LIB_OK || builtin == BI_LIB_ERR;
+}
 static void const_error(Node *node, const char *msg);
 static Node *value_node(Value v, Token *tok);
 static void check_expected(Node *node, Type expected);
@@ -162,7 +176,7 @@ static int is_float_literal(Node *node)
     case ND_INT_PARSE:
     case ND_INT_FORMAT:
     case ND_BUILTIN:
-        if(node->kind==ND_BUILTIN&&(node->val==BI_TASK_YIELD||node->val==BI_TIME_SLEEP_ASYNC||node->val==BI_TASK_GROUP||node->val==BI_TASK_ALL||node->val==BI_TASK_TIMEOUT||builtin_is_file_async((int)node->val)||node->val>=BI_FILE_OPEN||builtin_is_aggregate((int)node->val)||builtin_is_random((int)node->val)||builtin_is_directory((int)node->val)||(builtin_is_time((int)node->val)&&!time_pure_builtin((int)node->val))))return 0;
+        if(node->kind==ND_BUILTIN&&(builtin_network(node->val)||type_is_array(node->ty)||(node->val>=BI_MATH_ARANGE&&node->val<BI_INT)||node->val==BI_TASK_YIELD||node->val==BI_TIME_SLEEP_ASYNC||node->val==BI_TASK_GROUP||node->val==BI_TASK_ALL||node->val==BI_TASK_TIMEOUT||builtin_is_file_async((int)node->val)||node->val>=BI_FILE_OPEN||builtin_is_aggregate((int)node->val)||builtin_is_random((int)node->val)||builtin_is_directory((int)node->val)||(builtin_is_time((int)node->val)&&!time_pure_builtin((int)node->val))))return 0;
         for (arg = node->lhs; arg != NULL; arg = arg->next) {
             if (!is_float_literal(arg)) {
                 return 0;
@@ -408,6 +422,13 @@ static void check_cmp(Node *cmp)
     r = cmp->rhs->ty;
     kind = (CmpKind)cmp->val;
     cmp->ty = TY_BOOL;
+    if (type_is_set(l) || type_is_set(r)) {
+        if (l != r) error_tok(cmp->tok, QMSG_1025, type_name(l), type_name(r));
+        if (kind != CMP_EQ && kind != CMP_NE) error_tok(cmp->tok, QMSG_1026);
+        cmp->cmp_ty = l;
+        return;
+    }
+    if (contains_hash_collection(l, 0) || contains_hash_collection(r, 0)) error_tok(cmp->tok, QMSG_1017);
     if(type_is_function(l)||type_is_function(r)){if(l!=r||(kind!=CMP_EQ&&kind!=CMP_NE))error_tok(cmp->tok,QMSG_0902,type_name(l));cmp->cmp_ty=l;return;}
     if(type_is_enum(l)||type_is_enum(r)){if(l!=r||(kind!=CMP_EQ&&kind!=CMP_NE))error_tok(cmp->tok,QMSG_0163);cmp->cmp_ty=l;return;}
     if (type_is_model(l) || type_is_model(r)) {
@@ -441,7 +462,7 @@ static void check_cmp(Node *cmp)
         cmp->cmp_ty = TY_ADDR;
         return;
     }
-    if ((l == r && (l == TY_BOOL || l == TY_FILE || l == TY_VOID)) || (type_is_text(l) && type_is_text(r))) {
+    if ((l == r && (l == TY_BOOL || l == TY_HWND || l == TY_FILE || l == TY_VOID)) || (type_is_text(l) && type_is_text(r))) {
         if (kind != CMP_EQ && kind != CMP_NE) {
             error_tok(cmp->tok, QMSG_0042,
                      type_name(l), cmp_name(kind));
@@ -463,11 +484,16 @@ static void require_bool(Node *node, const char *what)
 #include "../features/interfaces/interfaces_type.inc"
 #include "readonly_type.inc"
 #include "../features/arrays/arrays_type.inc"
+#include "../features/maps/map_type.inc"
 static int check_random_method(Node *node);
 static int check_table_method(Node *node);
 #include "../features/text/text_type.inc"
+static void prepare_model_builder(Ast *,Model *);
+static void finish_model_builder(Model *);
+#include "../features/json/json_type.inc"
 #include "../features/models/models_type.inc"
 #include "initialization_type.inc"
+#include "../features/tagged-values/tagged_type.inc"
 #include "../features/numeric/integer_bases_type.inc"
 #include "../features/numeric/complex_type.inc"
 
@@ -579,12 +605,67 @@ static void check_file_builtin(Node *node)
  *   math.round・ceil・floor(x, 桁数?)  x は数値、桁数は int。戻り値は x の型
  *   int(x)・float(x)・double(x)  x は数値
  */
+static void check_sampling(Node*);
 #include "../features/random/random_type.inc"
 #include "../features/filesystem/directory_type.inc"
 #include "../modules/library_type.inc"
 #include "../features/time/time_type.inc"
 
 #include "standard_calls.inc"
+
+static int compare_values(Value l, Value r, CmpKind kind);
+#include "../features/numeric/math_type.inc"
+#include "../features/network/network_type.inc"
+#include "../features/numeric/math_sampling_type.inc"
+
+/* A comparison chain normally short circuits. Clamp evaluates all three
+ * operands once, left to right, including the shared middle expression. */
+static void check_clamp(Node *node)
+{
+    Node *args[3];
+    unsigned char *slot = node->clamp_slots;
+    if (node->nargs == 1 && node->lhs->kind == ND_CHAIN) {
+        Node *first = node->lhs->lhs, *second = first->next;
+        if (!second || second->next || first->val != second->val ||
+            (first->val != CMP_LE && first->val != CMP_GE)) error_tok(node->tok, QMSG_1099);
+        args[0] = first->lhs;
+        args[1] = first->rhs;
+        args[2] = second->rhs;
+        slot[CLAMP_VALUE] = 1;
+        slot[CLAMP_LOW] = first->val == CMP_LE ? 0 : 2;
+        slot[CLAMP_HIGH] = 2 - slot[CLAMP_LOW];
+    } else if (node->nargs == 3) {
+        args[0] = node->lhs;
+        args[1] = args[0]->next;
+        args[2] = args[1]->next;
+        for (int i = 0; i < 3; i++) slot[i] = i;
+    } else error_tok(node->tok, QMSG_1099);
+    for (int i = 0; i < 3; i++) {
+        args[i]->next = NULL;
+        check_expr(args[i]);
+        if (!is_numeric(i==slot[CLAMP_VALUE]?array_base(args[i]->ty):args[i]->ty)) error_tok(args[i]->tok, QMSG_1100);
+    }
+    node->ty = args[slot[CLAMP_VALUE]]->ty;
+    for (int i = 0; i < 3; i++) {
+        if(i!=slot[CLAMP_VALUE])args[i] = coerce(args[i], array_base(node->ty), args[i]->tok, "math.clamp");
+        if (type_is_real(node->ty) && is_const_expr(args[i])) {
+            Value v = eval_const(args[i]);
+            if (type_is_wide(v.ty) ? !wide_finite(v) : !isfinite(v.d))
+                error_tok(args[i]->tok, QMSG_1102);
+        }
+    }
+    Node *lo = args[slot[CLAMP_LOW]], *hi = args[slot[CLAMP_HIGH]];
+    if (is_const_expr(lo) && is_const_expr(hi) && compare_values(eval_const(lo), eval_const(hi), CMP_GT))
+        error_tok(lo->tok, QMSG_1101);
+    if(type_is_array(node->ty)){
+        node->val=BI_MATH_SIGN;node->numeric_operation=NM_ECLAMP;
+        for(int j=0;j<3;j++)node->numeric_slots[slot[j]]=j;
+    }
+    node->lhs = args[0];
+    args[0]->next = args[1];
+    args[1]->next = args[2];
+    node->nargs = 3;
+}
 
 static void check_builtin(Node *node)
 {
@@ -596,6 +677,7 @@ static void check_builtin(Node *node)
     Value v;
 
     b = (Builtin)node->val;
+    if (b == BI_GUI_OPEN) error_tok(node->tok, QMSG_1059);
     if (b == BI_IO_PRINT) {
         allow_void = 0;
         lower_print_call(node);
@@ -609,7 +691,12 @@ static void check_builtin(Node *node)
         check_input(node);
         return;
     }
+    if(node->inc&&b!=BI_MATH_ARANGE)error_tok(node->tok,QMSG_0201);
+    if (builtin_network(b)) { check_network(node); return; }
+    if (numeric_builtin(b)) { check_numeric(node); return; }
+    if(builtin_is_random(b)&&random_operation(b)>=6){check_sampling(node);return;}
     check_builtin_arguments(node, b);
+    if (b == BI_CLAMP) { check_clamp(node); return; }
     if(builtin_is_file_async(b)){
         Node probe=*node;
         if(!cur_func||!cur_func->is_async)error_tok(node->tok,QMSG_0861);
@@ -700,6 +787,7 @@ static void check_builtin(Node *node)
         }
         return;
     }
+    if ((b==BI_SQRT||b==BI_ABS)&&check_elementwise(node,b==BI_SQRT?NM_ESQRT:NM_EABS))return;
     if (b == BI_SQRT && type_is_complex(x->ty)) { node->ty = x->ty; return; }
     if (b == BI_ABS && type_is_complex(x->ty)) { node->ty = complex_component(x->ty); return; }
     if (!is_numeric(x->ty)) {
@@ -952,11 +1040,19 @@ static void check_call(Node *node)
 
 }
 
+#include "../features/gui/gui_type.inc"
+
 static void check_expr(Node *node)
 {
     Type ty;
     Node *cmp;
 
+    if (node->kind == ND_VAR && node->var && node->var->ty == TY_IMAGE)
+        error_tok(node->tok, QMSG_1078);
+    if (node->kind == ND_VAR && node->var && node->var->ty == TY_CANVAS)
+        error_tok(node->tok, QMSG_1071);
+    if (node->kind == ND_VAR && node->var && node->var->ty == TY_WINDOW)
+        error_tok(node->tok, QMSG_1060);
     if(node->kind==ND_VAR && node->var && node->explicit_value && (node->var->ty==TY_GROUP || type_is_task(node->var->ty)))error_tok(node->tok,QMSG_0870);
     if (node->kind == ND_VAR && node->var && type_is_interface(node->var->ty) &&
         (allowed_interface_use != node || node->explicit_value))
@@ -970,6 +1066,7 @@ static void check_expr(Node *node)
     if(node->kind==ND_VAR&&!node->var&&enum_initial_owner)enum_context_name(node,enum_initial_owner->ty);
     if (node->kind == ND_VAR && node->var == NULL) resolve_module_name(node);
     switch (node->kind) {
+    case ND_GUI: check_gui(node); return;
     case ND_AWAIT:
         if (!cur_func || !cur_func->is_async) error_tok(node->tok,QMSG_0863);
         check_expr(node->lhs);
@@ -1003,6 +1100,8 @@ static void check_expr(Node *node)
     case ND_MODEL_COPY:
         check_expr(node->lhs); node->ty = node->lhs->ty; return;
     case ND_FIELD:
+        if (math_type_info(node)) return;
+        if (check_window_member(node)) return;
         check_expr(node->lhs);
         if (type_is_task(node->lhs->ty)) {
             if (!strcmp(node->name,"done")) {node->kind=ND_TASK_DONE;node->ty=TY_BOOL;return;}
@@ -1015,8 +1114,25 @@ static void check_expr(Node *node)
             else error_tok(node->tok, QMSG_0734);
             node->ty = complex_component(node->lhs->ty); return;
         }
+        if (tagged_value_type(node->lhs->ty)) {
+            check_tagged_field(node);
+            return;
+        }
+        if (!strcmp(node->name, "value")) {
+            Node *source = node->lhs;
+            if (source->kind != ND_VAR || source->explicit_value) error_tok(node->tok, QMSG_0072);
+            if (source->ty == TY_GROUP || type_is_task(source->ty)) error_tok(source->tok, QMSG_0870);
+            node->kind = ND_VAR;
+            node->var = source->var;
+            node->ty = source->ty;
+            node->tok = source->tok;
+            node->lhs = NULL;
+            node->explicit_value = 1;
+            return;
+        }
         check_model_field(node); return;
     case ND_MODEL_METHOD:
+        if (check_window_member(node)) return;
         if(node->lhs){
             check_interface_receiver(node->lhs);
             if(type_is_task(node->lhs->ty) || node->lhs->ty==TY_GROUP){
@@ -1034,9 +1150,29 @@ static void check_expr(Node *node)
           if (type_is_model(node->lhs->ty) || type_is_interface(node->lhs->ty)) { check_model_method(node); return; } }
         check_method(node);
         return;
+    case ND_SLICE:
+        check_slice(node, TY_NONE);
+        return;
     case ND_LENGTH:
     case ND_INDEX:
         check_expr(node->lhs);
+        if(node->kind==ND_LENGTH&&standard_type_named(node->lhs->ty,"net.http","Response")){
+            json_member(node,HR_LENGTH,TY_I64);return;
+        }
+        if(node->kind==ND_LENGTH&&standard_type_named(node->lhs->ty,"io.json","Value")){
+            json_member(node,JV_KIND_LENGTH,TY_INT);return;
+        }
+        if (type_is_hash_collection(node->lhs->ty)) {
+            Model *map = type_model(node->lhs->ty);
+            if (node->kind == ND_INDEX) {
+                if (map->map_value == TY_NONE) error_tok(node->tok, QMSG_1022);
+                node->rhs = check_map_argument(node->rhs, map->map_key, QMSG_1018);
+                node->kind = ND_MAP_OP;
+                node->val = MAP_INDEX;
+                node->ty = map->map_value;
+            } else node->ty = TY_I64;
+            return;
+        }
         if (!type_is_text(node->lhs->ty) && !type_is_array(node->lhs->ty)) {
             error_tok(node->tok, QMSG_0710, type_name(node->lhs->ty));
         }
@@ -1049,7 +1185,9 @@ static void check_expr(Node *node)
             if (is_const_expr(node->rhs)) {
                 long long index = eval_const(node->rhs).i;
                 long long maximum = expression_max_length(node->lhs);
-                if (index < 0 || (maximum >= 0 && index >= maximum)) {
+                int array = type_is_array(node->lhs->ty);
+                if ((!array && index < 0) ||
+                    (maximum >= 0 && (index >= maximum || index < -maximum))) {
                     error_tok(node->rhs->tok, QMSG_0060, type_is_array(node->lhs->ty) ? QMSG_0748 : QMSG_0670);
                 }
             }
@@ -1069,6 +1207,7 @@ static void check_expr(Node *node)
     case ND_INVOKE:check_invoke(node);return;
     case ND_CALL:
         check_call(node);
+        if(node->inc)error_tok(node->tok,QMSG_0201);
         return;
     case ND_BUILTIN:
         check_builtin(node);
@@ -1081,6 +1220,7 @@ static void check_expr(Node *node)
         return;
     case ND_ADDR:
         check_expr(node->lhs);
+        if (node->lhs->ty == TY_HWND) error_tok(node->tok, QMSG_1056);
         if(type_is_task(node->lhs->ty))error_tok(node->tok,QMSG_0866);
         if (node->lhs->var->is_iteration_ref) error_tok(node->tok, QMSG_0939);
         if (node->lhs->var->is_readonly)
@@ -1093,6 +1233,7 @@ static void check_expr(Node *node)
         node->cmp_ty = node->lhs->var->ty;
         return;
     case ND_NONE:
+        if (node->ty == TY_HWND) return;
         node->ty = TY_ADDR;
         node->cmp_ty = TY_NONE;
         return;
@@ -1101,6 +1242,7 @@ static void check_expr(Node *node)
         return;
     case ND_ABS:
         check_expr(node->lhs);
+        if(check_elementwise(node,NM_EABS))return;
         if (!is_number(node->lhs->ty)) {
             error_tok(node->tok, QMSG_0727,
                      type_name(node->lhs->ty));
@@ -1119,6 +1261,7 @@ static void check_expr(Node *node)
     case ND_OR:
     case ND_XOR:
         check_expr(node->lhs); check_expr(node->rhs);
+        if (check_set_operation(node)) return;
         if (type_is_integer(node->lhs->ty) && type_is_integer(node->rhs->ty)) {
             ty = binary_type(node->lhs, node->rhs);
             node->lhs = coerce(node->lhs, ty, node->tok, QMSG_0409);
@@ -1168,9 +1311,22 @@ static void check_expr(Node *node)
     case ND_POW:
         check_expr(node->lhs);
         check_expr(node->rhs);
+        if(check_elementwise(node,NM_EPOW))return;
         if (!is_number(node->lhs->ty)) {
             error_tok(node->tok, QMSG_0091,
                      type_name(node->lhs->ty));
+        }
+        if (is_numeric(node->lhs->ty) && type_is_real(node->rhs->ty)) {
+            node->kind=ND_BUILTIN;
+            node->val=BI_MATH_SIGN;
+            node->numeric_operation=NM_POW_REAL;
+            node->ty=math_precision(math_precision(TY_HALF,node->lhs->ty),node->rhs->ty);
+            node->lhs->next=node->rhs;
+            node->rhs=NULL;
+            node->nargs=2;
+            node->numeric_slots[1]=1;
+            if(is_const_expr(node)) (void)eval_numeric(node);
+            return;
         }
         if (!type_is_integer(node->rhs->ty)) {
             error_tok(node->tok, QMSG_0092,
@@ -1182,6 +1338,7 @@ static void check_expr(Node *node)
         return;
     case ND_NEG:
         check_expr(node->lhs);
+        if(check_elementwise(node,NM_ENEG))return;
         if (!is_number(node->lhs->ty)) {
             error_tok(node->tok, QMSG_0582,
                      type_name(node->lhs->ty));
@@ -1194,6 +1351,8 @@ static void check_expr(Node *node)
     case ND_DIV:
         check_expr(node->lhs);
         check_expr(node->rhs);
+        if (node->kind == ND_SUB && check_set_operation(node)) return;
+        if(check_elementwise(node,node->kind==ND_ADD?NM_EADD:node->kind==ND_SUB?NM_ESUB:node->kind==ND_MUL?NM_EMUL:NM_EDIV))return;
         if (type_is_text(node->lhs->ty) || type_is_text(node->rhs->ty)) {
             if (node->kind == ND_ADD && type_is_text(node->lhs->ty) && type_is_text(node->rhs->ty)) {
                 node->ty = TY_STR;
@@ -1307,7 +1466,7 @@ static int compare_values(Value l, Value r, CmpKind kind)
         uint64_t a = (uint64_t)l.i, b = (uint64_t)r.i;
         return kind == CMP_EQ ? a == b : kind == CMP_NE ? a != b : kind == CMP_LT ? a < b : kind == CMP_LE ? a <= b : kind == CMP_GT ? a > b : a >= b;
     }
-    if (type_is_enum(l.ty) || type_is_integer(l.ty) || l.ty == TY_BOOL || l.ty == TY_FILE) {
+    if (type_is_enum(l.ty) || type_is_integer(l.ty) || l.ty == TY_BOOL || l.ty == TY_HWND || l.ty == TY_FILE) {
         switch (kind) {
         case CMP_EQ:
             return l.i == r.i;
@@ -1669,6 +1828,17 @@ static Value eval_builtin(Node *node)
     Builtin b;
 
     b = (Builtin)node->val;
+    if (numeric_builtin(b)) return eval_numeric(node);
+    if (b == BI_CLAMP) {
+        Value args[3];
+        Node *arg = node->lhs;
+        for (int i = 0; i < 3; i++, arg = arg->next) args[i] = eval_const(arg);
+        Value value = args[node->clamp_slots[CLAMP_VALUE]];
+        Value lo = args[node->clamp_slots[CLAMP_LOW]], hi = args[node->clamp_slots[CLAMP_HIGH]];
+        if (compare_values(value, lo, CMP_LT)) return lo;
+        if (compare_values(value, hi, CMP_GT)) return hi;
+        return value;
+    }
     if(builtin_is_random(b))const_error(node,QMSG_0503);
     if(builtin_is_directory(b))const_error(node,QMSG_0517);
     if(builtin_is_time(b))return eval_time_builtin(node);
@@ -1775,6 +1945,18 @@ static Value eval_const_inner(Node *node)
             v.i = integer_bits(bits);
         }
         return v;
+    case ND_TAGGED_ACCESS: {
+        l = eval_const(node->lhs);
+        int present = l.items && eval_const(l.items->lhs).i;
+        if (node->val == TAGGED_STATUS) {
+            v.i = present;
+            return v;
+        }
+        if (node->rhs) r = eval_const(node->rhs);
+        if (present != (node->val == TAGGED_ERROR)) return eval_const(l.items->next->lhs);
+        if (!node->rhs) const_error(node, tagged_access_message(node));
+        return r;
+    }
     case ND_MODEL_INIT:
     case ND_MODEL_NEW:
         return constant_model(node);
@@ -1820,7 +2002,9 @@ static Value eval_const_inner(Node *node)
         return convert_value(node, eval_const(node->lhs), node->ty);
     case ND_LENGTH:
         l = eval_const(node->lhs);
-        v.i = type_is_array(l.ty) ? l.len : string_info(node, l, -1, &offset, &length);
+        /* Constant Map and Set initializers contain no entries. */
+        if (!type_is_hash_collection(l.ty))
+            v.i = type_is_array(l.ty) ? l.len : string_info(node, l, -1, &offset, &length);
         return v;
     case ND_INDEX:
         l = eval_const(node->lhs);
@@ -1832,6 +2016,7 @@ static Value eval_const_inner(Node *node)
             return eval_const(cmp->lhs);
         }
         if (type_is_array(l.ty)) {
+            if (r.i < 0) r.i += l.len;
             if (r.i < 0 || r.i >= l.len) const_error(node, QMSG_0761);
             cmp = l.items;
             while (r.i-- > 0) cmp = cmp->next;
@@ -1861,6 +2046,11 @@ static Value eval_const_inner(Node *node)
         l = eval_const(node->lhs);
         r = eval_const(node->rhs);
         return eval_binary(node, l, r);
+    case ND_SET_OP:
+        /* Both operands can only be empty in constant expressions. */
+        l = eval_const(node->lhs);
+        (void)eval_const(node->rhs);
+        return l;
     case ND_POW:
         l = eval_const(node->lhs);
         r = eval_const(node->rhs);
@@ -1931,9 +2121,11 @@ static int is_const_expr(Node *node)
             if (!is_const_expr(cmp)) return 0;
         }
         return 1;
+    case ND_TAGGED_ACCESS:
+        return is_const_expr(node->lhs) && (!node->rhs || is_const_expr(node->rhs));
     case ND_ARRAY_COPY:
         return is_const_expr(node->lhs);
-    case ND_NONE:return type_is_function(node->ty);
+    case ND_NONE:return type_is_function(node->ty) || node->ty == TY_HWND;
     case ND_LAMBDA:return !node->lhs;
     case ND_FUNCTION_REF:
     case ND_UNIT:
@@ -1958,7 +2150,7 @@ static int is_const_expr(Node *node)
     case ND_INT_PARSE:
     case ND_INT_FORMAT:
     case ND_BUILTIN:
-        if(node->kind==ND_BUILTIN&&(node->val==BI_TASK_YIELD||node->val==BI_TIME_SLEEP_ASYNC||node->val==BI_TASK_GROUP||node->val==BI_TASK_ALL||node->val==BI_TASK_TIMEOUT||builtin_is_file_async((int)node->val)||node->val>=BI_FILE_OPEN||builtin_is_aggregate((int)node->val)||builtin_is_random((int)node->val)||builtin_is_directory((int)node->val)||(builtin_is_time((int)node->val)&&!time_pure_builtin((int)node->val))))return 0;
+        if(node->kind==ND_BUILTIN&&(builtin_network(node->val)||type_is_array(node->ty)||(node->val>=BI_MATH_ARANGE&&node->val<BI_INT)||node->val==BI_TASK_YIELD||node->val==BI_TIME_SLEEP_ASYNC||node->val==BI_TASK_GROUP||node->val==BI_TASK_ALL||node->val==BI_TASK_TIMEOUT||builtin_is_file_async((int)node->val)||node->val>=BI_FILE_OPEN||builtin_is_aggregate((int)node->val)||builtin_is_random((int)node->val)||builtin_is_directory((int)node->val)||(builtin_is_time((int)node->val)&&!time_pure_builtin((int)node->val))))return 0;
         for (cmp = node->lhs; cmp != NULL; cmp = cmp->next) {
             if (!is_const_expr(cmp)) {
                 return 0;
@@ -1972,6 +2164,7 @@ static int is_const_expr(Node *node)
     case ND_MOD:
     case ND_POW:
     case ND_INDEX:
+    case ND_SET_OP:
     case ND_AND:
     case ND_OR:
     case ND_XOR:
@@ -2022,6 +2215,7 @@ static Node *value_node(Value v, Token *tok)
     if (type_is_enum(v.ty) || type_is_integer(v.ty)) { node->kind = ND_NUM; node->val = v.i; return node; }
     switch (v.ty) {
     case TY_INT:
+    case TY_HWND:
     case TY_FILE:
         node->kind = ND_NUM;
         node->val = v.i;
@@ -2058,11 +2252,10 @@ static void check_for_finite_constant(Node *expr, Type ty, const char *part)
 }
 
 /* 増分はループ変数の型でも有限・非0の定数で、方向が一致すること。 */
-static void check_for_step(Node *node)
+static void check_range_step(Node *node, Type ty, int direction)
 {
     Value v;
-    Type ty = node->init->var->ty;
-    int direction;
+    int effective;
 
     if (!is_const_expr(node->inc)) {
         error_tok(node->inc->tok,
@@ -2073,7 +2266,7 @@ static void check_for_step(Node *node)
         int sign=wide_sign(v);
         if(!wide_finite(v))error_tok(node->inc->tok,QMSG_0197);
         if(!sign)error_tok(node->inc->tok,QMSG_0191);
-        if(sign*node->inc_sign!=node->val)error_tok(node->inc->tok,QMSG_0605);
+        if(sign*node->inc_sign!=direction)error_tok(node->inc->tok,QMSG_0605);
         node->for_amount=value_node(v,node->inc->tok);return;
     }
     if (!type_is_integer(ty) && !isfinite(v.d)) {
@@ -2082,12 +2275,47 @@ static void check_for_step(Node *node)
     if (type_is_integer(ty) ? v.i == 0 : v.d == 0) {
         error_tok(node->inc->tok, QMSG_0192);
     }
-    direction = (type_is_integer(ty) ? (integer_unsigned(ty) || v.i > 0 ? 1 : -1) : (v.d > 0 ? 1 : -1)) * node->inc_sign;
-    if (direction != node->val) {
+    effective = (type_is_integer(ty) ? (integer_unsigned(ty) || v.i > 0 ? 1 : -1) : (v.d > 0 ? 1 : -1)) * node->inc_sign;
+    if (effective != direction) {
         error_tok(node->inc->tok, QMSG_0606,
-                 node->val > 0 ? QMSG_0604 : QMSG_0714, node->val > 0 ? QMSG_0603 : QMSG_0713);
+                 direction > 0 ? QMSG_0604 : QMSG_0714, direction > 0 ? QMSG_0603 : QMSG_0713);
     }
     node->for_amount = value_node(v, node->inc->tok);
+}
+
+static Type inferred_range_type(Type start)
+{
+    Type common = integer_common(start, TY_INT);
+    return common == TY_NONE ? start : common;
+}
+
+static void check_slice(Node *node, Type expected)
+{
+    Type counter = node->cmp_ty;
+    int direction = node->val == CMP_LT || node->val == CMP_LE ? 1 : -1;
+    Node counter_value = {0};
+
+    if (node->ty != TY_NONE) return;
+    check_expected(node->lhs, expected);
+    if (!type_is_array(node->lhs->ty))
+        error_tok(node->tok, QMSG_1007, type_name(node->lhs->ty));
+    check_value_transfer(node->lhs);
+
+    check_expr(node->rhs);
+    check_expr(node->cond);
+    check_expr(node->inc);
+    if (!type_is_integer(node->rhs->ty)) error_tok(node->rhs->tok, QMSG_1008);
+    if (!type_is_integer(node->cond->ty)) error_tok(node->cond->tok, QMSG_1008);
+    if (!type_is_integer(node->inc->ty)) error_tok(node->inc->tok, QMSG_1008);
+
+    if (node->for_infer) counter = inferred_range_type(node->rhs->ty);
+    node->rhs = coerce(node->rhs, counter, node->rhs->tok, QMSG_0776);
+    counter_value.kind = ND_SAVED;
+    counter_value.ty = counter;
+    counter_value.tok = node->tok;
+    node->cmp_ty = binary_type(&counter_value, node->cond);
+    check_range_step(node, counter, direction);
+    node->ty = node->lhs->ty;
 }
 
 static void check_for_header(Node *node)
@@ -2128,6 +2356,9 @@ static int function_display(Type ty,Type *seen,int count)
     if(count>=MAX_PLACE_DEPTH)return 1;
     seen[count++]=ty;
     if(type_is_array(ty))return function_display(array_element(ty),seen,count);
+    if (tagged_value_type(ty))
+        return function_display(tagged_value_type(ty),seen,count) ||
+            (result_error_type(ty) && function_display(result_error_type(ty),seen,count));
     if(type_is_model(ty))for(f=type_model(ty)->fields;f;f=f->next)if(!f->is_private&&function_display(f->ty,seen,count))return 1;
     return 0;
 }
@@ -2352,8 +2583,7 @@ static void check_stmt(Node *node)
             Type start;
             check_expr(node->init->lhs); start = node->init->lhs->ty;
             if (type_is_integer(start)) {
-                Type counter = integer_common(start, TY_INT);
-                node->init->var->ty = counter == TY_NONE ? start : counter;
+                node->init->var->ty = inferred_range_type(start);
             } else if (node->for_unit_step) error_tok(node->init->lhs->tok, QMSG_0937);
         }
         if (node->for_unit_step && !type_is_integer(node->init->var->ty))
@@ -2365,7 +2595,7 @@ static void check_stmt(Node *node)
         check_stmt(node->init);
         check_expr(node->cond);
         check_stmt(node->step);
-        check_for_step(node);
+        check_range_step(node, node->init->var->ty, (int)node->val);
         check_for_header(node);
         check_stmts(node->then);
         return;
@@ -2373,6 +2603,7 @@ static void check_stmt(Node *node)
     case ND_CONTINUE:
         return;
     case ND_ASSIGN:
+        if (node->explicit_value && tagged_value_type(node->var->ty)) error_tok(node->tok, QMSG_0130);
         if (type_is_interface(node->var->ty)) error_tok(node->tok, QMSG_0270);
         if (node->var->is_const || node->var->is_readonly)
             error_tok(node->tok, QMSG_0124);
@@ -2384,6 +2615,7 @@ static void check_stmt(Node *node)
         }
         return;
     case ND_STORE:
+        if (check_fullscreen_store(node)) return;
         check_store(node);
         return;
     case ND_RETURN:
@@ -2438,6 +2670,7 @@ static void ensure_const(Var *v)
 {
     EnumDef *saved_enum=enum_initial_owner;
     if(v->enum_member){ensure_enum_member(v->enum_member);return;}
+    if (v->const_state == 2) return;
     enum_initial_owner=NULL;
     Function *saved_func = cur_func;
     int saved_allow = allow_void;
@@ -2462,8 +2695,9 @@ static void check_names(Ast *ast)
     validate_module_names(ast);
 
     for (fn = ast->funcs; fn != NULL; fn = fn->next) {
+        if (fn->dll) continue;
         for (other = ast->funcs; other != fn; other = other->next) {
-            if (fn->model == other->model && fn->tok->source->module == other->tok->source->module &&
+            if (!other->dll && fn->model == other->model && fn->tok->source->module == other->tok->source->module &&
                 same_name(fn->name, fn->name_len, other->name, other->name_len)) {
                 error_tok(fn->tok, QMSG_0781,
                          fn->name_len, fn->name, other->tok->line);
@@ -2511,6 +2745,11 @@ void typecheck(Ast *ast, Target out_target)
     generic_specs = NULL; generic_spec_count = 0;
     check_names(ast);
     resolve_model_types(ast);
+    for (Model *m = ast->models; m; m = m->next) {
+        if (m->map_key) check_hash_collection_type(m);
+        if (m->result_error) check_result_types(m);
+        else if (m->tagged_value) check_option_value_type(m->tok, m->tagged_value);
+    }
     {Function *f;Var *v;Model *m;ModelField *field;
      for(f=ast->funcs;f;f=f->next){
         if(f->is_lambda&&f->is_template)continue;
@@ -2525,10 +2764,11 @@ void typecheck(Ast *ast, Target out_target)
     check_interface_positions(ast);
     { Model *m, *other; Function *f;
       for (m = ast->models; m; m = m->next) {
+          if (m->map_key || m->tagged_value) continue;
           for (other = ast->models; other != m; other = other->next)
               if (m->tok->source->module == other->tok->source->module && !strcmp(m->name, other->name)) error_tok(m->tok, QMSG_0444, m->name);
           if (find_global(m->tok->source->module, m->name, (int)strlen(m->name))) error_tok(m->tok, QMSG_0459);
-          for (f = ast->funcs; f; f = f->next) if (!f->model && f->tok->source->module == m->tok->source->module && same_name(f->name, f->name_len, m->name, (int)strlen(m->name))) error_tok(m->tok, QMSG_0461);
+          for (f = ast->funcs; f; f = f->next) if (!f->dll && !f->model && f->tok->source->module == m->tok->source->module && same_name(f->name, f->name_len, m->name, (int)strlen(m->name))) error_tok(m->tok, QMSG_0461);
           check_model_definition(m);
       }
       finish_builders(ast);
@@ -2555,6 +2795,7 @@ void typecheck(Ast *ast, Target out_target)
     check_implementations(ast);
     for (fn = ast->funcs; fn; fn = fn->next) if (fn->is_initializer) check_initializer_completion(fn);
     specialize_interfaces(ast);
+    check_gui_calls(ast);
     check_async_program(ast);
     check_transactions(ast);
     check_io_effects(ast);

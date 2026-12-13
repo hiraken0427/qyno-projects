@@ -1,16 +1,39 @@
 'use strict';
-// Reference: QYNO 0.31.0. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.34.6. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
-    'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
+    'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
     'io.file.open', 'io.file.try_open', 'io.file.seek', 'io.dir.list', 'io.path.info',
+    'math.isclose',
+    'lib.allclose',
+    'lib.var',
+    'lib.std',
+    'math.irfft',
+    'math.fftfreq',
+    'math.rfftfreq',
+    'net.addresses',
+    'net.resolve',
+    'io.encode',
+    'io.decode',
+    'io.json.parse',
+    'io.json.format',
+    'io.json.read',
+    'io.json.write',
+    'net.http.get',
+    'net.http.head',
+    'net.http.post',
+    'net.http.put',
+    'net.http.patch',
+    'net.http.delete',
+    'net.http.download',
+    'net.http.upload',
     'math.round', 'math.ceil', 'math.floor',
     'time.to_datetime', 'time.iso_format', 'time.format', 'time.format_duration',
-    'lib.random.char', 'lib.random.str',
+    'lib.random.char', 'lib.random.str', 'lib.random.normal', 'lib.random.choice',
     ...['io.csv', 'io.tsv', 'io.dsv'].flatMap(ns => ['read', 'parse', 'format', 'write'].map(name => ns + '.' + name))
 ]);
 const callable = (path, type, params, documentation) => ({
-    kind: 'function', name: path.split('.').at(-1), path, type, rank: 0,
+    kind: 'function', name: path.split('.').at(-1), path, type: type.replace(/(\[\])+$/, ''), rank: (type.match(/\[\]/g) || []).length,
     params: params.map(p => typeof p === 'string' ? { name: p, type: 'value', rank: 0 } : { rank: 0, ...p }),
     namedOptions: NAMED_OPTION_CALLS.has(path),
     documentation, builtin: true
@@ -24,7 +47,8 @@ const TASK_STATE=enumType('task.State',['pending','running','waiting','cancellin
 const TASK_ERROR_CODE=enumType('task.ErrorCode',['no_error','cancelled','timed_out','group_failed','invalid_state']);
 const COMMON_ERROR_CODE=enumType('lib.ErrorCode',['no_error','index_out_of_range','runtime_failure',
     'division_by_zero','conversion_failed','invalid_input','end_of_input',
-    'empty_collection','non_finite_value','arithmetic_overflow']);
+    'empty_collection','non_finite_value','arithmetic_overflow','key_not_found','empty_option','invalid_result_access','dll_load_failed','dll_symbol_not_found','dll_invalid_string','dll_encoding_failed',
+    'invalid_window_size','window_already_open','window_creation_failed','window_operation_failed','math_domain','shape_mismatch','singular_matrix','rank_deficient']);
 for (const member of COMMON_ERROR_CODE.members.slice(1)) member.enumValue += 131072;
 const COMMON_ERROR={name:'Error',path:'lib.Error',type:'lib.Error',kind:'model',builtin:true,
     members:[['code','lib.ErrorCode',0],['message','str',0],['source','str',0],['line','int',0],['column','int',0],['domain','str',0],['errors','lib.Error',1]].map(([name,type,rank])=>({name,type,rank,kind:'field',visibility:'public',readonly:true,builtin:true}))};
@@ -40,6 +64,9 @@ const STOPWATCH={name:'Stopwatch',path:'time.Stopwatch',type:'time.Stopwatch',ki
 const RANDOM_FUNCTIONS = [
     ...['int_8','int_16','int','int_32','int_64','int_128','uint_8','uint_16','uint','uint_32','uint_64','uint_128'].map(name=>callable('lib.random.'+name,name,[{name:'min <= i < max',type:'range',range:true,optional:true,placeholder:'0 <= i < 10'}],'不等式の整数解から一様に生成。省略時は型の全域。中央の名前は宣言不要の仮の名前です。')),
     ...['half','float','double','quadruple'].map(name=>callable('lib.random.'+name,name,[{name:'min < x < max',type:'range',range:true,placeholder:'0 < x < 1'}],'有限の小数範囲を不等式で指定。開いた端点を返しません。範囲省略不可。')),
+    callable('lib.random.normal','double',[{name:'mean',type:'double',optional:true},{name:'std',type:'double',optional:true},{name:'size',type:'int',optional:true,named:true}],'正規分布から標本を生成する。sizeを指定すると配列を返す。'),
+    callable('lib.random.choice','T',['values',{name:'size',type:'int',optional:true,named:true},{name:'replace',type:'bool',optional:true,named:true}],'配列から抽出する。replace=falseで同じ添字を除く。'),
+    callable('lib.random.shuffle','void',[{name:'values',type:'T',rank:1,ref:true}],'配列の順序を無作為に入れ替える。'),
     callable('lib.random.bool','bool',[],'trueとfalseを各1/2で生成します。'),
     callable('lib.random.char','char',[{name:'candidates',type:'str',optional:true,placeholder:'"ABCDEF"'}],'候補の書記素クラスタから抽選。省略時は印字可能ASCII。'),
     callable('lib.random.str','str',[{name:'count',type:'int_64',placeholder:'8'},{name:'candidates',type:'str',optional:true,placeholder:'"ABCDEF0123456789"'}],'指定長のASCII文字列。候補は印字可能ASCII。暗号用ではありません。'),
@@ -114,7 +141,113 @@ const TABLE_FUNCTIONS = ['io.csv', 'io.tsv', 'io.dsv'].flatMap(ns => {
         callable(ns + '.write', 'int_64', [path, table, ...delimiter, ...writeOptions], '表を書き込み、バイト数を返す。')
     ];
 });
+const guiFields = fields => fields.map(([name,type]) => ({
+    name, type, kind: 'field', rank: 0, visibility: 'public', builtin: true, readonly: true
+}));
+const integerParams = (...names) => names.map(name => ({name, type:'int'}));
+const drawOption = (name, defaultText, type='int') => ({name, type, optional:true, defaultText});
+const color = drawOption('color','0x000000');
+const fill = drawOption('fill','false','bool');
+const drawingMethod = (name, params, documentation, result='void') => ({
+    ...callable(name, result, params, documentation), namedOptions:true
+});
+const imageOption = (name, value, type) => ({...drawOption(name, value, type), named:true});
+const IMAGE_MEMBERS = [
+    ...guiFields([['width','int'],['height','int']]),
+    {...drawingMethod('frame',[...integerParams('index','columns'), drawOption('rows','1')],
+        '画像を等分し、左上から横方向に0始まりの番号でコマを選ぶ。canvas.image の第3引数に直接記述する。','gui.Image'),
+        positionalRequired:1},
+    callable('region','gui.Image',integerParams('x','y','width','height'),
+        '元画像の一部を指定する。canvas.image の第3引数に直接記述する。')
+];
+const CANVAS_MEMBERS = [
+    drawingMethod('image',[...integerParams('x','y'), {name:'image',type:'gui.Image'},
+        drawOption('width','自然幅'),drawOption('height','自然高'),
+        imageOption('flip_x','false','bool'), imageOption('flip_y','false','bool'), imageOption('rotate','0')],
+        '画像全体、region の範囲、frame の1コマを描く。反転後に時計回りに90度単位で回転する。拡縮する場合は幅と高さを両方指定する。'),
+    ...guiFields([['width','int'],['height','int']]),
+    drawingMethod('line',[...integerParams('x1','y1','x2','y2'), color, drawOption('thickness','1')],
+        '2点を結ぶ線分を描く。'),
+    drawingMethod('rect',[...integerParams('x','y','width','height'), color, fill],
+        '左上の座標と幅、高さを指定して矩形を描く。'),
+    drawingMethod('circle',[...integerParams('x','y','radius'), color, fill],
+        '中心と半径を指定して円を描く。'),
+    drawingMethod('text',[...integerParams('x','y'), {name:'text',type:'str'}, color, drawOption('size','16')],
+        '左上の座標を指定して文字を描く。文字の高さはピクセル単位である。')
+];
+const WINDOW_MEMBERS = [
+    ...guiFields([['handle','HWND'],['width','int'],['height','int'],['focused','bool'],['fps','int'],
+        ['client_width','int'],['client_height','int'],['scale_x','double'],['scale_y','double'],
+        ['mouse_x','int'],['mouse_y','int'],['mouse_inside','bool'],['wheel_x','double'],['wheel_y','double']]),
+    {...guiFields([['fullscreen','bool']])[0],readonly:false,documentation:'全画面表示を取得、変更する。'},
+    callable('is_key_down','bool',[{name:'key',type:'gui.Key'}],'指定したキーの押下状態を返す。'),
+    callable('is_mouse_down','bool',[{name:'button',type:'gui.MouseButton'}],'指定したマウスボタンの押下状態を返す。'),
+    callable('is_key_pressed','bool',[{name:'key',type:'gui.Key'}],'今回のフレームでキーの押下を検出したか。リピートは含まない。'),
+    callable('is_key_released','bool',[{name:'key',type:'gui.Key'}],'今回のフレームでキーの解放を検出したか。'),
+    callable('is_mouse_pressed','bool',[{name:'button',type:'gui.MouseButton'}],'今回のフレームでボタンの押下を検出したか。'),
+    callable('is_mouse_released','bool',[{name:'button',type:'gui.MouseButton'}],'今回のフレームでボタンの解放を検出したか。'),
+    drawingMethod('draw',[drawOption('background','0xFFFFFF')],
+        'with window.draw() as canvas; で描画を開始する。', 'gui.Canvas'),
+    callable('run','void',[],'終了要求までイベントを処理する。'),
+    callable('frames','gui.Event',[],'for の走査対象として使う。fps が正の場合にフレームを受け取る。'),
+    drawingMethod('load_image',[{name:'path',type:'str'},imageOption('embed','false','bool')],
+        'PNG画像を読み込む。embed=true では呼び出し元の .qy からの定数パスを使う。画像の検査はビルド時に行う。','gui.Image'),
+    callable('set_title','void',[{name:'title',type:'str'}],'タイトルを変更する。')
+];
 const STANDARD = [
+    enumType('gui.EventKind', ['opened','resized','close_requested','key_down','key_up','text_input',
+        'mouse_move','mouse_down','mouse_up','mouse_wheel','mouse_leave','mouse_cancelled','focus_gained','focus_lost','frame']),
+    enumType('gui.Key', ['unknown', ...'abcdefghijklmnopqrstuvwxyz',
+        ...Array.from({length:10}, (_,i) => 'digit_'+i), ...Array.from({length:10}, (_,i) => 'numpad_'+i),
+        'numpad_add','numpad_subtract','numpad_multiply','numpad_divide','numpad_decimal','numpad_enter',
+        ...Array.from({length:24}, (_,i) => 'f'+(i+1)),
+        'escape','enter','space','tab','backspace','insert','delete','home','end','page_up','page_down',
+        'left','right','up','down','left_shift','right_shift','left_ctrl','right_ctrl','left_alt','right_alt',
+        'caps_lock','num_lock','scroll_lock']),
+    enumType('gui.ScaleMode', ['dynamic','fit','stretch','integer']),
+    enumType('gui.MouseButton', ['unknown','left','right','middle','x1','x2']),
+    { name:'Event', path:'gui.Event', type:'gui.Event', kind:'model', builtin:true,
+      members:guiFields([['kind','gui.EventKind'],['width','int'],['height','int'],
+          ['client_width','int'],['client_height','int'],['key','gui.Key'],['repeat','bool'],['text','str'],['ctrl','bool'],['shift','bool'],['alt','bool'],
+          ['button','gui.MouseButton'],['x','int'],['y','int'],['wheel_x','double'],['wheel_y','double'],['delta','double'],
+          ['elapsed','double'],['index','int_64'],['fps','double']]) },
+    { name:'Window', path:'gui.Window', kind:'type', builtin:true, documentation:'スコープで管理するウィンドウ。' },
+    { name:'Image', path:'gui.Image', kind:'type', builtin:true, documentation:'読み込み済みのPNG画像。' },
+    callable('gui.open', 'gui.Window', [
+        {name:'title',type:'str'}, {name:'width',type:'int',optional:true,defaultText:'800'},
+        {name:'height',type:'int',optional:true,defaultText:'600'}, {name:'fps',type:'int',optional:true,defaultText:'0'},
+        {name:'scale',type:'gui.ScaleMode',optional:true,named:true,defaultText:'dynamic'},
+        {name:'fullscreen',type:'bool',optional:true,named:true,defaultText:'false'}
+    ], 'auto window = gui.open("QYNO") でウィンドウを開く。ブロックを出ると閉じる。'),
+    {name:'Map',path:'lib.Map',kind:'type',builtin:true,documentation:'キー型と値型を指定して空のMapを宣言する。',
+        typeParameters:[{label:'キー型',initial:'str'},{label:'値型',initial:'int'}]},
+    {name:'Set',path:'lib.Set',kind:'type',builtin:true,documentation:'要素型を指定して空のSetを宣言する。',
+        typeParameters:[{label:'要素型',initial:'str'}]},
+    {name:'Option',path:'lib.Option',kind:'type',builtin:true,documentation:'値が未設定の状態を持てる型。初期値は空。',
+        typeParameters:[{label:'値型',initial:'int'}]},
+    {...callable('lib.some','lib.Option(T)',[{name:'value',type:'T'}],'指定した値を持つOptionを返す。'),optionConstructor:true},
+    {name:'Result',path:'lib.Result',kind:'type',builtin:true,documentation:'成功時の値または失敗理由を持つ型。初期値が必要。',
+        typeParameters:[{label:'成功時の型',initial:'int'},{label:'失敗理由の型',initial:'str'}]},
+    callable('lib.ok','lib.Result(T, E)',[{name:'value',type:'T'}],'期待するResult型の成功結果を作る。'),
+    callable('lib.err','lib.Result(T, E)',[{name:'reason',type:'E'}],'期待するResult型の失敗結果を作る。'),
+    enumType('net.Family',['any','ipv4','ipv6']),
+    enumType('net.ErrorCode',['no_error', 'invalid_argument', 'name_not_found', 'resolve_failed', 'timeout', 'connection_refused', 'unreachable', 'connection_lost', 'tls_failed', 'certificate_invalid', 'invalid_url', 'invalid_header', 'invalid_response', 'redirect_limit', 'redirect_denied', 'size_limit', 'unavailable', 'system_error']),
+    {...TASK_ERROR,path:'net.Error',type:'net.Error',members:[['code','net.ErrorCode'],['message','str'],['operation','str'],['host','str'],['os_code','int_64'],['source','str'],['line','int'],['column','int']].map(([name,type])=>({name,type,rank:0,kind:'field',visibility:'public',builtin:true}))},
+    {name:'Url',path:'net.url.Url',type:'net.url.Url',kind:'model',builtin:true,
+        members:[...Object.entries({scheme:'str',host:'str',port:'int',explicit_port:'bool',path:'str',query:'lib.Option(str)',fragment:'lib.Option(str)'}).map(([name,type])=>({name,type,kind:'field',visibility:'public',readonly:true,builtin:true})),callable('net.url.Url.text','str',[],'URLを再構成する。')]},
+    enumType('io.json.Kind',['null_value','boolean','number','string','array','object']),
+    {name:'Value',path:'io.json.Value',type:'io.json.Value',kind:'model',builtin:true,
+        members:[{name:'kind',type:'io.json.Kind',kind:'field',builtin:true},{name:'length',type:'int',kind:'field',builtin:true},
+            callable('io.json.Value.get','lib.Option(io.json.Value)',['key'],'キーまたは添字を指定して取得する。'),
+            callable('io.json.Value.contains','bool',['key'],'キーの有無を返す。'),
+            callable('io.json.Value.keys','str[]',[],'キーの一覧を返す。'),
+            callable('io.json.Value.read','auto',['type'],'指定した型で読み込む。')]},
+    {name:'Response',path:'net.http.Response',type:'net.http.Response',kind:'model',builtin:true,
+        members:[...Object.entries({status:'int',ok:'bool',url:'str',body:'str',bytes:'uint_8[]',length:'int_64'}).map(([name,type])=>({name,type,kind:'field',visibility:'public',readonly:true,builtin:true})),
+            callable('net.http.Response.header','lib.Option(str)',['name'],'先頭のヘッダーを返す。'),
+            callable('net.http.Response.headers','str[]',['name'],'同名のヘッダーを順に返す。')]},
+    {name:'Download',path:'net.http.Download',type:'net.http.Download',kind:'model',builtin:true,
+        members:Object.entries({status:'int',url:'str',path:'str',saved:'bool',written:'int_64'}).map(([name,type])=>({name,type,kind:'field',visibility:'public',readonly:true,builtin:true}))},
     TASK_STATE,
     callable('task.group','task.Group',[],'asyncスコープで子タスクの終了と後始末を管理する。'),
     callable('task.all','auto',[{name:'jobs',type:'tasks'}],'同じ完了型のタスクを待ち、入力順の配列を返すタスクを作る。'),
@@ -169,6 +302,114 @@ const STANDARD = [
     callable('math.abs', 'integer / half / float / double / quadruple', ['x'], '絶対値。複素数は実数の大きさを返します。|x| の表記も使用できます。'),
     callable('math.round', 'integer / half / float / double / quadruple', ['x', { name: 'digits', type: 'int', optional: true, default: '0' }], '指定桁で四捨五入します。'),
     callable('math.ceil', 'integer / half / float / double / quadruple', ['x', { name: 'digits', type: 'int', optional: true, default: '0' }], '指定桁で天井関数に従って丸めます。'),
+    callable('math.sign', 'int', ['x'], 'Rの符号。負なら−1、±0なら0、正なら1'),
+    callable('math.lerp', 'T', ['a', 'b', 't'], 'aからbへ割合tで補間。t=0、1では端点をそのまま返し、外挿を許す'),
+    callable('math.hypot', 'T', ['x', 'y'], '原点からのユークリッド距離'),
+    callable('math.distance', 'T', ['x1', 'y1', 'x2', 'y2'], '2点間のユークリッド距離'),
+    callable('math.remap', 'T', ['x', 'a', 'b', 'c', 'd'], 'aをc、bをdへ移す。a < b を要求し、c > d と c=d も許す'),
+    callable('math.cbrt', 'T', ['x'], '負数も含む実立方根。±0の符号を維持'),
+    callable('math.gcd', 'T', ['a', 'b'], '同じ型の整数2個を受け非負の結果を返す。gcd(0,0)=0。片方が零ならlcmは0'),
+    callable('math.lcm', 'T', ['a', 'b'], '同じ型の整数2個を受け非負の結果を返す。gcd(0,0)=0。片方が零ならlcmは0'),
+    callable('math.trunc', 'T', ['x'], '零方向に丸める。'),
+    callable('math.roundeven', 'T', ['x'], '最も近い整数に丸める。中間なら偶数を取る。'),
+    callable('math.fmod', 'T', ['x', 'y'], '商を零方向に丸めた剰余。結果の符号はx。y=0 は零除算'),
+    callable('math.isclose', 'bool', ['a', 'b', {name:'rtol',type:'value',optional:true,named:true}, {name:'atol',type:'value',optional:true,named:true}], '相対・絶対許容誤差による比較。許容誤差は名前付き指定'),
+    callable('math.isfinite', 'bool', ['x'], '有限値か判定する'),
+    callable('math.isinf', 'bool', ['x'], '無限大か判定する'),
+    callable('math.isnan', 'bool', ['x'], 'NaNか判定する'),
+    callable('math.copysign', 'T', ['x', 'y'], '小数xの大きさと小数yの符号を組み合わせる。負の零を含む'),
+    callable('math.fma', 'T', ['a', 'b', 'c'], 'Pに変換した3値について積と和を無限精度で求め、最終結果のみ丸めた値'),
+    ...['pi','tau','e','sqrt2','ln2','ln10'].map(name=>({
+        name,path:'math.'+name,kind:'constant',type:'double',readonly:true,builtin:true,rank:0
+    })),
+    callable('math.sin', 'T', ['x'], 'ラジアン。tanは有限な入力値に対して計算する'),
+    callable('math.cos', 'T', ['x'], 'ラジアン。tanは有限な入力値に対して計算する'),
+    callable('math.tan', 'T', ['x'], 'ラジアン。tanは有限な入力値に対して計算する'),
+    callable('math.asin', 'T', ['x'], '−1≤x≤1。主値は順に [−π/2,π/2]、[0,π]'),
+    callable('math.acos', 'T', ['x'], '−1≤x≤1。主値は順に [−π/2,π/2]、[0,π]'),
+    callable('math.atan', 'T', ['x'], 'atanは (−π/2,π/2)、atan2は [−π,π]。符号付き零で軸を区別'),
+    callable('math.atan2', 'T', ['y', 'x'], 'atanは (−π/2,π/2)、atan2は [−π,π]。符号付き零で軸を区別'),
+    callable('math.radians', 'T', ['x'], '度からラジアン、ラジアンから度'),
+    callable('math.degrees', 'T', ['x'], '度からラジアン、ラジアンから度'),
+    callable('math.sinh', 'T', ['x'], '双曲線関数。大きな絶対値でのtanhは±1に近づく'),
+    callable('math.cosh', 'T', ['x'], '双曲線関数。大きな絶対値でのtanhは±1に近づく'),
+    callable('math.tanh', 'T', ['x'], '双曲線関数。大きな絶対値でのtanhは±1に近づく'),
+    callable('math.asinh', 'T', ['x'], '逆双曲線関数。acosh は x ≥ 1、atanh は −1 < x < 1。'),
+    callable('math.acosh', 'T', ['x'], '逆双曲線関数。acosh は x ≥ 1、atanh は −1 < x < 1。'),
+    callable('math.atanh', 'T', ['x'], '逆双曲線関数。acosh は x ≥ 1、atanh は −1 < x < 1。'),
+    callable('math.finfo', 'T', ['type'], '1の直上との間隔、最小有限値、最大有限値、最小正規正数'),
+    callable('math.iinfo', 'T', ['type'], '表現できる整数の両端'),
+    callable('math.exp', 'T', ['x'], '自然指数関数'),
+    callable('math.exp2', 'T', ['x'], '2のx乗'),
+    callable('math.expm1', 'T', ['x'], ' eˣ−1。零の近くで直接差を取らない'),
+    callable('math.log', 'T', ['x'], '自然対数'),
+    callable('math.log2', 'T', ['x'], '2を底とする対数'),
+    callable('math.log10', 'T', ['x'], '常用対数'),
+    callable('math.log1p', 'T', ['x'], ' ln(1+x)。微小なxでも変化を残す'),
+    callable('math.conj', 'K', ['z'], '実部を保ち、虚部の符号を反転。±0も反転'),
+    callable('math.arg', 'T', ['z'], 'atan2(z.imag, z.real)。偏角の単位はラジアン'),
+    callable('math.erf', 'T', ['x'], '誤差関数と相補誤差関数'),
+    callable('math.erfc', 'T', ['x'], '誤差関数と相補誤差関数'),
+    callable('math.gamma', 'T', ['x'], 'Γ(x) と ln(絶対値Γ(x))。零と負の整数は定義域外'),
+    callable('math.lgamma', 'T', ['x'], 'Γ(x) と ln(絶対値Γ(x))。零と負の整数は定義域外'),
+    callable('lib.arange', 'I[]', [{name:'range',type:'range',range:true,placeholder:'0 <= i < 10'}, {name:'step',type:'update',optional:true,placeholder:'i += 2'}], '不等式で整数列を作る。更新式を省略すると1ずつ進む。'),
+    callable('lib.linspace', 'W[]', [{name:'range',type:'range',range:true,placeholder:'0 <= t <= 1'}, {name:'n',type:'int'}], '等間隔にn点を取る。右端を含めるかは不等号で指定する。'),
+    callable('lib.allclose', 'bool', ['a', 'b', {name:'rtol',type:'value',optional:true,named:true}, {name:'atol',type:'value',optional:true,named:true}], '同形の実数配列を比較しboolを返す。許容値の規則と参照側はiscloseと共通'),
+    callable('lib.prod', 'S', ['a'], '空積は1。積を求める'),
+    callable('lib.cumsum', 'S[]', ['a'], '空は空。先頭から対象の要素を含む累積値'),
+    callable('lib.cumprod', 'S[]', ['a'], '空は空。先頭から対象の要素を含む累積値'),
+    callable('lib.argmin', 'int', ['a'], '空配列はエラーとなる。同値は最初の添字を返す'),
+    callable('lib.argmax', 'int', ['a'], '空配列はエラーとなる。同値は最初の添字を返す'),
+    callable('lib.ptp', 'S', ['a'], '空配列はエラーとなる。最大値と最小値の差を拡張した型で計算'),
+    callable('lib.median', 'W', ['a'], '空配列はエラーとなる。偶数個なら中央2値の中点'),
+    callable('lib.var', 'W', ['a', {name:'ddof',type:'int',optional:true,named:true}], '空配列はエラーとなる。ddofは名前付きのintで 0≤ddof<N。違反はD'),
+    callable('lib.std', 'W', ['a', {name:'ddof',type:'int',optional:true,named:true}], '空配列はエラーとなる。ddofは名前付きのintで 0≤ddof<N。違反はD'),
+    callable('lib.quantile', 'W', ['a', 'q'], '空配列はエラーとなる。qは0〜1、pは0〜100の有限な実数。両端を含み範囲外はエラーとなる'),
+    callable('lib.percentile', 'W', ['a', 'p'], '空配列はエラーとなる。qは0〜1、pは0〜100の有限な実数。両端を含み範囲外はエラーとなる'),
+    callable('lib.diff', 'W[]', ['y'], '空・1点は空。N≥2なら y[i+1] - y[i] をN−1個返す'),
+    callable('lib.gradient', 'W[]', ['y', 'x'], 'N≥2、xは狭義単調。両端を含むN個の近似微分値'),
+    callable('lib.trapezoid', 'W', ['y', 'x'], '空はE、1点は0。与えた順序で符号付き面積を求める'),
+    callable('lib.interp', 'W', ['x', 'xp', 'fp'], 'xpとfpは長さ2以上、xpは狭義昇順。問い合わせxはスカラーまたは1次元配列'),
+    callable('math.dot', 'W', ['a', 'b'], 'Σaᵢbᵢ。複素数でも共役を取らない'),
+    callable('math.vdot', 'W', ['a', 'b'], 'Σconj(aᵢ)bᵢ。実数ではdotと同じ'),
+    callable('math.norm', 'W', ['a'], 'ベクトルの2ノルム、行列のフロベニウスノルム'),
+    callable('math.matmul', 'W[][]', ['a', 'b'], '(m) の配列'),
+    callable('lib.transpose', 'T[][]', ['a'], '入力と同じ要素型で (n,m)。共役は取らない'),
+    callable('math.solve', 'W[]', ['a', 'b'], '長さnのW[]。Ax=bの解'),
+    callable('math.lstsq', 'W[]', ['a', 'b'], '長さnのW[]。二乗残差を最小にする係数'),
+    callable('math.polyfit', 'W[]', ['x', 'y', 'degree'], '長さdegree+1のW[]。定数項から昇順'),
+    callable('math.polyval', 'W', ['c', 'x'], 'スカラーならW、配列ならW[]'),
+    callable('math.fft', 'complex_128[]', [{name:'x',type:'real / complex',rank:1}], 'complex_128[]、N点の複素スペクトル'),
+    callable('math.ifft', 'complex_128[]', [{name:'spectrum',type:'complex_128',rank:1}], 'complex_128[]、N点の複素時系列'),
+    callable('math.rfft', 'complex_128[]', [{name:'x',type:'real',rank:1}], 'complex_128[]、0〜floor(N/2)の非負周波数成分'),
+    callable('math.irfft', 'double[]', [{name:'spectrum',type:'complex_128',rank:1}, {name:'n',type:'int',optional:true,named:true}], 'double[]、n点の実数時系列'),
+    callable('math.fftfreq', 'double[]', ['n', {name:'d',type:'double',optional:true,named:true}], 'FFTの周波数。dは標本間隔。'),
+    callable('math.rfftfreq', 'double[]', ['n', {name:'d',type:'double',optional:true,named:true}], '実数FFTの周波数。dは標本間隔。'),
+    callable('net.hostname', 'str', [], 'ローカルのホスト名。ドメイン名の補完や外部照会はしない'),
+    callable('net.addresses', 'str[]', [{name:'family',type:'net.Family',optional:true,named:true}, {name:'loopback',type:'bool',optional:true,named:true}], '有効なローカルインターフェースのユニキャストアドレス。該当なしは空配列'),
+    callable('net.resolve', 'str[]', ['host', {name:'family',type:'net.Family',optional:true,named:true}, {name:'timeout',type:'double',optional:true,named:true}], '指定ホストのアドレス。指定系列の候補がない場合はname_not_found'),
+    callable('io.encode', 'uint_8[]', ['text', {name:'encoding',type:'str',optional:true,named:true}, {name:'bom',type:'bool',optional:true,named:true}], 'strを指定した文字コードのバイト列にする'),
+    callable('io.decode', 'str', ['data', {name:'encoding',type:'str',optional:true,named:true}, {name:'bom',type:'bool',optional:true,named:true}], 'uint_8[]を厳密に復号する'),
+    callable('io.base64.encode', 'str', ['data'], 'strを指定した文字コードのバイト列にする'),
+    callable('io.base64.decode', 'uint_8[]', ['text'], 'uint_8[]を厳密に復号する'),
+    callable('net.url.parse', 'net.url.Url', ['text'], 'HTTPまたはHTTPSの絶対URLを分解する'),
+    callable('net.url.encode', 'str', ['text'], 'パスの1区画やクエリ値のUTF-8をパーセント符号化する'),
+    callable('net.url.decode', 'str', ['text'], 'パーセント表記を1回だけ復号する'),
+    callable('net.url.join', 'str', ['base', 'reference'], '絶対URLに対し相対参照を解決する。両引数はstr'),
+    callable('io.json.parse', 'io.json.Value', ['text', {name:'type',type:'type',optional:true,named:true}], 'io.json.Value'),
+    callable('io.json.format', 'str', ['value', {name:'indent',type:'int',optional:true,named:true}], 'str'),
+    callable('io.json.read', 'io.json.Value', ['path', {name:'type',type:'type',optional:true,named:true}, {name:'max_bytes',type:'int_64',optional:true,named:true}], '指定型。typeを省略するとValue'),
+    callable('io.json.write', 'int_64', ['path', 'value', {name:'indent',type:'int',optional:true,named:true}], 'int_64。UTF-8で書いたバイト数'),
+    callable('net.http.get', 'net.http.Response', ['url', {name:'headers',type:'lib.Map(str,str)',optional:true,named:true}, {name:'timeout',type:'double',optional:true,named:true}, {name:'max_bytes',type:'int_64',optional:true,named:true}, {name:'redirects',type:'int',optional:true,named:true}], '`net.http` に GET、HEAD、POST、PUT、PATCH、DELETE を追加した。本文には文字列、バイト列、JSON を指定できる。'),
+    callable('net.http.head', 'net.http.Response', ['url', {name:'headers',type:'lib.Map(str,str)',optional:true,named:true}, {name:'timeout',type:'double',optional:true,named:true}, {name:'max_bytes',type:'int_64',optional:true,named:true}, {name:'redirects',type:'int',optional:true,named:true}], '`net.http` に GET、HEAD、POST、PUT、PATCH、DELETE を追加した。本文には文字列、バイト列、JSON を指定できる。'),
+    callable('net.http.post', 'net.http.Response', ['url', {name:'headers',type:'lib.Map(str,str)',optional:true,named:true}, {name:'timeout',type:'double',optional:true,named:true}, {name:'max_bytes',type:'int_64',optional:true,named:true}, {name:'redirects',type:'int',optional:true,named:true}, {name:'body',type:'str',optional:true,named:true}, {name:'bytes',type:'uint_8[]',optional:true,named:true}, {name:'json',type:'value',optional:true,named:true}], '`net.http` に GET、HEAD、POST、PUT、PATCH、DELETE を追加した。本文には文字列、バイト列、JSON を指定できる。'),
+    callable('net.http.put', 'net.http.Response', ['url', {name:'headers',type:'lib.Map(str,str)',optional:true,named:true}, {name:'timeout',type:'double',optional:true,named:true}, {name:'max_bytes',type:'int_64',optional:true,named:true}, {name:'redirects',type:'int',optional:true,named:true}, {name:'body',type:'str',optional:true,named:true}, {name:'bytes',type:'uint_8[]',optional:true,named:true}, {name:'json',type:'value',optional:true,named:true}], '`net.http` に GET、HEAD、POST、PUT、PATCH、DELETE を追加した。本文には文字列、バイト列、JSON を指定できる。'),
+    callable('net.http.patch', 'net.http.Response', ['url', {name:'headers',type:'lib.Map(str,str)',optional:true,named:true}, {name:'timeout',type:'double',optional:true,named:true}, {name:'max_bytes',type:'int_64',optional:true,named:true}, {name:'redirects',type:'int',optional:true,named:true}, {name:'body',type:'str',optional:true,named:true}, {name:'bytes',type:'uint_8[]',optional:true,named:true}, {name:'json',type:'value',optional:true,named:true}], '`net.http` に GET、HEAD、POST、PUT、PATCH、DELETE を追加した。本文には文字列、バイト列、JSON を指定できる。'),
+    callable('net.http.delete', 'net.http.Response', ['url', {name:'headers',type:'lib.Map(str,str)',optional:true,named:true}, {name:'timeout',type:'double',optional:true,named:true}, {name:'max_bytes',type:'int_64',optional:true,named:true}, {name:'redirects',type:'int',optional:true,named:true}], '`net.http` に GET、HEAD、POST、PUT、PATCH、DELETE を追加した。本文には文字列、バイト列、JSON を指定できる。'),
+    callable('net.http.download', 'net.http.Download', ['url', 'path', {name:'headers',type:'lib.Map(str,str)',optional:true,named:true}, {name:'timeout',type:'double',optional:true,named:true}, {name:'max_bytes',type:'int_64',optional:true,named:true}, {name:'redirects',type:'int',optional:true,named:true}, {name:'overwrite',type:'bool',optional:true,named:true}], 'GETの200だけを指定したファイルに保存する'),
+    callable('net.http.upload', 'net.http.Response', ['url', 'path', {name:'headers',type:'lib.Map(str,str)',optional:true,named:true}, {name:'timeout',type:'double',optional:true,named:true}, {name:'max_bytes',type:'int_64',optional:true,named:true}, {name:'max_upload_bytes',type:'int_64',optional:true,named:true}, {name:'method',type:'str',optional:true,named:true}], 'ファイル本体をPOSTする。本文の型はapplication/octet-stream'),
+    callable('math.clamp', 'T', [{name:'low <= x <= high',type:'T',placeholder:'0 <= x <= 1'}],
+        '整数または小数を両端を含む範囲に収める。clamp(x, low, high) も使用できる。'),
     callable('math.floor', 'integer / half / float / double / quadruple', ['x', { name: 'digits', type: 'int', optional: true, default: '0' }], '指定桁で床関数に従って丸めます。'),
     callable('int','int',[{name:'value',type:'int / float / double / str'},{name:'base',type:'int',optional:true,defaultText:'0'}], '数値を32bit符号付きint（int_32）に範囲検査付きで変換します。64bitはint_64を明示します。strは接頭辞を自動判定し、base=0/2/8/10/16を指定できます。baseはstrの変換にだけ使えます。'),
     ...['half', 'float', 'double', 'quadruple'].map(type => callable(type, type, ['value'], `数値を ${type} に変換します。halfはbinary16、quadrupleはbinary128。half / quadrupleは10進文字列からも変換できます。`)),
@@ -184,7 +425,7 @@ const STANDARD = [
             {type:'context', params:[], documentation:'プロンプトを表示せず、入力値を返します。'}
         ]},
     callable('lib.size', 'int_64', ['value'], '値のビット数。型の論理幅またはUTF-8本体・全要素の合計を返します。実メモリ確保量・予約容量・管理情報は含みません。'),
-    callable('lib.length', 'int_64', ['value'], '文字列は書記素数、配列は外側の要素数、数値は符号を除いた整数部分の10進桁数。0は1桁。'),
+    callable('lib.length', 'int_64', ['value'], '文字列は書記素数、配列は外側の要素数、MapとSetは登録件数、数値は符号を除いた整数部分の10進桁数。0は1桁。'),
     ...['join','basename','dirname','extension','stem','is_absolute','is_relative','normalize','with_extension'].map(name=>callable('io.path.'+name, ['is_absolute','is_relative'].includes(name)?'bool':'str',
         name==='join'?[{name:'base',type:'str'},{name:'child',type:'str'}]:name==='with_extension'?[{name:'path',type:'str'},{name:'extension',type:'str'}]:[{name:'path',type:'str'}],
         ({join:'パス2個を結合します。',basename:'末尾の名前を取得します。',dirname:'親パスを取得します。',extension:'最後の拡張子をドット付きで返します。',stem:'拡張子を除いた末尾の名前を返します。',is_absolute:'完全な絶対パスか判定します。',is_relative:'完全な絶対パスでないか判定します。',normalize:'区切りと余分な . を整理します。.. は保持します。',with_extension:'拡張子を変更します。空文字なら削除します。'})[name]+' 生成先OSの規則で処理し、ファイルへはアクセスしません。')),
@@ -193,6 +434,7 @@ const STANDARD = [
     callable('io.dir.create','void',[{name:'path',type:'str / char'}],'ディレクトリを1階層作成する。既存の項目はエラーとなる。'),
     {...callable('io.dir.list','str',[{name:'path',type:'str / char'},{name:'max_entries',type:'int_64',optional:true,default:'1048576',defaultText:'1048576'},{name:'max_name_bytes',type:'int_64',optional:true,default:'67108864',defaultText:'67108864'}],'直下の名前をUTF-8のバイト順で返す。'),rank:1},
     callable('io.dir.remove','void',[{name:'path',type:'str / char'}],'空のディレクトリを削除する。リンクは削除しない。'),
+    {...callable('lib.find','lib.Option(T)',[{name:'values',type:'array'},{name:'predicate',type:'func bool(value)'}],'条件に合う最初の要素をOptionで返す。未検出なら空。'),collectionQuery:'find'},
     {...callable('lib.filter','auto',[{name:'values',type:'array'},{name:'predicate',type:'func bool(value)'}],'条件に合う要素を入力順の新しい配列として返す。'),collectionQuery:true},
     callable('lib.count','int_64',[{name:'values',type:'array'},{name:'predicate',type:'func bool(value)'}],'条件に合う要素の数を返す。'),
     callable('lib.any','bool',[{name:'values',type:'array'},{name:'predicate',type:'func bool(value)'}],'条件に合う要素が見つかればtrueを返す。空配列はfalse。'),
@@ -227,12 +469,12 @@ const STANDARD = [
     callable('io.file.write_bytes', 'int_64', [{name:'destination',type:'file'},{name:'data',type:'uint_8',rank:1}], 'wb/abへ全要素を1バイトずつ書き、バイト数を返します。dataは読み取り専用で観測しref不要。UTF-8・改行変換は行いません。'),
     callable('io.file.exists', 'bool', [{ name: 'path', type: 'str', placeholder: '"path.txt"' }], '通常ファイルの存在を確認します。相対パスは実行時の作業ディレクトリが基準です。')
 ];
-const KEYWORD_COMPLETIONS = ['complex', 'complex_64', 'complex_128', 'int', 'int_8', 'int_16', 'int_32', 'int_64', 'int_128', 'uint', 'uint_8', 'uint_16', 'uint_32', 'uint_64', 'uint_128', 'half', 'quadruple', 'unsigned', 'float', 'double', 'bool', 'str', 'char', 'file', 'void', 'Void', 'auto', 'func', 'const', 'ref', 'view', 'val', 'return', 'pass', 'if', 'elif', 'else', 'for', 'while', 'break', 'continue', 'and', 'or', 'xor', 'bnot', 'not', 'true', 'false', 'none', 'import', 'using', 'as', 'enum', 'match', 'case', 'async', 'await', 'with', 'try', 'finally', 'throw', 'model', 'interface', 'implements', 'public', 'private', 'readonly'];
+const KEYWORD_COMPLETIONS = ['complex', 'complex_64', 'complex_128', 'int', 'int_8', 'int_16', 'int_32', 'int_64', 'int_128', 'uint', 'uint_8', 'uint_16', 'uint_32', 'uint_64', 'uint_128', 'half', 'quadruple', 'unsigned', 'float', 'double', 'bool', 'str', 'char', 'file', 'void', 'Void', 'auto', 'func', 'const', 'ref', 'view', 'val', 'return', 'pass', 'if', 'elif', 'else', 'for', 'while', 'break', 'continue', 'and', 'or', 'xor', 'bnot', 'not', 'true', 'false', 'none', 'import', 'using', 'as', 'enum', 'match', 'case', 'async', 'await', 'with', 'try', 'finally', 'throw', 'model', 'interface', 'implements', 'public', 'private', 'readonly', 'extern'];
 const TEXT_METHODS = [
     callable('contains','bool',[{name:'value',type:'str / char'}],'書記素境界で完全一致する部分を含むか。空検索はtrue。'),
     callable('starts_with','bool',[{name:'value',type:'str / char'}],'書記素境界で先頭から完全一致するか。'),
     callable('ends_with','bool',[{name:'value',type:'str / char'}],'書記素境界で末尾まで完全一致するか。'),
-    callable('find','int_64',[{name:'value',type:'str / char'}],'最初の一致の書記素番号。未検出は-1、空検索は0。'),
+    callable('find','lib.Option(int_64)',[{name:'value',type:'str / char'}],'最初の一致の書記素番号を返す。未検出なら空のOption。'),
     callable('trim','str',[],'両端のUnicode 17 White_Spaceクラスタを除いた新しい文字列。'),
     {...callable('split','str',[{name:'separator',type:'str / char'}],'完全一致で分割し、空要素を保持。空区切りはエラー。'),rank:1},
     callable('replace','str',[{name:'old',type:'str / char'},{name:'new',type:'str / char'}],'元の文字列の重ならない一致を全置換。空oldはエラー。')
@@ -248,4 +490,47 @@ const properties = {
     remove_at: callable('remove_at', 'void', [{ name: 'index', type: 'int_64' }], '指定した位置の要素を削除します。'),
     clear: callable('clear', 'void', [], '配列を空にします。')
 };
-module.exports = { STANDARD, KEYWORD_COMPLETIONS, properties, TEXT_METHODS };
+const wide = name => ({ name, type: 'str', encoding: 'utf16' });
+const windowType = dll => ({
+    kind: 'type', name: 'HWND', path: dll + '.HWND', builtin: true,
+    documentation: 'Windowsのウィンドウハンドル。初期値はnone。'
+});
+const windowTest = (name, documentation) =>
+    callable('user32.' + name, 'bool', [{ name: 'window', type: 'HWND' }], documentation);
+const messageConstants = (type, entries) => Object.entries(entries).map(([name, value]) => ({
+    kind: 'constant', name, path: 'user32.' + name, type, rank: 0, builtin: true, readonly: true,
+    documentation: type === 'uint' ? `MessageBoxWの表示指定（${value}）` : `MessageBoxWの戻り値（${value}）`
+}));
+const DLL_SIGNATURES = {
+    'kernel32.dll': [
+        windowType('kernel32'),
+        callable('kernel32.GetConsoleWindow', 'HWND', [], '現在のコンソールのハンドルを返す。'),
+        callable('kernel32.GetFileAttributesW', 'uint', [wide('path')], 'ファイル属性を取得する。失敗時は0xffffffffを返す。'),
+        callable('kernel32.SetCurrentDirectoryW', 'int', [wide('path')], '作業ディレクトリを変更する。'),
+        callable('kernel32.SetConsoleTitleW', 'int', [wide('title')], 'コンソールのタイトルを設定する。'),
+        callable('kernel32.DeleteFileW', 'int', [wide('path')], 'ファイルを削除する。'),
+        callable('kernel32.RemoveDirectoryW', 'int', [wide('path')], '空のディレクトリを削除する。'),
+        callable('kernel32.CopyFileW', 'int', [wide('source'), wide('destination'), {name:'failIfExists', type:'int'}], 'ファイルをコピーする。'),
+        callable('kernel32.MoveFileW', 'int', [wide('source'), wide('destination')], 'ファイルを移動する。'),
+        callable('kernel32.OutputDebugStringW', 'void', [wide('text')], 'デバッガーに文字列を送る。'),
+        callable('kernel32.lstrlenW', 'int', [wide('text')], 'UTF-16コード単位数を返す。')
+    ],
+    'user32.dll': [
+        windowType('user32'),
+        callable('user32.GetForegroundWindow', 'HWND', [], '前面のウィンドウを取得する。'),
+        callable('user32.GetActiveWindow', 'HWND', [], '呼び出したスレッドのアクティブなウィンドウを取得する。'),
+        callable('user32.GetDesktopWindow', 'HWND', [], 'デスクトップのウィンドウを取得する。'),
+        windowTest('IsWindow', 'ウィンドウが存在するかを返す。'),
+        windowTest('IsWindowVisible', 'ウィンドウに表示属性があるかを返す。'),
+        windowTest('IsWindowEnabled', 'ウィンドウへの入力が有効かを返す。'),
+        callable('user32.MessageBoxW', 'int', [
+            { name: 'owner', type: 'HWND' }, wide('text'), wide('caption'), { name: 'type', type: 'uint' }
+        ], 'メッセージを表示し、選択したボタンのIDを返す。所有者を指定しない場合はnoneを渡す。'),
+        ...messageConstants('uint', { MB_OK: 0, MB_OKCANCEL: 1, MB_YESNOCANCEL: 3, MB_YESNO: 4,
+            MB_ICONERROR: 16, MB_ICONWARNING: 48, MB_ICONINFORMATION: 64 }),
+        ...messageConstants('int', { IDOK: 1, IDCANCEL: 2, IDYES: 6, IDNO: 7 }),
+        callable('user32.GetDoubleClickTime', 'uint', [], 'ダブルクリックの判定間隔をミリ秒で返す。'),
+        callable('user32.GetSystemMetrics', 'int', [{ name: 'index', type: 'int' }], '指定したシステム情報を返す。')
+    ]
+};
+module.exports = { IMAGE_MEMBERS, CANVAS_MEMBERS, WINDOW_MEMBERS, STANDARD, DLL_SIGNATURES, KEYWORD_COMPLETIONS, properties, TEXT_METHODS };

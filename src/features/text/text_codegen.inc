@@ -9,7 +9,18 @@ static void gen_text_method(Node *node)
     while(i<3){args[i].kind=ND_STRLIT;args[i].ty=TY_STR;args[i].str="";args[i].tok=node->tok;i++;}
     args[3].kind=ND_NUM;args[3].ty=TY_I64;args[3].val=node->val;args[3].tok=node->tok;
     for(i=0;i<3;i++)args[i].next=&args[i+1];
-    fn.label=text_method_label;call.func=&fn;call.lhs=args;call.nargs=4;gen_call(&call);
+    fn.label=text_method_label;call.func=&fn;call.lhs=args;call.nargs=4;
+    if (node->val == TEXT_FIND) call.ty = TY_I64;
+    gen_call(&call);
+    if (node->val == TEXT_FIND) {
+        int missing = rt_label("text.find.missing");
+        x64_mov(RSI, RAX);
+        x64_xor(RDI, RDI);
+        x64_test(RAX, RAX); x64_jcc(CC_S, missing);
+        x64_mov_imm(RDI, 1);
+        x64_bind(missing);
+        gen_option_lookup_result(type_model(node->ty), node->tok);
+    }
 }
 static void text_engine_call(void)
 {

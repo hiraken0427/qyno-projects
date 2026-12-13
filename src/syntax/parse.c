@@ -2,7 +2,7 @@
  * 文法（現時点）
  *
  * program  = (import | const_decl | using | function)* EOF
- * import   = "import" path ("," path)* NEWLINE
+ * import   = "import" path ("of" ident)? ("," path ("of" ident)?)* NEWLINE
  * using    = "using" path ("as" ident)? ("," path ("as" ident)?)* NEWLINE
  * path     = ident ("." ident)*
  * function = (rtype | "auto")? ident "(" params? ")" dimensions (";" block | "=" expr NEWLINE)
@@ -16,16 +16,19 @@
  *          | input NEWLINE                    （形に当てはめる input は、失敗すると実行時エラー）
  *          | "if" "(" expr ")" ";" block ("else" "if" "(" expr ")" ";" block)* ("else" ";" block)?
  *          | "while" "(" expr ")" ";" block
- *          | "for" "(" add ("<=" | ">=") type? ident cmp_op add "," update ")" ";" block
+ *          | "for" "(" range_header ")" ";" block
  *          | "break" NEWLINE
  *          | "continue" NEWLINE
  *          | using
  *          | const_decl
  *          | "auto" ident "=" expr NEWLINE
- *          | ident "=" expr NEWLINE          （未宣言なら推論付きローカル宣言）
+ *          | ident "=" expr NEWLINE          （宣言済みの変数への代入）
  *          | type ident dimensions ("=" expr)? NEWLINE
  *          | postfix update NEWLINE | postfix（配列操作）NEWLINE
  * update   = "=" expr | "+=" expr | "-=" expr | "++" | "--"
+ * range_header = shift order type? ident order shift ("," range_step)?
+ * range_step   = ident ("++" | "--" | ("+=" | "-=") expr | "=" ident ("+" | "-") expr)
+ * order        = "<" | "<=" | ">" | ">="
  * const_decl = "const" (type | "auto")? ident "=" expr NEWLINE
  * type     = "int" | "float" | "double" | "bool" | "str" | "char"
  * str      = 文字列リテラル（エスケープと {expr} の埋め込みを含む）
@@ -39,7 +42,7 @@
  * mul      = unary ("*" unary | "/" unary | "%" unary)*
  * unary    = ("+" | "-") unary | power
  * power    = postfix ("^" unary)?           （右結合。-2^2 は -(2^2)、2^3^2 は 2^(3^2)）
- * postfix  = primary ("[" expr "]" | "." ("length" | "value" | "addr"))*
+ * postfix  = primary ("[" (expr | range_header) "]" | "." ("length" | "value" | "addr"))*
  * primary  = num | fnum | "true" | "false" | str | "|" expr "|" | "[" (expr ("," expr)* ","?)? "]"
  *          | ident "." ident "(" args? ")"        （名前空間付きの組み込み関数）
  *          | ("int" | "float" | "double" | "char" | "str") "(" args ")"   （型変換）
@@ -61,6 +64,7 @@ static Token *statement_start;
 static Ast *ast;
 static Function *cur_fn;        /* 解析中の関数（ファイル先頭の const の解析中は NULL） */
 static Var *visible;        /* 今見えている変数（内側のブロックから外側へ vnext でつながる） */
+static int window_depth, canvas_depth, event_loop_depth;
 static int loop_depth;      /* 今いるループ（for・while）の深さ */
 static int async_group_depth;
 static int block_depth;     /* 今いるブロックの深さ（関数の本体が 1） */
@@ -71,6 +75,7 @@ static unsigned lambda_sequence;
 static Using *local_usings; /* 関数の中で今見えている using */
 
 static Node *expr(void);
+static Node *subscript(Node *source, Token *start);
 static Node *string_literal(Token *t);
 static Node *stmt(void);
 
@@ -78,7 +83,7 @@ static Node *stmt(void);
 static const char *keywords[] = {
     "unsigned", "const", "auto", "true", "false", "return", "pass", "if", "elif", "else", "for", "while",
     "break", "continue", "and", "or", "xor", "bnot", "not", "enum", "match", "case", "try", "finally", "throw", "import", "using",
-    "func", "async", "await", "with", "ref", "view", "val", "none", "as", "interface", "implements", "model", "public", "private", "readonly",
+    "func", "async", "await", "with", "ref", "view", "val", "none", "as", "interface", "implements", "model", "public", "private", "readonly", "extern",
     NULL
 };
 
@@ -189,6 +194,8 @@ static int is_keyword(Token *t)
 }
 
 static Type parse_function_type(Token *at,Token **end);
+static Type parse_parameterized_type(Token *at);
+static void skip_type(void);
 static int parsing_signature;
 int legacy_task_types;
 
@@ -252,9 +259,59 @@ static Type standard_type_name(Token *t)
     return TY_NONE;
 }
 
+/* Module aliases are visible throughout the source. Local aliases only
+ * participate from their declaration to the end of their block. */
+static int standard_namespace(Token *name, const char *ns)
+{
+    if (equal(name, ns)) return 1;
+    Using *scope = local_usings;
+    int remaining = 0;
+    for (Using *u = ast->all_usings; u; u = u->all_next) remaining++;
+    while (!equal(name, ns)) {
+        if (!remaining--) return 0; /* cyclic aliases are diagnosed by resolve_using */
+        Using *u;
+        for (u = scope; u; u = u->vnext)
+            if (u->alias && u->alias->len == name->len && !memcmp(u->alias->loc, name->loc, name->len)) break;
+        if (!u) for (u = ast->usings; u; u = u->next)
+            if (u->alias && u->alias->len == name->len && !memcmp(u->alias->loc, name->loc, name->len)) break;
+        if (!u || strchr(u->path, '.')) return 0;
+        name = u->path_tok;
+        scope = u->scope;
+    }
+    return 1;
+}
+
+static int standard_parameterized_head(Token *t)
+{
+    return t->kind == TK_IDENT && equal(t->next, ".") &&
+        (equal(t->next->next, "Map") || equal(t->next->next, "Set") ||
+         equal(t->next->next, "Option") || equal(t->next->next, "Result")) &&
+        equal(t->next->next->next, "(") && standard_namespace(t, "lib");
+}
+
+static const char *parameterized_type_message(Token *name)
+{
+    if (equal(name, "Map")) return QMSG_1010;
+    if (equal(name, "Option")) return QMSG_1027;
+    if (equal(name, "Result")) return QMSG_1031;
+    return QMSG_1020;
+}
+
+static Token *after_parameterized_type(Token *t)
+{
+    int depth = 1;
+    Token *name = t->next->next;
+    for (t = t->next->next->next->next; t->kind != TK_EOF; t = t->next) {
+        if (equal(t, "(")) depth++;
+        if (equal(t, ")") && --depth == 0) return t->next;
+    }
+    error_tok(t, parameterized_type_message(name));
+}
+
 /* Primitive names are contextual, and a qualified path may start with one. */
 static Type type_keyword(Token *t)
 {
+    if (standard_parameterized_head(t)) return parse_parameterized_type(t);
     if (equal(t,"func")) return equal(t->next,"(") ? TY_NONE : parse_function_type(t,NULL);
     if (!equal(t->next, ".")) {
         Type type = standard_type_name(t);
@@ -286,6 +343,10 @@ static Type declaration_type(Token *start)
     Token *end = start;
     Type type;
     if (start->kind != TK_IDENT) return TY_NONE;
+    if (standard_parameterized_head(start)) {
+        end = after_dimensions(after_parameterized_type(start));
+        return end->kind == TK_IDENT && !is_keyword(end) ? parse_parameterized_type(start) : TY_NONE;
+    }
     if (equal(start, "func")) {
         if (equal(start->next, "(")) return TY_NONE;
         type = parse_function_type(start, &end);
@@ -295,15 +356,52 @@ static Type declaration_type(Token *start)
     if (equal(start, "unsigned")) end = end->next;
     while (equal(end->next, ".") && end->next->next->kind == TK_IDENT) end = end->next->next;
     end = after_dimensions(end->next);
+    if (equal(end, "extern")) error_tok(end, QMSG_0506);
     return end->kind == TK_IDENT && !is_keyword(end) ? type_keyword(start) : TY_NONE;
 }
 
 static void skip_type(void)
 {
+    if (standard_parameterized_head(tok)) { tok = after_parameterized_type(tok); return; }
     if(equal(tok,"func")){Token *end;parse_function_type(tok,&end);tok=end;return;}
     if (equal(tok, "unsigned")) tok = tok->next;
     tok = tok->next;
     while (equal(tok, ".") && tok->next->kind == TK_IDENT) tok = tok->next->next;
+}
+
+static Type type_argument(const char *message)
+{
+    Type type = type_keyword(tok);
+    if (type == TY_NONE) error_tok(tok, message);
+    skip_type();
+    int rank = 0;
+    while (consume("[")) {
+        if (++rank > MAX_ARRAY_RANK) error_tok(tok, QMSG_0760, MAX_ARRAY_RANK);
+        expect("]");
+        type = array_type(type);
+    }
+    return type;
+}
+
+static Type parse_parameterized_type(Token *at)
+{
+    Token *saved = tok;
+    Type key, value = TY_NONE;
+    int option = equal(at->next->next, "Option");
+    int result = equal(at->next->next, "Result");
+    const char *message = parameterized_type_message(at->next->next);
+    tok = at->next->next->next->next;
+    if (++parsing_signature > 32) error_tok(at, QMSG_0905);
+    key = type_argument(message);
+    if (result || equal(at->next->next, "Map")) {
+        expect(",");
+        value = type_argument(message);
+    }
+    expect(")");
+    parsing_signature--;
+    tok = saved;
+    if (option || result) return tagged_type_syntax(at, key, value);
+    return map_type_syntax(at, key, value);
 }
 
 static ArrayDim *read_dimensions(void)
@@ -630,6 +728,8 @@ static Node *defer_print_literal(Node *call, Token *text)
 }
 
 /* "(" の後の引数を読み、")" まで進める */
+static int same_identifier(Token*,Token*);
+static Token *range_step(Node *,Token *,const char *,int);
 static void call_args(Node *node)
 {
     Node head;
@@ -649,12 +749,26 @@ static void call_args(Node *node)
                 tok = tok->next->next;
             }
             mark = tok;
-            if (name && equal(name, "type") && type_option) {
+            if (!name && !node->nargs && node->kind==ND_CALL && standard_type_name(tok)!=TY_NONE &&
+                equal(tok->next,")") && equal(tok->next->next,".")) {
+                /* A type operand is consumed only by the resolved type-info builtin. */
+                arg = new_node(ND_VAR,tok);
+                arg->numeric_hint=standard_type_name(tok);
+                arg->name=calloc((size_t)tok->len+1,1);
+                if(!arg->name)fatal(QMSG_0835);
+                memcpy(arg->name,tok->loc,(size_t)tok->len);
+                tok=tok->next;
+            } else if (name && equal(name, "type") && type_option) {
                 Type type = standard_type_name(tok);
                 if (type == TY_NONE) error_tok(tok, QMSG_0961);
                 arg = new_num(type, tok);
                 if (equal(tok, "unsigned")) tok = tok->next;
                 tok = tok->next;
+            } else if (name && equal(name,"type") && ((standard_type_name(tok)!=TY_NONE && !equal(tok->next,"(")) ||
+                       standard_parameterized_head(tok) || (tok->kind==TK_IDENT && equal(tok->next,"[") && equal(tok->next->next,"]")))) {
+                parsing_signature++;
+                arg=new_num(0,tok);arg->numeric_hint=type_argument(QMSG_0961);
+                parsing_signature--;
             } else if (consume("ref") || consume("view")) {
                 arg = new_node(ND_REFARG, mark);
                 arg->arg_view = equal(mark, "view");
@@ -678,6 +792,16 @@ static void call_args(Node *node)
             arg->arg_name = name;
             cur = cur->next = arg;
             node->nargs++;
+            if(node->nargs==1&&arg->kind==ND_CHAIN&&equal(tok,",")&&tok->next->kind==TK_IDENT){
+                Token *op=tok->next->next;
+                Node *mid=arg->lhs->rhs;
+                if(mid->kind==ND_VAR&&(equal(op,"++")||equal(op,"--")||equal(op,"+=")||equal(op,"-=")||
+                   (equal(op,"=")&&same_identifier(tok->next,mid->tok)))){
+                    range_step(node,mid->tok,")",1);
+                    if(!equal(tok,")"))error_tok(tok,QMSG_0201);
+                    break;
+                }
+            }
             if (!consume(",")) {
                 break;
             }
@@ -835,16 +959,14 @@ static Node *postfix(void)
     Node *node = primary();
     Token *op;
     Token *field;
-    int variable_member = 0;
 
     for (;;) {
         op = tok;
         if (consume("(")) {
             Node *call=new_node(ND_INVOKE,op);call->rhs=node;call_args(call);node=call;
         } else if (consume("[")) {
-            node = new_binary(ND_INDEX, node, expr(), op);
+            node = subscript(node, op);
             expect("]");
-            variable_member = 0;
         } else if (consume(".")) {
             field = tok;
             if (field->kind == TK_IDENT && equal(field->next, "(")) {
@@ -856,22 +978,16 @@ static Node *postfix(void)
                 tok = field->next->next;
                 call_args(method);
                 method->rhs = method->lhs;
+                if (receiver->kind == ND_VAR && receiver->var && receiver->var->ty == TY_WINDOW &&
+                    equal(field, "run") && (canvas_depth || event_loop_depth))
+                    error_tok(field, QMSG_1081);
                 method->lhs = receiver;
                 node = method;
-                variable_member = 0;
             } else if (consume("length")) {
                 node = new_unary(ND_LENGTH, node, field);
-                variable_member = 0;
-            } else if (equal(field, "value") || equal(field, "addr")) {
-                if (node->kind != ND_VAR || variable_member) {
-                    error_tok(field, QMSG_0072);
-                }
-                tok = tok->next;
-                if (equal(field, "addr")) {
-                    node = new_unary(ND_ADDR, node, field);
-                }
-                if (equal(field, "value")) node->explicit_value = 1;
-                variable_member = 1;
+            } else if (consume("addr")) {
+                if (node->kind != ND_VAR) error_tok(field, QMSG_0072);
+                node = new_unary(ND_ADDR, node, field);
             } else {
                 Node *access;
                 if (field->kind != TK_IDENT || is_keyword(field)) error_tok(field, QMSG_0430);
@@ -879,7 +995,7 @@ static Node *postfix(void)
                 access->name = calloc((size_t)field->len + 1, 1);
                 if (!access->name) fatal(QMSG_0431);
                 memcpy(access->name, field->loc, (size_t)field->len);
-                tok = tok->next; node = access; variable_member = 0;
+                tok = tok->next; node = access;
             }
         } else {
             return node;
@@ -1029,6 +1145,105 @@ static CmpKind cmp_kind(Token *t)
         return CMP_GT;
     }
     return CMP_GE;
+}
+
+static int order_op(Token *t)
+{
+    return equal(t, "<") || equal(t, "<=") || equal(t, ">") || equal(t, ">=");
+}
+
+static int ascending_op(Token *t)
+{
+    return equal(t, "<") || equal(t, "<=");
+}
+
+static int same_identifier(Token *a, Token *b)
+{
+    return a->kind == TK_IDENT && a->len == b->len &&
+        memcmp(a->loc, b->loc, (size_t)b->len) == 0;
+}
+
+/* The increment is constant. The assignment spelling denotes the same step
+ * as the corresponding compound assignment. */
+static Token *range_step(Node *node, Token *name, const char *end, int ascending)
+{
+    Token *op;
+    if (equal(tok, end)) {
+        node->for_unit_step = 1;
+        node->inc_sign = ascending ? 1 : -1;
+        node->inc = new_num(1, name);
+        return name;
+    }
+    expect(",");
+    if (!same_identifier(tok, name)) error_tok(tok, QMSG_1009, name->len, name->loc);
+    tok = tok->next;
+    op = tok;
+    if (consume("++") || consume("--")) {
+        node->inc_sign = equal(op, "++") ? 1 : -1;
+        node->inc = new_num(1, op);
+        return op;
+    }
+    if (consume("=")) {
+        if (!same_identifier(tok, name)) error_tok(tok, QMSG_1009, name->len, name->loc);
+        tok = tok->next;
+        op = tok;
+        if (!consume("+") && !consume("-")) error_tok(op, QMSG_1009, name->len, name->loc);
+    } else if (!consume("+=") && !consume("-=")) {
+        error_tok(op, QMSG_1009, name->len, name->loc);
+    }
+    node->inc_sign = equal(op, "+") || equal(op, "+=") ? 1 : -1;
+    node->inc = expr();
+    return op;
+}
+
+static Token *slice_counter(Token *t)
+{
+    int depth = 0, absolute = 0;
+    for (; t->kind != TK_EOF && t->kind != TK_NEWLINE; t = t->next) {
+        if (equal(t, "(") || equal(t, "[") || equal(t, "{")) depth++;
+        else if (equal(t, ")") || equal(t, "]") || equal(t, "}")) {
+            if (!depth) return NULL;
+            depth--;
+        } else if (!depth && equal(t, "|")) absolute = !absolute;
+        else if (!depth && !absolute && is_cmp_op(t)) {
+            if (!order_op(t)) return NULL;
+            t = t->next;
+            if (t->kind != TK_IDENT) return NULL;
+            if (order_op(t->next)) return t;
+            if (equal(t, "unsigned")) t = t->next;
+            if (t->kind == TK_IDENT && t->next->kind == TK_IDENT && order_op(t->next->next)) return t->next;
+            return NULL;
+        } else if (!depth && equal(t, ",")) return NULL;
+    }
+    return NULL;
+}
+
+static Node *subscript(Node *source, Token *start)
+{
+    Token *name = slice_counter(tok), *begin, *end;
+    Node *node;
+    if (!name) return new_binary(ND_INDEX, source, expr(), start);
+    node = new_unary(ND_SLICE, source, start);
+    node->rhs = shift();
+    begin = tok;
+    if (!order_op(begin)) error_tok(begin, QMSG_0201);
+    tok = tok->next;
+    if (tok == name) {
+        node->for_infer = 1;
+        node->cmp_ty = TY_INT;
+    } else {
+        node->cmp_ty = type_keyword(tok);
+        if (!type_is_integer(node->cmp_ty)) error_tok(tok, QMSG_1008);
+    }
+    if (is_keyword(name)) error_tok(name, QMSG_0478);
+    end = name->next;
+    if (ascending_op(begin) != ascending_op(end)) error_tok(end, QMSG_0724);
+    node->for_open = equal(begin, "<") || equal(begin, ">");
+    node->val = cmp_kind(end);
+    tok = end->next;
+    node->cond = shift();
+    range_step(node, name, "]", ascending_op(begin));
+    return node;
 }
 
 /*
@@ -1337,16 +1552,14 @@ static int is_update_op(Token *t)
  * 変数の更新（改行は読まない）
  *   = expr / += expr / -= expr / ++ / --
  * += などは「変数 = 変数 + 式」の形の ND_ASSIGN にする。
- * inc・inc_sign には増分の量と向きを返す（= のときは NULL と 0）。
  */
-static Node *update(Token *name, Node **inc, int *inc_sign)
+static Node *update(Token *name)
 {
     Node *node;
     Node *read;
     Node *amount;
     Token *op;
     Var *v;
-    int sign;
 
     v = find_var(name);
     if (v == NULL) {
@@ -1361,38 +1574,26 @@ static Node *update(Token *name, Node **inc, int *inc_sign)
     read = new_node(ND_VAR, name);
     read->var = v;
     op = tok;
-    amount = NULL;
-    sign = 0;
 
     if (consume("=")) {
         node->lhs = expr();
     } else if (consume("++")) {
         amount = new_num(1, op);
-        sign = 1;
         node->lhs = new_binary(ND_ADD, read, amount, op);
     } else if (consume("--")) {
         amount = new_num(1, op);
-        sign = -1;
         node->lhs = new_binary(ND_SUB, read, amount, op);
     } else if (consume("+=")) {
         amount = expr();
-        sign = 1;
         node->lhs = new_binary(ND_ADD, read, amount, op);
     } else if (consume("-=")) {
         amount = expr();
-        sign = -1;
         node->lhs = new_binary(ND_SUB, read, amount, op);
     } else if(equal(tok,"*=")||equal(tok,"/=")||equal(tok,"%=")){
         NodeKind kind=equal(tok,"*=")?ND_MUL:equal(tok,"/=")?ND_DIV:ND_MOD;
         tok=tok->next;amount=expr();node->lhs=new_binary(kind,read,amount,op);
     } else {
         error_tok(tok, QMSG_0082);
-    }
-    if (inc != NULL) {
-        *inc = amount;
-    }
-    if (inc_sign != NULL) {
-        *inc_sign = sign;
     }
     return node;
 }
@@ -1405,7 +1606,7 @@ static Node *assignment(void)
 
     name = tok;
     tok = tok->next;
-    node = update(name, NULL, NULL);
+    node = update(name);
     expect_kind(TK_NEWLINE, QMSG_0668);
     return node;
 }
@@ -1455,11 +1656,88 @@ static void import_list(Token *start)
         if (item == NULL) fatal(QMSG_0213);
         item->tok = start;
         item->name = name_path();
+        size_t length = strlen(item->name);
+        if (length > 4 && strcmp(item->name + length - 4, ".dll") == 0) {
+            item->dll_name = item->name;
+            item->name = calloc(length - 3, 1);
+            if (!item->name) fatal(QMSG_0437);
+            memcpy(item->name, item->dll_name, length - 4);
+        }
+        if (consume("of")) {
+            if (tok->kind != TK_IDENT || is_keyword(tok)) error_tok(tok, QMSG_1040);
+            item->member = tok;
+            tok = tok->next;
+        }
         *tail = item;
         tail = &item->next;
         if (!consume(",")) break;
     }
     expect_kind(TK_NEWLINE, QMSG_0668);
+}
+
+static int window_method(Node *call, const char *name)
+{
+    return call && call->kind == ND_MODEL_METHOD && !strcmp(call->name, name) &&
+           call->lhs->kind == ND_VAR && call->lhs->var && call->lhs->var->ty == TY_WINDOW;
+}
+
+/* Recognize the shape early for parsing subsequent event loops. Normal
+ * module resolution still checks the actual builtin during type checking. */
+static int opens_window(Node *call)
+{
+    if (!call || call->kind != ND_CALL || call->var) return 0;
+    Token *name = call->tok;
+    if (equal(name->next, "."))
+        return equal(name->next->next, "open") && standard_namespace(name, "gui");
+    if (!equal(name,"open")) return 0;
+    for (int local = 1; local >= 0; local--) {
+        for (Using *u = local ? local_usings : ast->usings; u; u = local ? u->vnext : u->next) {
+            Token *module = u->path_tok;
+            if (u->alias || !standard_namespace(module, "gui")) continue;
+            if (!equal(module->next, ".") || equal(module->next->next, "open")) return 1;
+        }
+    }
+    return 0;
+}
+
+static Node *gui_scope(Token *start, Node *call, Var *owner)
+{
+    Node *scope = new_node(ND_TRY, start);
+    Node *open = new_unary(ND_GUI, call, start);
+    Node *close = new_node(ND_GUI, start);
+    owner->is_readonly = 1;
+    open->var = close->var = owner;
+    open->val = owner->ty == TY_IMAGE ? GUI_LOAD_IMAGE : owner->ty == TY_CANVAS ? GUI_DRAW : GUI_OPEN;
+    close->val = owner->ty == TY_IMAGE ? GUI_RELEASE_IMAGE : owner->ty == TY_CANVAS ? GUI_DISCARD : GUI_CLOSE;
+    scope->try_depth = block_depth;
+    scope->var = hidden_var(named_type(start, "io.Error", local_usings), start);
+    scope->ref_temp = hidden_var(TY_ADDR, start);
+    scope->lhs = new_unary(ND_EXPR_STMT, open, start);
+    scope->rhs = new_unary(ND_EXPR_STMT, close, start);
+    return scope;
+}
+
+/* A local owner guards the remaining statements of its lexical block.
+ * No extra indentation or name scope is introduced by the implicit finally. */
+static Node *owned_declaration(Node *n)
+{
+    if (n->kind != ND_DECL || !n->var || n->var->is_ref || n->var->is_const) return NULL;
+    Var *v = n->var;
+    if (!v->is_inferred && v->ty != TY_IMAGE && v->ty != TY_WINDOW) return NULL;
+    if (window_method(n->lhs, "load_image")) {
+        if (canvas_depth || v->ty == TY_WINDOW) error_tok(n->tok, QMSG_1079);
+        v->ty = TY_IMAGE;
+    } else if (opens_window(n->lhs) && v->ty != TY_IMAGE) {
+        if (window_depth) error_tok(n->tok, QMSG_1063);
+        window_depth++;
+        v->ty = TY_WINDOW;
+    } else {
+        if (!v->is_inferred) error_tok(n->tok, v->ty == TY_IMAGE ? QMSG_1079 : QMSG_1059);
+        return NULL;
+    }
+    v->is_inferred = 0;
+    v->decl = NULL;
+    return gui_scope(n->tok, n->lhs, v);
 }
 
 /*
@@ -1468,28 +1746,28 @@ static void import_list(Token *start)
  */
 static Node *block(const char *indent_msg)
 {
-    Node head;
-    Node *cur;
-    Var *saved;
-    Using *saved_usings;
-
+    Node *head = NULL, **tail = &head;
+    Var *saved = visible;
+    Using *saved_usings = local_usings;
+    int windows = window_depth;
     expect_kind(TK_NEWLINE, QMSG_0435);
     expect_kind(TK_INDENT, indent_msg);
-
-    saved = visible;
-    saved_usings = local_usings;
     block_depth++;
-    memset(&head, 0, sizeof(head));
-    cur = &head;
     while (tok->kind != TK_DEDENT && tok->kind != TK_EOF) {
-        cur->next = stmt();
-        while (cur->next) cur = cur->next;
+        for (Node *n = stmt(), *next; n; n = next) {
+            next = n->next;
+            n->next = NULL;
+            Node *scope = owned_declaration(n);
+            *tail = scope ? scope : n;
+            tail = scope ? &scope->then : &n->next;
+        }
     }
     expect_kind(TK_DEDENT, QMSG_0390);
     block_depth--;
+    window_depth = windows;
     visible = saved;
     local_usings = saved_usings;
-    return head.next;
+    return head;
 }
 
 /* A full header wrapper closes immediately before its terminator/binding.
@@ -1586,6 +1864,27 @@ static Node *foreach_stmt(Token *start, int wrapped)
     expect(";");
 
     block_depth++;
+    int frames = window_method(node->lhs, "frames");
+    if (frames && node->lhs->nargs) error_tok(start, QMSG_1080);
+    if (frames || (node->lhs->kind == ND_VAR && node->lhs->var && node->lhs->var->ty == TY_WINDOW)) {
+        if (canvas_depth) error_tok(start, QMSG_1072);
+        if (index || ref || event_loop_depth) error_tok(start, QMSG_1061);
+        /* Event delivery produces a fresh snapshot on each successful wait. */
+        node->kind = ND_WHILE;
+        node->cond = new_node(ND_GUI, start);
+        node->cond->val = frames ? GUI_FRAMES : GUI_NEXT;
+        node->cond->var = declare_var(element, TY_NONE, 0);
+        node->cond->var->is_readonly = 1;
+        node->lhs = NULL;
+        block_depth--;
+        loop_depth++;
+        event_loop_depth++;
+        node->then = block(QMSG_0200);
+        event_loop_depth--;
+        loop_depth--;
+        visible = saved;
+        return node;
+    }
     node->foreach_index = index ? declare_var(index, TY_I64, 0) : hidden_var(TY_I64, start);
     node->foreach_index->is_loop = node->foreach_index->is_readonly = 1;
     node->var = declare_var(element, TY_NONE, 0);
@@ -1610,6 +1909,7 @@ static Node *for_stmt(Token *start)
     Token *op1;
     Token *op2;
     Token *name;
+    Token *step_op;
     Var *saved;
     Var *v;
     Type ty;
@@ -1624,10 +1924,10 @@ static Node *for_stmt(Token *start)
 
     /* 開始側の比較 */
     op1 = tok;
-    if (!equal(op1, "<") && !equal(op1, "<=") && !equal(op1, ">") && !equal(op1, ">=")) {
+    if (!order_op(op1)) {
         error_tok(op1, QMSG_0201);
     }
-    increasing = equal(op1, "<") || equal(op1, "<=");
+    increasing = ascending_op(op1);
     node->for_open = equal(op1, "<") || equal(op1, ">");
     tok = tok->next;
 
@@ -1650,10 +1950,10 @@ static Node *for_stmt(Token *start)
 
     /* 終了側の比較 */
     op2 = tok;
-    if (!equal(op2, "<") && !equal(op2, "<=") && !equal(op2, ">") && !equal(op2, ">=")) {
+    if (!order_op(op2)) {
         error_tok(op2, QMSG_0202);
     }
-    if (increasing != (equal(op2, "<") || equal(op2, "<="))) {
+    if (increasing != ascending_op(op2)) {
         error_tok(op2, QMSG_0724);
     }
     tok = tok->next;
@@ -1678,25 +1978,12 @@ static Node *for_stmt(Token *start)
     chain = new_node(ND_CHAIN, op2);
     chain->lhs = cmp;
 
-    /* 増分：ループ変数の ++・--・+=・-= のみ */
-    if (equal(tok, wrapped ? ")" : ";")) {
-        Node *counter = new_node(ND_VAR, name);
-        counter->var = v;
-        node->for_unit_step = 1;
-        node->inc_sign = increasing ? 1 : -1;
-        node->inc = new_num(1, name);
-        node->step = new_node(ND_ASSIGN, name);
-        node->step->var = v;
-        node->step->lhs = new_binary(increasing ? ND_ADD : ND_SUB, counter, node->inc, name);
-    } else {
-        expect(",");
-        if (tok->kind != TK_IDENT || tok->len != name->len || strncmp(tok->loc, name->loc, (size_t)name->len) != 0 ||
-            !(equal(tok->next, "++") || equal(tok->next, "--") || equal(tok->next, "+=") || equal(tok->next, "-="))) {
-            error_tok(tok, QMSG_0196, name->len, name->loc);
-        }
-        tok = tok->next;
-        node->step = update(name, &node->inc, &node->inc_sign);
-    }
+    step_op = range_step(node, name, wrapped ? ")" : ";", increasing);
+    node->step = new_node(ND_ASSIGN, name);
+    node->step->var = v;
+    read = new_node(ND_VAR, name);
+    read->var = v;
+    node->step->lhs = new_binary(node->inc_sign > 0 ? ND_ADD : ND_SUB, read, node->inc, step_op);
     if (wrapped) expect(")");
     expect(";");
 
@@ -1769,7 +2056,7 @@ static Node *try_stmt(Token *start)
             n->lhs=declaration_ref(tok,0,0,1);
             block_depth--;
         } else if(tok->kind==TK_IDENT && is_update_op(tok->next)) {
-            Token *name=tok; tok=tok->next; n->lhs=update(name,NULL,NULL);
+            Token *name=tok; tok=tok->next; n->lhs=update(name);
         } else {
             Node *value=expr();
             if(consume("=")) { n->lhs=new_node(ND_STORE,value->tok);n->lhs->lhs=value;n->lhs->rhs=expr();n->lhs->val=UPDATE_SET; }
@@ -1831,6 +2118,7 @@ static int async_group_header(Token *start)
 {
     Token *target = start->next;
     if (equal(target, "with")) return 1;
+    if (standard_parameterized_head(target)) return 0;
     if (target->kind != TK_IDENT || is_keyword(target)) return 0;
     while (equal(target->next, ".") && target->next->next->kind == TK_IDENT)
         target = target->next->next;
@@ -1838,6 +2126,40 @@ static int async_group_header(Token *start)
 }
 
 /* stmt = return 文 | print 文 | if 文 | while 文 | for 文 | break() | continue() | const 定数 | 変数宣言 | 更新 */
+/* The owning slot stays zero until the acquisition succeeds. */
+static Node *window_scope(Token *start)
+{
+    Var *saved = visible;
+    Node *call = expr();
+    int draw = window_method(call, "draw");
+    int image = window_method(call, "load_image");
+    if ((draw || image) && canvas_depth) error_tok(start, QMSG_1072);
+    if (!draw && !image && window_depth) error_tok(start, QMSG_1063);
+    if (!consume("as") || is_keyword(tok))
+        error_tok(start, draw ? QMSG_1073 : image ? QMSG_1079 : QMSG_1059);
+    Token *name = tok;
+    expect_kind(TK_IDENT, QMSG_0395);
+    expect(";");
+    block_depth++;
+    Var *owner = declare_var(name, draw ? TY_CANVAS : image ? TY_IMAGE : TY_WINDOW, 0);
+    block_depth--;
+    Node *scope = gui_scope(start, call, owner);
+    if (draw) canvas_depth++;
+    else if (!image) window_depth++;
+    scope->then = block(QMSG_0350);
+    if (draw) {
+        Node *present = new_node(ND_GUI, start);
+        present->val = GUI_PRESENT;
+        present->var = owner;
+        Node **tail = &scope->then;
+        while (*tail) tail = &(*tail)->next;
+        *tail = new_unary(ND_EXPR_STMT, present, start);
+        canvas_depth--;
+    } else if (!image) window_depth--;
+    visible = saved;
+    return scope;
+}
+
 static Node *stmt(void)
 {
     Node *node;
@@ -1875,6 +2197,7 @@ static Node *stmt(void)
         }
         expect(";");node->then=block(QMSG_0350);visible=saved;async_group_depth--;return node;
     }
+    if (consume("with")) return window_scope(start);
     if (consume("try")) return try_stmt(start);
     if (consume("throw")) {
         node=new_node(ND_THROW,start);expect(";");
@@ -1925,7 +2248,8 @@ static Node *stmt(void)
         /* p.value = 値・p.value += 値 など：p = 値 と同じ */
         Token *name = tok;
         tok = tok->next->next->next;
-        node = update(name, NULL, NULL);
+        node = update(name);
+        node->explicit_value = 1;
         expect_kind(TK_NEWLINE, QMSG_0668);
         return node;
     }
@@ -1943,6 +2267,19 @@ static Node *stmt(void)
     if (equal(tok, "await")) {
         node = new_unary(ND_EXPR_STMT, expr(), start);
         expect_kind(TK_NEWLINE, QMSG_0668); return node;
+    }
+    if (tok->kind == TK_IDENT && equal(tok->next, ".") &&
+        (equal(tok->next->next, "Window") || equal(tok->next->next, "Image")) &&
+        standard_namespace(tok, "gui")) {
+        Type owner = equal(tok->next->next, "Image") ? TY_IMAGE : TY_WINDOW;
+        tok = tok->next->next->next;
+        Token *name = tok;
+        expect_kind(TK_IDENT, QMSG_0395);
+        expect("=");
+        node = new_unary(ND_DECL, expr(), start);
+        expect_kind(TK_NEWLINE, QMSG_0668);
+        node->var = declare_var(name, owner, 0);
+        return node;
     }
     ty = declaration_type(tok);
     if (ty != TY_NONE) {
@@ -1994,7 +2331,7 @@ static Type return_type(Token *t)
  * 「= 式」の形（数式形式）は、本体が return 式 だけのブロックと同じ意味になる。
  * 引数は呼び出し側が左から順に積むので、i 番目（0 始まり）は [rbp + 16 + 8 * (n - 1 - i)] にある。
  */
-static Function *function_def(int is_readonly)
+static Function *function_def(int is_readonly, int external)
 {
     Function *fn;
     Var head;
@@ -2006,6 +2343,7 @@ static Function *function_def(int is_readonly)
     Type ty;
     int i;
     int count;
+    if (external && equal(tok, "async")) error_tok(tok, QMSG_1055);
     int async_fn = consume("async");
     ArrayDim *return_shape = NULL;
     int omitted = tok->kind == TK_IDENT && !is_keyword(tok) && equal(tok->next, "(");
@@ -2027,6 +2365,16 @@ static Function *function_def(int is_readonly)
     if (!fn->infer_return) return_shape = read_dimensions();
     if (tok->kind != TK_IDENT || is_keyword(tok)) {
         error_tok(tok, QMSG_0790);
+    }
+    if (external) {
+        Token *last = tok;
+        while (equal(last->next, ".") && last->next->next->kind == TK_IDENT)
+            last = last->next->next;
+        if (last == tok) error_tok(tok, QMSG_1041);
+        char *path = name_path();
+        *strrchr(path, '.') = '\0';
+        fn->extern_namespace = path;
+        tok = last;
     }
     name = tok;
     fn->model = parsing_model;
@@ -2077,7 +2425,13 @@ static Function *function_def(int is_readonly)
             if (!param_infer && ty == TY_NONE) {
                 error_tok(tok, QMSG_0630);
             }
+            int dll_utf16 = 0;
             if (!param_omitted) skip_type();
+            if (external && ty == TY_STR && consume("(")) {
+                if (consume("utf16")) dll_utf16 = 1;
+                else if (!consume("utf8")) error_tok(tok, QMSG_1052);
+                expect(")");
+            }
             if (!param_infer) param_shape = read_dimensions();
             if (tok->kind != TK_IDENT) {
                 error_tok(tok, QMSG_0629);
@@ -2091,6 +2445,7 @@ static Function *function_def(int is_readonly)
             v->is_param = 1;
             v->is_ref = param_ref;
             v->is_readonly = param_readonly;
+            v->dll_utf16 = dll_utf16;
             v->is_inferred = param_infer;
             if (param_infer) fn->is_generic = fn->is_template = 1;
             cur = cur->next = v;
@@ -2128,6 +2483,11 @@ static Function *function_def(int is_readonly)
         i++;
     }
 
+    if (external) {
+        expect_kind(TK_NEWLINE, QMSG_0668);
+        cur_fn = NULL; visible = NULL;
+        return fn;
+    }
     if (parsing_interface) {
         expect(";");
         expect_kind(TK_NEWLINE, QMSG_0250);
@@ -2252,7 +2612,7 @@ static Model *model_def(Function **tail)
         }
         if (inferred || equal(tok->next, "(")) {
             tok = name;
-            (*tail)->next = function_def(is_readonly); *tail = (*tail)->next;
+            (*tail)->next = function_def(is_readonly, 0); *tail = (*tail)->next;
             (*tail)->is_private = is_private;
             if ((*tail)->is_initializer) {
                 if (is_private) error_tok((*tail)->tok, QMSG_0228);
@@ -2307,7 +2667,7 @@ static Interface *interface_def(void)
         int ro;
         if (equal(tok, "private")) error_tok(tok, QMSG_0249);
         consume("public"); ro = method_qualifier();
-        *end = function_def(ro); end = &(*end)->next;
+        *end = function_def(ro, 0); end = &(*end)->next;
     }
     expect_kind(TK_DEDENT, QMSG_0268);
     if (!in->methods) error_tok(in->tok, QMSG_0720);
@@ -2321,6 +2681,7 @@ Ast *parse(Token *t)
     Node *cur;
     Function fhead;
     Function *fcur;
+    Function **external_tail;
     Using uhead;
     Using *ucur;
     Token *start;
@@ -2331,6 +2692,7 @@ Ast *parse(Token *t)
     }
     tok = t;
     statement_start = NULL;
+    external_tail = &ast->externs;
     cur_fn = NULL;
     visible = NULL;
     loop_depth = 0;
@@ -2343,6 +2705,25 @@ Ast *parse(Token *t)
     ucur = &uhead;
     local_usings = NULL;
     parsing_model = NULL; parsing_interface = NULL;
+
+    /* Collect top-level using declarations before parsing any type syntax.
+     * Name resolution and collision checks still run after all modules load. */
+    int depth = 0, line_start = 1;
+    while (tok->kind != TK_EOF) {
+        if (tok->kind == TK_INDENT) depth++;
+        if (tok->kind == TK_DEDENT) depth--;
+        if (!depth && line_start && equal(tok, "using")) {
+            start = tok;
+            tok = tok->next;
+            ucur->next = using_list(start);
+            while (ucur->next) ucur = ucur->next;
+        } else {
+            line_start = tok->kind == TK_NEWLINE || tok->kind == TK_DEDENT;
+            tok = tok->next;
+        }
+    }
+    ast->usings = uhead.next;
+    tok = t;
     while (tok->kind != TK_EOF) {
         int is_private=0;Token *visibility=NULL;
         if(equal(tok,"public")||equal(tok,"private")){
@@ -2387,20 +2768,21 @@ Ast *parse(Token *t)
             continue;
         }
         if (equal(tok, "using")) {
-            start = tok;
-            tok = tok->next;
-            ucur->next = using_list(start);
-            while (ucur->next != NULL) {
-                ucur = ucur->next;
-            }
+            while (tok->kind != TK_NEWLINE && tok->kind != TK_EOF) tok = tok->next;
+            expect_kind(TK_NEWLINE, QMSG_0668);
             continue;
         }
-        fcur = fcur->next = function_def(0);
+        if (consume("extern")) {
+            if (visibility) error_tok(visibility,QMSG_0211);
+            *external_tail = function_def(0, 1);
+            external_tail = &(*external_tail)->next;
+            continue;
+        }
+        fcur = fcur->next = function_def(0, 0);
         fcur->is_private=is_private;
     }
     ast->globals = head.next;
     fcur->next=lambda_functions;lambda_functions=NULL;
     ast->funcs = fhead.next;
-    ast->usings = uhead.next;
     return ast;
 }

@@ -47,6 +47,8 @@
 #include "../features/tasks/async_runtime.h"
 #include "../features/tabular/table_runtime.h"
 #include "../../generated/async_blob.h"
+#include "../features/gui/gui_runtime.h"
+#include "../../generated/gui_blob.h"
 #include <math.h>
 
 #include <stdlib.h>
@@ -63,6 +65,7 @@ static Program *prog;
 static FILE *text;
 static Target target;
 static Ast *emitting_ast;
+static int gui_enabled, gui_offset, gui_engine_label, gui_bridge_label, gui_failure_label;
 static int async_enabled,file_async_enabled;
 static int async_file_lines_label;
 static int async_file_label,async_shutdown_label,async_file_error_label,async_file_fatal_label;
@@ -92,6 +95,12 @@ static void gen_var_addr(Var *v, Token *tok, int check);
 static void gen_load_var(Var *v, Token *tok);
 static void gen_lambda(Node *node);
 static void gen_print_value(Node *expr);
+static void gen_map_length(void);
+static void gen_map_copy_runtime(Model *model);
+static void gen_map_operation(Node *node);
+static void gen_set_operation(Node *node);
+static void gen_map_store(Node *node);
+static int map_call_label, map_engine_label;
 
 /* 実行時エラーの終了コード（sysexits.h の取り決め） */
 #define EX_DATAERR  65      /* sysexits.h：入力のデータが正しくない */
@@ -118,6 +127,7 @@ static void gen_copy_check(Type ty)
 }
 static int file_labels[BI_COUNT - BI_FILE_OPEN];
 static int file_write_all_label;
+static int dll_utf8_label, dll_utf16_label;
 static int file_error_label, file_validate_label, file_path_label, file_raw_close_label;
 static int file_finalize_label, file_cleanup_label, file_kind_label, file_raw_open_label;
 static int file_check_label, file_append_label, file_string_label, file_capture_label;
@@ -296,6 +306,14 @@ static void gen_entry_windows(void)
     x64_mov(RSP, R15);
     x64_mov(RBX, RAX);
     x64_call(file_cleanup_label);
+    if (emitting_ast->gui_subsystem) {
+        int skip = x64_new_label(".L.gui.no.report");
+        x64_test(R14, R14);
+        x64_jcc(CC_Z, skip);
+        x64_mov_imm(RSI, GUI_REPORT);
+        x64_call(gui_bridge_label);
+        x64_bind(skip);
+    }
 
     /* コンソールの設定を戻し、main の戻り値で終了する */
     x64_load(RCX, RSP, 32);
@@ -360,6 +378,18 @@ static void gen_write(int label, int to_err)
     x64_lea(R9, RBP, -24);      /* 書き込んだバイト数の受け取り先 */
     x64_store_imm(RSP, 32, 0);  /* lpOverlapped = NULL */
     x64_call_import(IMP_WRITE_FILE);
+    if (to_err && emitting_ast->gui_subsystem) {
+        int written = x64_new_label(".L.gui.stderr.written");
+        x64_test(RAX, RAX);
+        x64_jcc(CC_NZ, written);
+        x64_test(R14, R14);
+        x64_jcc(CC_Z, written);
+        x64_load(RDX, RBP, -8);
+        x64_load(RCX, RBP, -16);
+        x64_mov_imm(RSI, GUI_LOG);
+        x64_call(gui_bridge_label);
+        x64_bind(written);
+    }
     x64_mov(RSP, RBP);
     x64_pop(RBP);
     x64_ret();
@@ -1468,6 +1498,18 @@ static void gen_char_check(Token *tok, int code, int kind)
     x64_bind(one);
 }
 
+static void gen_print_hwnd(void)
+{
+    int present = new_label("hwnd.present"), done = new_label("hwnd.done");
+    x64_test(RAX, RAX);
+    x64_jcc(CC_NZ, present);
+    gen_write_const("none");
+    x64_jmp(done);
+    x64_bind(present);
+    gen_write_const("<HWND>");
+    x64_bind(done);
+}
+
 #include "../features/arrays/collections_codegen.inc"
 #include "../features/arrays/typed_arrays_codegen.inc"
 #include "../features/error-handling/recoverable_runtime.inc"
@@ -1792,6 +1834,7 @@ static void gen_compare(Node *cmp)
     case TY_VOID:x64_mov_imm(RAX,kind==CMP_EQ);return;
     case TY_BOOL:
     case TY_FILE:
+    case TY_HWND:
     case TY_ADDR:
         x64_cmp(RDI, RAX);
         x64_setcc(int_cond(kind), RAX);
@@ -1948,6 +1991,10 @@ static void gen_real_to_integer(Type from, Type to, Token *tok)
     x64_bind(bad); gen_runtime_raise(tok,QMSG_0665,ERROR_RUNTIME_CONVERSION,EX_SOFTWARE);
     x64_bind(done);
 }
+#include "../features/numeric/math_codegen.inc"
+#include "../features/network/network_codegen.inc"
+static void gen_clamp(Node *node);
+
 static void gen_builtin(Node *node)
 {
     Builtin b;
@@ -1956,6 +2003,8 @@ static void gen_builtin(Node *node)
     Type ty;
 
     b = (Builtin)node->val;
+    if (numeric_builtin(b)) { gen_numeric(node); return; }
+    if (b == BI_CLAMP) { gen_clamp(node); return; }
     x = node->lhs;
     digits = x->next;
     ty = x->ty;
@@ -2113,10 +2162,19 @@ static void input_labels(void)
 /* エントリ処理で、実行時の状態の領域を確保して r14 に置く */
 static void gen_input_state_init(void)
 {
-    x64_mov_imm(RDI, STATE_SIZE);
+    gui_offset = STATE_SIZE + 8 * emitting_ast->dll_slots;
+    x64_mov_imm(RDI, gui_offset + (gui_enabled ? sizeof(GuiRuntime) : 0));
     x64_call(alloc_label);
     x64_mov(R14, RAX);
     x64_store(R14,ASYNC_STATE_TOP,R15);
+    if (gui_enabled) {
+        Import apis[] = {IMP_LOAD_LIBRARY_EX_W, IMP_GET_PROC_ADDRESS,
+                         IMP_GET_LAST_ERROR, IMP_MULTI_BYTE_TO_WIDE_CHAR};
+        for (int i=0; i<4; i++) {
+            x64_load_import(RCX, apis[i]);
+            x64_store(R14, gui_offset + i*8, RCX);
+        }
+    }
     x64_store_imm(R14, OUTPUT_SINK, 0);
     if (target == TARGET_LINUX) {
         gen_lineedit_init();
@@ -4965,6 +5023,7 @@ static void gen_real_to_float(int range)
 #include "../features/filesystem/path_info_runtime.inc"
 #include "../core/arguments_codegen.inc"
 #include "../features/random/random_codegen.inc"
+static void gen_option_lookup_result(Model *option, Token *site);
 #include "../features/text/text_codegen.inc"
 #include "../features/enums/enums_codegen.inc"
 
@@ -5280,7 +5339,7 @@ static void gen_input_pattern(Node *node)
     i=0;
     for(f=node->fields;f;f=f->next,i++){
         InputField *previous=node->fields;int j;
-        place_resolve(&plans[i],plans[i].count-plans[i].text_last);
+        place_resolve(&plans[i],plans[i].count-plans[i].text_last,0);
         place_save(&plans[i],plans[i].count+1,RAX);x64_load(RAX,RAX,0);
         for(j=0;j<i;j++,previous=previous->next){
             int other=new_label("input.different.owner");
@@ -5443,6 +5502,7 @@ static void gen_var_addr(Var *v, Token *tok, int check)
 
 typedef struct IoScope IoScope;
 struct IoScope { IoScope *outer; Node *node; int error_label, stack_depth, loops, transaction; };
+static int transaction_records(const IoScope *scope, const Var *root);
 static IoScope *io_scope;
 static int io_function_error;
 static Node *io_catch;
@@ -5487,6 +5547,7 @@ static void gen_invoke(Node *node)
     int saved_return, i;
     if(node->kind==ND_INVOKE){
         int valid=rt_label("function.set");
+        if (emitting_ast->dll_slots) gen_os_context(node->tok, "dll", NULL);
         x64_load(R10,RSP,node->nargs*8+(int)node->val);x64_test(R10,R10);x64_jcc(CC_NZ,valid);
         gen_fail(node->tok,QMSG_0900,EX_SOFTWARE);x64_bind(valid);
         {int plain=rt_label("function.static"),decoded=rt_label("function.decoded");
@@ -5497,6 +5558,7 @@ static void gen_invoke(Node *node)
         x64_lea(R10,R10,4);x64_add(R10,RAX);x64_call_register(R10);return;
     }
     if(node->func->is_async){gen_async_call(node->func,node->nargs);return;}
+    if (node->func->dll) gen_os_context(node->tok, "dll", node->func->name);
     if (!plan || plan->owner != emitting_function || io_scope) { x64_call(node->func->label); return; }
     for (i = 0; i < plan->param_count; i++) {
         x64_load(RAX, RSP, (plan->param_count - 1 - i) * 8);
@@ -5612,6 +5674,11 @@ static void gen_call(Node *node)
 }
 
 /* 式を評価し、結果を rax に入れる */
+static void gen_array_slice(Node *node);
+static void gen_tagged_access(Node *node);
+static void gen_capture_parts(Node *parts,int literal);
+#include "../features/gui/gui_codegen.inc"
+
 static void gen_expr_inner(Node *node);
 static void gen_expr(Node *node)
 {
@@ -5629,6 +5696,7 @@ static void gen_expr(Node *node)
 static void gen_expr_inner(Node *node)
 {
     switch (node->kind) {
+    case ND_GUI: gen_gui(node); return;
     case ND_COMPLEX:
         x64_mov_imm(RAX, double_bits(node->fval)); x64_mov_imm(RDI, double_bits(node->imag));
         x64_call(complex_make_labels[node->ty == TY_C128]); return;
@@ -5647,6 +5715,17 @@ static void gen_expr_inner(Node *node)
         gen_model_init(node); return;
     case ND_MODEL_COPY:
         gen_expr(node->lhs); x64_call(type_model(node->ty)->copy_label); gen_copy_check(node->ty); return;
+    case ND_SET_OP:
+        gen_set_operation(node);
+        return;
+    case ND_TAGGED_ACCESS:
+        gen_tagged_access(node); return;
+    case ND_MAP_OP:
+        gen_map_operation(node);
+        return;
+    case ND_SLICE:
+        gen_array_slice(node);
+        return;
     case ND_ARRAY_LITERAL:
         gen_array_literal(node);
         return;
@@ -5692,15 +5771,20 @@ static void gen_expr_inner(Node *node)
         return;
     case ND_INDEX:
     case ND_LENGTH:
+        if (type_is_hash_collection(node->lhs->ty)) {
+            gen_expr(node->lhs);
+            gen_map_length();
+            return;
+        }
         if (type_is_array(node->lhs->ty) || type_is_model(node->lhs->ty)) {
             gen_expr(node->lhs);
             if (node->kind == ND_LENGTH) x64_load(RAX, RAX, 0);
             else if (node->field && type_is_model(node->lhs->ty)) {
-                collection_context(node->tok); gen_slot_address(node); x64_load(RAX, RAX, 0);
+                collection_context(node->tok); gen_slot_address(node,1); x64_load(RAX, RAX, 0);
             }
             else {
                 push(); gen_expr(node->rhs); x64_mov(RDI, RAX); pop(RAX);
-                collection_context(node->tok); gen_slot_address(node); x64_load(RAX, RAX, 0);
+                collection_context(node->tok); gen_slot_address(node,1); x64_load(RAX, RAX, 0);
             }
         } else gen_text_operation(node);
         return;
@@ -5714,7 +5798,8 @@ static void gen_expr_inner(Node *node)
     case ND_BUILTIN:
         if(node->val==BI_TASK_YIELD||node->val==BI_TIME_SLEEP_ASYNC||node->val==BI_TASK_ALL||node->val==BI_TASK_TIMEOUT||builtin_is_file_async((int)node->val)){gen_async_builtin(node);return;}
         if (node->val == BI_COMPLEX) { gen_complex_constructor(node); return; }
-        if(builtin_is_random((int)node->val))gen_random_builtin(node);
+        if(builtin_network(node->val))gen_network(node);
+        else if(builtin_is_random((int)node->val))gen_random_builtin(node);
         else if(builtin_is_directory((int)node->val))gen_directory_builtin(node);
         else if(builtin_is_time((int)node->val))gen_time_builtin(node);
         else if(node->val>=BI_LIB_SIZE && node->val<BI_FILE_OPEN) gen_library_builtin(node);
@@ -5831,6 +5916,8 @@ static void gen_expr_inner(Node *node)
 }
 
 #include "../features/functions/lambda_codegen.inc"
+#include "../features/tagged-values/tagged_codegen.inc"
+#include "../features/maps/map_codegen.inc"
 
 /* ---------- 文 ---------- */
 
@@ -5852,6 +5939,7 @@ static void gen_print_value(Node *expr)
     if (type_is_model(expr->ty)) { x64_call(type_model(expr->ty)->print_label); return; }
     if (type_is_integer(expr->ty)) { x64_call(integer_unsigned(expr->ty) ? print_uint_label : print_int_label); return; }
     switch (expr->ty) {
+    case TY_HWND: gen_print_hwnd(); return;
     case TY_VOID:gen_write_const("()");return;
     case TY_FLOAT:
         gen_convert(TY_FLOAT, TY_DOUBLE);
@@ -6056,24 +6144,85 @@ static void gen_while(Node *node)
     x64_bind(end);
 }
 
-/* rax を保持し、NaN / 無限大のヘッダー値を拒否する。 */
-static void gen_for_finite(Type ty, Token *tok, const char *message)
+/* Reject NaN and infinities without changing the argument in RAX. */
+static void gen_finite(Type ty, Token *tok, const char *message, int error)
 {
-    int ok;
     if (type_is_integer(ty)) return;
-    if(type_is_wide(ty)){
-        ok=new_label("for.wide.finite");x64_mov(RCX,RAX);
-        if(ty==TY_QUAD){x64_test(RCX,RCX);x64_jcc(CC_Z,ok);x64_load(RCX,RCX,8);}
-        x64_mov_imm(RDX,ty==TY_HALF?31744:INT64_C(0x7fff000000000000));x64_and(RCX,RDX);x64_cmp(RCX,RDX);x64_jcc(CC_NZ,ok);gen_fail(tok,message,EX_SOFTWARE);x64_bind(ok);return;
-    }
-    ok = new_label("for.finite");
+    int ok = new_label("number.finite");
     x64_mov(RCX, RAX);
-    x64_mov_imm(RDX, ty == TY_FLOAT ? 0x7f800000LL : 0x7ff0000000000000LL);
+    if (ty == TY_QUAD) {
+        x64_test(RCX, RCX);
+        x64_jcc(CC_Z, ok);
+        x64_load(RCX, RCX, 8);
+    }
+    x64_mov_imm(RDX, ty == TY_HALF ? 0x7c00 : ty == TY_FLOAT ? 0x7f800000 :
+                     ty == TY_QUAD ? INT64_C(0x7fff000000000000) : INT64_C(0x7ff0000000000000));
     x64_and(RCX, RDX);
     x64_cmp(RCX, RDX);
     x64_jcc(CC_NZ, ok);
-    gen_fail(tok, message, EX_SOFTWARE);
+    gen_runtime_raise(tok, message, error, EX_SOFTWARE);
     x64_bind(ok);
+}
+
+static void gen_for_finite(Type ty, Token *tok, const char *message)
+{
+    gen_finite(ty, tok, message, ERROR_RUNTIME_FAILURE);
+}
+
+static void gen_clamp_compare(Node *node, int left, int right)
+{
+    Node cmp = {.lhs = node->lhs, .rhs = node->lhs, .cmp_ty = node->ty, .val = CMP_GT};
+    x64_load(RDI, RSP, left);
+    x64_load(RAX, RSP, right);
+    gen_compare(&cmp);
+    x64_test(RAX, RAX);
+}
+
+static void gen_clamp(Node *node)
+{
+    int value = (2 - node->clamp_slots[CLAMP_VALUE]) * 8;
+    int lo = (2 - node->clamp_slots[CLAMP_LOW]) * 8;
+    int hi = (2 - node->clamp_slots[CLAMP_HIGH]) * 8;
+    int valid = new_label("clamp.valid"), below = new_label("clamp.below");
+    int above = new_label("clamp.above"), done = new_label("clamp.done");
+    for (Node *arg = node->lhs; arg; arg = arg->next) {
+        gen_expr(arg);
+        gen_finite(node->ty, arg->tok, QMSG_1102, ERROR_RUNTIME_NON_FINITE_VALUE);
+        push();
+    }
+    gen_clamp_compare(node, lo, hi);
+    x64_jcc(CC_Z, valid);
+    gen_runtime_raise(node->tok, QMSG_1101, ERROR_RUNTIME_FAILURE, EX_SOFTWARE);
+    x64_bind(valid);
+    gen_clamp_compare(node, lo, value);
+    x64_jcc(CC_NZ, below);
+    gen_clamp_compare(node, value, hi);
+    x64_jcc(CC_NZ, above);
+    x64_load(RAX, RSP, value);
+    x64_jmp(done);
+    x64_bind(below);
+    x64_load(RAX, RSP, lo);
+    x64_jmp(done);
+    x64_bind(above);
+    x64_load(RAX, RSP, hi);
+    x64_bind(done);
+    x64_add_imm(RSP, 24);
+    depth -= 3;
+}
+
+/* RAX is the current integer and RDI the step. Leave the range on overflow. */
+static void gen_integer_step(Type ty, int sign, int end)
+{
+    if (type_is_wide(ty)) {
+        gen_wide(W_NEXT, ty, ty, sign, NULL);
+        x64_test(R8, R8);
+        x64_jcc(CC_NZ, end);
+    } else {
+        if (sign > 0) x64_add(RAX, RDI);
+        else x64_sub(RAX, RDI);
+        x64_jcc(integer_unsigned(ty) ? CC_B : CC_O, end);
+        gen_integer_range(ty, ty, end);
+    }
 }
 
 /* 初期候補と通常回で共通の更新。int の範囲外は終了、小数の停滞は診断する。 */
@@ -6082,18 +6231,11 @@ static void gen_for_update(Node *node, int end)
     Var *v = node->init->var;
     Token *tok = node->inc->tok;
     int progress;
-    if(type_is_integer(v->ty)&&type_is_wide(v->ty)){
-        gen_expr(node->for_amount);push();gen_load_var(v,tok);pop(RDI);gen_wide(W_NEXT,v->ty,v->ty,node->inc_sign,NULL);
-        x64_test(R8,R8);x64_jcc(CC_NZ,end);gen_store_var(v,tok);return;
-    }
     if (type_is_integer(v->ty)) {
         gen_expr(node->for_amount);
         x64_mov(RDI, RAX);
         gen_load_var(v, tok);
-        if (node->inc_sign > 0) x64_add(RAX, RDI);
-        else x64_sub(RAX, RDI);
-        x64_jcc(integer_unsigned(v->ty) ? CC_B : CC_O, end);
-        gen_integer_range(v->ty, v->ty, end); /* store や他の命令でフラグを壊す前に検査する */
+        gen_integer_step(v->ty, node->inc_sign, end);
         gen_store_var(v, tok);
         return;
     }
@@ -6121,6 +6263,85 @@ static void gen_for_update(Node *node, int end)
     gen_fail(tok, QMSG_0194, EX_SOFTWARE);
     x64_bind(progress);
     gen_store_var(v, tok);
+}
+
+static void gen_slice_step(Node *node, int end)
+{
+    gen_expr(node->for_amount);
+    x64_mov(RDI, RAX);
+    x64_load(RAX, RSP, 16);
+    gen_integer_step(node->rhs->ty, node->inc_sign, end);
+    x64_store(RSP, 16, RAX);
+}
+
+static void gen_array_slice(Node *node)
+{
+    int loop = new_label("slice.loop"), end = new_label("slice.end");
+    int bad = new_label("slice.index.bad");
+    Node converted = {0}, comparison = {0};
+    Type counter = node->rhs->ty;
+
+    /* Keep the receiver, current index, terminal bound and result rooted
+     * across calls, allocations and any suspension while evaluating bounds. */
+    gen_expr(node->lhs);
+    push();
+    gen_expr(node->rhs);
+    push();
+    gen_expr(node->cond);
+    gen_convert(node->cond->ty, node->cmp_ty);
+    push();
+    x64_xor(RAX, RAX);
+    collection_shape(node->ty, NULL, RDI);
+    x64_xor(RSI, RSI);
+    collection_context(node->tok);
+    x64_call(array_runtime_label(node->ty, AR_COPY));
+    gen_copy_check(node->ty);
+    push();
+
+    if (node->for_open) gen_slice_step(node, end);
+    converted.ty = comparison.cmp_ty = node->cmp_ty;
+    comparison.val = node->val;
+    comparison.lhs = comparison.rhs = &converted;
+    x64_bind(loop);
+    x64_load(RAX, RSP, 16);
+    gen_convert(counter, node->cmp_ty);
+    x64_mov(RDI, RAX);
+    x64_load(RAX, RSP, 8);
+    gen_compare(&comparison);
+    x64_test(RAX, RAX);
+    x64_jcc(CC_Z, end);
+
+    x64_load(RDI, RSP, 16);
+    if (type_is_wide(counter)) {
+        int unboxed = new_label("slice.index.unboxed");
+        x64_test(RDI, RDI);
+        x64_jcc(CC_Z, unboxed);
+        x64_load(RCX, RDI, 8);
+        x64_test(RCX, RCX);
+        x64_jcc(CC_NZ, bad);
+        x64_load(RDI, RDI, 0);
+        x64_bind(unboxed);
+    }
+    x64_load(RAX, RSP, 24);
+    x64_load(RCX, RAX, 0);
+    x64_cmp(RDI, RCX);
+    x64_jcc(CC_AE, bad);
+    x64_load(RAX, RAX, 24);
+    x64_lea_index(RAX, RAX, RDI, 3);
+    x64_load(RDI, RAX, 0);
+    x64_load(RAX, RSP, 0);
+    collection_context(node->tok);
+    x64_call(array_runtime_label(node->ty, AR_APPEND));
+    gen_copy_check(node->ty);
+    gen_slice_step(node, end);
+    x64_jmp(loop);
+
+    x64_bind(bad);
+    gen_runtime_raise(node->tok, QMSG_0761, ERROR_RUNTIME_INDEX, EX_SOFTWARE);
+    x64_bind(end);
+    pop(RAX);
+    x64_add_imm(RSP, 24);
+    depth -= 3;
 }
 
 /* 各辺を一度だけ評価する。比較型への変換で非有限値になる場合も検査する。 */
@@ -6344,7 +6565,8 @@ static void gen_stmt(Node *node)
         gen_store_var(node->var, node->tok);
         return;
     case ND_STORE:
-        gen_index_store(node);
+        if (node->lhs->kind == ND_MAP_OP) gen_map_store(node);
+        else gen_index_store(node);
         return;
     case ND_ADDR_ASSIGN:
         gen_expr(node->lhs);
@@ -6383,6 +6605,8 @@ static void gen_stmt(Node *node)
 #include "../features/tasks/async_codegen.inc"
 #include "register-allocation/regalloc_codegen.inc"
 
+#include "../features/foreign-functions/dll_codegen.inc"
+
 static void gen_function(Function *fn)
 {
     char label_name[128];
@@ -6411,7 +6635,8 @@ static void gen_function(Function *fn)
         } else x64_sub_imm(RSP, fn->stack_size);
     }
 
-    gen_stmts(fn->body);
+    if (fn->dll) gen_dll_function(fn);
+    else gen_stmts(fn->body);
 
     if(fn->is_async)gen_async_checkpoint(fn->tok);
     /* return がなかったとき（main と void の関数）は 0 を返す */
@@ -6490,6 +6715,14 @@ static void codegen_pass(Ast *ast, Program *out_prog, FILE *out_text, Target out
     emitting_models = ast->models;emitting_enums=ast->enums;
     time_date_type=standard_type(ast,"time","DateTime");
     x64_begin(prog, text);
+    for (EmbeddedPng *png = ast->images; png; png = png->next)
+        if (!png->shared) png->offset = prog_add_data(prog, png->bytes, png->size);
+    gui_enabled = ast->gui_used || ast->gui_subsystem;
+    if (gui_enabled) {
+        gui_engine_label = new_label("gui.engine");
+        gui_bridge_label = new_label("gui.bridge");
+        gui_failure_label = new_label("gui.failure");
+    }
     async_engine_label=new_label("async.engine");async_create_label=new_label("async.create");
     async_await_label=new_label("async.await");async_run_label=new_label("async.run");
     async_yield_label=new_label("async.yield");async_delay_label=new_label("async.delay");
@@ -6542,6 +6775,7 @@ static void codegen_pass(Ast *ast, Program *out_prog, FILE *out_text, Target out
       }
       complex_equal_label = new_label("complex.equal"); complex_abs_label = new_label("complex.abs"); complex_real_label = new_label("complex.real.parse");
     }
+    map_call_label=new_label("map.call"); map_engine_label=new_label("map.engine");
     wide_call_label=new_label("wide.call");wide_engine_label=new_label("wide.engine");
     write_label = x64_new_label(".L.qy_write");
     presentation_label=new_label("presentation.call");
@@ -6615,6 +6849,10 @@ static void codegen_pass(Ast *ast, Program *out_prog, FILE *out_text, Target out
     io_report_label=x64_new_label(".L.qy_io_report");
     file_error_label = x64_new_label(".L.qy_file_error");
     file_validate_label = x64_new_label(".L.qy_file_validate");
+    if (target == TARGET_WINDOWS && (ast->dll_slots || ast->gui_used)) {
+        dll_utf8_label = new_label("dll.utf8");
+        dll_utf16_label = new_label("dll.utf16");
+    }
     file_path_label = x64_new_label(".L.qy_file_path");
     file_raw_close_label = x64_new_label(".L.qy_file_raw_close");
     file_finalize_label = x64_new_label(".L.qy_file_finalize");
@@ -6689,7 +6927,12 @@ static void codegen_pass(Ast *ast, Program *out_prog, FILE *out_text, Target out
     gen_round_integer(BI_FLOOR, 0);
     gen_round_integer(BI_FLOOR, 1);
     gen_wide_runtime();
+    gen_map_runtime();
     gen_aggregate_runtime();
+    numeric_label = rt_label("numeric");
+    gen_wide_request_runtime(numeric_label, W_MATH);
+    gen_math_allocator();
+    gen_network_runtime();
     gen_presentation_runtime();
     gen_complex_runtime();
     gen_input_routines();
@@ -6704,6 +6947,7 @@ static void codegen_pass(Ast *ast, Program *out_prog, FILE *out_text, Target out
     gen_text_method_runtime();
     gen_model_runtime();
     gen_async_runtime(ast);
+    gen_gui_runtime();
 
     /* ユーザーのプログラム */
     for (fn = ast->funcs; fn != NULL; fn = fn->next) {

@@ -55,7 +55,8 @@ static const char *import_names[IMP_COUNT] = {
     "QueryPerformanceCounter", "QueryPerformanceFrequency",
     "GetCurrentProcess", "GetProcessTimes", "Sleep",
     "GetCurrentDirectoryW", "SetCurrentDirectoryW", "WideCharToMultiByte",
-    "GetCommandLineW", "CreateDirectoryW", "GetFileInformationByHandleEx", "SetFileInformationByHandle", "GetFileAttributesW", "SetLastError", "CreateThread", "CreateEventW", "SetEvent", "WaitForSingleObject", "VirtualAlloc", "VirtualFree", "GetFullPathNameW", "BCryptGenRandom", "RtlNtStatusToDosError"
+    "GetCommandLineW", "CreateDirectoryW", "GetFileInformationByHandleEx", "SetFileInformationByHandle", "GetFileAttributesW", "SetLastError", "CreateThread", "CreateEventW", "SetEvent", "WaitForSingleObject", "VirtualAlloc", "VirtualFree", "GetFullPathNameW",
+    "LoadLibraryExW", "GetProcAddress", "FreeLibrary", "BCryptGenRandom", "RtlNtStatusToDosError"
 };
 
 const char *import_name(Import imp)
@@ -205,7 +206,7 @@ static void apply_relocs(unsigned char *text, const Program *prog,
     }
 }
 
-void write_pe(const char *path, const Program *prog)
+void write_pe(const char *path, const Program *prog, int gui)
 {
     IdataLayout idl;
     uint32_t text_size;
@@ -270,7 +271,7 @@ void write_pe(const char *path, const Program *prog)
     put_u16(opt + 48, 6);                           /* MajorSubsystemVersion */
     put_u32(opt + 56, image_size);                  /* SizeOfImage */
     put_u32(opt + 60, HEADERS_SIZE);                /* SizeOfHeaders */
-    put_u16(opt + 68, 3);                           /* Subsystem: コンソール */
+    put_u16(opt + 68, gui ? 2 : 3);                 /* Windows GUI or console */
     put_u16(opt + 70, 0x8160);                      /* HIGH_ENTROPY_VA | DYNAMIC_BASE | NX_COMPAT | TERMINAL_SERVER_AWARE */
     put_u64(opt + 72, 0x100000);                    /* SizeOfStackReserve */
     put_u64(opt + 80, 0x1000);                      /* SizeOfStackCommit */

@@ -13,6 +13,9 @@ static Var *lambda_capture(Function *fn,Var *source)
 {
     Capture *c,**tail=&fn->captures;Var *v;int index=0;
     if(!fn||!fn->is_lambda||lambda_owns(fn,source))return source;
+    if (source->ty == TY_IMAGE) error_tok(source->tok, QMSG_1078);
+    if (source->ty == TY_CANVAS) error_tok(source->tok, QMSG_1071);
+    if (source->ty == TY_WINDOW) error_tok(source->tok, QMSG_1060);
     if(fn->lexical_parent&&fn->lexical_parent->is_lambda)source=lambda_capture(fn->lexical_parent,source);
     for(c=fn->captures;c;c=c->next,index++){
         if(c->source==source)return c->local;

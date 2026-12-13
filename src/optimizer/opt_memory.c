@@ -140,6 +140,7 @@ void optimizer_memory(Ast *ast)
     int changed, rounds = 0;
     for (fn = ast->funcs; fn; fn = fn->next) if (!fn->is_template && !fn->is_async) {
         addressed(fn->body,0);
+        if (fn->dll) fn->opt_unknown_memory = 1;
         for(v=fn->params;v;v=v->next)if(v->ty==TY_ADDR)fn->opt_unknown_memory=1;
     }
     do {

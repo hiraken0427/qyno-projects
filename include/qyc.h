@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.31.0"
+#define QYC_VERSION "0.34.6"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -87,6 +87,7 @@ typedef enum {
     IMP_GET_FILE_ATTRIBUTES_W, IMP_SET_LAST_ERROR,
     IMP_CREATE_THREAD, IMP_CREATE_EVENT_W, IMP_SET_EVENT, IMP_WAIT_FOR_SINGLE_OBJECT,
     IMP_VIRTUAL_ALLOC, IMP_VIRTUAL_FREE, IMP_GET_FULL_PATH_NAME_W,
+    IMP_LOAD_LIBRARY_EX_W, IMP_GET_PROC_ADDRESS, IMP_FREE_LIBRARY,
     /* Import groups: kernel32 above, then bcrypt, then ntdll. */
     IMP_BCRYPT_GEN_RANDOM, IMP_RTL_NTSTATUS_TO_DOS_ERROR,
     IMP_COUNT
@@ -109,6 +110,7 @@ typedef struct {
     Buffer text;        /* 機械語 */
     Buffer data;        /* 読み取り専用データ（文字列） */
     Reloc *relocs;
+    int uses_net;
     int reloc_count;
     int reloc_cap;
     size_t entry;       /* text 内のエントリポイントの位置 */
@@ -165,6 +167,10 @@ typedef enum {
     TY_VOID,    /* unique value (), logical width zero; scalar ABI slot retained */
     TY_ADDR,    /* 変数の場所（x.addr・none。指す先の型は cmp_ty） */
     TY_GROUP,   /* lexical async ownership scope, opaque */
+    TY_WINDOW,  /* Lexically owned window */
+    TY_HWND,    /* Borrowed Win32 window handle, zero means none. */
+    TY_CANVAS,  /* Bound by with window.draw only */
+    TY_IMAGE,   /* Lexically owned native PNG pixels */
     TY_ARRAY    /* この値以降は types.c で管理する配列・モデル・interface・未解決の名前付き型のID */
 } Type;
 
@@ -200,6 +206,10 @@ typedef enum {
     BI_ROUND,       /* math.round(x, 桁数?)：絶対値で四捨五入して符号を付ける */
     BI_CEIL,     /* math.ceil(x, 桁数?)：天井関数 */
     BI_FLOOR,   /* math.floor(x, 桁数?)：床関数 */
+    BI_CLAMP,
+#define MATH_API(id, ns, name, arity) BI_MATH_##id,
+#include "../src/features/numeric/math_api.def"
+#undef MATH_API
     BI_INT,         /* int(x) */
     BI_FLOAT,       /* float(x) */
     BI_DOUBLE,      /* double(x) */
@@ -214,7 +224,10 @@ typedef enum {
 #define RANDOM_API(id,name,ty,op) BI_RANDOM_##id,
 #include "../src/features/random/random_api.def"
 #undef RANDOM_API
-    BI_LIB_SIZE, BI_LIB_LENGTH, BI_LIB_SUM, BI_LIB_MIN, BI_LIB_MAX, BI_LIB_MEAN,
+#define NET_API(id,ns,name) BI_NET_##id,
+#include "../src/features/network/network_api.def"
+#undef NET_API
+    BI_LIB_SIZE, BI_LIB_LENGTH, BI_LIB_SUM, BI_LIB_MIN, BI_LIB_MAX, BI_LIB_MEAN, BI_LIB_SOME, BI_LIB_OK, BI_LIB_ERR,
     BI_PATH_JOIN, BI_PATH_BASENAME, BI_PATH_DIRNAME, BI_PATH_EXTENSION,
     BI_PATH_STEM, BI_PATH_IS_ABSOLUTE, BI_PATH_IS_RELATIVE,
     BI_PATH_NORMALIZE, BI_PATH_WITH_EXTENSION,
@@ -224,6 +237,7 @@ typedef enum {
     BI_FILE_READ_TEXT_ASYNC, BI_FILE_WRITE_TEXT_ASYNC, BI_FILE_APPEND_TEXT_ASYNC,
     BI_FILE_READ_LINES_ASYNC, BI_FILE_WRITE_LINES_ASYNC,
     BI_FILE_READ_BYTES_ASYNC, BI_FILE_WRITE_BYTES_ASYNC, BI_FILE_APPEND_BYTES_ASYNC,
+    BI_GUI_OPEN,
     BI_FILE_OPEN,
     BI_FILE_CLOSE,
     BI_FILE_IS_OPEN,
@@ -253,6 +267,7 @@ enum { TABLE_BUILTIN_NONE, TABLE_BUILTIN_READ, TABLE_BUILTIN_PARSE, TABLE_BUILTI
 int builtin_table_operation(int b);
 int builtin_returns_fresh_table(const Node *node);
 int builtin_returns_fresh_table_groups(const Node *node);
+static inline int numeric_builtin(int b) { return b > BI_CLAMP && b < BI_INT; }
 int builtin_is_aggregate(int b);
 int builtin_is_random(int b);
 int random_builtin_find(const char *name,int length);
@@ -261,10 +276,28 @@ int random_operation(int b);
 int builtin_may_raise(int b);
 int builtin_node_may_raise(Node *n);
 /* Tagged common error codes; nominal io/task enums keep their own values. */
-enum { ERROR_DOMAIN_IO, ERROR_DOMAIN_TASK, ERROR_DOMAIN_RUNTIME };
+enum { ERROR_DOMAIN_IO, ERROR_DOMAIN_TASK, ERROR_DOMAIN_RUNTIME, ERROR_DOMAIN_NET };
 enum { ERROR_RUNTIME_INDEX = 1, ERROR_RUNTIME_FAILURE, ERROR_RUNTIME_DIVISION_BY_ZERO,
        ERROR_RUNTIME_CONVERSION, ERROR_RUNTIME_INVALID_INPUT, ERROR_RUNTIME_END_OF_INPUT,
-       ERROR_RUNTIME_EMPTY_COLLECTION, ERROR_RUNTIME_NON_FINITE_VALUE, ERROR_RUNTIME_ARITHMETIC_OVERFLOW };
+       ERROR_RUNTIME_EMPTY_COLLECTION, ERROR_RUNTIME_NON_FINITE_VALUE, ERROR_RUNTIME_ARITHMETIC_OVERFLOW, ERROR_RUNTIME_KEY_NOT_FOUND,
+       ERROR_RUNTIME_EMPTY_OPTION, ERROR_RUNTIME_INVALID_RESULT_ACCESS,
+       ERROR_RUNTIME_DLL_LOAD, ERROR_RUNTIME_DLL_SYMBOL,
+       ERROR_RUNTIME_DLL_INVALID_STRING, ERROR_RUNTIME_DLL_ENCODING,
+       ERROR_WINDOW_SIZE, ERROR_WINDOW_ACTIVE, ERROR_WINDOW_CREATE, ERROR_WINDOW_OPERATION,
+       ERROR_MATH_DOMAIN, ERROR_SHAPE_MISMATCH, ERROR_SINGULAR_MATRIX, ERROR_RANK_DEFICIENT, ERROR_RUNTIME_LAST = ERROR_RANK_DEFICIENT };
+enum { CLAMP_VALUE, CLAMP_LOW, CLAMP_HIGH };
+enum { IMG_X, IMG_Y, IMG_SOURCE, IMG_WIDTH, IMG_HEIGHT, IMG_FLIP_X, IMG_FLIP_Y,
+       IMG_ROTATE, IMG_SX, IMG_SY, IMG_SW, IMG_SH,
+       IMG_INDEX, IMG_COLUMNS, IMG_ROWS, IMG_SLOTS };
+enum { GUI_ARG_WIDTH, GUI_ARG_HEIGHT, GUI_ARG_FPS, GUI_ARG_SCALE, GUI_ARG_FULLSCREEN, GUI_ARG_COUNT };
+enum { GUI_OPEN, GUI_CLOSE, GUI_NEXT, GUI_TITLE, GUI_HANDLE, GUI_WIDTH, GUI_HEIGHT,
+       GUI_CLIENT_WIDTH, GUI_CLIENT_HEIGHT, GUI_SCALE_X, GUI_SCALE_Y, GUI_FULLSCREEN, GUI_SET_FULLSCREEN,
+       GUI_FOCUSED, GUI_MOUSE_X, GUI_MOUSE_Y, GUI_MOUSE_INSIDE, GUI_WHEEL_X, GUI_WHEEL_Y,
+       GUI_IS_KEY_DOWN, GUI_IS_KEY_PRESSED, GUI_IS_KEY_RELEASED,
+       GUI_IS_MOUSE_DOWN, GUI_IS_MOUSE_PRESSED, GUI_IS_MOUSE_RELEASED,
+       GUI_DRAW, GUI_LINE, GUI_RECT, GUI_CIRCLE, GUI_TEXT, GUI_IMAGE, GUI_PRESENT, GUI_DISCARD,
+       GUI_FPS, GUI_RUN, GUI_FRAMES, GUI_LOAD_IMAGE, GUI_RELEASE_IMAGE,
+       GUI_IMAGE_WIDTH, GUI_IMAGE_HEIGHT, GUI_CANVAS_WIDTH, GUI_CANVAS_HEIGHT };
 enum { ERROR_IO_NOT_FOUND = 1, ERROR_IO_OUT_OF_RANGE = 13, ERROR_IO_INVALID_DATA = 17 };
 enum { ERROR_CODE_SHIFT=16, ERROR_CODE_MASK=65535, ERROR_DOMAIN_SLOT=56,
        ERROR_TASK_CANCELLED=(ERROR_DOMAIN_TASK<<ERROR_CODE_SHIFT)|1 };
@@ -272,6 +305,7 @@ int error_code_domain(Type ty);
 int error_common_code(Type ty);
 int error_common_model(Type ty);
 int error_recursive_field(ModelField *field);
+int standard_type_named(Type ty,const char *ns,const char *name);
 Type standard_type(Ast *ast,const char *ns,const char *name);
 
 /* using の1項目。参照先と宣言位置の字句スコープを保持する。 */
@@ -292,6 +326,7 @@ struct Using {
     Function *target_function;
     Var *target_constant;
     int target_builtin;
+    int target_hwnd;
     int state;         /* 0:未解決、1:解決中、2:解決済み */
 };
 struct Var {
@@ -307,6 +342,7 @@ struct Var {
     int is_inferred;    /* auto 等の推論付き宣言。初期値の検査後に ty が確定する */
     int offset;         /* rbp からの距離（[rbp - offset] に置く）。const は 0 */
     int is_const;       /* const 定数なら 1 */
+    int dll_utf16;      /* extern str parameter encoding */
     int is_param;       /* 関数の引数なら 1（[rbp + 16 + ...] に置かれる） */
     int opt_valid_ref;  /* hidden inline binding checked at the call site */
     unsigned opt_access;
@@ -329,7 +365,7 @@ struct Var {
 
 typedef enum {
     ND_ENUM_CONVERT, ND_MATCH, ND_CASE, ND_TRY, ND_THROW,
-    ND_GROUP, ND_TASK_CANCEL, ND_GROUP_CANCEL,
+    ND_GUI, ND_GROUP, ND_TASK_CANCEL, ND_GROUP_CANCEL,
     ND_AWAIT, ND_TASK_DONE, ND_TASK_STATE,
     ND_UNIT,
     ND_WIDE,
@@ -352,6 +388,10 @@ typedef enum {
     ND_FNUM,    /* 小数リテラル */
     ND_BOOL,    /* true / false */
     ND_STRLIT,  /* 文字列リテラル（式の中。str・str_len） */
+    ND_SET_OP,  /* binary Set operation; val stores the original operator kind */
+    ND_TAGGED_ACCESS, /* lhs: Option or Result, rhs: fallback, val: access mode */
+    ND_MAP_OP,  /* lhs: Map or Set, rhs: key, cond: fallback */
+    ND_SLICE,   /* lhs: array, rhs: start, cond: end, val: end comparison */
     ND_INDEX,   /* 添字読み出し（lhs は配列・str・char、rhs は添字） */
     ND_LENGTH,  /* lhs.length（配列の要素数、またはUnicodeスカラー値の数） */
     ND_MODEL_INIT, /* named contextual initializer; lhs items carry field names */
@@ -408,6 +448,15 @@ typedef enum {
 typedef enum { AM_APPEND, AM_REMOVE_AT, AM_CLEAR } ArrayMethod;
 typedef enum { UPDATE_SET, UPDATE_ADD, UPDATE_SUB, UPDATE_INC, UPDATE_DEC, UPDATE_MUL, UPDATE_DIV, UPDATE_MOD } UpdateKind;
 
+typedef struct EmbeddedPng {
+    struct EmbeddedPng *next, *shared;
+    Token *tok;
+    char *path, *bytes;
+    uint64_t device, file_id;
+    size_t size, offset;
+    uint64_t hash;
+} EmbeddedPng;
+
 struct Node {
     int async_scope;
     NodeKind kind;
@@ -462,6 +511,18 @@ struct Node {
     int call_stmt;       /* direct call used as a statement */
     int fallback_builtin; /* contextual conversion, encoded as Builtin + 1 */
     int option_index;   /* conversion slot or print keyword ordering */
+    int numeric_flags;
+    int numeric_operation; /* internal operators without a public builtin name */
+    Type numeric_hint;
+    unsigned char net_slots[16];
+    unsigned net_mask;
+    int net_method;
+    char *json_schema;
+    size_t schema_size;
+    unsigned char numeric_slots[6];
+    unsigned char clamp_slots[3]; /* value, low, high -> source positions */
+    unsigned char gui_slots[IMG_SLOTS]; /* destination slots in evaluation order */
+    EmbeddedPng *embedded;
     int reversed_options; /* the last two arguments are in source order, reversed for the ABI */
     int nargs;          /* ND_CALL の引数の数 */
     Node *end;          /* ND_PRINT の end= の部分の並び（has_end が 0 なら改行） */
@@ -510,6 +571,9 @@ struct Function {
     int is_readonly;
     int is_initializer;
     int is_internal;
+    const char *extern_namespace;
+    Module *dll;
+    int dll_symbol_slot;
     Var *creation_context;
     const char *name;
     int name_len;
@@ -523,6 +587,7 @@ struct Function {
     int is_math_form;   /* double f(double x) = 式 の形で定義したら 1 */
     Node *body;         /* 文の連結リスト */
     Var *locals;        /* ローカル変数（const を含み、引数は含まない） */
+    int gui_effect;
     int io_effect;     /* inferred recoverable I/O effect */
     int io_caught;     /* reachable through a recovering handler */
     int has_transaction;
@@ -576,6 +641,8 @@ struct Implementation {
 };
 struct Model {
     Model *next;
+    Type map_key, map_value; /* Map or Set specialization; TY_NONE value type for Set */
+    Type tagged_value, result_error; /* Option / Result payload types */
     int is_private;
     Token *tok;
     char *name;
@@ -620,17 +687,23 @@ struct Ast {
     Var *global_vars;   /* ファイル先頭の const */
     Using *usings;      /* 関数の外の using */
     ModuleImport *imports;
+    Function *externs;
     Using *all_usings;
     PrintLiteral *print_literals;
     Module *modules;
     Module *entry;
     int check_only; /* semantic checks without requiring an executable entry */
+    int gui_used, gui_subsystem;
+    EmbeddedPng *images;
+    int dll_slots;
 };
 
 struct ModuleImport {
     ModuleImport *next;
     char *name;
     Token *tok;
+    Token *member;
+    char *dll_name;
     Module *module;
 };
 
@@ -642,9 +715,13 @@ struct Module {
     int state;          /* 1:読み込み中、2:完了 */
     int id;
     int builtin;
+    const char *dll_name;
+    int dll_handle_slot;
+    Var *dll_constants;
 };
 
 /* builtin.c：組み込み関数の一覧 */
+int builtin_network(int b);
 const char *builtin_name(Builtin b);
 const char *builtin_namespace(Builtin b);          /* 型変換は NULL */
 int builtin_find(Token *ns, Token *name);           /* 見つからなければ -1 */
@@ -664,7 +741,8 @@ void warning_tok(Token *tok, const char *fmt, ...);
 QYC_NORETURN void fatal(const char *fmt, ...);
 
 /* modules.c：読み込み・モジュール単位の名前解決 */
-Ast *load_program(const char *path, const char **roots, int root_count);
+void load_embedded_images(Ast *ast, const char *output);
+Ast *load_program(const char *path, const char **roots, int root_count, Target target);
 void validate_module_names(Ast *program);
 void resolve_module_name(Node *node);
 Type resolve_module_type(Token *tok, const char *name, Using *scope);
@@ -730,6 +808,15 @@ int module_name_exists(Node *node);
 int type_is_model(Type ty);
 Model *type_model(Type ty);
 Type model_type(Model *model);
+Type map_type_syntax(Token *site, Type key, Type value);
+int type_is_hash_collection(Type ty);
+int type_is_set(Type ty);
+enum { MAP_INDEX, MAP_GET, MAP_CONTAINS, MAP_DELETE, MAP_KEY_ARRAY, MAP_APPEND, MAP_GET_OPTION };
+Type tagged_type_syntax(Token *site, Type value, Type error);
+Type option_type(Token *site, Type value);
+Type tagged_value_type(Type ty);
+Type result_error_type(Type ty);
+enum { TAGGED_STATUS, TAGGED_VALUE, TAGGED_VALUE_OR, TAGGED_ERROR };
 int type_is_interface(Type ty);
 Interface *type_interface(Type ty);
 Type interface_type(Interface *contract);
@@ -895,7 +982,7 @@ void codegen(Ast *ast, Program *prog, FILE *text, Target target);
 
 /* pe.c：Windows 用の実行ファイルを書き出す */
 const char *import_name(Import imp);
-void write_pe(const char *path, const Program *prog);
+void write_pe(const char *path, const Program *prog, int gui);
 
 /* elf.c：Linux 用の実行ファイルを書き出す */
 void write_elf(const char *path, const Program *prog);

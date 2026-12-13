@@ -42,7 +42,7 @@ class Index {
         const loadImports = async source => {
             for (const item of source.imports) {
                 if (token?.isCancellationRequested || visited.size >= 2000) return;
-                if (visited.has(item.path)) continue;
+                if (item.dll || visited.has(item.path)) continue;
                 visited.add(item.path);
                 for (const root of roots) {
                     try {
@@ -63,6 +63,7 @@ class Index {
                 for (const [name, type] of entries.sort(([a], [b]) => a.localeCompare(b))) {
                     if (visited >= limit || scanned++ >= limit * 10 || token?.isCancellationRequested) break;
                     if (type & vscode.FileType.SymbolicLink) continue;
+                    if (vscode.Uri.joinPath(uri, name).toString() === document.uri.toString()) continue;
                     if (type === vscode.FileType.Directory && /^[A-Za-z_]\w*$/.test(name) && !['node_modules', '__pycache__'].includes(name)) await walk(vscode.Uri.joinPath(uri, name), [...prefix, name]);
                     if (type === vscode.FileType.File && /^[A-Za-z_]\w*\.qy$/.test(name)) { visited++; moduleNames.push([...prefix, name.slice(0, -3)].join('.')); }
                 }
@@ -72,7 +73,7 @@ class Index {
         return { model, modules, moduleNames, roots: roots.map(root => root.fsPath), legacyTaskTypes };
     }
 }
-const kinds = { enum: vscode.CompletionItemKind.Enum, enumMember: vscode.CompletionItemKind.EnumMember, interface: vscode.CompletionItemKind.Interface, model: vscode.CompletionItemKind.Class, field: vscode.CompletionItemKind.Field, function: vscode.CompletionItemKind.Function, variable: vscode.CompletionItemKind.Variable, parameter: vscode.CompletionItemKind.Variable, constant: vscode.CompletionItemKind.Constant, namespace: vscode.CompletionItemKind.Module, property: vscode.CompletionItemKind.Property, type: vscode.CompletionItemKind.TypeParameter, keyword: vscode.CompletionItemKind.Keyword };
+const kinds = { snippet: vscode.CompletionItemKind.Snippet, enum: vscode.CompletionItemKind.Enum, enumMember: vscode.CompletionItemKind.EnumMember, interface: vscode.CompletionItemKind.Interface, model: vscode.CompletionItemKind.Class, field: vscode.CompletionItemKind.Field, function: vscode.CompletionItemKind.Function, variable: vscode.CompletionItemKind.Variable, parameter: vscode.CompletionItemKind.Variable, constant: vscode.CompletionItemKind.Constant, namespace: vscode.CompletionItemKind.Module, property: vscode.CompletionItemKind.Property, type: vscode.CompletionItemKind.TypeParameter, keyword: vscode.CompletionItemKind.Keyword };
 function markdown(symbol) {
     const result = new vscode.MarkdownString();
     result.appendCodeblock(['model', 'interface', 'enum'].includes(symbol.kind) ? `${symbol.moduleVisibility?symbol.moduleVisibility+' ':''}${symbol.kind} ${symbol.name}` : symbol.kind === 'function' ? functionLabel(symbol, symbol.path || symbol.name) : symbol.type ? typeLabel(symbol) : symbol.path || symbol.name, 'qyno');
@@ -88,11 +89,27 @@ function activate(context) {
     context.subscriptions.push(watch.onDidChange(() => diagnostics.schedule(vscode.window.activeTextEditor?.document)),
         watch.onDidCreate(() => { index.cache.clear(); diagnostics.schedule(vscode.window.activeTextEditor?.document); }),
         watch.onDidDelete(() => diagnostics.schedule(vscode.window.activeTextEditor?.document)));
+    context.subscriptions.push(vscode.commands.registerCommand('qyno.insertTemplate', async () => {
+        const editor = vscode.window.activeTextEditor;
+        if (!editor || editor.document.languageId !== 'qyno' || !editor.selection.isEmpty) return;
+        const {document} = editor, version = document.version, position = editor.selection.active;
+        const project = await index.project(document, false);
+        const choices = language.templateItems(project, position.line, position.character);
+        if (!choices.length) return vscode.window.showInformationMessage('この位置で使用できるひな形はありません。');
+        const item = await vscode.window.showQuickPick(choices, {placeHolder:'QYNOのひな形を選択'});
+        if (item && editor === vscode.window.activeTextEditor && version === document.version &&
+            position.isEqual(editor.selection.active)) {
+            const range = new vscode.Range(position.line,item.range.start,position.line,item.range.end);
+            await editor.insertSnippet(new vscode.SnippetString(item.insertText),range);
+        }
+    }));
     context.subscriptions.push(vscode.languages.registerCompletionItemProvider(selector, {
         async provideCompletionItems(document, position, token) {
-            const discover = /^\s*(import|using)\s/.test(document.lineAt(position.line).text);
+            const version = document.version;
+            const discover = /^\s*import\s/.test(document.lineAt(position.line).text);
             const project = await index.project(document, discover, token);
-            return language.complete(project, position.line, position.character).map(item => {
+            if (token.isCancellationRequested || version !== document.version) return;
+            const items = language.complete(project, position.line, position.character).map(item => {
                 const result = new vscode.CompletionItem(item.label, kinds[item.kind]);
                 result.detail = item.detail; result.documentation = item.documentation;
                 result.sortText = item.sortText; result.preselect = item.preselect; result.filterText = item.filterText;
@@ -100,6 +117,7 @@ function activate(context) {
                 result.range = new vscode.Range(position.line, item.range.start, position.line, item.range.end);
                 return result;
             });
+            return new vscode.CompletionList(items, !discover);
         }
     }, '.', ':'));
     context.subscriptions.push(vscode.languages.registerHoverProvider(selector, {

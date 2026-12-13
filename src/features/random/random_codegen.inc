@@ -3,9 +3,11 @@
 #define RQ (-384)
 #define RW (-544)
 #define RQOFF(field) (RQ+(int)offsetof(RandomRequest,field))
+static void gen_sampling(Node*);
 static void gen_random_builtin(Node *node)
 {
     Node args[6]={{0}},call=*node;Function fn={0};int i,op=random_operation((int)node->val);
+    if(op>=6){gen_sampling(node);return;}
     for(i=0;i<6;i++){args[i].kind=ND_NUM;args[i].ty=TY_I64;args[i].tok=node->tok;}
     if(node->rhs)args[0]=*node->rhs;
     args[1].val=op;args[2].val=(op==1||op==2)?wide_tag(node->ty):0;args[3].val=node->random_flags;
@@ -96,6 +98,7 @@ static void gen_random_runtime(void)
      x64_load(RAX,RBP,RQOFF(out));rt_leave();x64_bind(boxed);x64_mov_imm(RDI,16);x64_call(alloc_label);
      x64_load(RCX,RBP,RQOFF(out));x64_store(RAX,0,RCX);x64_load(RCX,RBP,RQOFF(out)+8);x64_store(RAX,8,RCX);rt_leave();}
 }
+#include "../numeric/math_sampling_codegen.inc"
 #undef RQOFF
 #undef RQ
 #undef RW

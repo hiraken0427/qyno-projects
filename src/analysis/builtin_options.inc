@@ -7,11 +7,15 @@ typedef struct {
 
 typedef struct {
     int required;
-    BuiltinOption options[2];
+    BuiltinOption options[GUI_ARG_COUNT];
 } BuiltinOptionSpec;
 
 static const BuiltinOptionSpec *builtin_options(Builtin builtin)
 {
+    static const BuiltinOptionSpec window = {1, {
+        {"width", TY_INT, 800, NULL}, {"height", TY_INT, 600, NULL}, {"fps", TY_INT, 0, NULL},
+        {"scale", TY_INT, 0, NULL}, {"fullscreen", TY_BOOL, 0, NULL}
+    }};
     static const BuiltinOptionSpec read_text = {1, {{"max_bytes", TY_I64, 67108864, NULL}}};
     static const BuiltinOptionSpec read_lines = {1, {
         {"max_bytes", TY_I64, 67108864, NULL}, {"max_lines", TY_I64, 1048576, NULL}
@@ -67,6 +71,7 @@ static const BuiltinOptionSpec *builtin_options(Builtin builtin)
     case BI_DSV_READ: case BI_DSV_PARSE: return &read_dsv;
     case BI_DSV_FORMAT: return &format_dsv;
     case BI_DSV_WRITE: return &write_dsv;
+    case BI_GUI_OPEN: return &window;
     case BI_FILE_OPEN: return &mode;
     case BI_FILE_TRY_OPEN: return &try_mode;
     case BI_FILE_SEEK: return &seek;
@@ -98,9 +103,8 @@ static Node *builtin_option_default(Node *node, const BuiltinOptionSpec *spec, i
     return arg;
 }
 
-static int bind_builtin_options(Node *node, Builtin builtin)
+static int bind_option_spec(Node *node, const BuiltinOptionSpec *spec)
 {
-    const BuiltinOptionSpec *spec = builtin_options(builtin);
     Node *options[2] = {NULL, NULL};
     Node **tail = &node->lhs;
     Token *first_name = NULL;
@@ -141,6 +145,11 @@ static int bind_builtin_options(Node *node, Builtin builtin)
     }
     *tail = NULL;
     return 1;
+}
+
+static int bind_builtin_options(Node *node, Builtin builtin)
+{
+    return bind_option_spec(node, builtin_options(builtin));
 }
 
 static void restore_builtin_option_order(Node *node)

@@ -1,5 +1,6 @@
 #include "qyc.h"
 #include "optimizer.h"
+#include "update/update.h"
 
 #include <stdarg.h>
 #include <stdlib.h>
@@ -51,11 +52,15 @@ static void usage(int status)
         fprintf(out,"  --legacy-task-types     旧版のタスク型の表記を使う\n");
         fprintf(out,"  -I <ディレクトリ>       import の探索ルートを追加する（複数指定可）\n");
         fprintf(out,"  --target windows|linux  出力先OSを指定する（既定は実行中のOS）\n");
+        fprintf(out,"  --gui                   Windows向けにコンソールなしで起動する実行ファイルを生成する\n");
         fprintf(out,"  --jp, --japanese        日本語の表示を使う（大文字も使用可）\n");
         fprintf(out,"  --color=auto|always|never  コンパイラ診断の色を指定する\n");
         fprintf(out,"  --diagnostics=plain     ツール向けの位置情報形式を使う\n");
         fprintf(out,"  --quiet                 完了メッセージを表示しない\n");
         fprintf(out,"  -h, --help              使い方を表示する\n");
+        fprintf(out,"  --check-update [--dev]  更新の有無を確認する\n");
+        fprintf(out,"  --update [--dev]        署名を検証して qyc を更新する\n");
+        fprintf(out,"  --rollback              直前の版に戻す\n");
         fprintf(out,"  --version               バージョンを表示する\n\n");
         fprintf(out,"出力名を省くと、Windowsは入力名.exe、Linuxは拡張子なしとなる。\n");
     }else{
@@ -66,11 +71,15 @@ static void usage(int status)
         fprintf(out,"  --legacy-task-types     Interpret task declarations using the old syntax\n");
         fprintf(out,"  -I <directory>          Add an import search root (repeatable)\n");
         fprintf(out,"  --target windows|linux  Set the target OS (default: host OS)\n");
+        fprintf(out,"  --gui                   Build a Windows application without a console\n");
         fprintf(out,"  --jp, --japanese        Use Japanese messages (case-insensitive)\n");
         fprintf(out,"  --color=auto|always|never  Control compiler diagnostic colors\n");
         fprintf(out,"  --diagnostics=plain     Use source locations suitable for tools\n");
         fprintf(out,"  --quiet                 Suppress the completion message\n");
         fprintf(out,"  -h, --help              Show this help\n");
+        fprintf(out,"  --check-update [--dev]  Check for a signed update\n");
+        fprintf(out,"  --update [--dev]        Verify and install a compiler update\n");
+        fprintf(out,"  --rollback              Restore the previous compiler\n");
         fprintf(out,"  --version               Show the version\n\n");
         fprintf(out,"Default output: input.exe for Windows, input without .qy for Linux.\n");
     }
@@ -169,6 +178,7 @@ int main(int argc, char **argv)
     Ast *ast;
     Program prog;
     Target target;
+    int gui = 0;
     int asm_only,check_only=0;
     int i;
     const char **roots;
@@ -184,6 +194,8 @@ int main(int argc, char **argv)
     diagnostic_plain=getenv("QYNO_DIAGNOSTICS")&&!strcmp(getenv("QYNO_DIAGNOSTICS"),"plain");
     diagnostic_quiet=getenv("QYNO_QUIET")!=NULL;
     setup_console();
+    int update_status=update_cli(argc,argv,japanese_option);
+    if(update_status>=0)return update_status;
     roots = calloc((size_t)argc, sizeof(*roots));
     if (roots == NULL) fatal(QMSG_0643);
 
@@ -209,11 +221,11 @@ int main(int argc, char **argv)
         }
         if (strcmp(argv[i], "--version") == 0) {
             if(diagnostic_japanese){
-                printf("QYNO バージョン %s（プロトタイプ）\n",QYC_VERSION);
+                printf("QYNO バージョン %s（プロトタイプ）\n",QYC_RELEASE_VERSION);
                 printf("本製品はプロトタイプです。明示・黙示を問わず、いかなる保証もありません。\n");
                 printf("商品性および特定目的への適合性に関する黙示の保証も含みます。\n");return 0;
             }
-            printf("QYNO version %s (PROTOTYPE)\n", QYC_VERSION);
+            printf("QYNO version %s (PROTOTYPE)\n", QYC_RELEASE_VERSION);
             printf("Please note that this product is a prototype. No warranties of any kind exist,\n");
             printf("including implied warranties of merchantability or fitness for a particular purpose.\n");
             return 0;
@@ -232,6 +244,7 @@ int main(int argc, char **argv)
             asm_only = 1;
             continue;
         }
+        if (!strcmp(argv[i], "--gui")) { gui = 1; continue; }
         if (strcmp(argv[i], "--target") == 0) {
             if (i + 1 >= argc) {
                 usage(1);
@@ -269,7 +282,9 @@ int main(int argc, char **argv)
 
     /* 1–3. 全モジュールを読み込み、各ソース位置を保持して解析する。 */
     diagnostic_phase(1);
-    ast = load_program(input_path, roots, root_count);
+    if (gui && target != TARGET_WINDOWS) fatal(QMSG_1058);
+    ast = load_program(input_path, roots, root_count, target);
+    ast->gui_subsystem = gui;
     free(roots);
 
     /* 4. 型検査 */
@@ -278,15 +293,12 @@ int main(int argc, char **argv)
     typecheck(ast, target);
     diagnostic_phase(0);
     if(check_only){if(!diagnostic_quiet)puts(diagnostic_japanese?"検査が完了しました":"Check completed successfully");return 0;}
+    out_path = output_path ? copy_string(output_path) :
+        replace_extension(input_path, asm_only ? ".s" : target == TARGET_WINDOWS ? ".exe" : "");
+    load_embedded_images(ast, out_path);
     optimize_program(ast);
 
-    /* -S：アセンブリだけを出力して終わる */
     if (asm_only) {
-        if (output_path != NULL) {
-            out_path = copy_string(output_path);
-        } else {
-            out_path = replace_extension(input_path, ".s");
-        }
         write_assembly(ast, out_path, target);
         free(out_path);
         diagnostic_success();return 0;
@@ -297,15 +309,8 @@ int main(int argc, char **argv)
     codegen(ast, &prog, NULL, target);
 
     /* 6. 実行ファイルを書き出す */
-    if (output_path != NULL) {
-        out_path = copy_string(output_path);
-    } else if (target == TARGET_WINDOWS) {
-        out_path = replace_extension(input_path, ".exe");
-    } else {
-        out_path = replace_extension(input_path, "");
-    }
     if (target == TARGET_WINDOWS) {
-        write_pe(out_path, &prog);
+        write_pe(out_path, &prog, gui);
     } else {
         write_elf(out_path, &prog);
     }

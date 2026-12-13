@@ -6,8 +6,8 @@ static void check_model_definition(Model *m);
 static void check_field_initial(ModelField *f);
 static Node *copy_model(Node *source)
 {
-    /* A parsed table already owns its model and all collection slots. */
-    if (builtin_returns_fresh_table(source)) return source;
+    /* A parsed table or a Set operation owns its result. */
+    if (source->kind == ND_SET_OP || builtin_returns_fresh_table(source)) return source;
     Node *copy = calloc(1, sizeof(*copy));
     if (!copy) fatal(QMSG_0450);
     copy->kind = ND_MODEL_COPY; copy->lhs = source; copy->ty = source->ty; copy->tok = source->tok;
@@ -55,6 +55,11 @@ static void check_model_init(Node *node, Type expected)
     m = type_model(expected);
     if (m->state == 0) check_model_definition(m);
     if (m->initializer) { check_construction(node, m); return; }
+    if (m->result_error) error_tok(node->tok, QMSG_1034);
+    if (m->tagged_value && !node->lhs) {
+        node->ty = expected;
+        return;
+    }
     for (item = node->lhs; item; item = item->next) {
         Node *before;
         f = find_model_field(m, item->name);
@@ -88,6 +93,10 @@ static void check_model_field(Node *node)
     ModelField *f; Node *index;
     check_expr(node->lhs);
     if (!type_is_model(node->lhs->ty)) error_tok(node->tok, QMSG_0025, type_name(node->lhs->ty), node->name);
+    if(standard_type_named(node->lhs->ty,"net.http","Response")){
+        if(!strcmp(node->name,"body")){json_member(node,HR_BODY,TY_STR);return;}
+        if(!strcmp(node->name,"bytes")){json_member(node,HR_BYTES,array_type(TY_U8));return;}
+    }
     f = find_model_field(type_model(node->lhs->ty), node->name);
     if (!f) error_tok(node->tok, QMSG_0445, type_name(node->lhs->ty), node->name);
     check_member_access(node, f->model, f->is_private, f->name, f->tok);
@@ -108,7 +117,15 @@ static void check_model_method(Node *node)
         }
     }
     allow_void = 0; check_interface_receiver(node->lhs); allow_void = allow;
-    if(check_random_method(node)||check_table_method(node))return;
+    if (type_is_hash_collection(node->lhs->ty)) { check_hash_collection_method(node); return; }
+    if (tagged_value_type(node->lhs->ty)) { check_tagged_method(node); return; }
+    if(standard_type_named(node->lhs->ty,"net.http","Response")&&node->rhs&&!node->rhs->next&&
+       (!strcmp(node->name,"header")||!strcmp(node->name,"headers"))){
+        int many=!strcmp(node->name,"headers");check_expr(node->rhs);
+        node->rhs=coerce(node->rhs,TY_STR,node->rhs->tok,"header");
+        json_member(node,many?HR_HEADERS:HR_HEADER,many?array_type(TY_STR):checked_option_type(node->tok,TY_STR));return;
+    }
+    if(json_method(node)||check_random_method(node)||check_table_method(node))return;
     reject_named_arguments(node->rhs);
     if(type_is_array(node->lhs->ty)){
         int count=0;Node *arg;
@@ -174,9 +191,10 @@ static int model_constant_default(Node *n)
             if (!model_constant_default(item->lhs) || !model_constant_default(item->rhs)) return 0;
         return 1;
     }
+    if (n->kind == ND_TAGGED_ACCESS) return model_constant_default(n->lhs) && (!n->rhs || model_constant_default(n->rhs));
     if (n->kind == ND_INDEX || n->kind == ND_ADD || n->kind == ND_SUB || n->kind == ND_MUL ||
         n->kind == ND_DIV || n->kind == ND_MOD || n->kind == ND_POW || n->kind == ND_AND || n->kind == ND_OR ||
-        n->kind == ND_XOR || n->kind == ND_BIT_AND || n->kind == ND_BIT_OR || n->kind == ND_BIT_XOR || n->kind == ND_SHL || n->kind == ND_SHR)
+        n->kind == ND_XOR || n->kind == ND_SET_OP || n->kind == ND_BIT_AND || n->kind == ND_BIT_OR || n->kind == ND_BIT_XOR || n->kind == ND_SHL || n->kind == ND_SHR)
         return model_constant_default(n->lhs) && model_constant_default(n->rhs);
     return n->kind == ND_MODEL_NEW || n->kind == ND_ARRAY_NEW || is_const_expr(n);
 }

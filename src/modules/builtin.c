@@ -21,6 +21,10 @@ static const BuiltinInfo builtins[BI_COUNT] = {
     { "math", "round" },
     { "math", "ceil" },
     { "math", "floor" },
+    { "math", "clamp" },
+#define MATH_API(id, ns, name, arity) {ns,name},
+#include "../features/numeric/math_api.def"
+#undef MATH_API
     { NULL, "int" },
     { NULL, "float" },
     { NULL, "double" },
@@ -37,8 +41,11 @@ static const BuiltinInfo builtins[BI_COUNT] = {
 #define RANDOM_API(id,name,ty,op) {"lib.random",name},
 #include "../features/random/random_api.def"
 #undef RANDOM_API
+#define NET_API(id,ns,name) { ns, name },
+#include "../features/network/network_api.def"
+#undef NET_API
     { "lib", "size" }, { "lib", "length" },
-    { "lib", "sum" }, { "lib", "min" }, { "lib", "max" }, { "lib", "mean" },
+    { "lib", "sum" }, { "lib", "min" }, { "lib", "max" }, { "lib", "mean" }, { "lib", "some" }, { "lib", "ok" }, { "lib", "err" },
     { "io.path", "join" }, { "io.path", "basename" },
     { "io.path", "dirname" }, { "io.path", "extension" },
     { "io.path", "stem" }, { "io.path", "is_absolute" },
@@ -52,6 +59,7 @@ static const BuiltinInfo builtins[BI_COUNT] = {
     { "io.file", "read_text_async" }, { "io.file", "write_text_async" },
     { "io.file", "append_text_async" }, { "io.file", "read_lines_async" }, { "io.file", "write_lines_async" },
     { "io.file", "read_bytes_async" }, { "io.file", "write_bytes_async" }, { "io.file", "append_bytes_async" },
+    { "gui", "open" },
     { "io.file", "open" },
     { "io.file", "close" },
     { "io.file", "is_open" },
@@ -141,7 +149,16 @@ int builtin_returns_fresh_table_groups(const Node *node)
     return node->kind == ND_BUILTIN && node->val == BI_TABLE_GROUP_BY;
 }
 int builtin_is_aggregate(int b){return b>=BI_LIB_SUM&&b<=BI_LIB_MEAN;}
-int builtin_is_random(int b){return b>=BI_RANDOM_INT8&&b<=BI_RANDOM_INIT;}
+int builtin_network(int b){
+    switch(b){
+#define NET_API(id,ns,name) case BI_NET_##id:
+#include "../features/network/network_api.def"
+#undef NET_API
+        return 1;
+    default:return 0;
+    }
+}
+int builtin_is_random(int b){return b>=BI_RANDOM_INT8&&b<=BI_RANDOM_SHUFFLE;}
 int random_builtin_find(const char *name, int length)
 {
     static const struct { const char *name; Builtin operation; } aliases[] = {
@@ -152,7 +169,7 @@ int random_builtin_find(const char *name, int length)
         {"unsigned_int_64", BI_RANDOM_UINT64},
         {"unsigned_int_128", BI_RANDOM_UINT128}
     };
-    for (int b = BI_RANDOM_INT8; b <= BI_RANDOM_INIT; b++) {
+    for (int b = BI_RANDOM_INT8; b <= BI_RANDOM_SHUFFLE; b++) {
         const char *canonical = builtin_name((Builtin)b);
         if ((int)strlen(canonical) == length && !memcmp(name, canonical, (size_t)length)) return b;
     }
@@ -184,11 +201,11 @@ const TimeSpec *time_spec(int op)
 }
 int builtin_may_raise(int b)
 {
-    return builtin_is_aggregate(b) || builtin_is_file_async(b) || b==BI_TASK_YIELD || b==BI_TIME_SLEEP_ASYNC || b==BI_TASK_ALL || b==BI_TASK_TIMEOUT || (builtin_is_random(b)&&random_operation(b)!=0)||builtin_is_directory(b)||(b>=BI_FILE_OPEN&&b!=BI_FILE_IS_OPEN&&b!=BI_FILE_TRY_OPEN)||
+    return builtin_network(b) || numeric_builtin(b) || b == BI_CLAMP || builtin_is_aggregate(b) || builtin_is_file_async(b) || b==BI_TASK_YIELD || b==BI_TIME_SLEEP_ASYNC || b==BI_TASK_ALL || b==BI_TASK_TIMEOUT || (builtin_is_random(b)&&random_operation(b)!=0)||builtin_is_directory(b)||(b>=BI_FILE_OPEN&&b!=BI_FILE_IS_OPEN&&b!=BI_FILE_TRY_OPEN)||
         (builtin_is_time(b)&&(b<=BI_TIME_SLEEP_UNTIL||b>=BI_TIME_TICKS));
 }
 int builtin_node_may_raise(Node *n)
-{return builtin_may_raise((int)n->val)&&!(builtin_is_random((int)n->val)&&n->rhs);}
+{return builtin_may_raise((int)n->val)&&!(builtin_is_random((int)n->val)&&n->rhs&&random_operation((int)n->val)<6);}
 Type standard_type(Ast *ast,const char *ns,const char *name)
 {
     Module *mod;Model *m;EnumDef *e;
@@ -210,7 +227,7 @@ const char *builtin_replacement(const char *ns,const char *name)
 }
 
 /* Error codes keep nominal domains; the common code carries a 16-bit tag. */
-static int standard_type_named(Type ty,const char *ns,const char *name)
+int standard_type_named(Type ty,const char *ns,const char *name)
 {
     Token *tok;const char *type;
     if(type_is_enum(ty)){tok=type_enum(ty)->tok;type=type_enum(ty)->name;}
@@ -221,6 +238,7 @@ static int standard_type_named(Type ty,const char *ns,const char *name)
 int error_code_domain(Type ty)
 {
     if(standard_type_named(ty,"io","ErrorCode"))return ERROR_DOMAIN_IO;
+    if(standard_type_named(ty,"net","ErrorCode"))return ERROR_DOMAIN_NET;
     if(standard_type_named(ty,"task","ErrorCode"))return ERROR_DOMAIN_TASK;
     return -1;
 }

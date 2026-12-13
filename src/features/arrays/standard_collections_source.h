@@ -28,5 +28,11 @@
 "\t\tif(not predicate(values[i]));\n" \
 "\t\t\treturn false\n" \
 "\treturn true\n" \
+"\n" \
+"find(values, predicate);\n" \
+"\tfor value in values;\n" \
+"\t\tif predicate(value);\n" \
+"\t\t\treturn lib.some(value)\n" \
+"\treturn {}\n" \
 "\n"
 #endif

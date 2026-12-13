@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="108 109 410 410" role="img" aria-labelledby="title">
+  <title id="title">QYNO logo</title>
+  <defs>
+    <clipPath id="ring">
+      <path fill-rule="evenodd" clip-rule="evenodd" d="M 308.5 131.5 a 181.5 181.5 0 1 1 0 363 a 181.5 181.5 0 1 1 0 -363 Z M 308.5 199 a 114 114 0 1 0 0 228 a 114 114 0 1 0 0 -228 Z"/>
+    </clipPath>
+    <path id="tail" d="M 316 365 C 320 348 336 337 350 337 C 367 337 377 347 391 361 L 449 420 C 459 431 470 430 480 435 C 492 440 499 450 499 463 C 499 482 482 494 461 494 C 435 497 415 484 397 466 L 330 398 C 320 389 315 377 316 365 Z"/>
+    <clipPath id="tail-clip"><use xlink:href="#tail"/></clipPath>
+  </defs>
+  <g clip-path="url(#ring)">
+    <circle cx="308.5" cy="313" r="182" fill="#80CDE8"/>
+    <path fill="#FCAAC0" d="M 308.5 131.5 C 391 139 456 229 414 316 C 419 253 365 197 306 199 C 242 190 171 215 127 307 C 128 207 209 131.5 308.5 131.5 Z"/>
+    <path fill="#FCAAC0" d="M 197 275 C 166 386 211 475 307 494.5 C 362 497 421 472 456 425 L 390 389 C 362 418 336 428 308.5 427 C 239 427 180 365 197 275 Z"/>
+  </g>
+  <use xlink:href="#tail" fill="#80CDE8"/>
+  <circle cx="308.5" cy="313" r="147.75" fill="none" stroke="#FFFFFF" stroke-width="10.5"/>
+  <g clip-path="url(#tail-clip)">
+    <path d="M 312 366 C 342 364 353 374 374 396 L 433 455 C 451 473 475 464 502 465" fill="none" stroke="#FFFFFF" stroke-width="10.5"/>
+  </g>
+  <g fill="#FFFFFF">
+    <circle cx="456.25" cy="313" r="17.5"/>
+    <circle cx="403.5" cy="426.1" r="17.5"/>
+  </g>
+</svg>

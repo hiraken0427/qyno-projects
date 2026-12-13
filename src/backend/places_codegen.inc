@@ -61,20 +61,22 @@ static void place_release(PlacePlan *plan)
 }
 
 /* 指定個数の添字までの「値の置き場」を返す。文字列の最後の添字は含めない。 */
-static void place_resolve(PlacePlan *plan, int count)
+static void place_resolve(PlacePlan *plan, int count, int capture_indices)
 {
     int i;
     place_load(plan, RAX, 0);
     for (i = 0; i < count; i++) {
         x64_load(RAX, RAX, 0);
         if (!plan->access[i]->field) place_load(plan, RDI, i + 1);
-        gen_slot_address(plan->access[i]);
+        gen_slot_address(plan->access[i], capture_indices);
+        if (capture_indices && !plan->access[i]->field) place_save(plan, i + 1, RDI);
     }
 }
 
 static void place_read(PlacePlan *plan)
 {
-    place_resolve(plan, plan->count - plan->text_last);
+    /* Resolve relative indices once, before evaluating a replacement value. */
+    place_resolve(plan, plan->count - plan->text_last, 1);
     x64_load(RAX, RAX, 0);
     if (plan->text_last) {
         place_load(plan, RDI, plan->count);
@@ -98,7 +100,7 @@ static void gen_element_ref(Node *node)
         x64_add_imm(RCX, 1);
         x64_store(RAX, 32, RCX);
         if (!plan.access[i]->field) place_load(&plan, RDI, i + 1);
-        gen_slot_address(plan.access[i]); /* 検査は後続引数より先に行う */
+        gen_slot_address(plan.access[i], 1); /* 検査は後続引数より先に行う */
         place_save(&plan, plan.count + 1, RAX);
     }
     place_load(&plan, RAX, plan.count + 1);
@@ -121,16 +123,16 @@ static void gen_index_store(Node *node)
     place_save(&plan, value, RAX);
     collection_context(node->tok);
     if (plan.text_last) {
-        place_resolve(&plan, plan.count - 1);
+        place_resolve(&plan, plan.count - 1, 0);
         x64_load(RAX, RAX, 0);
         place_load(&plan, RDI, plan.count);
         place_load(&plan, RSI, value);
         x64_call(string_replace_label);
         gen_pending_check();
         place_save(&plan, value, RAX);
-        place_resolve(&plan, plan.count - 1);
+        place_resolve(&plan, plan.count - 1, 0);
     } else {
-        place_resolve(&plan, plan.count);
+        place_resolve(&plan, plan.count, 0);
         if (type_is_model(node->lhs->ty)) {
             x64_load(RAX, RAX, 0);
             int empty = rt_label("init.model.empty");
@@ -141,7 +143,7 @@ static void gen_index_store(Node *node)
             x64_call(type_model(node->lhs->ty)->copy_label);
             gen_copy_check(node->lhs->ty);
             place_save(&plan, value, RAX);
-            place_resolve(&plan, plan.count);
+            place_resolve(&plan, plan.count, 0);
         }
         if (type_is_array(node->lhs->ty)) {
             x64_load(RAX, RAX, 0);
@@ -162,7 +164,7 @@ static void gen_index_store(Node *node)
             x64_call(array_runtime_label(node->lhs->ty,AR_COPY));
             gen_copy_check(node->lhs->ty);
             place_save(&plan, value, RAX);
-            place_resolve(&plan, plan.count);
+            place_resolve(&plan, plan.count, 0);
         }
     }
     place_load(&plan, RDX, value);
@@ -181,7 +183,7 @@ static void gen_array_method(Node *node)
         place_save(&plan, plan.count + 1, RAX);
     }
     collection_context(node->tok);
-    place_resolve(&plan, plan.count);
+    place_resolve(&plan, plan.count, 0);
     x64_load(RAX, RAX, 0);
     gen_transaction_record(plan.root,RAX,4);
     gen_transaction_record(plan.root,RAX,node->val==AM_APPEND?-1:0);

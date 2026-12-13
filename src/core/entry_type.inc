@@ -6,7 +6,7 @@ static void select_entry(Ast *ast)
     Var *arg;
     int count;
     for (fn = ast->funcs; fn; fn = fn->next) {
-        if (fn->is_internal || fn->contract || fn->tok->source->module != ast->entry ||
+        if (fn->is_internal || fn->dll || fn->contract || fn->tok->source->module != ast->entry ||
             !same_name(fn->name, fn->name_len, "main", 4)) continue;
         if (main_fn) error_tok(fn->tok, QMSG_0918);
         main_fn = fn;

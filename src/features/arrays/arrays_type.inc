@@ -32,8 +32,8 @@ static void check_array_literal(Node *node, Type expected)
             check_expr(item);
             if (element == TY_NONE) element = item->ty;
             else if (element != item->ty) {
-                if(type_is_function(element)&&item->kind==ND_NONE){check_expected(item,element);continue;}
-                if(type_is_function(item->ty)&&element==TY_ADDR){
+                if((type_is_function(element) || element == TY_HWND) && item->kind==ND_NONE){check_expected(item,element);continue;}
+                if((type_is_function(item->ty) || item->ty == TY_HWND) && element==TY_ADDR){
                     Node *previous;for(previous=node->lhs;previous!=item;previous=previous->next)if(previous->kind!=ND_NONE)error_tok(item->tok,QMSG_0764);
                     element=item->ty;continue;
                 }
@@ -69,7 +69,15 @@ static void check_array_literal(Node *node, Type expected)
 
 static void check_expected(Node *node, Type expected)
 {
+    if (result_error_type(expected) && node->ty == TY_NONE) {
+        if (node->kind == ND_CALL && !node->var && !node->func) resolve_module_name(node);
+        if (node->kind == ND_BUILTIN && is_result_constructor((Builtin)node->val)) {
+            check_result_constructor(node, expected);
+            return;
+        }
+    }
     if(node->kind==ND_LAMBDA){check_lambda(node,expected);return;}
+    if (expected == TY_HWND && node->kind == ND_NONE) { node->ty = expected; return; }
     if(type_is_function(expected)){
         if(node->kind==ND_NONE){node->ty=expected;return;}
         if(node->kind==ND_VAR&&!node->var)resolve_module_name(node);
@@ -83,6 +91,7 @@ static void check_expected(Node *node, Type expected)
         node->ty = TY_U64;
     if (node->kind == ND_MODEL_INIT) check_model_init(node, expected);
     else if (node->kind == ND_ARRAY_LITERAL && type_is_array(expected)) check_array_literal(node, expected);
+    else if (node->kind == ND_SLICE) check_slice(node, expected);
     else check_expr(node);
 }
 
@@ -141,6 +150,11 @@ static Node *copy_array(Node *source, ArrayDim *dims, int pad)
 {
     if (builtin_returns_fresh_table_groups(source) &&
         (!dims || (!dims->bound && dims->limit < 0 && !dims->next))) return source;
+    if (source->kind == ND_SLICE) {
+        ArrayDim *dim;
+        for (dim = dims; dim && !dim->bound && dim->limit < 0; dim = dim->next) { }
+        if (!dim) return source;
+    }
     Node *node = calloc(1, sizeof(*node));
     if (node == NULL) fatal(QMSG_0751);
     node->kind = ND_ARRAY_COPY;
@@ -166,6 +180,8 @@ static Var *check_read_place(Node *place)
         }
         root = root->lhs;
     }
+    if (root->kind == ND_MAP_OP) error_tok(root->tok, QMSG_1016);
+    if (root->kind == ND_TAGGED_ACCESS) error_tok(root->tok, QMSG_0130);
     if (root->kind == ND_CREAL || root->kind == ND_CIMAG) error_tok(root->tok, QMSG_0733);
     if (root->kind != ND_VAR) {
         error_tok(root->tok, QMSG_0698);
@@ -179,6 +195,7 @@ static Var *check_place(Node *place)
     Var *v = check_read_place(place);
     {Node *part=place;
      while(part&&part->kind==ND_INDEX){
+        if(part->field&&standard_immutable(part->field->model->ty))error_tok(part->tok,QMSG_0130);
         if(part->field&&error_common_model(part->field->model->ty))
             error_tok(part->tok,QMSG_0856);
         part=part->lhs;
@@ -235,10 +252,9 @@ static void check_store(Node *node)
     if (node->lhs->kind == ND_LENGTH) {
         error_tok(node->tok, QMSG_0281);
     }
-    check_place(node->lhs);
-    if (node->lhs->kind != ND_INDEX) {
-        error_tok(node->tok, QMSG_0282);
-    }
+    int map = node->lhs->kind == ND_MAP_OP && node->lhs->val == MAP_INDEX;
+    check_place(map ? node->lhs->lhs : node->lhs);
+    if (!map && node->lhs->kind != ND_INDEX) error_tok(node->tok, QMSG_0282);
     destination = type_is_text(node->lhs->lhs->ty) ? TY_CHAR : node->lhs->ty;
     if (node->val == UPDATE_SET) {
         check_expected(node->rhs, destination);

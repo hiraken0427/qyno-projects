@@ -1,4 +1,20 @@
 {
+  "Draw on a window": {
+    "prefix": "guidraw",
+    "body": [
+      "with ${1:window}.draw() as ${2:canvas};",
+      "\t${0:pass}"
+    ],
+    "description": "描画ブロック"
+  },
+  "GUI window": {
+    "prefix": "guiwindow",
+    "body": [
+      "auto ${1:window} = gui.open(\"${2:QYNO}\")",
+      "$1.run()"
+    ],
+    "description": "ウィンドウを開いて終了要求を待つ"
+  },
   "Main": {
     "prefix": "main",
     "body": [
@@ -169,7 +185,7 @@
       "interface ${1:Shape};",
       "\tconst ${2:double} ${3:area}();"
     ],
-    "description": "Borrowed interface contract"
+    "description": "インターフェース"
   },
   "Enum": {
     "prefix": "enum",

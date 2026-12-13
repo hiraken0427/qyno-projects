@@ -8,6 +8,7 @@ static int contains_file(Type ty)
     if (ty == TY_FILE) return 1;
     if (!type_is_model(ty)) return 0;
     m = type_model(ty);
+    if (m->tagged_value) return 0;
     if (m->file_state) return m->file_state != 2;
     m->file_state = 1;
     for (f = m->fields; f; f = f->next)
@@ -22,8 +23,11 @@ static Node *place_root(Node *n)
     return n;
 }
 
+static int standard_immutable(Type t){return standard_type_named(t,"net.http","Download")||standard_type_named(t,"net.http","Response")||standard_type_named(t,"net.url","Url")||standard_type_named(t,"io.json","Value");}
 static int readonly_place(Node *n)
 {
+    for(Node *p=n;p&&(p->kind==ND_INDEX||p->kind==ND_FIELD);p=p->lhs)
+        if(p->field&&standard_immutable(p->field->model->ty))return 1;
     n = place_root(n);
     return n && n->kind == ND_VAR && (n->var->is_const || n->var->is_readonly);
 }

@@ -11,7 +11,18 @@ static Value eval_text_method(Node *node)
     t.phase=1;wide_execute(&r);
     if(t.status||t.used>INT_MAX)const_error(node,QMSG_0689);
     v.ty=node->ty;
-    if(node->val<=TEXT_FIND){v.i=t.result;free(t.scratch);return v;}
+    if (node->val <= TEXT_FIND) {
+        free(t.scratch);
+        if (node->val != TEXT_FIND) {
+            v.i = t.result;
+        } else if (t.result >= 0) {
+            Node option = {.tok = node->tok};
+            Node *index = value_node((Value){.ty = TY_I64, .i = t.result}, node->tok);
+            construct_tagged_value(&option, node->ty, index, 1);
+            v = eval_const(&option);
+        }
+        return v;
+    }
     t.capacity=t.used;t.buffer=calloc((size_t)t.capacity+1,1);if(!t.buffer)fatal(QMSG_0678);
     t.phase=2;wide_execute(&r);
     if(t.status)const_error(node,QMSG_0690);

@@ -96,7 +96,7 @@ char qyno_message_0091[101] = "The base of ^ must be a number (int, float, doubl
 char qyno_message_0092[77] = "Please set the exponent of ^ to int (%s exponent is not supported)";
 char qyno_message_0093[102] = "and / or / xor require two bool operands or two integer operands; the types cannot be mixed";
 char qyno_message_0094[61] = "Please use append, remove_at, and clear for arrays.";
-char qyno_message_0095[62] = "The as alias can only be specified for modules: %s";
+char qyno_message_0095[128] = "Only modules, io.print and io.input can have an alias: %s";
 char qyno_message_0096[34] = "An alias is required after as";
 char qyno_message_0097[62] = "auto requires an initial value (e.g. auto value = 3)";
 char qyno_message_0098[92] = "The initial value of auto requires a concrete value type (addr cannot be used)";
@@ -1008,6 +1008,121 @@ char qyno_message_1003[91] = "Variable \"%.*s\" is not declared. Use auto or a t
 char qyno_message_1004[57] = "Variable \"%.*s\" is not declared. Did you mean \"%.*s\"?";
 char qyno_message_1005[31] = "Variable declared here";
 char qyno_message_1006[61] = "While specializing %s";
+char qyno_message_1007[97] = "Array slicing requires an array (got %s)";
+char qyno_message_1008[79] = "The slice bounds, index, and step must be integers";
+char qyno_message_1009[112] = "Update %.*s with ++, --, +=, -=, or an equivalent addition or subtraction assignment";
+char qyno_message_1010[67] = "Expected lib.Map(key type, value type)";
+char qyno_message_1011[103] = "Map keys must be str, char, bool, an integer, or an enum (got %s)";
+char qyno_message_1012[88] = "A Map cannot store values of type %s because it includes a resource, task, or interface";
+char qyno_message_1013[64] = "Map method %s expects %d positional arguments";
+char qyno_message_1014[44] = "Map key was not found";
+char qyno_message_1015[41] = "Map storage is too large";
+char qyno_message_1016[125] = "Map entries are values and cannot be borrowed or modified through a nested expression";
+char qyno_message_1017[63] = "Equality is not defined for this value containing a Map or Set";
+char qyno_message_1018[14] = "Map key";
+char qyno_message_1019[11] = "Map value";
+char qyno_message_1020[59] = "Expected lib.Set(element type)";
+char qyno_message_1021[103] = "Set elements must be str, char, bool, an integer, or an enum (got %s)";
+char qyno_message_1022[100] = "Use contains(value) to check a Set, or values() to read its elements";
+char qyno_message_1023[64] = "Set method %s expects %d positional arguments";
+char qyno_message_1024[14] = "Set element";
+char qyno_message_1025[112] = "Set operands must have the same element type (got %s and %s)";
+char qyno_message_1026[64] = "Compare Sets using == or !=";
+char qyno_message_1027[62] = "Expected lib.Option(value type)";
+char qyno_message_1028[48] = "Option cannot store values of type %s";
+char qyno_message_1029[38] = "Option has no value";
+char qyno_message_1030[14] = "Option value";
+char qyno_message_1031[82] = "Expected lib.Result(value type, error type)";
+char qyno_message_1032[48] = "Result cannot store values of type %s";
+char qyno_message_1033[96] = "lib.%s requires an explicit lib.Result(value type, error type) context";
+char qyno_message_1034[93] = "Use lib.ok(value) or lib.err(error) to initialize a Result";
+char qyno_message_1035[66] = "Cannot read the success value of a failed Result";
+char qyno_message_1036[63] = "Cannot read the error of a successful Result";
+char qyno_message_1037[26] = "Result value";
+char qyno_message_1038[23] = "Result error";
+char qyno_message_1039[87] = "Every Result in a fixed-size array must be initialized explicitly";
+char qyno_message_1040[55] = "A public function name is required after of";
+char qyno_message_1041[61] = "Use extern with a qualified DLL function name";
+char qyno_message_1042[72] = "DLL imports require the Windows x64 target";
+char qyno_message_1043[76] = "Import the DLL function %s.%s before declaring it with extern";
+char qyno_message_1044[118] = "DLL arguments accept numbers or str by value. Return a number or void";
+char qyno_message_1045[57] = "Conflicting DLL signatures for %s.%s";
+char qyno_message_1046[46] = "%s does not export a public function named %s";
+char qyno_message_1047[65] = "Conflicting imports for module name %s";
+char qyno_message_1048[85] = "%s.%s needs a DLL signature. Add an extern declaration";
+char qyno_message_1049[41] = "Could not load DLL %s";
+char qyno_message_1050[45] = "DLL %s has no export named %s";
+char qyno_message_1052[78] = "Expected utf8 or utf16 for a DLL string parameter";
+char qyno_message_1053[55] = "DLL string argument contains an embedded NUL";
+char qyno_message_1058[192] = "GUI requires the Windows target. Use --target windows";
+char qyno_message_1059[192] = "Use auto window = gui.open(title, ...) or with gui.open(title, ...) as window;";
+char qyno_message_1060[192] = "Use a window only within its scope for event iteration or member access";
+char qyno_message_1061[192] = "Use for event in window; without an index, ref or nested iteration";
+char qyno_message_1062[192] = "GUI operations are only available in synchronous code";
+char qyno_message_1063[192] = "Only one window can be open at a time";
+char qyno_message_1064[192] = "Window title must be a string";
+char qyno_message_1065[192] = "Window width and height must be int values";
+char qyno_message_1066[256] = "Unknown window member or invalid arguments";
+char qyno_message_1067[192] = "Window dimensions must be positive and fit in a Win32 rectangle";
+char qyno_message_1068[192] = "Could not create a window";
+char qyno_message_1069[192] = "Window operation failed";
+char qyno_message_1070[192] = "%s expects one gui.%s argument";
+char qyno_message_1071[256] = "Use canvas members only within with window.draw() as canvas";
+char qyno_message_1072[256] = "Cannot start another drawing or event loop while drawing";
+char qyno_message_1073[256] = "Use with window.draw() as canvas; to begin drawing";
+char qyno_message_1074[256] = "Expected width, height, line(), rect(), circle(), text() or image() on canvas";
+char qyno_message_1075[256] = "Invalid argument count for %s";
+char qyno_message_1076[256] = "Argument %d of %s must be %s";
+char qyno_message_1077[192] = "Window fps must be an integer";
+char qyno_message_1078[192] = "An image can only be used for drawing or reading width and height within its scope";
+char qyno_message_1079[192] = "Initialize a local image with window.load_image(path) outside a draw block";
+char qyno_message_1080[192] = "Use window.frames() only in a for loop, without arguments";
+char qyno_message_1081[192] = "Use window.run() outside an event loop or draw block";
+char qyno_message_1082[192] = "Expected canvas.image(x, y, image[, width, height]) with optional flip_x=, flip_y= or rotate=";
+char qyno_message_1083[192] = "Invalid or unsupported PNG image";
+char qyno_message_1084[192] = "PNG dimensions or decoded image size exceed the limit";
+char qyno_message_1085[192] = "Use a positive fps for window.frames()";
+char qyno_message_1086[256] = "Use a named constant boolean argument embed=true or embed=false";
+char qyno_message_1087[256] = "embed=true requires a nonempty constant string path";
+char qyno_message_1088[256] = "Cannot read embedded PNG '%s' at '%s' as a regular file";
+char qyno_message_1089[256] = "Invalid PNG structure in '%s' at '%s'";
+char qyno_message_1090[256] = "Embedded PNG '%s' at '%s' exceeds the image size limit";
+char qyno_message_1091[256] = "Embedded PNGs exceed 128 MiB with '%s' at '%s'";
+char qyno_message_1092[256] = "Output would overwrite embedded PNG '%s' at '%s'";
+char qyno_message_1093[256] = "Use image.region(x, y, width, height) as the third argument of canvas.image";
+char qyno_message_1094[256] = "region requires nonnegative coordinates and positive dimensions";
+char qyno_message_1095[256] = "rotate must be a multiple of 90 degrees";
+char qyno_message_1096[256] = "Use image.frame(index, columns, rows=1) as the third argument of canvas.image";
+char qyno_message_1097[256] = "frame requires positive columns and rows";
+char qyno_message_1098[256] = "Frame index must be in the range 0 <= index < columns * rows";
+char qyno_message_1099[256] = "Use math.clamp(low <= value <= high) or math.clamp(value, low, high)";
+char qyno_message_1100[256] = "math.clamp requires integers or real numbers";
+char qyno_message_1101[256] = "The lower bound of math.clamp exceeds the upper bound";
+char qyno_message_1102[256] = "math.clamp requires finite numbers";
+char qyno_message_1103[256] = "Use scale=dynamic, fit, stretch or integer in gui.open";
+char qyno_message_1104[256] = "fullscreen requires a boolean value";
+char qyno_message_1105[256] = "Only simple assignment is supported for window.fullscreen";
+char qyno_message_1106[320] = "Argument outside the mathematical domain";
+char qyno_message_1107[320] = "Invalid arguments to %s";
+char qyno_message_1108[320] = "Expected remap(a <= x <= b, c, d) or remap(x, a, b, c, d)";
+char qyno_message_1109[320] = "Numeric result out of range";
+char qyno_message_1110[320] = "Division by zero";
+char qyno_message_1111[320] = "Expected finite numeric input";
+char qyno_message_1112[320] = "Array shapes do not match";
+char qyno_message_1113[320] = "Expected a numeric argument of the required rank";
+char qyno_message_1114[320] = "Use math.dot for two vectors";
+char qyno_message_1115[320] = "Matrix is singular at working precision";
+char qyno_message_1116[320] = "Matrix columns are linearly dependent at working precision";
+char qyno_message_1117[320] = "Invalid or duplicate argument for %s.%s";
+char qyno_message_1118[320] = "Missing argument '%s' for %s.%s";
+char qyno_message_1119[320] = "Unknown text encoding or invalid BOM option";
+char qyno_message_1120[320] = "Function %s is not in scope. Use 'using %s.%s' or 'using %s.%s'";
+char qyno_message_1121[320] = "Cannot convert %s to or from JSON at %s";
+char qyno_message_1057[144] = "Cannot declare %s.%s as a function. The name is a DLL type or constant";
+char qyno_message_1056[128] = "Cannot access the address of an HWND";
+char qyno_message_1055[128] = "DLL declarations must be synchronous. Remove async after extern";
+char qyno_message_1054[56] = "Could not encode DLL string argument";
+char qyno_message_1051[90] = "Selective import is available for source modules and DLLs";
 static const Message messages[] = {
     {qyno_message_0000, "\tInput | ", "\t入力 | "},
     {qyno_message_0001, "(Default is input name.exe for Windows, no extension for Linux) \n", "                       （既定は Windows 向けなら 入力名.exe、Linux 向けなら拡張子なし）\n"},
@@ -1104,7 +1219,7 @@ static const Message messages[] = {
     {qyno_message_0092, "Please set the exponent of ^ to int (%s exponent is not supported)", "^ の指数は int にしてください（%s の指数は未対応です）"},
     {qyno_message_0093, "and / or / xor require two bool operands or two integer operands; the types cannot be mixed", "and / or / xor は bool 同士または int 同士にしてください。型を混在できません"},
     {qyno_message_0094, "Please use append, remove_at, and clear for arrays.", "append・remove_at・clear は配列に使ってください"},
-    {qyno_message_0095, "The as alias can only be specified for modules: %s", "as の別名はモジュールにだけ指定できます: %s"},
+    {qyno_message_0095, "Only modules, io.print and io.input can have an alias: %s", "io.print と io.input を除き、as の別名はモジュールにだけ指定できます: %s"},
     {qyno_message_0096, "An alias is required after as", "as の後に別名が必要です"},
     {qyno_message_0097, "auto requires an initial value (e.g. auto value = 3)", "auto には初期値が必要です（例：auto value = 3）"},
     {qyno_message_0098, "The initial value of auto requires a concrete value type (addr cannot be used)", "auto の初期値には具体的な値型が必要です（addr は使用できません）"},
@@ -2016,6 +2131,121 @@ static const Message messages[] = {
     {qyno_message_1004, "Variable \"%.*s\" is not declared. Did you mean \"%.*s\"?", "変数 %.*s は未宣言です。%.*s のことですか"},
     {qyno_message_1005, "Variable declared here", "変数の宣言はここです"},
     {qyno_message_1006, "While specializing %s", "%s の型を確定するために呼び出した場所です"},
+    {qyno_message_1007, "Array slicing requires an array (got %s)", "スライスの対象には配列を指定してください（%s が指定されています）"},
+    {qyno_message_1008, "The slice bounds, index, and step must be integers", "スライスの境界、添字、刻みには整数を指定してください"},
+    {qyno_message_1009, "Update %.*s with ++, --, +=, -=, or an equivalent addition or subtraction assignment", "刻みには %.*s を ++、--、+=、-=、または同じ意味の加減算の代入で更新してください"},
+    {qyno_message_1010, "Expected lib.Map(key type, value type)", "lib.Map(キー型, 値型) の形で型を指定してください"},
+    {qyno_message_1011, "Map keys must be str, char, bool, an integer, or an enum (got %s)", "Map のキー型には str、char、bool、整数、enum を使用してください（指定は %s）"},
+    {qyno_message_1012, "A Map cannot store values of type %s because it includes a resource, task, or interface", "リソース、タスク、interface を含む型 %s は Map の値にできません"},
+    {qyno_message_1013, "Map method %s expects %d positional arguments", "Map の %s には位置引数を %d 個指定してください"},
+    {qyno_message_1014, "Map key was not found", "Map に指定したキーがありません"},
+    {qyno_message_1015, "Map storage is too large", "Map の格納領域が大きすぎます"},
+    {qyno_message_1016, "Map entries are values and cannot be borrowed or modified through a nested expression", "Map の要素は値として読み出します。要素への参照や、要素の一部への直接代入はできません"},
+    {qyno_message_1017, "Equality is not defined for this value containing a Map or Set", "Map や Set を含むこの型は等値比較できません"},
+    {qyno_message_1018, "Map key", "Map のキー"},
+    {qyno_message_1019, "Map value", "Map の値"},
+    {qyno_message_1020, "Expected lib.Set(element type)", "lib.Set(要素型) の形で型を指定してください"},
+    {qyno_message_1021, "Set elements must be str, char, bool, an integer, or an enum (got %s)", "Set の要素型には str、char、bool、整数、enum を使用してください（指定は %s）"},
+    {qyno_message_1022, "Use contains(value) to check a Set, or values() to read its elements", "Set の要素の有無は contains(value)、要素の取得は values() を使用してください"},
+    {qyno_message_1023, "Set method %s expects %d positional arguments", "Set の %s には位置引数を %d 個指定してください"},
+    {qyno_message_1024, "Set element", "Set の要素"},
+    {qyno_message_1025, "Set operands must have the same element type (got %s and %s)", "集合演算・比較の両辺には同じ要素型の Set を指定してください（指定は %s と %s）"},
+    {qyno_message_1026, "Compare Sets using == or !=", "Set の比較には == または != を使用してください"},
+    {qyno_message_1027, "Expected lib.Option(value type)", "lib.Option(値の型) の形で型を指定してください"},
+    {qyno_message_1028, "Option cannot store values of type %s", "Option に %s 型の値は格納できません"},
+    {qyno_message_1029, "Option has no value", "Option に値が入っていません"},
+    {qyno_message_1030, "Option value", "Option の値"},
+    {qyno_message_1031, "Expected lib.Result(value type, error type)", "lib.Result(成功時の型, 失敗理由の型) の形で指定してください"},
+    {qyno_message_1032, "Result cannot store values of type %s", "Result に %s 型の値は格納できません"},
+    {qyno_message_1033, "lib.%s requires an explicit lib.Result(value type, error type) context", "lib.%s には lib.Result(成功時の型, 失敗理由の型) が決まる文脈が必要です"},
+    {qyno_message_1034, "Use lib.ok(value) or lib.err(error) to initialize a Result", "Result の初期化には lib.ok(value) または lib.err(error) を使用してください"},
+    {qyno_message_1035, "Cannot read the success value of a failed Result", "失敗した Result から成功時の値を取得できません"},
+    {qyno_message_1036, "Cannot read the error of a successful Result", "成功した Result から失敗理由を取得できません"},
+    {qyno_message_1037, "Result value", "Result の成功時の値"},
+    {qyno_message_1038, "Result error", "Result の失敗理由"},
+    {qyno_message_1039, "Every Result in a fixed-size array must be initialized explicitly", "サイズを指定した配列の Result 要素にはすべて初期値が必要です"},
+    {qyno_message_1040, "A public function name is required after of", "of の後に公開関数名を指定してください"},
+    {qyno_message_1041, "Use extern with a qualified DLL function name", "extern に DLL の修飾関数名を指定してください"},
+    {qyno_message_1042, "DLL imports require the Windows x64 target", "DLL のインポートには Windows x64 ターゲットが必要です"},
+    {qyno_message_1043, "Import the DLL function %s.%s before declaring it with extern", "extern で宣言する前に DLL 関数 %s.%s を import してください"},
+    {qyno_message_1044, "DLL arguments accept numbers or str by value. Return a number or void", "DLL の引数は対応する数値または str の値渡し、戻り値は数値または void にしてください"},
+    {qyno_message_1045, "Conflicting DLL signatures for %s.%s", "DLL 関数 %s.%s の型宣言が一致していません"},
+    {qyno_message_1046, "%s does not export a public function named %s", "%s に公開関数 %s がありません"},
+    {qyno_message_1047, "Conflicting imports for module name %s", "モジュール名 %s のインポートが競合しています"},
+    {qyno_message_1048, "%s.%s needs a DLL signature. Add an extern declaration", "DLL 関数 %s.%s の型情報がありません。extern で宣言してください"},
+    {qyno_message_1049, "Could not load DLL %s", "DLL %s を読み込めませんでした"},
+    {qyno_message_1050, "DLL %s has no export named %s", "DLL %s に公開関数 %s がありません"},
+    {qyno_message_1051, "Selective import is available for source modules and DLLs", "of による選択インポートはソースモジュールと DLL に使用できます"},
+    {qyno_message_1052, "Expected utf8 or utf16 for a DLL string parameter", "DLL の文字列引数には utf8 または utf16 を指定してください"},
+    {qyno_message_1053, "DLL string argument contains an embedded NUL", "DLL の文字列引数に NUL が含まれています"},
+    {qyno_message_1058, "GUI requires the Windows target. Use --target windows", "GUI は Windows 向けに --target windows を指定してください"},
+    {qyno_message_1059, "Use auto window = gui.open(title, ...) or with gui.open(title, ...) as window;", "auto window = gui.open(タイトル, ...) または with gui.open(...) as window; と記述してください"},
+    {qyno_message_1060, "Use a window only within its scope for event iteration or member access", "ウィンドウは有効範囲内のイベント走査とメンバー参照にのみ使用できます"},
+    {qyno_message_1061, "Use for event in window; without an index, ref or nested iteration", "ウィンドウの走査は for event in window; とし、添字、ref、入れ子を使用しないでください"},
+    {qyno_message_1062, "GUI operations are only available in synchronous code", "GUI 操作は同期処理でのみ使用できます"},
+    {qyno_message_1063, "Only one window can be open at a time", "同時に開けるウィンドウは 1 つです"},
+    {qyno_message_1064, "Window title must be a string", "ウィンドウのタイトルには文字列を指定してください"},
+    {qyno_message_1065, "Window width and height must be int values", "ウィンドウの幅と高さには int を指定してください"},
+    {qyno_message_1066, "Unknown window member or invalid arguments", "ウィンドウのメンバー名または引数が不正です"},
+    {qyno_message_1067, "Window dimensions must be positive and fit in a Win32 rectangle", "ウィンドウサイズには Win32 で扱える正の値を指定してください"},
+    {qyno_message_1068, "Could not create a window", "ウィンドウを作成できませんでした"},
+    {qyno_message_1069, "Window operation failed", "ウィンドウの操作に失敗しました"},
+    {qyno_message_1070, "%s expects one gui.%s argument", "%s には gui.%s 型の引数を1つ指定してください"},
+    {qyno_message_1071, "Use canvas members only within with window.draw() as canvas", "canvas は with window.draw() as canvas の中でメンバーを指定して使用してください"},
+    {qyno_message_1072, "Cannot start another drawing or event loop while drawing", "描画中は別の描画やイベント走査を開始できません"},
+    {qyno_message_1073, "Use with window.draw() as canvas; to begin drawing", "描画を開始するには with window.draw() as canvas; を使用してください"},
+    {qyno_message_1074, "Expected width, height, line(), rect(), circle(), text() or image() on canvas", "canvas には width、height、line()、rect()、circle()、text()、image() を指定してください"},
+    {qyno_message_1075, "Invalid argument count for %s", "%s の引数の数が正しくありません"},
+    {qyno_message_1076, "Argument %d of %s must be %s", "第%d引数の型が正しくありません。%s には %s を指定してください"},
+    {qyno_message_1077, "Window fps must be an integer", "fps には整数を指定してください"},
+    {qyno_message_1078, "An image can only be used for drawing or reading width and height within its scope", "画像は有効範囲内で描画と幅・高さの取得にのみ使用できます"},
+    {qyno_message_1079, "Initialize a local image with window.load_image(path) outside a draw block", "描画ブロックの外で window.load_image(パス) を指定して画像を初期化してください"},
+    {qyno_message_1080, "Use window.frames() only in a for loop, without arguments", "window.frames() は引数なしで for の走査対象に指定してください"},
+    {qyno_message_1081, "Use window.run() outside an event loop or draw block", "window.run() はイベントループと描画ブロックの外で呼び出してください"},
+    {qyno_message_1082, "Expected canvas.image(x, y, image[, width, height]) with optional flip_x=, flip_y= or rotate=", "canvas.image(x, y, 画像[, 幅, 高さ]) に必要に応じて flip_x=、flip_y=、rotate= を指定してください"},
+    {qyno_message_1083, "Invalid or unsupported PNG image", "PNG画像が破損しているか、対応していない形式です"},
+    {qyno_message_1084, "PNG dimensions or decoded image size exceed the limit", "PNG画像の寸法または展開後のサイズが上限を超えています"},
+    {qyno_message_1085, "Use a positive fps for window.frames()", "window.frames() を使用するには正の fps を指定してください"},
+    {qyno_message_1086, "Use a named constant boolean argument embed=true or embed=false", "embed=true または embed=false のように名前付きの bool 定数を指定してください"},
+    {qyno_message_1087, "embed=true requires a nonempty constant string path", "embed=true には空でない定数のパスを指定してください"},
+    {qyno_message_1088, "Cannot read embedded PNG '%s' at '%s' as a regular file", "埋め込み画像 '%s' を通常ファイルとして読み取れません（%s）"},
+    {qyno_message_1089, "Invalid PNG structure in '%s' at '%s'", "埋め込み画像 '%s' の PNG 構造が不正です（%s）"},
+    {qyno_message_1090, "Embedded PNG '%s' at '%s' exceeds the image size limit", "埋め込み画像 '%s' がサイズ上限を超えています（%s）"},
+    {qyno_message_1091, "Embedded PNGs exceed 128 MiB with '%s' at '%s'", "埋め込み画像 '%s' により合計が 128 MiB を超えます（%s）"},
+    {qyno_message_1092, "Output would overwrite embedded PNG '%s' at '%s'", "出力先が埋め込み画像 '%s' と同一です（%s）"},
+    {qyno_message_1093, "Use image.region(x, y, width, height) as the third argument of canvas.image", "image.region(x, y, width, height) は canvas.image の第3引数に直接指定してください"},
+    {qyno_message_1094, "region requires nonnegative coordinates and positive dimensions", "region の座標は 0 以上、幅と高さは正の整数にしてください"},
+    {qyno_message_1095, "rotate must be a multiple of 90 degrees", "rotate は 90 度の倍数にしてください"},
+    {qyno_message_1096, "Use image.frame(index, columns, rows=1) as the third argument of canvas.image", "image.frame(index, columns, rows=1) は canvas.image の第3引数に直接指定してください"},
+    {qyno_message_1097, "frame requires positive columns and rows", "frame の列数と行数には正の整数を指定してください"},
+    {qyno_message_1098, "Frame index must be in the range 0 <= index < columns * rows", "コマ番号は 0 <= index < columns * rows の範囲で指定してください"},
+    {qyno_message_1099, "Use math.clamp(low <= value <= high) or math.clamp(value, low, high)", "math.clamp(下限 <= 値 <= 上限) または math.clamp(値, 下限, 上限) と記述してください"},
+    {qyno_message_1100, "math.clamp requires integers or real numbers", "math.clamp には整数または実数を指定してください"},
+    {qyno_message_1101, "The lower bound of math.clamp exceeds the upper bound", "math.clamp の下限が上限を超えています"},
+    {qyno_message_1102, "math.clamp requires finite numbers", "math.clamp には有限の数値を指定してください"},
+    {qyno_message_1103, "Use scale=dynamic, fit, stretch or integer in gui.open", "gui.open の scale には dynamic、fit、stretch、integer のいずれかを指定してください"},
+    {qyno_message_1104, "fullscreen requires a boolean value", "fullscreen には bool 型の値を指定してください"},
+    {qyno_message_1105, "Only simple assignment is supported for window.fullscreen", "window.fullscreen の変更には = を使用してください"},
+    {qyno_message_1106, "Argument outside the mathematical domain", "数学関数の引数が定義域外です"},
+    {qyno_message_1107, "Invalid arguments to %s", "%s の引数の個数または型が不正です"},
+    {qyno_message_1108, "Expected remap(a <= x <= b, c, d) or remap(x, a, b, c, d)", "remap(a <= x <= b, c, d) または remap(x, a, b, c, d) と書いてください"},
+    {qyno_message_1109, "Numeric result out of range", "数値の計算結果が型の範囲外です"},
+    {qyno_message_1110, "Division by zero", "零では割れません"},
+    {qyno_message_1111, "Expected finite numeric input", "有限の数値を指定してください"},
+    {qyno_message_1112, "Array shapes do not match", "配列の形状が一致しません"},
+    {qyno_message_1113, "Expected a numeric argument of the required rank", "数値の型または配列の次元が合いません"},
+    {qyno_message_1114, "Use math.dot for two vectors", "ベクトル同士の内積には math.dot を使用してください"},
+    {qyno_message_1115, "Matrix is singular at working precision", "計算精度の範囲で行列が特異です"},
+    {qyno_message_1116, "Matrix columns are linearly dependent at working precision", "計算精度の範囲で行列の列が一次従属です"},
+    {qyno_message_1117, "Invalid or duplicate argument for %s.%s", "%s.%s の引数が不正または重複しています"},
+    {qyno_message_1118, "Missing argument '%s' for %s.%s", "引数 '%s' が %s.%s に必要です"},
+    {qyno_message_1119, "Unknown text encoding or invalid BOM option", "文字コードまたは BOM 指定が不正です"},
+    {qyno_message_1120, "Function %s is not in scope. Use 'using %s.%s' or 'using %s.%s'", "関数 %s を使うには using %s.%s または using %s.%s を宣言してください"},
+    {qyno_message_1121, "Cannot convert %s to or from JSON at %s", "%s は JSON 変換に対応していません（%s）"},
+    {qyno_message_1057, "Cannot declare %s.%s as a function. The name is a DLL type or constant", "%s.%s は DLL の型名または定数のため、関数として宣言できません"},
+    {qyno_message_1056, "Cannot access the address of an HWND", "HWND のアドレスは取得できません"},
+    {qyno_message_1055, "DLL declarations must be synchronous. Remove async after extern", "DLL 関数は同期関数として宣言してください。extern の後の async を削除してください"},
+    {qyno_message_1054, "Could not encode DLL string argument", "DLL の文字列引数を変換できませんでした"},
 };
 void messages_select(int japanese)
 {

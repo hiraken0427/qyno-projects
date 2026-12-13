@@ -18,6 +18,7 @@ static Value eval_library_builtin(Node *node)
     if(node->val==BI_LIB_LENGTH){
         int offset,length;
         if(type_is_array(a.ty)){v.i=a.len;return v;}
+        if(type_is_hash_collection(a.ty))return v;
         if(type_is_text(a.ty)){v.i=string_info(node,a,-1,&offset,&length);return v;}
         r.op=W_DIGITS;r.from=wide_tag(a.ty);r.a=value_bits(a);wide_execute(&r);
         if(r.status)const_error(node,QMSG_0284);
