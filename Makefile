@@ -6,6 +6,7 @@ LDLIBS = -lm
 SRCS = \
 	src/features/gui/gui_embed.c \
 	src/core/main.c \
+	src/core/update/update.c \
 	src/i18n/diagnostics.c \
 	src/i18n/messages.c \
 	src/modules/modules.c \
@@ -35,18 +36,38 @@ SRCS = \
 	src/features/text/math_render.c
 EXEEXT ?= $(if $(filter Windows_NT,$(OS)),.exe,)
 TARGET = bin/qyc$(EXEEXT)
-OBJS = $(patsubst %.c,build/%.o,$(SRCS))
+# Official builds use a generated header containing public data only.
+ifdef UPDATE_CONFIG
+ifeq ($(strip $(SODIUM_PREFIX)),)
+$(error SODIUM_PREFIX is required for signed updates)
+endif
+CPPFLAGS += -DQYC_SIGNED_UPDATES -DSODIUM_STATIC -I$(SODIUM_PREFIX)/include -include $(abspath $(UPDATE_CONFIG))
+LDLIBS += $(SODIUM_PREFIX)/lib/libsodium.a
+ifeq ($(EXEEXT),.exe)
+LDLIBS += -lwinhttp -ladvapi32 -lbcrypt
+else
+LDLIBS += -lcurl
+endif
+endif
+OBJDIR = $(if $(UPDATE_CONFIG),build/official,build)
+OBJS = $(patsubst %.c,$(OBJDIR)/%.o,$(SRCS))
 DEPS = $(OBJS:.o=.d)
 
 all: $(TARGET)
 
 qyc: $(TARGET)
 
-$(TARGET): $(OBJS)
+$(TARGET): $(OBJS) $(OBJDIR)/mode
 	@mkdir -p $(dir $@)
 	$(CC) $(LDFLAGS) -o $@ $(OBJS) $(LDLIBS)
+	@printf "%s\n" "$(OBJDIR)" > build/last-mode
 
-build/%.o: %.c
+$(OBJDIR)/mode: $(if $(filter $(OBJDIR),$(shell cat build/last-mode 2>/dev/null)),,force-mode)
+	@mkdir -p $(dir $@)
+	@touch $@
+.PHONY: force-mode
+
+$(OBJDIR)/%.o: %.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CPPFLAGS) -Iinclude $(CFLAGS) -MMD -MP -c $< -o $@
 

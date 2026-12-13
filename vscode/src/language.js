@@ -109,8 +109,9 @@ function environment(project, line, character, headerEnvironments = new Map()) {
     for(const [name,symbol] of names)if(symbol.errorPatterns){
         const domains=symbol.errorPatterns.map(pattern=>resolve(pattern)?.type);
         const io=domains.length&&domains.every(type=>type==='io.ErrorCode');
+        const net=domains.length&&domains.every(type=>type==='net.ErrorCode');
         const task=domains.length&&domains.every(type=>type==='task.ErrorCode');
-        names.set(name,{...symbol,type:symbol.legacyErrorBinding?(domains.some(type=>type==='task.ErrorCode'||type==='lib.ErrorCode')?'lib.Error':'io.Error'):io?'io.Error':task?'task.Error':'lib.Error'});
+        names.set(name,{...symbol,type:symbol.legacyErrorBinding?(domains.some(type=>type==='task.ErrorCode'||type==='net.ErrorCode'||type==='lib.ErrorCode')?'lib.Error':'io.Error'):io?'io.Error':net?'net.Error':task?'task.Error':'lib.Error'});
     }
     const env={ names, resolve, members, modelType, canAccess };
     const headerEnvironment = (line) => {
@@ -449,7 +450,11 @@ function receiverSymbol(env, text, includePrivate = false, requireStart = false)
             }else if(token.value==='('){
                 const end=closing(tokens,i);if(end<0 || !['function','model','enum'].includes(symbol.kind)&&!callableOf(symbol))break;
                 if(symbol.kind!=='function'&&callableOf(symbol))symbol={...callableOf(symbol),name:symbol.name};
-                if (symbol.path?.startsWith('lib.random.') && ['normal','choice'].includes(symbol.name)) {
+                if (['io.json.parse','io.json.read','io.json.Value.read'].includes(symbol.path)) {
+                    const target = split(tokens.slice(i+1,end)).find(arg=>arg[0]?.value==='type'&&arg[1]?.value==='=');
+                    const type = target?.slice(2).map(token=>token.value).join('');
+                    symbol = type ? {...valueOf(symbol),type:type.replace(/(\[\])+$/,''),rank:(type.match(/\[\]/g)||[]).length} : valueOf(symbol);
+                } else if (symbol.path?.startsWith('lib.random.') && ['normal','choice'].includes(symbol.name)) {
                     const args = split(tokens.slice(i + 1, end));
                     const part = args[0];
                     const input = symbol.name === 'choice' && part?.length && receiverSymbol(env, text.slice(part[0].start,part.at(-1).end),includePrivate);
@@ -605,7 +610,7 @@ function caseCompletions(model, env, line, before, word) {
     if (!head && !statement && !code) return [];
     const context = tryCaseContext(model,line);
     if (!context || context.fallback) return [];
-    if (code) return ['lib','io','task'].flatMap(ns =>
+    if (code) return ['lib','io','task','net'].flatMap(ns =>
         (env.resolve(`${ns}.ErrorCode`)?.members || []).filter(m => m.name !== 'no_error').map(m => ({
             ...completion(m), insertText:m.path, sortText:`0${ns === 'lib' ? 0 : 1}${m.name}`
         })));
@@ -754,7 +759,7 @@ function complete(project, line, character) {
             if (allowed && !allowed(keyword)) continue;
             const type = TYPES.has(keyword);
             if (env.names.has(keyword) && !(type && typePosition)) continue;
-            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.34.5',
+            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.34.6',
                 insertText:type && typePosition && !/^(?:\s|\[)/.test(after) ? keyword+' ' : keyword,
                 ...(type && typePosition ? {sortText:'00'+keyword,preselect:keyword===word} : {})});
         }
@@ -903,7 +908,7 @@ function signature(project, line, character, call = callAt(project.model, line, 
             symbol = receiverMembers(project, env, call.path.slice(0, -last.length)).find(s => s.name === last);
     }
     if(symbol?.kind!=='function'&&callableOf(symbol))symbol={...callableOf(symbol),expression:symbol.expression,name:symbol.name};
-    if(symbol?.kind==='enum')return {symbol,label:call.path+(symbol.path==='lib.ErrorCode'?'(value: io.ErrorCode / task.ErrorCode / lib.ErrorCode)':'(value: integer / str / '+symbol.name+')'),activeParameter:0};
+    if(symbol?.kind==='enum')return {symbol,label:call.path+(symbol.path==='lib.ErrorCode'?'(value: io.ErrorCode / task.ErrorCode / net.ErrorCode / lib.ErrorCode)':'(value: integer / str / '+symbol.name+')'),activeParameter:0};
     if(symbol?.path==='io.print')return {symbol,label:functionLabel(symbol,call.path),activeParameter:call.argName==='sep'?1:call.argName==='end'?2:0};
     if (symbol?.path === 'math.remap' || symbol?.path === 'math.matmul') {
         const forms = symbol.name === 'remap'

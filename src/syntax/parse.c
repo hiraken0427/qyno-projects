@@ -764,7 +764,7 @@ static void call_args(Node *node)
                 arg = new_num(type, tok);
                 if (equal(tok, "unsigned")) tok = tok->next;
                 tok = tok->next;
-            } else if (name && equal(name,"type") && (standard_type_name(tok)!=TY_NONE ||
+            } else if (name && equal(name,"type") && ((standard_type_name(tok)!=TY_NONE && !equal(tok->next,"(")) ||
                        standard_parameterized_head(tok) || (tok->kind==TK_IDENT && equal(tok->next,"[") && equal(tok->next->next,"]")))) {
                 parsing_signature++;
                 arg=new_num(0,tok);arg->numeric_hint=type_argument(QMSG_0961);

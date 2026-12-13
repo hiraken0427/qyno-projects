@@ -28,8 +28,33 @@ static void win_names(NetRequest *q)
     if (!WSAStartup || !WSACleanup || !WSAGetLastError || WSAStartup(0x202, data))
         goto end;
     if (q->op == NET_HOSTNAME) {
+        API(ws, int, GetHostNameW, uint16_t *, int);
         API(ws, int, gethostname, char *, int);
-        if (gethostname) {
+        if (GetHostNameW) {
+            uint16_t host[256] = {0};
+            if (GetHostNameW(host, 256)) {
+                q->status = OS_ERROR;
+                q->os = WSAGetLastError();
+            } else {
+                q->status = 0;
+                int n = 0;
+                for (int i = 0; i < 256 && host[i]; i++) {
+                    int c = host[i];
+                    if (c >= 55296 && c <= 57343) {
+                        if (c >= 56320 || i == 255 || host[i + 1] < 56320 || host[i + 1] > 57343) {
+                            q->status = OS_ERROR;
+                            break;
+                        }
+                        c = 65536 + (c - 55296) * 1024 + host[++i] - 56320;
+                    }
+                    if (n > 251) {
+                        q->status = TOO_BIG;
+                        break;
+                    }
+                    n += put_utf8((U8 *)q->name + n, c);
+                }
+            }
+        } else if (gethostname) {
             if (gethostname(q->name, 256)) {
                 q->status = OS_ERROR;
                 q->os = WSAGetLastError();
@@ -89,7 +114,7 @@ static void win_names(NetRequest *q)
                     q->status = !rc || rc == 232 ? 0 : OS_ERROR;
                     if (!rc)
                         for (Word *i = list; i; i = (Word *)i[1]) {
-                            if ((i[13] >> 32) != 1 || (!q->loopback && (unsigned)i[13] == 24))
+                            if ((unsigned)i[13] != 1 || (!q->loopback && (i[12] >> 32) == 24))
                                 continue;
                             for (Word *j = (Word *)i[3]; j; j = (Word *)j[1])
                                 win_address(q, (U8 *)j[2]);
@@ -98,6 +123,32 @@ static void win_names(NetRequest *q)
                 }
             }
             q->unload(ip);
+        }
+    }
+    /* Some Winsock providers do not expose the adapter database. Query
+     * bindable local addresses on unconnected sockets in that case. */
+    if (q->op == NET_ADDRESSES && q->status) {
+        API(ws, Word, socket, int, int, int);
+        API(ws, int, closesocket, Word);
+        API(ws, int, WSAIoctl, Word, unsigned, void *, unsigned, void *, unsigned, unsigned *, void *,
+            void *);
+        if (socket && closesocket && WSAIoctl) {
+            Word *items = alloc(q, 65536);
+            for (int k = 1; k <= 2; k++) {
+                if (q->family && q->family != (Word)k)
+                    continue;
+                Word fd = socket(k == 1 ? 2 : 23, 2, 17);
+                if (fd == UINT64_MAX)
+                    continue;
+                unsigned got = 0;
+                int rc = WSAIoctl(fd, 0x48000016, 0, 0, items, 65536, &got, 0, 0);
+                closesocket(fd);
+                if (rc || got < 8 || (unsigned)items[0] > (got - 8) / 16)
+                    continue;
+                q->status = q->os = 0;
+                for (unsigned j = 0; j < (unsigned)items[0]; j++)
+                    win_address(q, (U8 *)items[1 + 2 * j]);
+            }
         }
     }
     WSACleanup();

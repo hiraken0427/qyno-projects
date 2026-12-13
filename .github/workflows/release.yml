@@ -1,0 +1,177 @@
+name: QYC release candidate
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        type: choice
+        options: [stable, dev]
+        required: true
+      sequence:
+        description: Increasing positive integer for this channel
+        type: string
+        required: true
+      commit:
+        description: Reviewed full commit SHA on main (stable) or dev
+        type: string
+        required: true
+
+permissions:
+  contents: read
+concurrency:
+  group: qyc-release-${{ inputs.channel }}
+  cancel-in-progress: false
+env:
+  SOURCE_SHA: ${{ inputs.commit }}
+  CHANNEL: ${{ inputs.channel }}
+  SEQUENCE: ${{ inputs.sequence }}
+  STABLE_PUBLIC_KEY: ${{ vars.STABLE_PUBLIC_KEY }}
+  DEV_PUBLIC_KEY: ${{ vars.DEV_PUBLIC_KEY }}
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main' && github.repository == 'hiraken0427/qyno-projects'
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.source.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: source
+        shell: bash
+        run: |
+          set -eu
+          [[ "$SOURCE_SHA" =~ ^[a-f0-9]{40}$ ]]
+          branch=main
+          if [[ "$CHANNEL" == dev ]]; then branch=dev; fi
+          git merge-base --is-ancestor "$SOURCE_SHA" "origin/$branch"
+          mkdir source candidate
+          git archive "$SOURCE_SHA" | tar -x -C source
+          BASE_VERSION=$(awk -F'"' '/^#define QYC_VERSION /{print $2}' source/include/qyc.h)
+          export BASE_VERSION
+          python3 src/core/update/release.py config "$RUNNER_TEMP/release.h"
+          grep -Fx "# QYNO $BASE_VERSION" source/README.md
+          python3 -c 'import json,os; assert json.load(open("source/vscode/package.json"))["version"] == os.environ["BASE_VERSION"]'
+          cp "source/vscode/QYNO-$BASE_VERSION.vsix" source/LICENSE candidate/
+          echo "version=$BASE_VERSION" >> "$GITHUB_OUTPUT"
+      - name: Prepare static signature library
+        shell: bash
+        run: |
+          set -eu
+          sudo apt-get update
+          sudo apt-get install -y libcurl4-openssl-dev gcc-mingw-w64-x86-64-posix
+          curl --fail --silent --show-error --location --proto '=https' https://deb.debian.org/debian/pool/main/libs/libsodium/libsodium_1.0.22.orig.tar.gz -o sodium.tar.gz
+          echo "5838bb0c3da6148c24ebe531d1ed1297de9a87aea77d426bcd99f289e681631c  sodium.tar.gz" | sha256sum -c -
+          for os in linux win; do
+            mkdir "sodium-$os"
+            tar xzf sodium.tar.gz --strip-components=1 -C "sodium-$os"
+            (
+              cd "sodium-$os"
+              opts=()
+              if [[ "$os" == win ]]; then
+                export CC=x86_64-w64-mingw32-gcc-posix
+                opts+=(--host=x86_64-w64-mingw32)
+              fi
+              ./configure --disable-shared --enable-static --prefix="$RUNNER_TEMP/$os" "${opts[@]}"
+              make -j2 install
+            )
+          done
+          cp sodium-linux/LICENSE candidate/libsodium-LICENSE
+      - name: Build both hosts and test Linux
+        working-directory: source
+        shell: bash
+        run: |
+          set -eu
+          make net-blob
+          make -j2
+          bin/qyc --version
+          make -j2 UPDATE_CONFIG="$RUNNER_TEMP/release.h" SODIUM_PREFIX="$RUNNER_TEMP/linux" LDFLAGS=-s
+          cp bin/qyc ../candidate/qyc-linux-x64
+          bin/qyc --version | tee ../candidate/linux-test.txt
+          printf 'int main();\n\tio.print(net.resolve("127.0.0.1")[0])\n\treturn 0\n' > sample.qy
+          bin/qyc sample.qy
+          ./sample | grep -Fx 127.0.0.1
+          make clean
+          make -j2 CC=x86_64-w64-mingw32-gcc-posix EXEEXT=.exe LDFLAGS="-static -s"
+          make -j2 CC=x86_64-w64-mingw32-gcc-posix EXEEXT=.exe LDFLAGS="-static -s" UPDATE_CONFIG="$RUNNER_TEMP/release.h" SODIUM_PREFIX="$RUNNER_TEMP/win"
+          cp bin/qyc.exe ../candidate/qyc-windows-x64.exe
+          x86_64-w64-mingw32-objdump -p bin/qyc.exe | grep 'DLL Name'
+          (cd ../candidate && sha256sum qyc-* | tee -a "$GITHUB_STEP_SUMMARY")
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: candidate
+          path: candidate
+          if-no-files-found: error
+  windows:
+    needs: build
+    runs-on: windows-2022
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: candidate
+      - shell: pwsh
+        run: |
+          $version = .\qyc-windows-x64.exe --version
+          if ($LASTEXITCODE -ne 0) { throw "Cannot start qyc" }
+          $version | Tee-Object -FilePath windows-test.txt
+          "int main();`n`tio.print(net.resolve(`"127.0.0.1`")[0])`n`treturn 0" | Set-Content sample.qy -Encoding utf8NoBOM
+          .\qyc-windows-x64.exe sample.qy
+          if ($LASTEXITCODE -ne 0 -or (.\sample.exe) -ne '127.0.0.1') { throw "Windows test failed" }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: windows-test
+          path: windows-test.txt
+  sign:
+    needs: [build, windows]
+    runs-on: ubuntu-24.04
+    environment: qyc-${{ inputs.channel }}
+    outputs:
+      tag: ${{ steps.sign.outputs.tag }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: candidate
+          path: signed
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: windows-test
+          path: signed
+      - id: sign
+        env:
+          BASE_VERSION: ${{ needs.build.outputs.version }}
+          SIGNING_SEED: ${{ secrets.SIGNING_SEED }}
+        run: |
+          tag=$(/usr/bin/python3 -I src/core/update/release.py sign signed)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: signed
+          path: signed
+          if-no-files-found: error
+  draft:
+    needs: sign
+    runs-on: ubuntu-24.04
+    environment: qyc-publish
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: signed
+          path: signed
+      - name: Verify assets and create a draft only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.sign.outputs.tag }}
+        shell: bash
+        run: |
+          set -eu
+          cd signed
+          sha256sum -c SHA256SUMS
+          options=()
+          if [[ "$CHANNEL" == dev ]]; then options+=(--prerelease); fi
+          gh release create "$TAG" ./* --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --draft "${options[@]}" --title "QYNO ${TAG#v}: Network and communication update" --notes "Source commit $SOURCE_SHA"

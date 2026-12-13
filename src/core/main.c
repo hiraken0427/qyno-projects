@@ -1,5 +1,6 @@
 #include "qyc.h"
 #include "optimizer.h"
+#include "update/update.h"
 
 #include <stdarg.h>
 #include <stdlib.h>
@@ -57,6 +58,9 @@ static void usage(int status)
         fprintf(out,"  --diagnostics=plain     ツール向けの位置情報形式を使う\n");
         fprintf(out,"  --quiet                 完了メッセージを表示しない\n");
         fprintf(out,"  -h, --help              使い方を表示する\n");
+        fprintf(out,"  --check-update [--dev]  更新の有無を確認する\n");
+        fprintf(out,"  --update [--dev]        署名を検証して qyc を更新する\n");
+        fprintf(out,"  --rollback              直前の版に戻す\n");
         fprintf(out,"  --version               バージョンを表示する\n\n");
         fprintf(out,"出力名を省くと、Windowsは入力名.exe、Linuxは拡張子なしとなる。\n");
     }else{
@@ -73,6 +77,9 @@ static void usage(int status)
         fprintf(out,"  --diagnostics=plain     Use source locations suitable for tools\n");
         fprintf(out,"  --quiet                 Suppress the completion message\n");
         fprintf(out,"  -h, --help              Show this help\n");
+        fprintf(out,"  --check-update [--dev]  Check for a signed update\n");
+        fprintf(out,"  --update [--dev]        Verify and install a compiler update\n");
+        fprintf(out,"  --rollback              Restore the previous compiler\n");
         fprintf(out,"  --version               Show the version\n\n");
         fprintf(out,"Default output: input.exe for Windows, input without .qy for Linux.\n");
     }
@@ -187,6 +194,8 @@ int main(int argc, char **argv)
     diagnostic_plain=getenv("QYNO_DIAGNOSTICS")&&!strcmp(getenv("QYNO_DIAGNOSTICS"),"plain");
     diagnostic_quiet=getenv("QYNO_QUIET")!=NULL;
     setup_console();
+    int update_status=update_cli(argc,argv,japanese_option);
+    if(update_status>=0)return update_status;
     roots = calloc((size_t)argc, sizeof(*roots));
     if (roots == NULL) fatal(QMSG_0643);
 
@@ -212,11 +221,11 @@ int main(int argc, char **argv)
         }
         if (strcmp(argv[i], "--version") == 0) {
             if(diagnostic_japanese){
-                printf("QYNO バージョン %s（プロトタイプ）\n",QYC_VERSION);
+                printf("QYNO バージョン %s（プロトタイプ）\n",QYC_RELEASE_VERSION);
                 printf("本製品はプロトタイプです。明示・黙示を問わず、いかなる保証もありません。\n");
                 printf("商品性および特定目的への適合性に関する黙示の保証も含みます。\n");return 0;
             }
-            printf("QYNO version %s (PROTOTYPE)\n", QYC_VERSION);
+            printf("QYNO version %s (PROTOTYPE)\n", QYC_RELEASE_VERSION);
             printf("Please note that this product is a prototype. No warranties of any kind exist,\n");
             printf("including implied warranties of merchantability or fitness for a particular purpose.\n");
             return 0;
