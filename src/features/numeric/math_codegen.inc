@@ -1,10 +1,31 @@
 /* Reserve the request after evaluating the arguments so exceptions and GC
  * see ordinary expression slots throughout evaluation. */
-static int numeric_label;
+static int numeric_label, numeric_alloc;
 #define MATH_SLOT(field) ((int)offsetof(MathRequest, field))
 static int numeric_tag(Type ty)
 {
+    ty = array_base(ty);
     return ty == TY_C64 ? NM_C64 : ty == TY_C128 ? NM_C128 : ty == TY_BOOL ? 1 : wide_tag(ty);
+}
+/* Switch from the SysV kernel's saved registers to the caller's GC state. */
+static const Reg heap_regs[] = {R12, R13, R14, R15};
+static void gen_math_allocator(void)
+{
+    numeric_alloc = rt_label("numeric.alloc");
+    rt_enter(numeric_alloc, 6);
+    rt_save(5, RDI);
+    for (int i = 0; i < 4; i++) {
+        rt_save(i + 1, heap_regs[i]);
+        x64_load(heap_regs[i], RDI, MATH_SLOT(saved[i]));
+    }
+    x64_mov(RDI, RSI);
+    x64_call(alloc_label);
+    rt_load(RDI, 5);
+    for (int i = 0; i < 4; i++) {
+        x64_store(RDI, MATH_SLOT(saved[i]), heap_regs[i]);
+        rt_load(heap_regs[i], i + 1);
+    }
+    rt_leave();
 }
 static void gen_numeric(Node *node)
 {
@@ -23,12 +44,25 @@ static void gen_numeric(Node *node)
         x64_load(RAX, RSP, frame + (node->nargs - 1 - k) * 8);
         x64_store(RSP, MATH_SLOT(arg[j]), RAX);
         x64_store_imm(RSP, MATH_SLOT(tag[j]), numeric_tag(p->ty));
+        x64_store_imm(RSP, MATH_SLOT(rank[j]), array_rank(p->ty));
     }
     x64_store_imm(RSP, MATH_SLOT(op),
                   node->numeric_operation ? node->numeric_operation : node->val - BI_MATH_SIGN);
     x64_store_imm(RSP, MATH_SLOT(to), numeric_tag(node->ty));
+    x64_store_imm(RSP, MATH_SLOT(flags), node->numeric_flags);
+    if (type_is_array(node->ty)) {
+        collection_shape(node->ty, NULL, RDI);
+        x64_store(RSP, MATH_SLOT(shape), RDI);
+        x64_store_imm(RSP, MATH_SLOT(out_rank), array_rank(node->ty));
+    }
+    x64_lea_label(RAX, numeric_alloc);
+    x64_store(RSP, MATH_SLOT(allocate), RAX);
+    for (int i = 0; i < 4; i++)
+        x64_store(RSP, MATH_SLOT(saved[i]), heap_regs[i]);
     x64_mov(RDI, RSP);
     x64_call(numeric_label);
+    for (int i = 0; i < 2; i++)
+        x64_load(heap_regs[i], RSP, MATH_SLOT(saved[i]));
     x64_load(R8, RSP, MATH_SLOT(status));
     x64_load(RAX, RSP, MATH_SLOT(result));
     if (type_is_complex(node->ty) || (type_is_wide(node->ty) && node->ty != TY_HALF)) {

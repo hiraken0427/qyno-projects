@@ -6929,6 +6929,7 @@ static void codegen_pass(Ast *ast, Program *out_prog, FILE *out_text, Target out
     gen_aggregate_runtime();
     numeric_label = rt_label("numeric");
     gen_wide_request_runtime(numeric_label, W_MATH);
+    gen_math_allocator();
     gen_presentation_runtime();
     gen_complex_runtime();
     gen_input_routines();

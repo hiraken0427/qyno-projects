@@ -14,7 +14,10 @@ enum {
     NM_COUNT, NM_POW_REAL
 };
 enum { NM_OK, NM_DOMAIN, NM_ZERO, NM_FINITE, NM_OVERFLOW };
-typedef struct {
+typedef struct MathRequest {
+    void *(*allocate)(struct MathRequest *,uint64_t);
+    uint64_t saved[4],shape;
+    int64_t rank[6],out_rank,flags;
     uint64_t arg[6];
     int64_t tag[6], op, to, status;
     WideBits result;
@@ -26,6 +29,6 @@ typedef struct {
     const char *input;
     char *buffer;
 } WideRequest;
-/* No allocation, OS calls, mutable globals, locale, or host long-double format. */
+/* No host allocation, OS calls, mutable globals, locale, or host long-double format. */
 void wide_execute(WideRequest *r);
 #endif

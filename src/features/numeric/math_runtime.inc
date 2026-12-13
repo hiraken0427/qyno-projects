@@ -149,12 +149,17 @@ static int nm_precision(int a, int b)
 }
 #include "math_elementary.inc"
 #include "math_special.inc"
+#include "math_arrays.inc"
 static void math_execute(MathRequest *r)
 {
     Q v[6] = {0};
     WideBits raw[6] = {{0, 0}};
     int op = r->op, t = r->tag[0], to = r->to;
     r->status = 0;
+    if (op == NM_ARANGE || op == NM_LINSPACE) {
+        nm_range(r);
+        return;
+    }
     if (t >= NM_C64) {
         nm_complex(r);
         return;

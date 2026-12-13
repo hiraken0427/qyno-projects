@@ -1,4 +1,4 @@
-# QYNO 0.33.3
+# QYNO 0.33.4
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -49,6 +49,8 @@ make clean
 modulesはモジュールの登録と名前解決、i18nは英日表示、utilsは共通処理である。共有ヘッダーはinclude、生成済みのコードとデータはgenerated、Visual Studio Code拡張機能はvscodeに置く。binとbuildはビルド時に作成する。
 
 ## 新機能
+
+0.33.4では、不等式で整数列を作るlib.arangeと等間隔の標本点を作るlib.linspaceを追加した。
 
 0.33.3では、複素数の共役と偏角をconjとargで求められる。exp、log、sin、cos、tanは複素数にも対応した。誤差関数とガンマ関数を追加した。
 

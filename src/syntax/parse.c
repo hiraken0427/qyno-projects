@@ -728,6 +728,8 @@ static Node *defer_print_literal(Node *call, Token *text)
 }
 
 /* "(" の後の引数を読み、")" まで進める */
+static int same_identifier(Token*,Token*);
+static Token *range_step(Node *,Token *,const char *,int);
 static void call_args(Node *node)
 {
     Node head;
@@ -785,6 +787,16 @@ static void call_args(Node *node)
             arg->arg_name = name;
             cur = cur->next = arg;
             node->nargs++;
+            if(node->nargs==1&&arg->kind==ND_CHAIN&&equal(tok,",")&&tok->next->kind==TK_IDENT){
+                Token *op=tok->next->next;
+                Node *mid=arg->lhs->rhs;
+                if(mid->kind==ND_VAR&&(equal(op,"++")||equal(op,"--")||equal(op,"+=")||equal(op,"-=")||
+                   (equal(op,"=")&&same_identifier(tok->next,mid->tok)))){
+                    range_step(node,mid->tok,")",1);
+                    if(!equal(tok,")"))error_tok(tok,QMSG_0201);
+                    break;
+                }
+            }
             if (!consume(",")) {
                 break;
             }

@@ -45,6 +45,7 @@ static Value eval_numeric(Node *node)
 
 static void math_bad(Node *node) { error_tok(node->tok, QMSG_1107, builtin_name((Builtin)node->val)); }
 
+#include "math_array_type.inc"
 static void check_numeric(Node *node)
 {
     static const int arity[] = {
@@ -53,6 +54,10 @@ static void check_numeric(Node *node)
 #undef MATH_API
     };
     int op = node->numeric_operation ? node->numeric_operation : node->val - BI_MATH_SIGN;
+    if (op == NM_ARANGE || op == NM_LINSPACE) {
+        check_math_range(node, op);
+        return;
+    }
     if (op >= NM_PI && op <= NM_LN10) {
         node->ty = type_is_real(node->numeric_hint) ? node->numeric_hint : TY_DOUBLE;
         return;

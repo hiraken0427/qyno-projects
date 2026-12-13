@@ -1,10 +1,11 @@
 'use strict';
-// Reference: QYNO 0.33.3. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.33.4. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
     'io.file.open', 'io.file.try_open', 'io.file.seek', 'io.dir.list', 'io.path.info',
     'math.isclose',
+    'lib.arange',
     'math.round', 'math.ceil', 'math.floor',
     'time.to_datetime', 'time.iso_format', 'time.format', 'time.format_duration',
     'lib.random.char', 'lib.random.str',
@@ -309,6 +310,8 @@ const STANDARD = [
     callable('math.erfc', 'T', ['x'], '誤差関数と相補誤差関数'),
     callable('math.gamma', 'T', ['x'], 'Γ(x) と ln(絶対値Γ(x))。零と負の整数はD'),
     callable('math.lgamma', 'T', ['x'], 'Γ(x) と ln(絶対値Γ(x))。零と負の整数はD'),
+    callable('lib.arange', 'I[]', ['range', {name:'step',type:'value',optional:true,named:true}], '始点aを含み、終点bを含まない。刻み幅1'),
+    callable('lib.linspace', 'W[]', ['range', 'n'], '始点と終点を含むn点。Wは両端から決める'),
     callable('math.clamp', 'T', [{name:'low <= x <= high',type:'T',placeholder:'0 <= x <= 1'}],
         '整数または小数を両端を含む範囲に収める。clamp(x, low, high) も使用できる。'),
     callable('math.floor', 'integer / half / float / double / quadruple', ['x', { name: 'digits', type: 'int', optional: true, default: '0' }], '指定桁で床関数に従って丸めます。'),
