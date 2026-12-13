@@ -21,7 +21,8 @@ static void gen_numeric(Node *node)
         x64_store(RSP, MATH_SLOT(arg[j]), RAX);
         x64_store_imm(RSP, MATH_SLOT(tag[j]), numeric_tag(p->ty));
     }
-    x64_store_imm(RSP, MATH_SLOT(op), node->val - BI_MATH_SIGN);
+    x64_store_imm(RSP, MATH_SLOT(op),
+                  node->numeric_operation ? node->numeric_operation : node->val - BI_MATH_SIGN);
     x64_store_imm(RSP, MATH_SLOT(to), numeric_tag(node->ty));
     x64_mov(RDI, RSP);
     x64_call(numeric_label);

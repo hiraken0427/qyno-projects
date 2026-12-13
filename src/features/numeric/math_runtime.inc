@@ -167,6 +167,39 @@ static void math_execute(MathRequest *r)
         }
     Q x = v[0], y = v[1], z = v[2], value = 0;
     switch (op) {
+    case NM_EXP:
+        value = nm_exp(x);
+        break;
+    case NM_EXP2:
+        if (x > 16400)
+            value = nm_infinity();
+        else if (x < -16500)
+            value = 0;
+        else
+            value = nm_scale(nm_exp((x - (int)x) * NM_LN2_VALUE), (int)x);
+        break;
+    case NM_EXPM1:
+        value = nm_abs(x) <= 0.5 ? nm_expm1_small(x) : nm_exp(x) - 1;
+        break;
+    case NM_LOG:
+    case NM_LOG2:
+    case NM_LOG10:
+    case NM_LOG1P:
+        if (x <= (op == NM_LOG1P ? -1 : 0)) {
+            r->status = NM_DOMAIN;
+            return;
+        }
+        value = op == NM_LOG1P ? nm_log1p(x) : nm_log(x);
+        if (op == NM_LOG2)
+            value /= NM_LN2_VALUE;
+        if (op == NM_LOG10)
+            value /= NM_LN10_VALUE;
+        break;
+    case NM_POW_REAL:
+        value = nm_pow(r, x, y);
+        if (r->status)
+            return;
+        break;
     case NM_PI:
         value = NM_PI_VALUE;
         break;

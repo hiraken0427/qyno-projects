@@ -11,7 +11,7 @@ enum {
 #define MATH_API(id, ns, name, arity) NM_##id,
 #include "math_api.def"
 #undef MATH_API
-    NM_COUNT
+    NM_COUNT, NM_POW_REAL
 };
 enum { NM_OK, NM_DOMAIN, NM_ZERO, NM_FINITE, NM_OVERFLOW };
 typedef struct {

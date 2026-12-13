@@ -32,8 +32,8 @@ static Q nm_exp(Q x)
     if (x < -11500)
         return 0;
     int n = (int)(x / NM_LN2_VALUE + (x < 0 ? -0.5 : 0.5));
-    Q r = (x - n * (__extension__ 0.693147180559945309417232Q)) -
-          n * (__extension__ 1.2145817656807550013436025525412068e-25Q);
+    Q r = (x - n * (__extension__ 0x1.62e42fefa39efp-1Q)) -
+          n * (__extension__ 2.319046813846299615494855463875478650412068e-17Q);
     return nm_scale(1 + nm_expm1_small(r), n);
 }
 static Q nm_log_ratio(Q t)
@@ -172,4 +172,38 @@ static Q nm_inverse_hyper(Q x, int op)
     else
         s = nm_log1p(a + a * a / (1 + square_root(1 + a * a)));
     return nm_sign(x) ? -s : s;
+}
+
+static Q nm_pow(MathRequest *r, Q x, Q y)
+{
+    if (y == 0 || x == 1)
+        return 1;
+    int integral = nm_trunc(y) == y;
+    int odd = integral && nm_trunc(y / 2) * 2 != y;
+    if (!x) {
+        if (y < 0)
+            r->status = NM_ZERO;
+        return odd ? x : 0;
+    }
+    if (x < 0 && !integral) {
+        r->status = NM_DOMAIN;
+        return 0;
+    }
+    Q b = nm_abs(x), v = 1;
+    if (y == 0.5)
+        return square_root(x);
+    if (integral && nm_abs(y) <= 65536) {
+        unsigned n = (unsigned)nm_abs(y);
+        if (y < 0)
+            b = 1 / b;
+        while (n) {
+            if (n & 1)
+                v *= b;
+            n >>= 1;
+            if (n)
+                b *= b;
+        }
+    } else
+        v = nm_exp(y * (nm_abs(b - 1) < 0.25 ? nm_log1p(b - 1) : nm_log(b)));
+    return x < 0 && odd ? -v : v;
 }

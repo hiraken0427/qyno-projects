@@ -17,7 +17,7 @@
  * ただし float と「小数リテラル」の演算は float にする。
  *
  * %：int 同士のみ。結果は int（余りの符号は割られる数と同じ）。
- * ^：底は int・float・double、指数は int。結果は底と同じ型（型をそろえる変換はしない）。
+ * ^：整数指数は底の型を保ち、実数指数は小数型とする。
  *
  * 比較：数値同士は上と同じ規則で型をそろえて比べる。bool 同士・str 同士は == と != のみ。
  * and・or・not・if の条件は bool のみ。
@@ -1292,6 +1292,18 @@ static void check_expr(Node *node)
         if (!is_number(node->lhs->ty)) {
             error_tok(node->tok, QMSG_0091,
                      type_name(node->lhs->ty));
+        }
+        if (is_numeric(node->lhs->ty) && type_is_real(node->rhs->ty)) {
+            node->kind=ND_BUILTIN;
+            node->val=BI_MATH_SIGN;
+            node->numeric_operation=NM_POW_REAL;
+            node->ty=math_precision(math_precision(TY_HALF,node->lhs->ty),node->rhs->ty);
+            node->lhs->next=node->rhs;
+            node->rhs=NULL;
+            node->nargs=2;
+            node->numeric_slots[1]=1;
+            if(is_const_expr(node)) (void)eval_numeric(node);
+            return;
         }
         if (!type_is_integer(node->rhs->ty)) {
             error_tok(node->tok, QMSG_0092,

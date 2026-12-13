@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.33.1. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.33.2. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -296,6 +296,13 @@ const STANDARD = [
     callable('math.atanh', 'T', ['x'], '逆双曲線関数。acosh は x ≥ 1、atanh は −1 < x < 1。'),
     callable('math.finfo', 'T', ['type'], '1の直上との間隔、最小有限値、最大有限値、最小正規正数'),
     callable('math.iinfo', 'T', ['type'], '表現できる整数の両端'),
+    callable('math.exp', 'T', ['x'], 'Pの eˣ、2ˣ'),
+    callable('math.exp2', 'T', ['x'], 'Pの eˣ、2ˣ'),
+    callable('math.expm1', 'T', ['x'], 'Pの eˣ−1。零の近くで直接差を取らない'),
+    callable('math.log', 'T', ['x'], 'Pの自然対数、二進対数、常用対数'),
+    callable('math.log2', 'T', ['x'], 'Pの自然対数、二進対数、常用対数'),
+    callable('math.log10', 'T', ['x'], 'Pの自然対数、二進対数、常用対数'),
+    callable('math.log1p', 'T', ['x'], 'Pの ln(1+x)。微小なxでも変化を残す'),
     callable('math.clamp', 'T', [{name:'low <= x <= high',type:'T',placeholder:'0 <= x <= 1'}],
         '整数または小数を両端を含む範囲に収める。clamp(x, low, high) も使用できる。'),
     callable('math.floor', 'integer / half / float / double / quadruple', ['x', { name: 'digits', type: 'int', optional: true, default: '0' }], '指定桁で床関数に従って丸めます。'),

@@ -12,7 +12,7 @@ static Value eval_numeric(Node *node)
     MathRequest q = {0};
     WideBits raw[6];
     int k = 0;
-    q.op = node->val - BI_MATH_SIGN;
+    q.op = node->numeric_operation ? node->numeric_operation : node->val - BI_MATH_SIGN;
     q.to = math_tag(node->ty);
     for (Node *p = node->lhs; p; p = p->next) {
         int j = node->numeric_slots[k++];
@@ -41,7 +41,7 @@ static void check_numeric(Node *node)
 #include "math_api.def"
 #undef MATH_API
     };
-    int op = node->val - BI_MATH_SIGN;
+    int op = node->numeric_operation ? node->numeric_operation : node->val - BI_MATH_SIGN;
     if (op >= NM_PI && op <= NM_LN10) {
         node->ty = type_is_real(node->numeric_hint) ? node->numeric_hint : TY_DOUBLE;
         return;
