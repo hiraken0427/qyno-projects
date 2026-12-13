@@ -949,6 +949,8 @@ void resolve_module_name(Node *node)
         if (symbol.kind == SYM_BUILTIN) {
             node->kind = ND_BUILTIN;
             node->val = symbol.builtin;
+            if (node->val >= BI_MATH_PI && node->val <= BI_MATH_LN10)
+                error_tok(node->tok,QMSG_1107,name);
             return;
         }
         if (symbol.kind == SYM_NONE) {
@@ -968,6 +970,9 @@ void resolve_module_name(Node *node)
         error_tok(node->tok, QMSG_0783, name);
     }
     if(symbol.kind==SYM_FUNCTION){node->kind=ND_FUNCTION_REF;node->func=symbol.function;return;}
+    if(symbol.kind==SYM_BUILTIN && symbol.builtin>=BI_MATH_PI && symbol.builtin<=BI_MATH_LN10) {
+        node->kind=ND_BUILTIN; node->val=symbol.builtin; return;
+    }
     if(symbol.kind==SYM_BUILTIN){if(symbol.builtin==BI_IO_PRINT||symbol.builtin==BI_IO_INPUT)error_tok(node->tok,QMSG_0609,name);error_tok(node->tok,QMSG_0898);}
     if (symbol.kind == SYM_CONSTANT) {
         node->var = symbol.constant;

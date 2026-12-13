@@ -42,6 +42,12 @@ static void check_numeric(Node *node)
 #undef MATH_API
     };
     int op = node->val - BI_MATH_SIGN;
+    if (op >= NM_PI && op <= NM_LN10) {
+        node->ty = type_is_real(node->numeric_hint) ? node->numeric_hint : TY_DOUBLE;
+        return;
+    }
+    if (op == NM_FINFO || op == NM_IINFO)
+        math_bad(node);
     int reverse = 0, range = 0;
     if (op == NM_REMAP && node->nargs == 3) {
         Node *chain = node->lhs;
@@ -119,4 +125,51 @@ static void check_numeric(Node *node)
     }
     if (is_const_expr(node))
         (void)eval_numeric(node);
+}
+
+static int math_type_info(Node *field)
+{
+    Node *call = field->lhs;
+    if (call->kind == ND_CALL && !call->func && !call->var && call->lhs && call->lhs->kind == ND_VAR &&
+        call->lhs->numeric_hint)
+        resolve_module_name(call);
+    if (call->kind != ND_BUILTIN || (call->val != BI_MATH_FINFO && call->val != BI_MATH_IINFO))
+        return 0;
+    if (call->nargs != 1 || call->lhs->arg_name || call->lhs->kind != ND_VAR)
+        math_bad(call);
+    Type ty = call->lhs->numeric_hint;
+    int low = !strcmp(field->name, "min"), high = !strcmp(field->name, "max");
+    __extension__ typedef unsigned __int128 Bits;
+    Bits word;
+    if (call->val == BI_MATH_IINFO) {
+        if (!type_is_integer(ty) || (!low && !high))
+            math_bad(call);
+        int n = integer_width(ty);
+        Bits mask = ~(Bits)0 >> (128 - n);
+        word = integer_unsigned(ty) ? (low ? 0 : mask) : (low ? ~(mask >> 1) : mask >> 1);
+    } else {
+        if (!type_is_real(ty))
+            math_bad(call);
+        int size = value_bit_width(ty), f = ty == TY_HALF     ? 10
+                                            : ty == TY_FLOAT  ? 23
+                                            : ty == TY_DOUBLE ? 52
+                                                              : 112;
+        int bias = (1 << (size - f - 2)) - 1;
+        if (low || high)
+            word = ((Bits)2 * bias << f) + (((Bits)1 << f) - 1) + ((Bits)low << (size - 1));
+        else if (!strcmp(field->name, "tiny"))
+            word = (Bits)1 << f;
+        else if (!strcmp(field->name, "epsilon"))
+            word = (Bits)(bias - f) << f;
+        else {
+            math_bad(call);
+            return 0;
+        }
+    }
+    Node *result =
+        value_node(bits_value((WideBits){(uint64_t)word, (uint64_t)(word >> 64)}, ty), field->tok);
+    result->next = field->next;
+    result->arg_name = field->arg_name;
+    *field = *result;
+    return 1;
 }

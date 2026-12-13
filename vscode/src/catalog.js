@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.33.0. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.33.1. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -269,13 +269,33 @@ const STANDARD = [
     callable('math.lcm', 'T', ['a', 'b'], '同じ型の整数2個を受け非負の結果を返す。gcd(0,0)=0。片方が零ならlcmは0'),
     callable('math.trunc', 'T', ['x'], 'Rを零方向、または最近接偶数に丸める。整数なら恒等写像'),
     callable('math.roundeven', 'T', ['x'], 'Rを零方向、または最近接偶数に丸める。整数なら恒等写像'),
-    callable('math.fmod', 'T', ['x', 'y'], '商を零方向に丸めた剰余。結果の符号はx。y=0はZ'),
+    callable('math.fmod', 'T', ['x', 'y'], '商を零方向に丸めた剰余。結果の符号はx。y=0 は零除算'),
     callable('math.isclose', 'bool', ['a', 'b', {name:'rtol',type:'value',optional:true,named:true}, {name:'atol',type:'value',optional:true,named:true}], '相対・絶対許容誤差による比較。許容誤差は名前付き指定'),
     callable('math.isfinite', 'bool', ['x'], 'Rを分類する。整数は順にtrue、false、false'),
     callable('math.isinf', 'bool', ['x'], 'Rを分類する。整数は順にtrue、false、false'),
     callable('math.isnan', 'bool', ['x'], 'Rを分類する。整数は順にtrue、false、false'),
     callable('math.copysign', 'T', ['x', 'y'], '小数xの大きさと小数yの符号を組み合わせる。負の零を含む'),
     callable('math.fma', 'T', ['a', 'b', 'c'], 'Pに変換した3値について積と和を無限精度で求め、最終結果のみ丸めた値'),
+    ...['pi','tau','e','sqrt2','ln2','ln10'].map(name=>({
+        name,path:'math.'+name,kind:'constant',type:'double',readonly:true,builtin:true,rank:0
+    })),
+    callable('math.sin', 'T', ['x'], 'ラジアン。tanは有限な入力値に対して計算する'),
+    callable('math.cos', 'T', ['x'], 'ラジアン。tanは有限な入力値に対して計算する'),
+    callable('math.tan', 'T', ['x'], 'ラジアン。tanは有限な入力値に対して計算する'),
+    callable('math.asin', 'T', ['x'], '−1≤x≤1。主値は順に [−π/2,π/2]、[0,π]'),
+    callable('math.acos', 'T', ['x'], '−1≤x≤1。主値は順に [−π/2,π/2]、[0,π]'),
+    callable('math.atan', 'T', ['x'], 'atanは (−π/2,π/2)、atan2は [−π,π]。符号付き零で軸を区別'),
+    callable('math.atan2', 'T', ['y', 'x'], 'atanは (−π/2,π/2)、atan2は [−π,π]。符号付き零で軸を区別'),
+    callable('math.radians', 'T', ['x'], '度からラジアン、ラジアンから度'),
+    callable('math.degrees', 'T', ['x'], '度からラジアン、ラジアンから度'),
+    callable('math.sinh', 'T', ['x'], '双曲線関数。大きな絶対値でのtanhは±1に近づく'),
+    callable('math.cosh', 'T', ['x'], '双曲線関数。大きな絶対値でのtanhは±1に近づく'),
+    callable('math.tanh', 'T', ['x'], '双曲線関数。大きな絶対値でのtanhは±1に近づく'),
+    callable('math.asinh', 'T', ['x'], '逆双曲線関数。acosh は x ≥ 1、atanh は −1 < x < 1。'),
+    callable('math.acosh', 'T', ['x'], '逆双曲線関数。acosh は x ≥ 1、atanh は −1 < x < 1。'),
+    callable('math.atanh', 'T', ['x'], '逆双曲線関数。acosh は x ≥ 1、atanh は −1 < x < 1。'),
+    callable('math.finfo', 'T', ['type'], '1の直上との間隔、最小有限値、最大有限値、最小正規正数'),
+    callable('math.iinfo', 'T', ['type'], '表現できる整数の両端'),
     callable('math.clamp', 'T', [{name:'low <= x <= high',type:'T',placeholder:'0 <= x <= 1'}],
         '整数または小数を両端を含む範囲に収める。clamp(x, low, high) も使用できる。'),
     callable('math.floor', 'integer / half / float / double / quadruple', ['x', { name: 'digits', type: 'int', optional: true, default: '0' }], '指定桁で床関数に従って丸めます。'),

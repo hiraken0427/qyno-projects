@@ -1086,6 +1086,7 @@ static void check_expr(Node *node)
     case ND_MODEL_COPY:
         check_expr(node->lhs); node->ty = node->lhs->ty; return;
     case ND_FIELD:
+        if (math_type_info(node)) return;
         if (check_window_member(node)) return;
         check_expr(node->lhs);
         if (type_is_task(node->lhs->ty)) {

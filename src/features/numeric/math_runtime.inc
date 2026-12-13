@@ -147,6 +147,7 @@ static int nm_precision(int a, int b)
         b = b == 128 ? W_QUAD : W_DOUBLE;
     return a > b ? a : b;
 }
+#include "math_elementary.inc"
 static void math_execute(MathRequest *r)
 {
     Q v[6] = {0};
@@ -166,6 +167,68 @@ static void math_execute(MathRequest *r)
         }
     Q x = v[0], y = v[1], z = v[2], value = 0;
     switch (op) {
+    case NM_PI:
+        value = NM_PI_VALUE;
+        break;
+    case NM_TAU:
+        value = 2 * NM_PI_VALUE;
+        break;
+    case NM_E:
+        value = __extension__ 2.718281828459045235360287471352662497757247Q;
+        break;
+    case NM_SQRT2:
+        value = square_root(2);
+        break;
+    case NM_LN2:
+        value = NM_LN2_VALUE;
+        break;
+    case NM_LN10:
+        value = NM_LN10_VALUE;
+        break;
+    case NM_SIN:
+    case NM_COS:
+    case NM_TAN: {
+        Q s, c;
+        nm_sincos(x, &s, &c);
+        value = op == NM_SIN ? s : op == NM_COS ? c : s / c;
+        break;
+    }
+    case NM_ASIN:
+    case NM_ACOS: {
+        if (nm_abs(x) > 1) {
+            r->status = NM_DOMAIN;
+            return;
+        }
+        Q side = square_root((1 - x) * (1 + x));
+        value = op == NM_ASIN ? nm_angle(x, side) : nm_angle(side, x);
+        break;
+    }
+    case NM_ATAN:
+        value = nm_atan(x);
+        break;
+    case NM_ATAN2:
+        value = nm_angle(x, y);
+        break;
+    case NM_RADIANS:
+        value = x * (NM_PI_VALUE / 180);
+        break;
+    case NM_DEGREES:
+        value = x * (180 / NM_PI_VALUE);
+        break;
+    case NM_SINH:
+    case NM_COSH:
+    case NM_TANH:
+        value = nm_hyper(x, op);
+        break;
+    case NM_ASINH:
+    case NM_ACOSH:
+    case NM_ATANH:
+        if ((op == NM_ACOSH && x < 1) || (op == NM_ATANH && nm_abs(x) >= 1)) {
+            r->status = NM_DOMAIN;
+            return;
+        }
+        value = nm_inverse_hyper(x, op);
+        break;
     case NM_SIGN:
         r->result = parts((x > 0) - (x < 0));
         return;

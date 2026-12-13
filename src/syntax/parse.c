@@ -747,7 +747,16 @@ static void call_args(Node *node)
                 tok = tok->next->next;
             }
             mark = tok;
-            if (name && equal(name, "type") && type_option) {
+            if (!name && !node->nargs && node->kind==ND_CALL && standard_type_name(tok)!=TY_NONE &&
+                equal(tok->next,")") && equal(tok->next->next,".")) {
+                /* A type operand is consumed only by the resolved type-info builtin. */
+                arg = new_node(ND_VAR,tok);
+                arg->numeric_hint=standard_type_name(tok);
+                arg->name=calloc((size_t)tok->len+1,1);
+                if(!arg->name)fatal(QMSG_0835);
+                memcpy(arg->name,tok->loc,(size_t)tok->len);
+                tok=tok->next;
+            } else if (name && equal(name, "type") && type_option) {
                 Type type = standard_type_name(tok);
                 if (type == TY_NONE) error_tok(tok, QMSG_0961);
                 arg = new_num(type, tok);

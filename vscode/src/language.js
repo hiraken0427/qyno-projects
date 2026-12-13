@@ -626,6 +626,17 @@ function complete(project, line, character) {
     const tail = (word || /^[A-Za-z_]/.test(suffix)) ? /^[A-Za-z_0-9]*/.exec(suffix)[0] : '';
     const range = { start: character - word.length, end: character + tail.length };
     const after = suffix.slice(tail.length);
+    const info = /([\w.]+)\(\s*(?:\w+\s*\)\.)?$/.exec(before);
+    const infoName = info && env.resolve(info[1])?.path;
+    if (infoName === 'math.finfo' || infoName === 'math.iinfo') {
+        const real = infoName === 'math.finfo', fields = before.endsWith('.');
+        const names = fields ? (real ? ['epsilon','tiny','min','max'] : ['min','max']) :
+            real ? ['half','float','double','quadruple'] :
+            ['int','uint'].flatMap(t=>['','_8','_16','_32','_64','_128'].map(s=>t+s));
+        return names.filter(label=>label.startsWith(word)).map(label=>({
+            label,kind:fields?'property':'type',insertText:label,snippet:false,range
+        }));
+    }
     if (/^\s*extern\b.*\bstr\s*\(\s*$/.test(before)) {
         return ['utf8', 'utf16'].filter(label => label.startsWith(word)).map(label => ({
             label, kind:'keyword', insertText:label, range, snippet:false
@@ -730,7 +741,7 @@ function complete(project, line, character) {
             if (allowed && !allowed(keyword)) continue;
             const type = TYPES.has(keyword);
             if (env.names.has(keyword) && !(type && typePosition)) continue;
-            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.33.0',
+            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.33.1',
                 insertText:type && typePosition && !/^(?:\s|\[)/.test(after) ? keyword+' ' : keyword,
                 ...(type && typePosition ? {sortText:'00'+keyword,preselect:keyword===word} : {})});
         }

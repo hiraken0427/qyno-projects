@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.33.0"
+#define QYC_VERSION "0.33.1"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -506,6 +506,7 @@ struct Node {
     int call_stmt;       /* direct call used as a statement */
     int fallback_builtin; /* contextual conversion, encoded as Builtin + 1 */
     int option_index;   /* conversion slot or print keyword ordering */
+    Type numeric_hint;
     unsigned char numeric_slots[6];
     unsigned char clamp_slots[3]; /* value, low, high -> source positions */
     unsigned char gui_slots[IMG_SLOTS]; /* destination slots in evaluation order */

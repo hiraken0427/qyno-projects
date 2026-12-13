@@ -35,6 +35,7 @@ static int wide_operation(NodeKind k)
 }
 static void wide_literal_context(Node *n,Type ty)
 {
+    if(type_is_real(ty) && n->kind==ND_VAR && !n->var) n->numeric_hint=ty;
     if(ty!=TY_HALF&&ty!=TY_QUAD)return;
     if((n->kind==ND_FNUM||n->kind==ND_WIDE)&&n->raw_numeric&&n->tok->kind==TK_FNUM){
         WideRequest r={0};r.op=W_READ;r.ty=wide_tag(ty);r.input=n->tok->loc;r.length=n->tok->len;wide_execute(&r);
