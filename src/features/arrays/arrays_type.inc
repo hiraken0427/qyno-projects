@@ -195,6 +195,7 @@ static Var *check_place(Node *place)
     Var *v = check_read_place(place);
     {Node *part=place;
      while(part&&part->kind==ND_INDEX){
+        if(part->field&&standard_type_named(part->field->model->ty,"net.url","Url"))error_tok(part->tok,QMSG_0130);
         if(part->field&&error_common_model(part->field->model->ty))
             error_tok(part->tok,QMSG_0856);
         part=part->lhs;

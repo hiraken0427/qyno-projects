@@ -38,6 +38,19 @@ static void check_network(Node *n)
         }
         break;
     }
+    case BI_NET_URL_JOIN:
+        required = positional = 2;
+        args[0] = (NetParam){"base", TY_STR};
+        args[1] = (NetParam){"reference", TY_STR};
+        n->ty = TY_STR;
+        break;
+    case BI_NET_URL_PARSE:
+    case BI_NET_URL_ENCODE:
+    case BI_NET_URL_DECODE:
+        required = positional = 1;
+        args[0] = (NetParam){"text", TY_STR};
+        n->ty = b == BI_NET_URL_PARSE ? standard_type(cur_ast, "net.url", "Url") : TY_STR;
+        break;
     default:
         break;
     }

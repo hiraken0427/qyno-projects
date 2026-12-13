@@ -232,6 +232,7 @@ static void address(NetRequest *q, int family, const U8 *a)
     append(q, v, (Word)bytes(q, tmp, n));
 }
 #include "../text/codec_runtime.inc"
+#include "url.inc"
 #include "windows.inc"
 static Word millis(double d)
 {
@@ -295,6 +296,8 @@ static const char *error_message(Word status, int jp)
     case id:                                                                                                 \
         return jp ? ja : en
     switch (status) {
+        MSG(BAD_URL, "Invalid URL", "URL が不正です");
+        MSG(TOO_BIG, "Size limit exceeded", "サイズの上限を超えました");
         MSG(BAD_ARG, "Invalid network argument", "通信の引数が不正です");
         MSG(NO_HOST, "Host not found", "ホストが見つかりません");
         MSG(DNS_FAILED, "Name resolution failed", "名前解決に失敗しました");
@@ -308,8 +311,12 @@ static const char *error_message(Word status, int jp)
 void net_execute(NetRequest *q)
 {
     q->domain = 3;
-    if(q->op>=NET_ENCODE&&q->op<=NET_B64_DECODE)codec(q);
-    else names(q);
+    if (q->op >= NET_ENCODE && q->op <= NET_B64_DECODE)
+        codec(q);
+    else if (q->op >= NET_URL_PARSE && q->op <= NET_URL_JOIN)
+        url_operation(q);
+    else
+        names(q);
     if (q->status && !q->message)
         q->message = str(q, error_message(q->status, q->jp));
 }

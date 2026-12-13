@@ -227,7 +227,7 @@ const char *builtin_replacement(const char *ns,const char *name)
 }
 
 /* Error codes keep nominal domains; the common code carries a 16-bit tag. */
-static int standard_type_named(Type ty,const char *ns,const char *name)
+int standard_type_named(Type ty,const char *ns,const char *name)
 {
     Token *tok;const char *type;
     if(type_is_enum(ty)){tok=type_enum(ty)->tok;type=type_enum(ty)->name;}

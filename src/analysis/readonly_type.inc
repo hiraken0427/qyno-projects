@@ -25,6 +25,8 @@ static Node *place_root(Node *n)
 
 static int readonly_place(Node *n)
 {
+    for(Node *p=n;p&&(p->kind==ND_INDEX||p->kind==ND_FIELD);p=p->lhs)
+        if(p->field&&standard_type_named(p->field->model->ty,"net.url","Url"))return 1;
     n = place_root(n);
     return n && n->kind == ND_VAR && (n->var->is_const || n->var->is_readonly);
 }

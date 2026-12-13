@@ -304,6 +304,11 @@ Ast *load_program(const char *path, const char **roots, int root_count, Target t
         "enum State;\n\tpending\n\trunning\n\twaiting\n\tcancelling\n\tcompleted\n\tfailed\n\tcancelled\n"
         "enum ErrorCode;\n\tno_error\n\tcancelled\n\ttimed_out\n\tgroup_failed\n\tinvalid_state\n"
         "model Error;\n\tErrorCode code\n\tstr message\n\tstr source\n\tint line\n\tint column\n\tlib.Error errors[]\n");
+    standard_source("net.url",
+        "model Url;\n\tpublic str scheme\n\tpublic str host\n\tpublic int port\n"
+        "\tpublic bool explicit_port\n\tpublic str path\n"
+        "\tpublic lib.Option(str) query\n\tpublic lib.Option(str) fragment\n"
+        "\tprivate str canonical\n\tpublic readonly str text();\n\t\treturn this.canonical\n");
     standard_source("net",
         "enum Family;\n\tany\n\tipv4\n\tipv6\n"
         "enum ErrorCode;\n\tno_error\n\tinvalid_argument\n\tname_not_found\n\tresolve_failed\n\ttimeout\n\tconnection_refused\n\tunreachable\n\tconnection_lost\n\ttls_failed\n\tcertificate_invalid\n\tinvalid_url\n\tinvalid_header\n\tinvalid_response\n\tredirect_limit\n\tredirect_denied\n\tsize_limit\n\tunavailable\n\tsystem_error\n"
@@ -525,7 +530,7 @@ static int qualified_standard_name(Module *module,const char *name)
 {
     if (!module->builtin) return 0;
     if (!strcmp(module->name, "io") && (!strcmp(name, "Table") || !strcmp(name, "TableGroup"))) return 1;
-    return (!strcmp(module->name,"lib")||!strcmp(module->name,"task"))&&
+    return (!strcmp(module->name,"lib")||!strcmp(module->name,"task")||!strcmp(module->name,"net"))&&
         (!strcmp(name,"Error")||!strcmp(name,"ErrorCode"));
 }
 static Symbol using_symbol(Using *u, const char *name)
@@ -969,6 +974,11 @@ void resolve_module_name(Node *node)
                 error_tok(node->tok, QMSG_0045, name, member);
             diagnose_renamed(owner,name,node->usings,NULL,node->tok);
             const char *ns = builtin_namespace_of(name, (int)strlen(name));
+            if (ns) for (int i=0; i<BI_TABLE_COLUMN; i++){
+                const char *other=builtin_namespace((Builtin)i);
+                if(other && strcmp(ns,other) && !strcmp(name,builtin_name((Builtin)i)))
+                    error_tok(node->tok,QMSG_1120,name,ns,name,other,name);
+            }
             if (ns != NULL) error_tok(node->tok, QMSG_0784, name, ns, name, ns, name);
         }
         error_tok(node->tok, QMSG_0783, name);

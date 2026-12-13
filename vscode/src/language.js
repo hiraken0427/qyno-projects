@@ -690,7 +690,7 @@ function complete(project, line, character) {
         const base = part.includes('.') ? part.slice(0, part.lastIndexOf('.')) : '';
         const importing = clause[1] === 'import';
         const previous = new Set(clause[2].split(',').slice(0,-1).map(s=>s.trim()));
-        const paths = new Set(['io','io.file','math','lib','lib.random','time','task','gui']);
+        const paths = new Set(['io','io.file','io.base64','net','net.url','math','lib','lib.random','time','task','gui']);
         if (importing) {
             for (const path of [...(project.moduleNames || []), ...Object.keys(DLL_SIGNATURES)]) paths.add(path);
         } else {
@@ -754,7 +754,7 @@ function complete(project, line, character) {
             if (allowed && !allowed(keyword)) continue;
             const type = TYPES.has(keyword);
             if (env.names.has(keyword) && !(type && typePosition)) continue;
-            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.34.1',
+            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.34.2',
                 insertText:type && typePosition && !/^(?:\s|\[)/.test(after) ? keyword+' ' : keyword,
                 ...(type && typePosition ? {sortText:'00'+keyword,preselect:keyword===word} : {})});
         }

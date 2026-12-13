@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.34.1. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.34.2. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -221,6 +221,8 @@ const STANDARD = [
     enumType('net.Family',['any','ipv4','ipv6']),
     enumType('net.ErrorCode',['no_error', 'invalid_argument', 'name_not_found', 'resolve_failed', 'timeout', 'connection_refused', 'unreachable', 'connection_lost', 'tls_failed', 'certificate_invalid', 'invalid_url', 'invalid_header', 'invalid_response', 'redirect_limit', 'redirect_denied', 'size_limit', 'unavailable', 'system_error']),
     {...TASK_ERROR,path:'net.Error',type:'net.Error',members:[['code','net.ErrorCode'],['message','str'],['operation','str'],['host','str'],['os_code','int_64'],['source','str'],['line','int'],['column','int']].map(([name,type])=>({name,type,rank:0,kind:'field',visibility:'public',builtin:true}))},
+    {name:'Url',path:'net.url.Url',type:'net.url.Url',kind:'model',builtin:true,
+        members:[...Object.entries({scheme:'str',host:'str',port:'int',explicit_port:'bool',path:'str',query:'lib.Option(str)',fragment:'lib.Option(str)'}).map(([name,type])=>({name,type,kind:'field',visibility:'public',readonly:true,builtin:true})),callable('net.url.Url.text','str',[],'URLを再構成する。')]},
     TASK_STATE,
     callable('task.group','task.Group',[],'asyncスコープで子タスクの終了と後始末を管理する。'),
     callable('task.all','auto',[{name:'jobs',type:'tasks'}],'同じ完了型のタスクを待ち、入力順の配列を返すタスクを作る。'),
@@ -365,6 +367,10 @@ const STANDARD = [
     callable('io.decode', 'str', ['data', {name:'encoding',type:'str',optional:true,named:true}, {name:'bom',type:'bool',optional:true,named:true}], 'uint_8[]を厳密に復号する'),
     callable('io.base64.encode', 'str', ['data'], 'strを指定した文字コードのバイト列にする'),
     callable('io.base64.decode', 'uint_8[]', ['text'], 'uint_8[]を厳密に復号する'),
+    callable('net.url.parse', 'net.url.Url', ['text'], 'HTTPまたはHTTPSの絶対URLを分解する'),
+    callable('net.url.encode', 'str', ['text'], 'パスの1区画やクエリ値のUTF-8をパーセント符号化する'),
+    callable('net.url.decode', 'str', ['text'], 'パーセント表記を1回だけ復号する'),
+    callable('net.url.join', 'str', ['base', 'reference'], '絶対URLに対し相対参照を解決する。両引数はstr'),
     callable('math.clamp', 'T', [{name:'low <= x <= high',type:'T',placeholder:'0 <= x <= 1'}],
         '整数または小数を両端を含む範囲に収める。clamp(x, low, high) も使用できる。'),
     callable('math.floor', 'integer / half / float / double / quadruple', ['x', { name: 'digits', type: 'int', optional: true, default: '0' }], '指定桁で床関数に従って丸めます。'),

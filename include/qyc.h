@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.34.1"
+#define QYC_VERSION "0.34.2"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -305,6 +305,7 @@ int error_code_domain(Type ty);
 int error_common_code(Type ty);
 int error_common_model(Type ty);
 int error_recursive_field(ModelField *field);
+int standard_type_named(Type ty,const char *ns,const char *name);
 Type standard_type(Ast *ast,const char *ns,const char *name);
 
 /* using の1項目。参照先と宣言位置の字句スコープを保持する。 */
