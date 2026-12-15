@@ -10,5 +10,8 @@ enum SocketOp {
     SO_EXACT,
     SO_LINE,
     SO_WRITE,
-    SO_WRITE_LINE
+    SO_WRITE_LINE,
+    SO_BIND,
+    SO_SEND,
+    SO_RECEIVE
 };

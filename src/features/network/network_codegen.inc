@@ -27,8 +27,8 @@ static void gen_network(Node *n)
     x64_store_imm(RSP, NSLOT(op), b - BI_NET_HOSTNAME);
     x64_store_imm(RSP, NSLOT(mask), n->net_mask);
     x64_store_imm(RSP, NSLOT(jp), diagnostic_japanese);
-    if (type_is_array(n->ty)) {
-        collection_shape(n->ty, NULL, RDI);
+    if (type_is_array(n->ty) || b>=BI_NET_TCP_CONNECT) {
+        collection_shape(type_is_array(n->ty)?n->ty:array_type(TY_U8), NULL, RDI);
         x64_store(RSP, NSLOT(shape), RDI);
     }
     if (b >= BI_NET_GET && b <= BI_NET_UPLOAD) {

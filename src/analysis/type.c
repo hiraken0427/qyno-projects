@@ -60,6 +60,7 @@ const char *type_name(Type ty)
         return "str";
     case TY_CHAR:
         return "char";
+    case TY_UDP: return "net.udp.Socket";
     case TY_STREAM: return "net.tcp.Stream";
     case TY_LISTENER: return "net.tcp.Listener";
     case TY_IMAGE: return "gui.Image";

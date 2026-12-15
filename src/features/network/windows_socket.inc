@@ -27,6 +27,8 @@ static void win_socket(NetRequest *q, SockIO *s) {
     PROC(int, WSAPoll, void *, unsigned, int);
     PROC(int, recv, Word, void *, int, int);
     PROC(int, send, Word, void *, int, int);
+    PROC(int, sendto, Word, void *, int, int, void *, int);
+    PROC(int, recvfrom, Word, void *, int, int, void *, int *);
 #undef PROC
     Word fd = s->fd;
     switch (s->op) {
@@ -48,7 +50,7 @@ static void win_socket(NetRequest *q, SockIO *s) {
         unsigned one = 1;
         if (WSAStartup(0x202, info))
             goto done;
-        Word h = s->op == SC_ACCEPT ? accept(fd, 0, 0) : socket(s->family == 4 ? 2 : 23, 1, 0);
+        Word h = s->op == SC_ACCEPT ? accept(fd, 0, 0) : socket(s->family == 4 ? 2 : 23, s->udp ? 2 : 1, 0);
         if (h == UINT64_MAX || ioctlsocket(h, 0x8004667e, &one) ||
             (s->op == SC_OPEN && s->family == 6 && setsockopt(h, 41, 27, &one, 4))) {
             s->error = WSAGetLastError();
@@ -112,6 +114,12 @@ static void win_socket(NetRequest *q, SockIO *s) {
         }
         break;
     }
+    case SC_SENDTO:
+        r = sendto(fd, s->data, s->n, 0, s->sa, len);
+        break;
+    case SC_RECVFROM:
+        r = recvfrom(fd, s->data, s->n, 0, s->sa, &addrsize);
+        break;
     case SC_READ:
         r = recv(fd, s->data, s->n, 0);
         break;

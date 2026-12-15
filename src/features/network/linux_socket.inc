@@ -9,7 +9,7 @@ static void linux_socket(SockIO *s) {
         s->handle = now_ms();
         return;
     case SC_OPEN:
-        r = socket(s->family == 4 ? AF_INET : AF_INET6, flag | SOCK_STREAM, 0);
+        r = socket(s->family == 4 ? AF_INET : AF_INET6, flag | (s->udp ? SOCK_DGRAM : SOCK_STREAM), 0);
         if (r >= 0 && s->family == 6 && setsockopt(r, IPPROTO_IPV6, IPV6_V6ONLY, &(int){1}, sizeof(int))) {
             int err = errno;
             close(r);
@@ -53,6 +53,12 @@ static void linux_socket(SockIO *s) {
         }
         break;
     }
+    case SC_SENDTO:
+        r = sendto(fd, s->data, s->n, MSG_NOSIGNAL, sa, len);
+        break;
+    case SC_RECVFROM:
+        r = recvfrom(fd, s->data, s->n, MSG_TRUNC, sa, &size);
+        break;
     case SC_READ:
         r = recv(fd, s->data, s->n, 0);
         break;

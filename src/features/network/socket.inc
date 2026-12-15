@@ -50,6 +50,10 @@ static int sock_fail(Session *x) {
     int e = x->io.error;
     q->os = e;
     switch (e) {
+    case 90:
+    case 10040:
+        q->status = DATAGRAM_LIMIT;
+        break;
     case 98:
     case 10048:
         q->status = ADDRESS_USED;
@@ -213,10 +217,11 @@ static void socket_open(Session *x) {
             q->status = BAD_ARG;
             return;
         }
+        x->io.udp = q->method == SO_BIND;
         if (!set_addr(x, host, port) || !new_fd(x, SC_OPEN))
             return;
         x->io.n = backlog;
-        if (sock_call(x, SC_BIND) < 0 || sock_call(x, SC_LISTEN) < 0) {
+        if (sock_call(x, SC_BIND) < 0 || (!x->io.udp && sock_call(x, SC_LISTEN) < 0)) {
             sock_fail(x);
             socket_drop(x);
             return;
@@ -387,6 +392,81 @@ static SocketState *new_state(NetRequest *q) {
     *s = (SocketState){0};
     return s;
 }
+static void datagram(Session *x) {
+    NetRequest *q = x->q;
+    int sending = q->method == SO_SEND;
+    Word limit = q->mask & 64 ? q->arg[6] : 65507;
+    U8 *data;
+    if (sending) {
+        Bytes *text = (Bytes *)q->arg[5], *host = (Bytes *)q->arg[0];
+        Vector *raw = (Vector *)q->arg[7], *dest = (Vector *)q->arg[8];
+        limit = raw ? raw->n : text->n;
+        if (limit > 65507) {
+            q->status = DATAGRAM_LIMIT;
+            return;
+        }
+        data = (raw ? packed(q, raw) : text)->s;
+        Word port = dest ? dest->v[1] : q->arg[1];
+        if (!port || port > 65535) {
+            q->status = BAD_ARG;
+            return;
+        }
+        if (dest)
+            host = (Bytes *)dest->v[0];
+        q->host = host;
+        if (!set_addr(x, host, port)) {
+            if (dest || q->status != BAD_ARG)
+                return;
+            q->status = 0;
+            Vector *v = lookup_host(x, host, x->s->family == 4 ? 1 : 2);
+            if (!v)
+                return;
+            if (!v->n) {
+                q->status = ADDRESS_MISSING;
+                return;
+            }
+            if (!set_addr(x, (Bytes *)v->v[0], port))
+                return;
+        }
+        if (x->s->family == 6 && x->io.sa[8] == 254 && (x->io.sa[9] & 192) == 128) {
+            q->status = ADDRESS_MISSING;
+            return;
+        }
+    } else {
+        if (!limit || limit > 65507) {
+            q->status = BAD_ARG;
+            return;
+        }
+        data = alloc(q, 65536);
+    }
+    while (wait_socket(x, sending)) {
+        x->io.data = data;
+        x->io.n = sending ? limit : 65536;
+        int n = sock_call(x, sending ? SC_SENDTO : SC_RECVFROM);
+        if (n < 0) {
+            if (pending_io(x->io.error))
+                continue;
+            sock_fail(x);
+            return;
+        }
+        if ((Word)n > limit) {
+            q->status = DATAGRAM_LIMIT;
+            return;
+        }
+        if (sending) {
+            if ((Word)n != limit)
+                q->status = OS_ERROR;
+            else
+                q->result = n;
+            return;
+        }
+        Vector *v = vector(q, 2, 0);
+        v->v[0] = endpoint(x);
+        v->v[1] = (Word)unpack(q, data, n);
+        q->result = (Word)v;
+        return;
+    }
+}
 static void socket_execute(NetRequest *q) {
     Session a = {.q = q, .s = (SocketState *)q->arg[15]}, *x = &a;
     int method = q->method;
@@ -395,13 +475,16 @@ static void socket_execute(NetRequest *q) {
             socket_drop(x);
         return;
     }
-    Word ms = millis(q->mask & 4 ? (Real){.u = q->arg[2]}.d : method == SO_CONNECT ? 10 : 30);
+    Word ms = millis(q->mask & 4            ? (Real){.u = q->arg[2]}.d
+                     : method == SO_CONNECT ? 10
+                     : method == SO_SEND    ? 5
+                                            : 30);
     if (!ms) {
         q->status = BAD_ARG;
         return;
     }
     x->until = tick_ms(x) + ms;
-    if (method == SO_CONNECT || method == SO_LISTEN) {
+    if (method == SO_CONNECT || method == SO_LISTEN || method == SO_BIND) {
         x->s = new_state(q);
         socket_open(x);
         return;
@@ -411,6 +494,10 @@ static void socket_execute(NetRequest *q) {
         return;
     }
     switch (method) {
+    case SO_SEND:
+    case SO_RECEIVE:
+        datagram(x);
+        break;
     case SO_LOCAL:
     case SO_PEER:
         if (sock_call(x, method == SO_LOCAL ? SC_LOCAL : SC_PEER) < 0)

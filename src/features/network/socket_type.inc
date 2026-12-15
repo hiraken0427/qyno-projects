@@ -1,5 +1,5 @@
 #include "socket_ops.h"
-static int net_owned(Type t) { return t >= TY_STREAM && t <= TY_LISTENER; }
+static int net_owned(Type t) { return t >= TY_STREAM && t <= TY_UDP; }
 typedef struct {
     const char *name;
     Type type;
@@ -18,6 +18,30 @@ static void socket_args(Node *n, int op, Type result, Node *self) {
         a[3] = timeout;
         required = pos = 2;
         break;
+    case SO_BIND:
+        a[0] = port;
+        a[1] = host;
+        pos = 1;
+        break;
+    case SO_SEND:
+        a[0] = (SocketArg){"data", TY_NONE, 5};
+        a[1] = (SocketArg){"peer", standard_type(cur_ast, "net", "Endpoint"), 8};
+        if (n->rhs && n->rhs->next && !n->rhs->next->arg_name) {
+            Node *dest = n->rhs->next;
+            check_expr(dest);
+            if (dest->ty != a[1].type)
+                a[1] = host;
+        } else
+            for (Node *d = n->rhs; d; d = d->next)
+                if (d->arg_name && same_name(d->arg_name->loc,d->arg_name->len,"host",4))
+                    a[1] = host;
+        if (!a[1].slot) {
+            a[2] = port;
+            required = pos = 3;
+        } else
+            required = pos = 2;
+        a[pos] = timeout;
+        break;
     case SO_LISTEN:
         a[0] = port;
         a[1] = host;
@@ -27,6 +51,7 @@ static void socket_args(Node *n, int op, Type result, Node *self) {
     case SO_ACCEPT:
         a[0] = timeout;
         break;
+    case SO_RECEIVE:
     case SO_READ:
     case SO_LINE:
     case SO_EXACT:
@@ -99,7 +124,9 @@ static void socket_args(Node *n, int op, Type result, Node *self) {
     n->ty = result;
 }
 static void socket_factory(Node *n) {
-    if (n->val == BI_NET_TCP_LISTEN)
+    if (n->val == BI_NET_UDP_BIND)
+        socket_args(n, SO_BIND, TY_UDP, NULL);
+    else if (n->val == BI_NET_TCP_LISTEN)
         socket_args(n, SO_LISTEN, TY_LISTENER, NULL);
     else
         socket_args(n, SO_CONNECT, TY_STREAM, NULL);
@@ -123,6 +150,15 @@ static int socket_member(Node *n) {
     } else if (t == TY_LISTENER && !strcmp(s, "accept")) {
         op = SO_ACCEPT;
         out = TY_STREAM;
+    } else if (t == TY_UDP) {
+        if (!strcmp(s, "send_to")) {
+            op = SO_SEND;
+            out = TY_I64;
+        }
+        if (!strcmp(s, "receive")) {
+            op = SO_RECEIVE;
+            out = standard_type(cur_ast, "net.udp", "Datagram");
+        }
     } else if (t == TY_STREAM) {
         if (!strcmp(s, "read")) {
             op = SO_READ;

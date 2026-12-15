@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.34.7. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.34.8. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -12,7 +12,7 @@ const NAMED_OPTION_CALLS = new Set([
     'math.fftfreq',
     'math.rfftfreq',
     'net.addresses',
-    'net.resolve', 'net.tcp.connect', 'net.tcp.listen',
+    'net.resolve', 'net.udp.bind', 'net.tcp.connect', 'net.tcp.listen',
     'io.encode',
     'io.decode',
     'io.json.parse',
@@ -238,6 +238,9 @@ const STANDARD = [
         typeParameters:[{label:'成功時の型',initial:'int'},{label:'失敗理由の型',initial:'str'}]},
     callable('lib.ok','lib.Result(T, E)',[{name:'value',type:'T'}],'期待するResult型の成功結果を作る。'),
     callable('lib.err','lib.Result(T, E)',[{name:'reason',type:'E'}],'期待するResult型の失敗結果を作る。'),
+    netModel('net.udp.Datagram',{peer:'net.Endpoint',bytes:'uint_8[]'}),
+    netModel('net.udp.Socket',{local:'net.Endpoint'},[['receive','net.udp.Datagram',[netOption('max_bytes','int_64'),netTimeout]],['send_to','int_64',['data','host','port',netTimeout]],['send_to','int_64',['data','peer',netTimeout]],['close','void']]),
+    callable('net.udp.bind','net.udp.Socket',[netOption('port','int'),netOption('host','str')],'UDPソケットを開く。'),
     netModel('net.Endpoint',{address:'str',port:'int',family:'net.Family'}),
     netModel('net.tcp.Stream',{local:'net.Endpoint',peer:'net.Endpoint'},[
         ['read','uint_8[]',[netOption('max_bytes','int_64'),netTimeout]],
@@ -248,7 +251,7 @@ const STANDARD = [
     callable('net.tcp.connect','net.tcp.Stream',['host','port',netOption('family','net.Family'),netTimeout],'TCPで接続する。'),
     callable('net.tcp.listen','net.tcp.Listener',['port',netOption('host','str'),netOption('backlog','int')],'TCP接続を待ち受ける。'),
     enumType('net.Family',['any','ipv4','ipv6']),
-    enumType('net.ErrorCode',['no_error', 'invalid_argument', 'name_not_found', 'resolve_failed', 'timeout', 'connection_refused', 'unreachable', 'connection_lost', 'tls_failed', 'certificate_invalid', 'invalid_url', 'invalid_header', 'invalid_response', 'redirect_limit', 'redirect_denied', 'size_limit', 'unavailable', 'system_error','address_in_use','address_unavailable','closed','unexpected_eof','resource_limit']),
+    enumType('net.ErrorCode',['no_error', 'invalid_argument', 'name_not_found', 'resolve_failed', 'timeout', 'connection_refused', 'unreachable', 'connection_lost', 'tls_failed', 'certificate_invalid', 'invalid_url', 'invalid_header', 'invalid_response', 'redirect_limit', 'redirect_denied', 'size_limit', 'unavailable', 'system_error','address_in_use','address_unavailable','closed','unexpected_eof','resource_limit','message_too_large']),
     {...TASK_ERROR,path:'net.Error',type:'net.Error',members:[['code','net.ErrorCode'],['message','str'],['operation','str'],['host','str'],['os_code','int_64'],['source','str'],['line','int'],['column','int']].map(([name,type])=>({name,type,rank:0,kind:'field',visibility:'public',builtin:true}))},
     {name:'Url',path:'net.url.Url',type:'net.url.Url',kind:'model',builtin:true,
         members:[...Object.entries({scheme:'str',host:'str',port:'int',explicit_port:'bool',path:'str',query:'lib.Option(str)',fragment:'lib.Option(str)'}).map(([name,type])=>({name,type,kind:'field',visibility:'public',readonly:true,builtin:true})),callable('net.url.Url.text','str',[],'URLを再構成する。')]},

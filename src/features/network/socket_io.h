@@ -12,10 +12,12 @@ enum SocketCall {
     SC_WAIT,
     SC_ERROR,
     SC_READ,
-    SC_WRITE
+    SC_WRITE,
+    SC_SENDTO,
+    SC_RECVFROM
 };
 typedef struct {
-    int op, n, result, error, family, writing;
+    int op, n, result, error, family, writing, udp;
     uint64_t fd, handle;
     unsigned char *data;
     unsigned char sa[32];
