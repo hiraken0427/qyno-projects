@@ -5,6 +5,14 @@ typedef struct {
 static void check_network(Node *n)
 {
     Builtin b = n->val;
+    if(b>=BI_NET_RESOLVE_ASYNC && b<=BI_NET_TCP_CONNECT_ASYNC){
+        if(!cur_func || !cur_func->is_async)error_tok(n->tok,QMSG_0861);
+        if(b==BI_NET_TCP_CONNECT_ASYNC && !n->net_direct)error_tok(n->tok,QMSG_1125);
+        n->val=b==BI_NET_RESOLVE_ASYNC?BI_NET_RESOLVE:BI_NET_GET+(b-BI_NET_GET_ASYNC);
+        check_network(n);
+        n->net_async=1;n->ty=task_type(n->ty);return;
+    }
+    if(b>=BI_NET_TCP_CONNECT){socket_factory(n);return;}
     NetParam args[16] = {0};
     int required = 0, positional = 0;
     Type family = standard_type(cur_ast, "net", "Family");

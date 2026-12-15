@@ -219,7 +219,7 @@
       "name": "storage.modifier.qyno"
     },
     {
-      "match": "\\b(?:io|math|lib|time|gui|net|url|http|json|base64|file|dir|path|csv|tsv|dsv)\\b(?=\\s*\\.)",
+      "match": "\\b(?:io|math|lib|time|gui|net|tcp|url|http|json|base64|file|dir|path|csv|tsv|dsv)\\b(?=\\s*\\.)",
       "name": "entity.name.namespace.qyno"
     },
     {
@@ -459,7 +459,7 @@
           }
         },
         {
-          "match": "\\b(?:io|math|lib|time|gui|net|url|http|json|base64|file|dir|path|csv|tsv|dsv)\\b(?=\\s*\\.)",
+          "match": "\\b(?:io|math|lib|time|gui|net|tcp|url|http|json|base64|file|dir|path|csv|tsv|dsv)\\b(?=\\s*\\.)",
           "name": "entity.name.namespace.qyno"
         },
         {

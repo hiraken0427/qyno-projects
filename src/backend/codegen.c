@@ -68,7 +68,7 @@ static Ast *emitting_ast;
 static int gui_enabled, gui_offset, gui_engine_label, gui_bridge_label, gui_failure_label;
 static int async_enabled,file_async_enabled;
 static int async_file_lines_label;
-static int async_file_label,async_shutdown_label,async_file_error_label,async_file_fatal_label;
+static int async_net_label,async_file_label,async_shutdown_label,async_file_error_label,async_file_fatal_label;
 static int async_engine_label,async_create_label,async_await_label,async_run_label;
 static int async_yield_label,async_delay_label,async_alloc_label,async_clock_label,async_sleep_label;
 static int async_group_enter_label,async_group_close_label,async_cancel_label,async_group_cancel_label;
@@ -1992,6 +1992,7 @@ static void gen_real_to_integer(Type from, Type to, Token *tok)
     x64_bind(done);
 }
 #include "../features/numeric/math_codegen.inc"
+#define NET_OWNER_COUNT (ASYNC_STATE_SIZE + 24)
 #include "../features/network/network_codegen.inc"
 static void gen_clamp(Node *node);
 
@@ -2128,7 +2129,7 @@ static void gen_builtin(Node *node)
 #define ST_WWIDTH     (ST_RAW + 16)     /* 画面の幅 */
 #define ST_HOUT       (ST_RAW + 24)     /* 標準出力のハンドル */
 #define ST_WOLDEND    (ST_RAW + 32)     /* 前回描いた行の終わりの位置（行 × 幅 + 列） */
-#define STATE_SIZE    (ASYNC_STATE_SIZE + 24)
+#define STATE_SIZE    (NET_OWNER_COUNT + 8)
 
 #define STD_INPUT_HANDLE (-10)
 
@@ -6732,6 +6733,7 @@ static void codegen_pass(Ast *ast, Program *out_prog, FILE *out_text, Target out
     async_all_label=new_label("async.all");async_timeout_label=new_label("async.timeout");
     async_check_label=new_label("async.check");async_link_label=new_label("async.error.link");
     async_file_lines_label=new_label("async.file.lines.validate");
+    async_net_label=new_label("async.net");
     async_file_label=new_label("async.file");async_shutdown_label=new_label("async.shutdown");
     async_file_error_label=new_label("async.file.error");async_file_fatal_label=new_label("async.file.fatal");
     path_call_label=new_label("path.call");

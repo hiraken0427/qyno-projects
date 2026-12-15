@@ -2,6 +2,7 @@
 #define QYNO_GUI_RUNTIME_H
 
 #include "gui_api.h"
+#define GUI_COOPERATIVE 4096
 #include "gui_png.h"
 enum { GUI_LOG = GUI_CANVAS_HEIGHT + 1, GUI_REPORT };
 #define EVENT_ID(name) GUI_EVENT_##name,

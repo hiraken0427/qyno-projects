@@ -1,4 +1,4 @@
-# QYNO 0.34.6
+# QYNO 0.34.11
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -52,6 +52,16 @@ modulesはモジュールの登録と名前解決、i18nは英日表示、utils�
 
 ### 0.34シリーズ：ネットワーク・通信アップデート
 
+0.34.11: Windows用インストーラーを追加した。既定の導入先は %APPDATA%\qyc である。ユーザーのPATHへの追加と .qy の関連付けは導入時に解除できる。
+
+0.34.10: WebSocketクライアントとローカルHTTPサーバーを追加した。net.ws.connect で接続し、net.http.listen で同じ端末からの要求を受け付ける。
+
+0.34.9: 名前解決、HTTP、TCP、UDPの非同期処理に対応した。async main でウィンドウを開き、通信と画面の更新を並行して行える。
+
+0.34.8: UDPの送受信に対応した。net.udp.bind で開いたソケットから送信元のアドレスとデータをまとめて取得できる。
+
+0.34.7: TCPの接続と待ち受けに対応した。バイト列とUTF-8の行を送受信できる。
+
 0.34.6: `qyc --check-update`、`qyc --update`、`qyc --rollback` を追加した。署名付きの配布版で更新の確認、インストール、直前の版への復旧を行える。
 
 0.34.5: `net.http.download` と `net.http.upload` を追加した。ファイルの内容を分割して送受信できる。
@@ -84,9 +94,15 @@ modulesはモジュールの登録と名前解決、i18nは英日表示、utils�
 
 ## 使用方法
 
+### Windows へのインストール
+
+安定版のセットアップは現在のユーザーにインストールする。既定の場所は `%APPDATA%\qyc` である。PATH への追加は初めから選択されている。不要な場合はインストール時にチェックを外す。インストール後にターミナルを開き直すと `qyc` を使用できる。
+
+Visual Studio Code がある場合は .qy の関連付けと拡張機能の導入も選択されている。既に別のアプリが設定されている場合はその設定を維持する。.qy を開いてもプログラムは実行されない。
+
 ### コンパイラの更新
 
-署名付き配布版の初回導入では、GitHub Releases にある各 OS 用の圧縮ファイルを展開する。qyc と同じ場所に manifest.json と manifest.sig を置く。通常の make で生成した開発用ビルドは自己更新を行わない。
+手動で導入する場合は GitHub Releases にある各 OS 用の圧縮ファイルを展開する。qyc と同じ場所に manifest.json と manifest.sig を置く。通常の make で生成した開発用ビルドは自己更新を行わない。
 
 ~~~sh
 qyc --check-update
@@ -263,6 +279,10 @@ int main();
 
 ### 通信とデータ変換
 
+TCPで接続するには `auto stream = net.tcp.connect("127.0.0.1", 9000)` と書く。待ち受けには `auto server = net.tcp.listen(9000)`、接続の取得には `auto stream = server.accept()` を使う。既定では同じ端末からの接続だけを受け付ける。接続と待ち受けは変数を宣言したブロックを抜けると閉じる。途中で閉じる場合は `close()` を使う。
+
+`stream.write_line("READ")` は末尾に改行を付ける。`stream.read_line()` は UTF-8 の1行を返す。空行は空文字列、行頭での正常な切断は空の Option になる。バイト列の読み書きには `read`、`read_exact`、`write` を使う。
+
 `net.hostname()` はホスト名、`net.addresses()` はローカルアドレスの配列を返す。`net.resolve("localhost", family=net.Family.ipv4)` のようにアドレスの種類を指定できる。
 
 `net.http` の呼び出しは同期処理である。タイムアウトは秒単位で指定する。HTTP のステータスは応答から取得し、接続失敗は `try` で処理する。リダイレクトの既定値は 0 回である。GET と HEAD で回数を指定した場合は同一オリジンへの転送に限り追従する。
@@ -286,9 +306,13 @@ int main(str[] args);
 
 ファイルを受信するには `net.http.download(url, path)` を使用する。ステータスが 200 の場合に限り、受信を終えた一時ファイルを指定先に移動する。既存のファイルを置き換えるには `overwrite=true` を指定する。`net.http.upload(url, path)` はファイル本体を POST で送信する。送信中はファイルを変更しないこと。通信が途切れた場合でも相手にデータが届いていることがある。
 
-Linux x64 で名前解決や通信を含む実行ファイルは glibc を使用する。HTTP 通信には TLS と非同期 DNS に対応した libcurl.so.4 が必要である。Windows x64 では Winsock と WinHTTP を使用する。通信処理を変更した場合は Linux x64 で libcurl の開発用ヘッダーを用意し、`make net-blob` で同梱ヘッダーを更新する。
+Linux x64 で名前解決や通信を含む実行ファイルは glibc を使用する。HTTP 通信には TLS と非同期 DNS に対応した libcurl.so.4 が必要である。Windows x64 では Winsock と WinHTTP を使用する。通信処理を変更した場合は Linux x64 で libcurl の開発用ヘッダーを用意し、`make net-blob` で通信と非同期処理の同梱ヘッダーを更新する。
 
-io、math、lib、time、taskはimportなしで使用できる。名前を省略する場合はusingが必要である。using ioを記述した場合はprintとinputを使用でき、記述しない場合はio.printとio.inputを使用する。
+io、math、lib、time、task、netはimportなしで使用できる。名前を省略する場合はusingが必要である。using ioを記述した場合はprintとinputを使用でき、記述しない場合はio.printとio.inputを使用する。
+
+UDP は `net.udp.bind()` で開く。`send_to` で送信し、`receive` で送信元とバイト列を取得する。WebSocket は `net.ws.connect(url)` で接続する。端末内で HTTP の要求を受けるには `net.http.listen()` を使用する。
+
+非同期処理には `net.http.get_async` や `net.resolve_async` を使う。ソケットの操作は `await stream.read_line_async()` のように直接待機する。`async main` では通信を待ちながらウィンドウを更新できる。
 
 ### gui
 

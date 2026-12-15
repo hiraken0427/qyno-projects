@@ -226,7 +226,7 @@ static void check_gui(Node *node)
 {
     Node *call = node->lhs;
     if (checking_target != TARGET_WINDOWS) error_tok(node->tok, QMSG_1058);
-    if (!cur_func || cur_func->is_async) error_tok(node->tok, QMSG_1062);
+    if (!cur_func || (cur_func->is_async && !cur_func->is_entry)) error_tok(node->tok, QMSG_1062);
     cur_func->gui_effect = cur_ast->gui_used = 1;
     node->ty = TY_VOID;
     if (node->val == GUI_RELEASE_IMAGE) return;
@@ -450,7 +450,7 @@ static void check_gui_calls(Ast *ast)
             if (f->is_template || f->gui_effect) continue;
             Token *site = calls_gui(f->body);
             if (!site) continue;
-            if (f->is_async) error_tok(site, QMSG_1062);
+            if (f->is_async && !f->is_entry) error_tok(site, QMSG_1062);
             f->gui_effect = changed = 1;
         }
     } while (changed);

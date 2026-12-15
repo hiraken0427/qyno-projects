@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.34.6. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.34.11. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -12,7 +12,7 @@ const NAMED_OPTION_CALLS = new Set([
     'math.fftfreq',
     'math.rfftfreq',
     'net.addresses',
-    'net.resolve',
+    'net.ws.connect', 'net.http.listen', 'net.resolve', 'net.udp.bind', 'net.tcp.connect', 'net.tcp.listen',
     'io.encode',
     'io.decode',
     'io.json.parse',
@@ -32,10 +32,21 @@ const NAMED_OPTION_CALLS = new Set([
     'lib.random.char', 'lib.random.str', 'lib.random.normal', 'lib.random.choice',
     ...['io.csv', 'io.tsv', 'io.dsv'].flatMap(ns => ['read', 'parse', 'format', 'write'].map(name => ns + '.' + name))
 ]);
+const netFields = fields => Object.entries(fields).map(([name,type])=>({name,type,kind:'field',visibility:'public',readonly:true,builtin:true}));
+const netOption = (name,type) => ({name,type,named:true,optional:true});
+const netTimeout = netOption('timeout','double');
+function netModel(path, fields, methods = []) {
+    const asyncMethods = new Set(['accept','receive','send_to','read','read_exact','read_line','write','write_line','send','respond']);
+    methods = methods.flatMap(m => asyncMethods.has(m[0]) ?
+        [m,[m[0]+'_async','async '+m[1],m[2],'await で直接待機する。']] : [m]);
+    return {name:path.split('.').at(-1),path,type:path,kind:'model',builtin:true,
+        members:[...netFields(fields),...methods.map(([name,result,params=[],doc='']) =>
+            ({...callable(path+'.'+name,result,params,doc),namedOptions:true}))]};
+}
 const callable = (path, type, params, documentation) => ({
     kind: 'function', name: path.split('.').at(-1), path, type: type.replace(/(\[\])+$/, ''), rank: (type.match(/\[\]/g) || []).length,
     params: params.map(p => typeof p === 'string' ? { name: p, type: 'value', rank: 0 } : { rank: 0, ...p }),
-    namedOptions: NAMED_OPTION_CALLS.has(path),
+    namedOptions: NAMED_OPTION_CALLS.has(path) || (path.startsWith('net.') && path.endsWith('_async')),
     documentation, builtin: true
 });
 const INTEGER_TYPES = ['uint', 'uint_8', 'uint_16', 'uint_32', 'uint_64', 'uint_128', 'int_8', 'int_16', 'int_32', 'int_64', 'int_128', 'unsigned int', 'unsigned int_8', 'unsigned int_16', 'unsigned int_32', 'unsigned int_64', 'unsigned int_128'];
@@ -230,8 +241,31 @@ const STANDARD = [
         typeParameters:[{label:'成功時の型',initial:'int'},{label:'失敗理由の型',initial:'str'}]},
     callable('lib.ok','lib.Result(T, E)',[{name:'value',type:'T'}],'期待するResult型の成功結果を作る。'),
     callable('lib.err','lib.Result(T, E)',[{name:'reason',type:'E'}],'期待するResult型の失敗結果を作る。'),
+    enumType('net.ws.Kind',['text','binary']),
+    netModel('net.ws.Message',{kind:'net.ws.Kind',bytes:'uint_8[]'},[['text','str']]),
+    netModel('net.ws.Connection',{close_code:'lib.Option(int)',close_reason:'str'},[
+        ['send','int_64',['data',netTimeout]],['receive','lib.Option(net.ws.Message)',[netTimeout]],['close','void']]),
+    ...['connect','connect_async'].map(name=>callable('net.ws.'+name,(name==='connect'?'':'async ')+'net.ws.Connection',
+        ['url',netOption('headers','lib.Map(str,str)'),netTimeout,netOption('max_bytes','int_64')],'WebSocketに接続する。')),
+    callable('net.http.listen','net.http.Server',[netOption('port','int'),netOption('host','str'),netOption('backlog','int')],'端末内からHTTP要求を受け付ける。'),
+    netModel('net.http.Server',{local:'net.Endpoint'},[['accept','net.http.Exchange',[netTimeout,netOption('max_bytes','int_64')]],['close','void']]),
+    netModel('net.http.Exchange',{request:'net.http.Request'},[['respond','void',['status',netOption('body','str'),netOption('bytes','uint_8[]'),netOption('json','value'),netOption('headers','lib.Map(str,str)'),netTimeout]],['close','void']]),
+    netModel('net.http.Request',{method:'str',path:'str',query:'lib.Option(str)',body:'str',bytes:'uint_8[]',length:'int_64'},[['header','lib.Option(str)',['name']],['headers','str[]',['name']]]),
+    netModel('net.udp.Datagram',{peer:'net.Endpoint',bytes:'uint_8[]'}),
+    netModel('net.udp.Socket',{local:'net.Endpoint'},[['receive','net.udp.Datagram',[netOption('max_bytes','int_64'),netTimeout]],['send_to','int_64',['data','host','port',netTimeout]],['send_to','int_64',['data','peer',netTimeout]],['close','void']]),
+    callable('net.udp.bind','net.udp.Socket',[netOption('port','int'),netOption('host','str')],'UDPソケットを開く。'),
+    netModel('net.Endpoint',{address:'str',port:'int',family:'net.Family'}),
+    netModel('net.tcp.Stream',{local:'net.Endpoint',peer:'net.Endpoint'},[
+        ['read','uint_8[]',[netOption('max_bytes','int_64'),netTimeout]],
+        ['read_exact','uint_8[]',['count',netTimeout]],
+        ['read_line','lib.Option(str)',[netOption('max_bytes','int_64'),netTimeout]],
+        ['write','int_64',['data',netTimeout]],['write_line','int_64',['text',netTimeout]],['close','void']]),
+    netModel('net.tcp.Listener',{local:'net.Endpoint'},[['accept','net.tcp.Stream',[netTimeout]],['close','void']]),
+    callable('net.tcp.connect','net.tcp.Stream',['host','port',netOption('family','net.Family'),netTimeout],'TCPで接続する。'),
+    callable('net.tcp.connect_async','async net.tcp.Stream',['host','port',netOption('family','net.Family'),netTimeout],'TCPで接続する。'),
+    callable('net.tcp.listen','net.tcp.Listener',['port',netOption('host','str'),netOption('backlog','int')],'TCP接続を待ち受ける。'),
     enumType('net.Family',['any','ipv4','ipv6']),
-    enumType('net.ErrorCode',['no_error', 'invalid_argument', 'name_not_found', 'resolve_failed', 'timeout', 'connection_refused', 'unreachable', 'connection_lost', 'tls_failed', 'certificate_invalid', 'invalid_url', 'invalid_header', 'invalid_response', 'redirect_limit', 'redirect_denied', 'size_limit', 'unavailable', 'system_error']),
+    enumType('net.ErrorCode',['no_error', 'invalid_argument', 'name_not_found', 'resolve_failed', 'timeout', 'connection_refused', 'unreachable', 'connection_lost', 'tls_failed', 'certificate_invalid', 'invalid_url', 'invalid_header', 'invalid_response', 'redirect_limit', 'redirect_denied', 'size_limit', 'unavailable', 'system_error','address_in_use','address_unavailable','closed','unexpected_eof','resource_limit','message_too_large','protocol_error']),
     {...TASK_ERROR,path:'net.Error',type:'net.Error',members:[['code','net.ErrorCode'],['message','str'],['operation','str'],['host','str'],['os_code','int_64'],['source','str'],['line','int'],['column','int']].map(([name,type])=>({name,type,rank:0,kind:'field',visibility:'public',builtin:true}))},
     {name:'Url',path:'net.url.Url',type:'net.url.Url',kind:'model',builtin:true,
         members:[...Object.entries({scheme:'str',host:'str',port:'int',explicit_port:'bool',path:'str',query:'lib.Option(str)',fragment:'lib.Option(str)'}).map(([name,type])=>({name,type,kind:'field',visibility:'public',readonly:true,builtin:true})),callable('net.url.Url.text','str',[],'URLを再構成する。')]},
@@ -388,6 +422,7 @@ const STANDARD = [
     callable('net.hostname', 'str', [], 'ローカルのホスト名。ドメイン名の補完や外部照会はしない'),
     callable('net.addresses', 'str[]', [{name:'family',type:'net.Family',optional:true,named:true}, {name:'loopback',type:'bool',optional:true,named:true}], '有効なローカルインターフェースのユニキャストアドレス。該当なしは空配列'),
     callable('net.resolve', 'str[]', ['host', {name:'family',type:'net.Family',optional:true,named:true}, {name:'timeout',type:'double',optional:true,named:true}], '指定ホストのアドレス。指定系列の候補がない場合はname_not_found'),
+    callable('net.resolve_async', 'async str[]', ['host', {name:'family',type:'net.Family',optional:true,named:true}, {name:'timeout',type:'double',optional:true,named:true}], '指定ホストのアドレス。指定系列の候補がない場合はname_not_found'),
     callable('io.encode', 'uint_8[]', ['text', {name:'encoding',type:'str',optional:true,named:true}, {name:'bom',type:'bool',optional:true,named:true}], 'strを指定した文字コードのバイト列にする'),
     callable('io.decode', 'str', ['data', {name:'encoding',type:'str',optional:true,named:true}, {name:'bom',type:'bool',optional:true,named:true}], 'uint_8[]を厳密に復号する'),
     callable('io.base64.encode', 'str', ['data'], 'strを指定した文字コードのバイト列にする'),
@@ -401,13 +436,21 @@ const STANDARD = [
     callable('io.json.read', 'io.json.Value', ['path', {name:'type',type:'type',optional:true,named:true}, {name:'max_bytes',type:'int_64',optional:true,named:true}], '指定型。typeを省略するとValue'),
     callable('io.json.write', 'int_64', ['path', 'value', {name:'indent',type:'int',optional:true,named:true}], 'int_64。UTF-8で書いたバイト数'),
     callable('net.http.get', 'net.http.Response', ['url', {name:'headers',type:'lib.Map(str,str)',optional:true,named:true}, {name:'timeout',type:'double',optional:true,named:true}, {name:'max_bytes',type:'int_64',optional:true,named:true}, {name:'redirects',type:'int',optional:true,named:true}], '`net.http` に GET、HEAD、POST、PUT、PATCH、DELETE を追加した。本文には文字列、バイト列、JSON を指定できる。'),
+    callable('net.http.get_async', 'async net.http.Response', ['url', {name:'headers',type:'lib.Map(str,str)',optional:true,named:true}, {name:'timeout',type:'double',optional:true,named:true}, {name:'max_bytes',type:'int_64',optional:true,named:true}, {name:'redirects',type:'int',optional:true,named:true}], '`net.http` に GET、HEAD、POST、PUT、PATCH、DELETE を追加した。本文には文字列、バイト列、JSON を指定できる。'),
     callable('net.http.head', 'net.http.Response', ['url', {name:'headers',type:'lib.Map(str,str)',optional:true,named:true}, {name:'timeout',type:'double',optional:true,named:true}, {name:'max_bytes',type:'int_64',optional:true,named:true}, {name:'redirects',type:'int',optional:true,named:true}], '`net.http` に GET、HEAD、POST、PUT、PATCH、DELETE を追加した。本文には文字列、バイト列、JSON を指定できる。'),
+    callable('net.http.head_async', 'async net.http.Response', ['url', {name:'headers',type:'lib.Map(str,str)',optional:true,named:true}, {name:'timeout',type:'double',optional:true,named:true}, {name:'max_bytes',type:'int_64',optional:true,named:true}, {name:'redirects',type:'int',optional:true,named:true}], '`net.http` に GET、HEAD、POST、PUT、PATCH、DELETE を追加した。本文には文字列、バイト列、JSON を指定できる。'),
     callable('net.http.post', 'net.http.Response', ['url', {name:'headers',type:'lib.Map(str,str)',optional:true,named:true}, {name:'timeout',type:'double',optional:true,named:true}, {name:'max_bytes',type:'int_64',optional:true,named:true}, {name:'redirects',type:'int',optional:true,named:true}, {name:'body',type:'str',optional:true,named:true}, {name:'bytes',type:'uint_8[]',optional:true,named:true}, {name:'json',type:'value',optional:true,named:true}], '`net.http` に GET、HEAD、POST、PUT、PATCH、DELETE を追加した。本文には文字列、バイト列、JSON を指定できる。'),
+    callable('net.http.post_async', 'async net.http.Response', ['url', {name:'headers',type:'lib.Map(str,str)',optional:true,named:true}, {name:'timeout',type:'double',optional:true,named:true}, {name:'max_bytes',type:'int_64',optional:true,named:true}, {name:'redirects',type:'int',optional:true,named:true}, {name:'body',type:'str',optional:true,named:true}, {name:'bytes',type:'uint_8[]',optional:true,named:true}, {name:'json',type:'value',optional:true,named:true}], '`net.http` に GET、HEAD、POST、PUT、PATCH、DELETE を追加した。本文には文字列、バイト列、JSON を指定できる。'),
     callable('net.http.put', 'net.http.Response', ['url', {name:'headers',type:'lib.Map(str,str)',optional:true,named:true}, {name:'timeout',type:'double',optional:true,named:true}, {name:'max_bytes',type:'int_64',optional:true,named:true}, {name:'redirects',type:'int',optional:true,named:true}, {name:'body',type:'str',optional:true,named:true}, {name:'bytes',type:'uint_8[]',optional:true,named:true}, {name:'json',type:'value',optional:true,named:true}], '`net.http` に GET、HEAD、POST、PUT、PATCH、DELETE を追加した。本文には文字列、バイト列、JSON を指定できる。'),
+    callable('net.http.put_async', 'async net.http.Response', ['url', {name:'headers',type:'lib.Map(str,str)',optional:true,named:true}, {name:'timeout',type:'double',optional:true,named:true}, {name:'max_bytes',type:'int_64',optional:true,named:true}, {name:'redirects',type:'int',optional:true,named:true}, {name:'body',type:'str',optional:true,named:true}, {name:'bytes',type:'uint_8[]',optional:true,named:true}, {name:'json',type:'value',optional:true,named:true}], '`net.http` に GET、HEAD、POST、PUT、PATCH、DELETE を追加した。本文には文字列、バイト列、JSON を指定できる。'),
     callable('net.http.patch', 'net.http.Response', ['url', {name:'headers',type:'lib.Map(str,str)',optional:true,named:true}, {name:'timeout',type:'double',optional:true,named:true}, {name:'max_bytes',type:'int_64',optional:true,named:true}, {name:'redirects',type:'int',optional:true,named:true}, {name:'body',type:'str',optional:true,named:true}, {name:'bytes',type:'uint_8[]',optional:true,named:true}, {name:'json',type:'value',optional:true,named:true}], '`net.http` に GET、HEAD、POST、PUT、PATCH、DELETE を追加した。本文には文字列、バイト列、JSON を指定できる。'),
+    callable('net.http.patch_async', 'async net.http.Response', ['url', {name:'headers',type:'lib.Map(str,str)',optional:true,named:true}, {name:'timeout',type:'double',optional:true,named:true}, {name:'max_bytes',type:'int_64',optional:true,named:true}, {name:'redirects',type:'int',optional:true,named:true}, {name:'body',type:'str',optional:true,named:true}, {name:'bytes',type:'uint_8[]',optional:true,named:true}, {name:'json',type:'value',optional:true,named:true}], '`net.http` に GET、HEAD、POST、PUT、PATCH、DELETE を追加した。本文には文字列、バイト列、JSON を指定できる。'),
     callable('net.http.delete', 'net.http.Response', ['url', {name:'headers',type:'lib.Map(str,str)',optional:true,named:true}, {name:'timeout',type:'double',optional:true,named:true}, {name:'max_bytes',type:'int_64',optional:true,named:true}, {name:'redirects',type:'int',optional:true,named:true}], '`net.http` に GET、HEAD、POST、PUT、PATCH、DELETE を追加した。本文には文字列、バイト列、JSON を指定できる。'),
+    callable('net.http.delete_async', 'async net.http.Response', ['url', {name:'headers',type:'lib.Map(str,str)',optional:true,named:true}, {name:'timeout',type:'double',optional:true,named:true}, {name:'max_bytes',type:'int_64',optional:true,named:true}, {name:'redirects',type:'int',optional:true,named:true}], '`net.http` に GET、HEAD、POST、PUT、PATCH、DELETE を追加した。本文には文字列、バイト列、JSON を指定できる。'),
     callable('net.http.download', 'net.http.Download', ['url', 'path', {name:'headers',type:'lib.Map(str,str)',optional:true,named:true}, {name:'timeout',type:'double',optional:true,named:true}, {name:'max_bytes',type:'int_64',optional:true,named:true}, {name:'redirects',type:'int',optional:true,named:true}, {name:'overwrite',type:'bool',optional:true,named:true}], 'GETの200だけを指定したファイルに保存する'),
+    callable('net.http.download_async', 'async net.http.Download', ['url', 'path', {name:'headers',type:'lib.Map(str,str)',optional:true,named:true}, {name:'timeout',type:'double',optional:true,named:true}, {name:'max_bytes',type:'int_64',optional:true,named:true}, {name:'redirects',type:'int',optional:true,named:true}, {name:'overwrite',type:'bool',optional:true,named:true}], 'GETの200だけを指定したファイルに保存する'),
     callable('net.http.upload', 'net.http.Response', ['url', 'path', {name:'headers',type:'lib.Map(str,str)',optional:true,named:true}, {name:'timeout',type:'double',optional:true,named:true}, {name:'max_bytes',type:'int_64',optional:true,named:true}, {name:'max_upload_bytes',type:'int_64',optional:true,named:true}, {name:'method',type:'str',optional:true,named:true}], 'ファイル本体をPOSTする。本文の型はapplication/octet-stream'),
+    callable('net.http.upload_async', 'async net.http.Response', ['url', 'path', {name:'headers',type:'lib.Map(str,str)',optional:true,named:true}, {name:'timeout',type:'double',optional:true,named:true}, {name:'max_bytes',type:'int_64',optional:true,named:true}, {name:'max_upload_bytes',type:'int_64',optional:true,named:true}, {name:'method',type:'str',optional:true,named:true}], 'ファイル本体をPOSTする。本文の型はapplication/octet-stream'),
     callable('math.clamp', 'T', [{name:'low <= x <= high',type:'T',placeholder:'0 <= x <= 1'}],
         '整数または小数を両端を含む範囲に収める。clamp(x, low, high) も使用できる。'),
     callable('math.floor', 'integer / half / float / double / quadruple', ['x', { name: 'digits', type: 'int', optional: true, default: '0' }], '指定桁で床関数に従って丸めます。'),

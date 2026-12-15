@@ -1058,7 +1058,7 @@ char qyno_message_1058[192] = "GUI requires the Windows target. Use --target win
 char qyno_message_1059[192] = "Use auto window = gui.open(title, ...) or with gui.open(title, ...) as window;";
 char qyno_message_1060[192] = "Use a window only within its scope for event iteration or member access";
 char qyno_message_1061[192] = "Use for event in window; without an index, ref or nested iteration";
-char qyno_message_1062[192] = "GUI operations are only available in synchronous code";
+char qyno_message_1062[192] = "GUI operations require synchronous code or async main";
 char qyno_message_1063[192] = "Only one window can be open at a time";
 char qyno_message_1064[192] = "Window title must be a string";
 char qyno_message_1065[192] = "Window width and height must be int values";
@@ -1117,6 +1117,10 @@ char qyno_message_1117[320] = "Invalid or duplicate argument for %s.%s";
 char qyno_message_1118[320] = "Missing argument '%s' for %s.%s";
 char qyno_message_1119[320] = "Unknown text encoding or invalid BOM option";
 char qyno_message_1120[320] = "Function %s is not in scope. Use 'using %s.%s' or 'using %s.%s'";
+char qyno_message_1122[320] = "Bind a network resource to a local variable and use it only in its scope";
+char qyno_message_1123[320] = "This network resource has already been closed";
+char qyno_message_1124[320] = "Await this operation directly";
+char qyno_message_1125[320] = "Await this socket operation directly";
 char qyno_message_1121[320] = "Cannot convert %s to or from JSON at %s";
 char qyno_message_1057[144] = "Cannot declare %s.%s as a function. The name is a DLL type or constant";
 char qyno_message_1056[128] = "Cannot access the address of an HWND";
@@ -2182,7 +2186,7 @@ static const Message messages[] = {
     {qyno_message_1059, "Use auto window = gui.open(title, ...) or with gui.open(title, ...) as window;", "auto window = gui.open(タイトル, ...) または with gui.open(...) as window; と記述してください"},
     {qyno_message_1060, "Use a window only within its scope for event iteration or member access", "ウィンドウは有効範囲内のイベント走査とメンバー参照にのみ使用できます"},
     {qyno_message_1061, "Use for event in window; without an index, ref or nested iteration", "ウィンドウの走査は for event in window; とし、添字、ref、入れ子を使用しないでください"},
-    {qyno_message_1062, "GUI operations are only available in synchronous code", "GUI 操作は同期処理でのみ使用できます"},
+    {qyno_message_1062, "GUI operations require synchronous code or async main", "GUI 操作は同期処理または async main で使用してください"},
     {qyno_message_1063, "Only one window can be open at a time", "同時に開けるウィンドウは 1 つです"},
     {qyno_message_1064, "Window title must be a string", "ウィンドウのタイトルには文字列を指定してください"},
     {qyno_message_1065, "Window width and height must be int values", "ウィンドウの幅と高さには int を指定してください"},
@@ -2241,6 +2245,10 @@ static const Message messages[] = {
     {qyno_message_1118, "Missing argument '%s' for %s.%s", "引数 '%s' が %s.%s に必要です"},
     {qyno_message_1119, "Unknown text encoding or invalid BOM option", "文字コードまたは BOM 指定が不正です"},
     {qyno_message_1120, "Function %s is not in scope. Use 'using %s.%s' or 'using %s.%s'", "関数 %s を使うには using %s.%s または using %s.%s を宣言してください"},
+    {qyno_message_1122, "Bind a network resource to a local variable and use it only in its scope", "通信資源はローカル変数に束縛し、作成したブロック内で使用してください"},
+    {qyno_message_1123, "This network resource has already been closed", "この通信資源はすでに閉じられています"},
+    {qyno_message_1124, "Await this operation directly", "この操作はその場で await してください"},
+    {qyno_message_1125, "Await this socket operation directly", "ソケットの非同期操作には直接 await を付けてください"},
     {qyno_message_1121, "Cannot convert %s to or from JSON at %s", "%s は JSON 変換に対応していません（%s）"},
     {qyno_message_1057, "Cannot declare %s.%s as a function. The name is a DLL type or constant", "%s.%s は DLL の型名または定数のため、関数として宣言できません"},
     {qyno_message_1056, "Cannot access the address of an HWND", "HWND のアドレスは取得できません"},

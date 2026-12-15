@@ -7,7 +7,7 @@
 #define FC_MAX_PATHS 128
 #define FC_MAX_LOOP_STEPS 4096
 __extension__ typedef unsigned __int128 FcErrors;
-enum { FC_LAST_TASK = 4, FC_LAST_NET = 17 };
+enum { FC_LAST_TASK = 4, FC_LAST_NET = 24 };
 typedef char FcErrorMaskFits[(ERROR_IO_INVALID_DATA<=32 && ERROR_RUNTIME_LAST<=32 && FC_LAST_TASK<=32 && FC_LAST_NET<=32)?1:-1];
 #define FC_BIT(code) ((FcErrors)1 << ((code)-1))
 #define FC_RUNTIME_CODE(code) (FC_BIT(code)<<32)

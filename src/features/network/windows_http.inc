@@ -64,7 +64,7 @@ static void win_http(Transfer *t)
 #define DEADLINE()                                                                                           \
     do {                                                                                                     \
         Word now = GetTickCount64();                                                                         \
-        if (now >= t->deadline) {                                                                            \
+        if (net_cancelled(q) || now >= t->deadline) {                                                                            \
             q->status = TIMEOUT;                                                                             \
             goto cleanup;                                                                                    \
         }                                                                                                    \
