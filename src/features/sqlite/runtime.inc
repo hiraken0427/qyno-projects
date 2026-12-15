@@ -250,18 +250,21 @@ static void db_transaction(NetRequest*q,Database*db){
     }
     db->transaction=0;
 }
+#include "table.inc"
 static void db_run(NetRequest*q){
     q->domain=4;
+    if(q->method==DB_TABLE){db_table(q);return;}
     if(q->method==DB_GET||q->method==DB_KIND){db_read(q);return;}
     if(q->linux_call)q->linux_call(q);
     if(q->method==DB_OPEN||q->method==DB_MEMORY){db_open(q);return;}
     Database *db=(Database*)q->arg[15];
     if(!db||!db->handle){if(q->method!=DB_CLOSE)db_error(q,D_CLOSED);return;}
     q->host=db->path;
-    if(q->method>=DB_BEGIN){db_transaction(q,db);return;}
+    if(q->method>=DB_BEGIN&&q->method<=DB_CLEANUP){db_transaction(q,db);return;}
     if(q->method==DB_CLOSE){db_release(q,db);return;}
     if(db->transaction!=((q->mask&512)?1:0)){db_error(q,D_TX);return;}
-    db_statement(q,db);
+    if(q->method==DB_INSERT)db_insert(q,db);
+    else db_statement(q,db);
     if(q->status&&db->transaction)db->transaction=2;
 }
 #undef DB

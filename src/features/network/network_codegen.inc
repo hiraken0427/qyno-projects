@@ -53,13 +53,13 @@ static void gen_network(Node *n)
             x64_store(RSP,NSLOT(arg[9]),RAX);
         }
     }
-    if(n->net_method==DB_GET){
+    if(n->net_method==DB_GET||n->net_method==DB_TABLE){
         x64_store_imm(RSP,NSLOT(arg[11]),n->numeric_hint);
         x64_lea_label(RAX,wide_engine_label);
         x64_store(RSP,NSLOT(wide),RAX);
     }
-    if(n->net_method==DB_QUERY){
-        collection_shape(array_type(n->numeric_hint),NULL,RAX);
+    if(n->net_method==DB_QUERY||n->net_method==DB_TABLE){
+        collection_shape(array_type(n->net_method==DB_TABLE?array_type(TY_STR):n->numeric_hint),NULL,RAX);
         x64_store(RSP,NSLOT(arg[12]),RAX);
         collection_shape(array_type(TY_STR),NULL,RAX);
         x64_store(RSP,NSLOT(arg[13]),RAX);

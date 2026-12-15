@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.35.2"
+#define QYC_VERSION "0.35.3"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;

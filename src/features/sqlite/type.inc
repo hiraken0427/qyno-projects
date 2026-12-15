@@ -55,6 +55,15 @@ static void db_factory(Node *n){
     db_call(n,memory?DB_MEMORY:DB_OPEN,TY_DB);
 }
 static int db_row(Node *n){
+    if(standard_type_named(n->lhs->ty,"io.sqlite","Rows")&&!strcmp(n->name,"to_table")){
+        n->lhs->next=n->rhs;n->rhs=NULL;n->nargs=1;n->net_slots[0]=15;
+        for(Node**it=&n->lhs->next;*it;it=&(*it)->next){
+            if(db_key(*it,"null_text"))db_arg(n,it,0,TY_STR);
+            else if(db_key(*it,"blob"))db_arg(n,it,1,TY_STR);
+            else db_invalid(*it);
+        }
+        db_call(n,DB_TABLE,standard_type(cur_ast,"io","Table"));return 1;
+    }
     if(!standard_type_named(n->lhs->ty,"io.sqlite","Row"))return 0;
     int get=!strcmp(n->name,"get");
     if(!get&&strcmp(n->name,"kind"))return 0;
@@ -85,6 +94,14 @@ static int db_member(Node *n){
         tx&&!strcmp(n->name,"rollback")?DB_ROLLBACK:
         !tx&&!strcmp(n->name,"transaction")&&n->net_bind==2?DB_BEGIN:
         !tx&&!strcmp(n->name,"close")?DB_CLOSE:0;
+    if(!strcmp(n->name,"insert_table")){
+        self->ty=self->var->ty;self->next=n->rhs;n->rhs=NULL;n->nargs=1;n->net_slots[0]=15;
+        if(!self->next||!self->next->next||self->next->next->next||self->next->arg_name||self->next->next->arg_name)db_invalid(n);
+        db_arg(n,&self->next,0,TY_STR);
+        db_arg(n,&self->next->next,1,standard_type(cur_ast,"io","Table"));
+        if(tx)n->net_mask|=512;
+        db_call(n,DB_INSERT,TY_I64);return 1;
+    }
     if(!op)db_invalid(n);
     self->ty=self->var->ty;self->next=n->rhs;n->rhs=NULL;
     n->nargs=1;n->net_slots[0]=15;n->net_method=op;
