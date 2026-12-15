@@ -253,6 +253,7 @@ static void names(NetRequest *q)
         U8 ip[16];
         q->family = q->arg[1];
         q->ms = millis(q->mask & 4 ? (Real){.u = q->arg[2]}.d : 10);
+    if(q->budget)q->ms=q->budget;
         if (!q->ms || b->n > 254) {
             q->status = BAD_ARG;
             return;

@@ -11,9 +11,24 @@ static uint16_t *wide_ascii(NetRequest *q, const char *s)
     if (!name)                                                                                               \
     goto done
 #include "windows_file.inc"
+/* All callbacks finish before the worker releases its arena. */
+typedef struct {unsigned ready, closed, error, count;} HttpCompletion;
+static void __attribute__((ms_abi)) http_completion(void *handle,Word context,unsigned event,void *info,unsigned size)
+{
+    (void)handle;
+    HttpCompletion *c=(HttpCompletion *)context;
+    if(!c)return;
+    if(event==0x800){__atomic_store_n(&c->closed,1,__ATOMIC_RELEASE);return;}
+    if(event==0x200000)c->error=((unsigned*)info)[2];
+    if(event==0x80000)c->count=size;
+    if(event==0x100000)c->count=*(unsigned*)info;
+    __atomic_store_n(&c->ready,1,__ATOMIC_RELEASE);
+}
 static void win_http(Transfer *t)
 {
     NetRequest *q = t->q;
+    HttpCompletion completion={0};
+    int async=q->job!=0, callback=0;
     WinFile file = {0};
     q->status = UNAVAILABLE;
     void *session = 0, *conn = 0, *req = 0;
@@ -25,6 +40,8 @@ static void win_http(Transfer *t)
         goto done;
     API(kernel, unsigned, GetLastError, void);
     API(kernel, Word, GetTickCount64, void);
+    API(kernel, void, Sleep, unsigned);
+    API(lib,Word,WinHttpSetStatusCallback,void *,__typeof__(&http_completion),unsigned,Word);
     API(lib, void *, WinHttpOpen, uint16_t *, int, void *, void *, int);
     API(lib, void *, WinHttpConnect, void *, uint16_t *, unsigned short, int);
     API(lib, void *, WinHttpOpenRequest, void *, uint16_t *, uint16_t *, void *, void *, void *, unsigned);
@@ -39,7 +56,7 @@ static void win_http(Transfer *t)
     API(lib, int, WinHttpCloseHandle, void *);
     if (!t->deadline)
         t->deadline = GetTickCount64() + q->ms;
-    session = WinHttpOpen(wide_ascii(q, t->agent), 1, 0, 0, 0);
+    session = WinHttpOpen(wide_ascii(q, t->agent), 1, 0, 0, async?0x10000000:0);
     if (!session)
         goto failed;
     unsigned proto = 0x2800;
@@ -73,10 +90,25 @@ static void win_http(Transfer *t)
             goto failed;                                                                                     \
     } while (0)
     DEADLINE();
+    Word context=async?(Word)&completion:0;
+    if(async){
+        if(!WinHttpSetOption(req,45,&context,sizeof(context)) ||
+            WinHttpSetStatusCallback(req,http_completion,0x7a0800,0)==~(Word)0)goto failed;
+        callback=1;
+    }
+#define WAIT_HTTP() do { if(async){ \
+    while(!__atomic_load_n(&completion.ready,__ATOMIC_ACQUIRE)){ \
+        if(net_cancelled(q)||GetTickCount64()>=t->deadline){q->status=TIMEOUT;goto cleanup;} \
+        Sleep(2); \
+    } \
+    if(completion.error)goto failed; \
+    __atomic_store_n(&completion.ready,0,__ATOMIC_RELEASE); \
+} }while(0)
     unsigned size = t->send ? t->send->n : 0;
     if (!WinHttpSendRequest(req, 0, 0, t->send ? t->send->s : 0, size,
-                            q->op == NET_UPLOAD ? t->upload_size : size, 0))
+                            q->op == NET_UPLOAD ? t->upload_size : size, context))
         goto failed;
+    WAIT_HTTP();
     DEADLINE();
     if (q->op == NET_UPLOAD) {
         U8 *chunk = alloc(q, 65536);
@@ -89,8 +121,10 @@ static void win_http(Transfer *t)
             }
             for (unsigned pos = 0; pos < got;) {
                 unsigned wrote = 0;
-                if (!WinHttpWriteData(req, chunk + pos, got - pos, &wrote) || !wrote)
-                    goto failed;
+                if (!WinHttpWriteData(req, chunk + pos, got - pos, async?0:&wrote))goto failed;
+                WAIT_HTTP();
+                if(async)wrote=completion.count;
+                if(!wrote)goto failed;
                 pos += wrote;
                 t->sent += wrote;
             }
@@ -99,6 +133,7 @@ static void win_http(Transfer *t)
     }
     if (!WinHttpReceiveResponse(req, 0))
         goto failed;
+    WAIT_HTTP();
     unsigned code = 0, n = 4;
     if (!WinHttpQueryHeaders(req, 19 | 0x20000000, 0, &code, &n, 0))
         goto failed;
@@ -125,8 +160,10 @@ static void win_http(Transfer *t)
     while (1) {
         DEADLINE();
         unsigned got = 0;
-        if (!WinHttpReadData(req, tmp, 65536, &got))
+        if (!WinHttpReadData(req, tmp, 65536, async?0:&got))
             goto failed;
+        WAIT_HTTP();
+        if(async)got=completion.count;
         if (!got)
             break;
         if (got > t->limit - t->size) {
@@ -159,7 +196,7 @@ static void win_http(Transfer *t)
     }
     goto cleanup;
 failed:
-    q->os = GetLastError();
+    q->os = completion.error?completion.error:GetLastError();
     switch (q->os) {
     case 12002:
         q->status = TIMEOUT;
@@ -197,6 +234,7 @@ failed:
 cleanup:
     if (req)
         WinHttpCloseHandle(req);
+    if(callback)while(!__atomic_load_n(&completion.closed,__ATOMIC_ACQUIRE))Sleep(1);
     if (conn)
         WinHttpCloseHandle(conn);
     if (session)
@@ -208,5 +246,6 @@ done:
     if (kernel)
         q->unload(kernel);
 }
+#undef WAIT_HTTP
 #undef DEADLINE
 #undef API

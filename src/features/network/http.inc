@@ -224,6 +224,7 @@ static void http_operation(NetRequest *q)
     Word limit = q->mask & 8 ? q->arg[3] : download ? 1073741824 : 16777216;
     Word redirects = q->arg[4];
     q->ms = millis(q->mask & 4 ? (Real){.u = q->arg[2]}.d : download || upload ? 300 : 30);
+    if(q->budget)q->ms=q->budget;
     if (!q->ms || limit > (download ? 2147483647 : JSON_MAX) || redirects > 10) {
         q->status = BAD_ARG;
         return;

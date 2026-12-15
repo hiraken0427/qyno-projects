@@ -44,7 +44,7 @@ endif
 CPPFLAGS += -DQYC_SIGNED_UPDATES -DSODIUM_STATIC -I$(SODIUM_PREFIX)/include -include $(abspath $(UPDATE_CONFIG))
 LDLIBS += $(SODIUM_PREFIX)/lib/libsodium.a
 ifeq ($(EXEEXT),.exe)
-LDLIBS += -lwinhttp -ladvapi32 -lbcrypt
+LDLIBS += -lwinhttp -ladvapi32 -lbcrypt -lshell32
 else
 LDLIBS += -lcurl
 endif

@@ -58,6 +58,7 @@ static void usage(int status)
         fprintf(out,"  --diagnostics=plain     ツール向けの位置情報形式を使う\n");
         fprintf(out,"  --quiet                 完了メッセージを表示しない\n");
         fprintf(out,"  -h, --help              使い方を表示する\n");
+        fprintf(out,"  QYNO_NO_UPDATE_CHECK=1  安定版の自動確認を無効にする\n");
         fprintf(out,"  --check-update [--dev]  更新の有無を確認する\n");
         fprintf(out,"  --update [--dev]        署名を検証して qyc を更新する\n");
         fprintf(out,"  --rollback              直前の版に戻す\n");
@@ -77,6 +78,7 @@ static void usage(int status)
         fprintf(out,"  --diagnostics=plain     Use source locations suitable for tools\n");
         fprintf(out,"  --quiet                 Suppress the completion message\n");
         fprintf(out,"  -h, --help              Show this help\n");
+        fprintf(out,"  QYNO_NO_UPDATE_CHECK=1  Disable automatic stable release checks\n");
         fprintf(out,"  --check-update [--dev]  Check for a signed update\n");
         fprintf(out,"  --update [--dev]        Verify and install a compiler update\n");
         fprintf(out,"  --rollback              Restore the previous compiler\n");
@@ -301,7 +303,7 @@ int main(int argc, char **argv)
     if (asm_only) {
         write_assembly(ast, out_path, target);
         free(out_path);
-        diagnostic_success();return 0;
+        diagnostic_success();update_notice_after_success();return 0;
     }
 
     /* 5. 機械語を生成する */
@@ -317,5 +319,5 @@ int main(int argc, char **argv)
 
     free(out_path);
     prog_free(&prog);
-    diagnostic_success();return 0;
+    diagnostic_success();update_notice_after_success();return 0;
 }
