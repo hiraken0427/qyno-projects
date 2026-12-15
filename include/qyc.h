@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.34.6"
+#define QYC_VERSION "0.34.7"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -171,6 +171,7 @@ typedef enum {
     TY_HWND,    /* Borrowed Win32 window handle, zero means none. */
     TY_CANVAS,  /* Bound by with window.draw only */
     TY_IMAGE,   /* Lexically owned native PNG pixels */
+    TY_STREAM, TY_LISTENER,
     TY_ARRAY    /* この値以降は types.c で管理する配列・モデル・interface・未解決の名前付き型のID */
 } Type;
 
@@ -516,7 +517,7 @@ struct Node {
     Type numeric_hint;
     unsigned char net_slots[16];
     unsigned net_mask;
-    int net_method;
+    int net_method, net_bind, net_direct, net_cleanup;
     char *json_schema;
     size_t schema_size;
     unsigned char numeric_slots[6];

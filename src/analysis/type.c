@@ -60,6 +60,8 @@ const char *type_name(Type ty)
         return "str";
     case TY_CHAR:
         return "char";
+    case TY_STREAM: return "net.tcp.Stream";
+    case TY_LISTENER: return "net.tcp.Listener";
     case TY_IMAGE: return "gui.Image";
     case TY_CANVAS: return "gui.Canvas";
     case TY_WINDOW: return "gui.Window";
@@ -615,6 +617,7 @@ static void check_sampling(Node*);
 
 static int compare_values(Value l, Value r, CmpKind kind);
 #include "../features/numeric/math_type.inc"
+#include "../features/network/socket_type.inc"
 #include "../features/network/network_type.inc"
 #include "../features/numeric/math_sampling_type.inc"
 
@@ -1047,6 +1050,8 @@ static void check_expr(Node *node)
     Type ty;
     Node *cmp;
 
+    if(node->kind==ND_VAR && node->var && net_owned(node->var->ty))
+        error_tok(node->tok,QMSG_1122);
     if (node->kind == ND_VAR && node->var && node->var->ty == TY_IMAGE)
         error_tok(node->tok, QMSG_1078);
     if (node->kind == ND_VAR && node->var && node->var->ty == TY_CANVAS)
@@ -1101,7 +1106,7 @@ static void check_expr(Node *node)
         check_expr(node->lhs); node->ty = node->lhs->ty; return;
     case ND_FIELD:
         if (math_type_info(node)) return;
-        if (check_window_member(node)) return;
+        if (socket_member(node) || check_window_member(node)) return;
         check_expr(node->lhs);
         if (type_is_task(node->lhs->ty)) {
             if (!strcmp(node->name,"done")) {node->kind=ND_TASK_DONE;node->ty=TY_BOOL;return;}
@@ -1132,7 +1137,7 @@ static void check_expr(Node *node)
         }
         check_model_field(node); return;
     case ND_MODEL_METHOD:
-        if (check_window_member(node)) return;
+        if (socket_member(node) || check_window_member(node)) return;
         if(node->lhs){
             check_interface_receiver(node->lhs);
             if(type_is_task(node->lhs->ty) || node->lhs->ty==TY_GROUP){
@@ -2656,7 +2661,15 @@ static void check_stmts(Node *list)
     Node *node;
 
     for (node = list; node != NULL; node = node->next) {
+        if(node->kind==ND_DECL && node->lhs && cur_func && !node->var->is_const && !node->var->is_global && !node->var->is_ref)
+            node->lhs->net_bind=1;
         check_stmt(node);
+        if(node->kind==ND_DECL && net_owned(node->var->ty)){
+            node->var->is_readonly=1;
+            node->next=socket_guard(node);
+        }else if(node->kind==ND_DECL && node->net_bind==2)error_tok(node->tok,QMSG_1122);
+        if(node->kind==ND_EXPR_STMT && node->lhs && node->lhs->net_method==SO_CLOSE && !node->lhs->net_cleanup)
+            socket_after_close(node->next,node->lhs->lhs->var);
     }
 }
 

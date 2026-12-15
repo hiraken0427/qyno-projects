@@ -1,5 +1,6 @@
 #pragma once
 #include <stdint.h>
+#include "socket_io.h"
 typedef uint64_t Word;
 typedef struct {
     Word n;
@@ -35,7 +36,7 @@ enum NetStatus {
     DENIED,
     TOO_BIG,
     UNAVAILABLE,
-    OS_ERROR
+    OS_ERROR, ADDRESS_USED, ADDRESS_MISSING, CLOSED, EARLY_EOF, RESOURCE_LIMIT
 };
 struct NetRequest {
     void *(*allocate)(NetRequest *, Word);
@@ -49,6 +50,7 @@ struct NetRequest {
     void (*address)(NetRequest *, int, const unsigned char *);
     char name[256];
     Word family, loopback, ms;
+    SockIO *socket_io;
     void *transfer;
     const char *agent;
     Word method;

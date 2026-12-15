@@ -92,12 +92,14 @@ static void resolve(NetRequest *q)
     release(j);
 }
 #include "linux_http.inc"
+#include "linux_socket.inc"
 void linux_call(NetRequest *q)
 {
     if (q->abi != 1) {
         q->status = UNAVAILABLE;
         return;
     }
+    if(q->socket_io){ linux_socket(q->socket_io); return; }
     if (q->transfer) {
         linux_http(q->transfer);
         return;

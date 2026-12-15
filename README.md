@@ -1,4 +1,4 @@
-# QYNO 0.34.6
+# QYNO 0.34.7
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -51,6 +51,8 @@ modulesはモジュールの登録と名前解決、i18nは英日表示、utils�
 ## 新機能
 
 ### 0.34シリーズ：ネットワーク・通信アップデート
+
+0.34.7: TCPの接続と待ち受けに対応した。バイト列とUTF-8の行を送受信できる。
 
 0.34.6: `qyc --check-update`、`qyc --update`、`qyc --rollback` を追加した。署名付きの配布版で更新の確認、インストール、直前の版への復旧を行える。
 
@@ -262,6 +264,10 @@ int main();
 ## 標準モジュール
 
 ### 通信とデータ変換
+
+TCPで接続するには `auto stream = net.tcp.connect("127.0.0.1", 9000)` と書く。待ち受けには `auto server = net.tcp.listen(9000)`、接続の取得には `auto stream = server.accept()` を使う。既定では同じ端末からの接続だけを受け付ける。接続と待ち受けは変数を宣言したブロックを抜けると閉じる。途中で閉じる場合は `close()` を使う。
+
+`stream.write_line("READ")` は末尾に改行を付ける。`stream.read_line()` は UTF-8 の1行を返す。空行は空文字列、行頭での正常な切断は空の Option になる。バイト列の読み書きには `read`、`read_exact`、`write` を使う。
 
 `net.hostname()` はホスト名、`net.addresses()` はローカルアドレスの配列を返す。`net.resolve("localhost", family=net.Family.ipv4)` のようにアドレスの種類を指定できる。
 

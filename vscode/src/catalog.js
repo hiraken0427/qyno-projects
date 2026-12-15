@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.34.6. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.34.7. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -12,7 +12,7 @@ const NAMED_OPTION_CALLS = new Set([
     'math.fftfreq',
     'math.rfftfreq',
     'net.addresses',
-    'net.resolve',
+    'net.resolve', 'net.tcp.connect', 'net.tcp.listen',
     'io.encode',
     'io.decode',
     'io.json.parse',
@@ -32,6 +32,14 @@ const NAMED_OPTION_CALLS = new Set([
     'lib.random.char', 'lib.random.str', 'lib.random.normal', 'lib.random.choice',
     ...['io.csv', 'io.tsv', 'io.dsv'].flatMap(ns => ['read', 'parse', 'format', 'write'].map(name => ns + '.' + name))
 ]);
+const netFields = fields => Object.entries(fields).map(([name,type])=>({name,type,kind:'field',visibility:'public',readonly:true,builtin:true}));
+const netOption = (name,type) => ({name,type,named:true,optional:true});
+const netTimeout = netOption('timeout','double');
+function netModel(path, fields, methods = []) {
+    return {name:path.split('.').at(-1),path,type:path,kind:'model',builtin:true,
+        members:[...netFields(fields),...methods.map(([name,result,params=[],doc='']) =>
+            ({...callable(path+'.'+name,result,params,doc),namedOptions:true}))]};
+}
 const callable = (path, type, params, documentation) => ({
     kind: 'function', name: path.split('.').at(-1), path, type: type.replace(/(\[\])+$/, ''), rank: (type.match(/\[\]/g) || []).length,
     params: params.map(p => typeof p === 'string' ? { name: p, type: 'value', rank: 0 } : { rank: 0, ...p }),
@@ -230,8 +238,17 @@ const STANDARD = [
         typeParameters:[{label:'成功時の型',initial:'int'},{label:'失敗理由の型',initial:'str'}]},
     callable('lib.ok','lib.Result(T, E)',[{name:'value',type:'T'}],'期待するResult型の成功結果を作る。'),
     callable('lib.err','lib.Result(T, E)',[{name:'reason',type:'E'}],'期待するResult型の失敗結果を作る。'),
+    netModel('net.Endpoint',{address:'str',port:'int',family:'net.Family'}),
+    netModel('net.tcp.Stream',{local:'net.Endpoint',peer:'net.Endpoint'},[
+        ['read','uint_8[]',[netOption('max_bytes','int_64'),netTimeout]],
+        ['read_exact','uint_8[]',['count',netTimeout]],
+        ['read_line','lib.Option(str)',[netOption('max_bytes','int_64'),netTimeout]],
+        ['write','int_64',['data',netTimeout]],['write_line','int_64',['text',netTimeout]],['close','void']]),
+    netModel('net.tcp.Listener',{local:'net.Endpoint'},[['accept','net.tcp.Stream',[netTimeout]],['close','void']]),
+    callable('net.tcp.connect','net.tcp.Stream',['host','port',netOption('family','net.Family'),netTimeout],'TCPで接続する。'),
+    callable('net.tcp.listen','net.tcp.Listener',['port',netOption('host','str'),netOption('backlog','int')],'TCP接続を待ち受ける。'),
     enumType('net.Family',['any','ipv4','ipv6']),
-    enumType('net.ErrorCode',['no_error', 'invalid_argument', 'name_not_found', 'resolve_failed', 'timeout', 'connection_refused', 'unreachable', 'connection_lost', 'tls_failed', 'certificate_invalid', 'invalid_url', 'invalid_header', 'invalid_response', 'redirect_limit', 'redirect_denied', 'size_limit', 'unavailable', 'system_error']),
+    enumType('net.ErrorCode',['no_error', 'invalid_argument', 'name_not_found', 'resolve_failed', 'timeout', 'connection_refused', 'unreachable', 'connection_lost', 'tls_failed', 'certificate_invalid', 'invalid_url', 'invalid_header', 'invalid_response', 'redirect_limit', 'redirect_denied', 'size_limit', 'unavailable', 'system_error','address_in_use','address_unavailable','closed','unexpected_eof','resource_limit']),
     {...TASK_ERROR,path:'net.Error',type:'net.Error',members:[['code','net.ErrorCode'],['message','str'],['operation','str'],['host','str'],['os_code','int_64'],['source','str'],['line','int'],['column','int']].map(([name,type])=>({name,type,rank:0,kind:'field',visibility:'public',builtin:true}))},
     {name:'Url',path:'net.url.Url',type:'net.url.Url',kind:'model',builtin:true,
         members:[...Object.entries({scheme:'str',host:'str',port:'int',explicit_port:'bool',path:'str',query:'lib.Option(str)',fragment:'lib.Option(str)'}).map(([name,type])=>({name,type,kind:'field',visibility:'public',readonly:true,builtin:true})),callable('net.url.Url.text','str',[],'URLを再構成する。')]},

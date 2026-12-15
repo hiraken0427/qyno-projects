@@ -7,7 +7,7 @@ static void gen_network(Node *n)
 {
     int frame = (sizeof(NetRequest) + 15) & ~15;
     Builtin b = n->val;
-    int os = b == BI_NET_HOSTNAME || b == BI_NET_ADDRESSES || b == BI_NET_RESOLVE ||
+    int os = b >= BI_NET_TCP_CONNECT || b == BI_NET_HOSTNAME || b == BI_NET_ADDRESSES || b == BI_NET_RESOLVE ||
              (b >= BI_NET_GET && b <= BI_NET_UPLOAD);
     for (Node *p = n->lhs; p; p = p->next) {
         gen_expr(p);

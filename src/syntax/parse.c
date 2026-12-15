@@ -2134,6 +2134,27 @@ static Node *window_scope(Token *start)
     int draw = window_method(call, "draw");
     int image = window_method(call, "load_image");
     if ((draw || image) && canvas_depth) error_tok(start, QMSG_1072);
+    if (!draw && !image && !opens_window(call)) {
+        expect("as");
+        Token *name = tok;
+        expect_kind(TK_IDENT,QMSG_0395);
+        expect(";");
+        Node *scope = new_node(ND_TRY,start);
+        scope->var=hidden_var(named_type(start,"io.Error",local_usings),start);
+        scope->ref_temp=hidden_var(TY_ADDR,start);
+        scope->try_depth=block_depth;
+        Node *decl=new_unary(ND_DECL,call,name);
+        block_depth++;
+        decl->var=declare_var(name,TY_NONE,0);
+        block_depth--;
+        decl->var->is_inferred=1;
+        decl->var->decl=decl;
+        decl->net_bind=2;
+        scope->then=decl;
+        decl->next=block(QMSG_0350);
+        visible=saved;
+        return scope;
+    }
     if (!draw && !image && window_depth) error_tok(start, QMSG_1063);
     if (!consume("as") || is_keyword(tok))
         error_tok(start, draw ? QMSG_1073 : image ? QMSG_1079 : QMSG_1059);
@@ -2262,6 +2283,20 @@ static Node *stmt(void)
             local_usings = u;
         }
         return node;
+    }
+    if(equal(tok,"net") && equal(tok->next,".") && equal(tok->next->next,"tcp") &&
+       equal(tok->next->next->next,".")){
+        Token *type=tok->next->next->next->next;
+        Type ty=equal(type,"Stream")?TY_STREAM:equal(type,"Listener")?TY_LISTENER:TY_NONE;
+        if(ty){
+            tok=type->next;
+            Token *name=tok;
+            expect_kind(TK_IDENT,QMSG_0395);expect("=");
+            node=new_unary(ND_DECL,expr(),start);
+            expect_kind(TK_NEWLINE,QMSG_0668);
+            node->var=declare_var(name,ty,0);node->var->decl=node;
+            return node;
+        }
     }
     if (equal(tok, "auto") || equal(tok, "async")) return declaration(start, 0);
     if (equal(tok, "await")) {

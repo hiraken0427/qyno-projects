@@ -5,6 +5,7 @@ typedef struct {
 static void check_network(Node *n)
 {
     Builtin b = n->val;
+    if(b>=BI_NET_TCP_CONNECT){socket_factory(n);return;}
     NetParam args[16] = {0};
     int required = 0, positional = 0;
     Type family = standard_type(cur_ast, "net", "Family");

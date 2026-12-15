@@ -292,12 +292,18 @@ done:
     if (q->op == NET_RESOLVE && !((Vector *)q->result)->n)
         q->status = NO_HOST;
 }
+#include "socket.inc"
 static const char *error_message(Word status, int jp)
 {
 #define MSG(id, en, ja)                                                                                      \
     case id:                                                                                                 \
         return jp ? ja : en
     switch (status) {
+        MSG(ADDRESS_USED, "Address already in use", "アドレスは使用中です");
+        MSG(ADDRESS_MISSING, "Address unavailable", "アドレスを使用できません");
+        MSG(CLOSED, "Resource closed", "通信資源は閉じられています");
+        MSG(EARLY_EOF, "Unexpected end of stream", "受信の途中で切断されました");
+        MSG(RESOURCE_LIMIT, "Network resource limit reached", "通信資源の上限に達しました");
         MSG(BAD_HEADER, "Invalid HTTP header", "HTTP ヘッダーが不正です");
         MSG(BAD_REPLY, "Invalid HTTP response", "HTTP 応答が不正です");
         MSG(REFUSED, "Connection refused", "接続が拒否されました");
@@ -322,7 +328,8 @@ static const char *error_message(Word status, int jp)
 void net_execute(NetRequest *q)
 {
     q->domain = 3;
-    if (q->method >= HR_BODY)
+    if(q->method >= SO_CONNECT) socket_execute(q);
+    else if (q->method >= HR_BODY)
         response_field(q);
     else if (q->op >= NET_GET && q->op <= NET_UPLOAD)
         http_operation(q);
