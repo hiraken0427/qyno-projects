@@ -8,6 +8,7 @@ static const char standard_time_source[]=
 "\tfriday\n"
 "\tsaturday\n"
 "\tsunday\n"
+"model Duration;\n\tint_128 nanoseconds\n"
 "model DateTime;\n"
 "\tint year=1970\n"
 "\tint month=1\n"

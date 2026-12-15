@@ -77,7 +77,7 @@ static const BuiltinOptionSpec *builtin_options(Builtin builtin)
     case BI_FILE_SEEK: return &seek;
     case BI_ROUND: case BI_CEIL: case BI_FLOOR: case BI_TIME_FORMAT_DURATION:
         return &digits;
-    case BI_TIME_TO_DATETIME: case BI_TIME_ISOFORMAT:
+    case BI_TIME_AT_OFFSET: case BI_TIME_TO_DATETIME: case BI_TIME_ISOFORMAT:
         return &offset;
     case BI_TIME_FORMAT: return &format_offset;
     case BI_RANDOM_CHAR: return &char_pool;

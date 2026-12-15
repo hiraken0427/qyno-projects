@@ -77,8 +77,8 @@ static void gen_time_clock_runtime(void)
     }
 }
 /* TimeRequest is kept below GC-rooted locals; all ABI offsets come from C. */
-#define TQ (-336)
-#define TW (-512)
+#define TQ (-400)
+#define TW (-560)
 static void time_request_init(int op)
 {
     size_t i;
@@ -118,19 +118,20 @@ static void gen_time_pure_entry(int op)
     rt_enter(time_labels[op],80);time_request_init(op);
     for(i=0;i<spec->max_args;i++){
         code=spec->args[i];x64_load(RAX,RBP,16+(spec->max_args-1-i)*8);
-        if(code=='q'||code=='i'){
+        if(code=='u'){x64_load(RAX,RAX,24);x64_load(RAX,RAX,0);}
+        if(code=='q'||code=='i'||code=='u'){
             if(code=='i')gen_wide(W_CONVERT,TY_QUAD,TY_I64,0,NULL);
             {int nonzero=rt_label("time.numeric.nonzero");x64_test(RAX,RAX);x64_jcc(CC_Z,nonzero);
              x64_load(RCX,RAX,0);x64_store(RBP,TQ+(int)offsetof(TimeRequest,args)+i*16,RCX);x64_load(RCX,RAX,8);x64_store(RBP,TQ+(int)offsetof(TimeRequest,args)+i*16+8,RCX);x64_bind(nonzero);}
         }else if(code=='s'){
-            int base=op==T_FORMAT?(int)offsetof(TimeRequest,pattern):(int)offsetof(TimeRequest,text);
+            int base=(op==T_FORMAT||op==T_FORMAT_DATE)?(int)offsetof(TimeRequest,pattern):(int)offsetof(TimeRequest,text);
             x64_load(RCX,RAX,0);x64_store(RBP,TQ+base+8,RCX);x64_add_imm(RAX,8);x64_store(RBP,TQ+base,RAX);
         }else if(code=='d'){
             int j;x64_load(RDX,RAX,24);
             for(j=0;j<7;j++){
                 x64_load(RCX,RDX,j*8);
-                if(j==5){int zero=rt_label("time.second.zero");x64_test(RCX,RCX);x64_jcc(CC_Z,zero);x64_load(R8,RCX,8);x64_load(RCX,RCX,0);x64_store(RBP,TQ+(int)offsetof(TimeRequest,date)+48,R8);x64_bind(zero);}
-                x64_store(RBP,TQ+(int)offsetof(TimeRequest,date)+(j==6?56:j*8),RCX);
+                if(j==5){int zero=rt_label("time.second.zero");x64_test(RCX,RCX);x64_jcc(CC_Z,zero);x64_load(R8,RCX,8);x64_load(RCX,RCX,0);x64_store(RBP,TQ+(int)offsetof(TimeRequest,date)+i*64+48,R8);x64_bind(zero);}
+                x64_store(RBP,TQ+(int)offsetof(TimeRequest,date)+i*64+(j==6?56:j*8),RCX);
             }
         }
     }
@@ -141,10 +142,23 @@ static void gen_time_pure_entry(int op)
     time_engine_call();
     {int valid=rt_label("time.argument.valid");x64_load(RAX,RBP,TQ+(int)offsetof(TimeRequest,status));x64_test(RAX,RAX);x64_jcc(CC_Z,valid);
      if(op==T_TRY_PARSE){x64_xor(RAX,RAX);rt_leave();}
+     else if(op>=T_DURATION&&op<=T_FORMAT_SPAN){
+        int fail=rt_label("time.raise");x64_mov_imm(RDI,ERROR_RUNTIME_INVALID_INPUT);
+        rt_cmp(RAX,65);x64_jcc(CC_Z,fail);x64_mov_imm(RDI,ERROR_RUNTIME_ARITHMETIC_OVERFLOW);
+        x64_bind(fail);x64_mov_imm(RSI,EX_DATAERR);
+        x64_lea_data(RAX,prog_add_str(prog,QMSG_0346,strlen(QMSG_0346)));x64_call(runtime_raise_label);rt_leave();
+     }
      else {file_fail(op==T_PARSE?EX_DATAERR:EX_SOFTWARE,QMSG_0346);}
      x64_bind(valid);}
     if(op==T_SLEEP||op==T_SLEEP_UNTIL){x64_load(RAX,RBP,16);x64_mov_imm(RDI,op==T_SLEEP_UNTIL);x64_call(time_sleep_label);io_rt_check();rt_leave();return;}
     if(op==T_ELAPSED){x64_mov_imm(RDI,1);x64_call(time_clock_label);io_rt_check();x64_load(RDI,RBP,16);gen_wide(W_SUB,TY_QUAD,TY_QUAD,0,NULL);rt_leave();return;}
+    if(spec->result==TR_DURATION){
+        x64_mov_imm(RDI,16);x64_call(alloc_label);rt_save(5,RAX);
+        for(i=0;i<2;i++){x64_load(RCX,RBP,TQ+(int)offsetof(TimeRequest,out)+8*i);x64_store(RAX,8*i,RCX);}
+        x64_mov_imm(RDI,40);x64_call(alloc_label);x64_store_imm(RAX,0,1);x64_store_imm(RAX,8,1);rt_save(6,RAX);
+        x64_mov_imm(RDI,8);x64_call(alloc_label);rt_load(RCX,5);x64_store(RAX,0,RCX);rt_load(RCX,6);x64_store(RCX,24,RAX);
+        rt_load(RAX,6);rt_leave();return;
+    }
     if(spec->result==TR_DATE){
         x64_mov_imm(RDI,16);x64_call(alloc_label);x64_load(RCX,RBP,TQ+(int)offsetof(TimeRequest,date)+40);x64_store(RAX,0,RCX);x64_load(RCX,RBP,TQ+(int)offsetof(TimeRequest,date)+48);x64_store(RAX,8,RCX);rt_save(5,RAX);
         x64_mov_imm(RDI,40);x64_call(alloc_label);x64_store_imm(RAX,0,7);x64_store_imm(RAX,8,7);rt_save(6,RAX);

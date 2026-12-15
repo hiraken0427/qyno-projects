@@ -1,7 +1,7 @@
 /* Bridges keep the compiler's mutable heap registers in shared managed state.
  * The C engine always follows SysV, including inside a generated PE image. */
 #define ASQ (-128)
-#define TQ (-336)
+#define TQ (-400)
 typedef char AsyncRequestFitsBridge[(sizeof(AsyncRequest)<=88)?1:-1];
 typedef char AsyncTimeRequestFitsBridge[(TQ+(int)sizeof(TimeRequest)<=ASQ)?1:-1];
 static void async_store_heap(void)

@@ -15,7 +15,7 @@ typedef struct {
 typedef struct {
     int64_t op,status;
     WideBits args[3];
-    TimeDate date;
+    TimeDate date,other;
     const char *text;
     int64_t length;
     const char *pattern;
@@ -26,5 +26,5 @@ typedef struct {
     int64_t used;
 } TimeRequest;
 typedef char TimeDate_layout_check[sizeof(TimeDate)==64?1:-1];
-typedef char TimeRequest_layout_check[sizeof(TimeRequest)==200?1:-1];
+typedef char TimeRequest_layout_check[sizeof(TimeRequest)==264?1:-1];
 #endif

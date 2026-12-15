@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.35.3"
+#define QYC_VERSION "0.35.4"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -257,7 +257,7 @@ typedef enum {
     BI_COUNT
 } Builtin;
 
-enum { TR_QUAD,TR_VOID,TR_BOOL,TR_INT,TR_DATE,TR_WEEKDAY,TR_TEXT,TR_TICKS };
+enum { TR_QUAD,TR_VOID,TR_BOOL,TR_INT,TR_DATE,TR_WEEKDAY,TR_TEXT,TR_TICKS,TR_DURATION };
 typedef struct {int min_args,max_args;const char *args;int result;} TimeSpec;
 const TimeSpec *time_spec(int op);
 const char *builtin_replacement(const char *ns,const char *name);

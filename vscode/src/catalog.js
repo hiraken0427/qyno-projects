@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.35.3. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.35.4. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -320,6 +320,13 @@ const STANDARD = [
     callable('time.in_hours', "quadruple", [{"name": "value", "type": "quadruple"}], "秒単位のquadrupleを使用するtime標準関数。UTC/固定オフセットに対応します。"),
     callable('time.in_days', "quadruple", [{"name": "value", "type": "quadruple"}], "秒単位のquadrupleを使用するtime標準関数。UTC/固定オフセットに対応します。"),
     callable('time.in_weeks', "quadruple", [{"name": "value", "type": "quadruple"}], "秒単位のquadrupleを使用するtime標準関数。UTC/固定オフセットに対応します。"),
+    netModel('time.Duration',{nanoseconds:'int_128'}),
+    callable('time.duration','time.Duration',['seconds'],'秒数を期間に変換する。'),
+    callable('time.to_seconds','quadruple',['duration'],'期間を秒数に変換する。'),
+    callable('time.parse_datetime','time.DateTime',['text'],'時差を保持して日時を読み取る。'),
+    callable('time.add','time.DateTime',['date','duration'],'日時に期間を加える。'),
+    callable('time.between','time.Duration',['start','end'],'日時の差を求める。'),
+    callable('time.at_offset','time.DateTime',['date','offset_minutes'],'固定オフセットを変更する。'),
     callable('time.to_datetime', "time.DateTime", [{"name": "timestamp", "type": "quadruple"}, {"name": "offset_minutes", "type": "int", "optional": true, "default": "0"}], "秒単位のquadrupleを使用するtime標準関数。UTC/固定オフセットに対応します。"),
     callable('time.to_timestamp', "quadruple", [{"name": "date", "type": "time.DateTime"}], "秒単位のquadrupleを使用するtime標準関数。UTC/固定オフセットに対応します。"),
     callable('time.weekday', "time.Weekday", [{"name": "date", "type": "time.DateTime"}], "秒単位のquadrupleを使用するtime標準関数。UTC/固定オフセットに対応します。"),
