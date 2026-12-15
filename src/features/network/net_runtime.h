@@ -56,7 +56,16 @@ struct NetRequest {
     Word method;
     const void *schema;
     void (*wide)(void *);
+    void *job, *runtime;
+    Word phase,cancel,done,thread,platform;
+    void (*dispatch)(NetRequest *);
+    void *(*start)(void *);
+    void *(*reserve)(Word,Word);
+    void (*release)(void *);
 };
+static inline int net_cancelled(NetRequest *q){
+    return __atomic_load_n(&q->cancel,__ATOMIC_ACQUIRE)!=0;
+}
 typedef struct Transfer Transfer;
 struct Transfer {
     NetRequest *q;

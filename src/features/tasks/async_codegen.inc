@@ -51,6 +51,7 @@ static void gen_async_init(void)
      const char *messages[]={QMSG_0890,QMSG_0891,QMSG_0892,"io","task","runtime"};
      for(i=0;i<6;i++){x64_lea_data(RCX,prog_add_str(prog,messages[i],strlen(messages[i])));x64_store(RAX,offsets[i],RCX);}}
     collection_shape(array_type(standard_type(emitting_ast,"lib","Error")),NULL,RCX);x64_store(RAX,(int)offsetof(AsyncRuntime,error_shape),RCX);
+    x64_lea_data(RCX,prog_add_str(prog,"net",3));x64_store(RAX,(int)offsetof(AsyncRuntime,net_domain),RCX);
     x64_mov_imm(RCX,target==TARGET_WINDOWS);x64_store(RAX,(int)offsetof(AsyncRuntime,io_windows),RCX);
     x64_lea_label(RCX,async_file_error_label);x64_store(RAX,(int)offsetof(AsyncRuntime,file_error),RCX);
     x64_lea_label(RCX,async_file_fatal_label);x64_store(RAX,(int)offsetof(AsyncRuntime,file_fatal),RCX);
@@ -180,6 +181,10 @@ static void gen_async_runtime(Ast *ast)
          if(ops[i]==ASYNC_CHECK)rt_load(RAX,1);
          rt_leave();
      }}
+    rt_enter(async_net_label,80);rt_save(1,RAX);rt_save(2,RDI);async_request(ASYNC_NET);
+    rt_load(RAX,1);x64_store(RBP,ASQ+(int)offsetof(AsyncRequest,args),RAX);
+    rt_load(RAX,2);x64_store(RBP,ASQ+(int)offsetof(AsyncRequest,flags),RAX);
+    async_engine();rt_leave();
     rt_enter(async_file_label,80);rt_save(1,RAX);rt_save(2,RDI);rt_save(3,RSI);rt_save(4,RDX);rt_save(5,RCX);async_request(ASYNC_FILE);
     rt_load(RAX,1);x64_store(RBP,ASQ+(int)offsetof(AsyncRequest,args),RAX);
     rt_load(RAX,2);x64_store(RBP,ASQ+(int)offsetof(AsyncRequest,flags),RAX);

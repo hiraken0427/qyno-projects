@@ -114,16 +114,29 @@ static int net_error(CURLcode code, long os)
         return OS_ERROR;
     }
 }
+static void *curl_library;
+static void curl_prepare(void){
+    void *lib=dlopen("libcurl.so.4", RTLD_NOW|RTLD_LOCAL);
+    if(!lib)return;
+    __typeof__(&curl_global_init) init=dlsym(lib,"curl_global_init");
+    __typeof__(&curl_version_info) version=dlsym(lib,"curl_version_info");
+    if(!init||!version||init(CURL_GLOBAL_DEFAULT))return;
+    curl_version_info_data *v=version(CURLVERSION_FIRST);
+    if(v && (v->features&CURL_VERSION_ASYNCHDNS) && (v->features&CURL_VERSION_SSL))curl_library=lib;
+}
+static int cancelled_cb(void *ctx,curl_off_t a,curl_off_t b,curl_off_t c,curl_off_t d){
+    (void)a;(void)b;(void)c;(void)d;return net_cancelled(ctx);
+}
 static void perform_http(Transfer *t)
 {
     NetRequest *q = t->q;
     t->release = release_body;
     if (!t->deadline)
         t->deadline = now_ms() + q->ms;
-    static void *lib;
-    static int ready;
-    if (!lib)
-        lib = dlopen("libcurl.so.4", RTLD_NOW | RTLD_LOCAL);
+    static pthread_once_t once=PTHREAD_ONCE_INIT;
+    pthread_once(&once,curl_prepare);
+    void *lib=curl_library;
+
     q->status = UNAVAILABLE;
     if (!lib)
         return;
@@ -131,8 +144,6 @@ static void perform_http(Transfer *t)
     __typeof__(&curl_##name) name = dlsym(lib, "curl_" #name);                                               \
     if (!name)                                                                                               \
     return
-    CURL_API(global_init);
-    CURL_API(version_info);
     CURL_API(easy_init);
     CURL_API(easy_cleanup);
     CURL_API(easy_setopt);
@@ -141,14 +152,6 @@ static void perform_http(Transfer *t)
     CURL_API(slist_append);
     CURL_API(slist_free_all);
 #undef CURL_API
-    if (!ready) {
-        if (global_init(CURL_GLOBAL_DEFAULT))
-            return;
-        curl_version_info_data *v = version_info(CURLVERSION_FIRST);
-        if (!v || !(v->features & CURL_VERSION_ASYNCHDNS) || !(v->features & CURL_VERSION_SSL))
-            return;
-        ready = 1;
-    }
     CURL *c = easy_init();
     if (!c)
         return;
@@ -163,6 +166,9 @@ static void perform_http(Transfer *t)
     if (easy_setopt(c, CURLOPT_##k, v) != CURLE_OK)                                                          \
     goto end
     SET(URL, t->url);
+    SET(XFERINFOFUNCTION,cancelled_cb);
+    SET(XFERINFODATA,q);
+    SET(NOPROGRESS,0L);
     SET(HTTP_VERSION, (long)CURL_HTTP_VERSION_1_1);
     SET(PATH_AS_IS, 1L);
     SET(NOSIGNAL, 1L);

@@ -326,7 +326,7 @@ static const char *error_message(Word status, int jp)
     }
 #undef MSG
 }
-void net_execute(NetRequest *q)
+static void net_run(NetRequest *q)
 {
     q->domain = 3;
     if(q->method >= SO_CONNECT) socket_execute(q);
@@ -345,3 +345,4 @@ void net_execute(NetRequest *q)
     if (q->status && !q->message)
         q->message = str(q, error_message(q->status, q->jp));
 }
+#include "socket_job.inc"

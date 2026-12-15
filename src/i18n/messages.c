@@ -1120,6 +1120,7 @@ char qyno_message_1120[320] = "Function %s is not in scope. Use 'using %s.%s' or
 char qyno_message_1122[320] = "Bind a network resource to a local variable and use it only in its scope";
 char qyno_message_1123[320] = "This network resource has already been closed";
 char qyno_message_1124[320] = "Await this operation directly";
+char qyno_message_1125[320] = "Await this socket operation directly";
 char qyno_message_1121[320] = "Cannot convert %s to or from JSON at %s";
 char qyno_message_1057[144] = "Cannot declare %s.%s as a function. The name is a DLL type or constant";
 char qyno_message_1056[128] = "Cannot access the address of an HWND";
@@ -2247,6 +2248,7 @@ static const Message messages[] = {
     {qyno_message_1122, "Bind a network resource to a local variable and use it only in its scope", "通信資源はローカル変数に束縛し、作成したブロック内で使用してください"},
     {qyno_message_1123, "This network resource has already been closed", "この通信資源はすでに閉じられています"},
     {qyno_message_1124, "Await this operation directly", "この操作はその場で await してください"},
+    {qyno_message_1125, "Await this socket operation directly", "ソケットの非同期操作には直接 await を付けてください"},
     {qyno_message_1121, "Cannot convert %s to or from JSON at %s", "%s は JSON 変換に対応していません（%s）"},
     {qyno_message_1057, "Cannot declare %s.%s as a function. The name is a DLL type or constant", "%s.%s は DLL の型名または定数のため、関数として宣言できません"},
     {qyno_message_1056, "Cannot access the address of an HWND", "HWND のアドレスは取得できません"},

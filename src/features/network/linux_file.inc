@@ -169,7 +169,7 @@ static void finish_local(Transfer *t, LocalFile *f)
     if (f->fd >= 0 && close(f->fd) && !q->status)
         file_error(t, errno);
     if (f->temp && !q->status && check_destination(t, f)) {
-        if (now_ms() >= t->deadline)
+        if (net_cancelled(q) || now_ms() >= t->deadline)
             q->status = TIMEOUT;
         else if (renameat2(f->dir, f->pending, f->dir, f->name, q->arg[9] ? 0 : RENAME_NOREPLACE))
             file_error(t, errno);

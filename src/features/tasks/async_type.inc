@@ -48,7 +48,7 @@ static int async_suspends(Node *n)
 {
     InputField *f;
     for(;n;n=n->next){
-        if(n->kind==ND_GROUP || n->kind==ND_AWAIT || (n->kind==ND_CALL && n->func->is_async) ||
+        if(n->net_async || n->kind==ND_GROUP || n->kind==ND_AWAIT || (n->kind==ND_CALL && n->func->is_async) ||
            (n->kind==ND_BUILTIN && (n->val==BI_TASK_YIELD || n->val==BI_TIME_SLEEP_ASYNC || n->val==BI_TASK_ALL || n->val==BI_TASK_TIMEOUT || builtin_is_file_async((int)n->val))))return 1;
         if(async_suspends(n->lhs)||async_suspends(n->rhs)||async_suspends(n->cond)||
            async_suspends(n->then)||async_suspends(n->els)||async_suspends(n->init)||
@@ -60,6 +60,8 @@ static int async_suspends(Node *n)
 static void async_finalizers(Node *n)
 {
     for(;n;n=n->next){
+        if(n->kind==ND_TRY && n->rhs && n->rhs->lhs && n->rhs->lhs->kind==ND_GUI &&
+           n->rhs->lhs->val==GUI_DISCARD && async_suspends(n->then))error_tok(n->tok,QMSG_0876);
         if(n->kind==ND_TRY && async_suspends(n->rhs))error_tok(n->tok,QMSG_0876);
         async_finalizers(n->then);async_finalizers(n->els);
     }

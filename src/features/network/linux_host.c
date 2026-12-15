@@ -99,6 +99,14 @@ void linux_call(NetRequest *q)
         q->status = UNAVAILABLE;
         return;
     }
+    if(q->platform){
+        if(q->platform==1){
+            q->reserve=calloc;q->release=free;
+            q->platform=0; int rc=pthread_create(&q->thread,NULL,q->start,q); if(rc)q->os=rc;return;
+        }else pthread_join(q->thread,NULL);
+        q->platform=0;
+        return;
+    }
     if(q->socket_io){ linux_socket(q->socket_io); return; }
     if (q->transfer) {
         linux_http(q->transfer);

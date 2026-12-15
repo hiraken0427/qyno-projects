@@ -46,6 +46,7 @@ struct AsyncRuntime {
     AsyncTask *current,*root,*pending,*pending_last,*first,*last;
     uint64_t epoch,request_sequence;
     uint64_t *invalid_message,*empty_string,*cancel_message,*group_message,*timeout_message;
+    uint64_t net_count,net_active,*net_domain;
     uint64_t *io_domain,*task_domain,*runtime_domain,*error_shape;
     uint64_t visit_sequence;
     FileAsyncPool *io_pool;uint64_t io_windows,io_imports[FA_IMPORT_COUNT];
@@ -56,7 +57,7 @@ struct AsyncRuntime {
 };
 enum { ASYNC_CREATE,ASYNC_AWAIT,ASYNC_RUN,ASYNC_DELAY,ASYNC_YIELD,
        ASYNC_GROUP_ENTER,ASYNC_GROUP_CLOSE,ASYNC_CANCEL,ASYNC_GROUP_CANCEL,
-       ASYNC_ALL,ASYNC_TIMEOUT,ASYNC_CHECK,ASYNC_ERROR_LINK,ASYNC_FILE,ASYNC_SHUTDOWN };
+       ASYNC_ALL,ASYNC_TIMEOUT,ASYNC_CHECK,ASYNC_ERROR_LINK,ASYNC_FILE,ASYNC_NET,ASYNC_SHUTDOWN };
 typedef struct {
     uint64_t op;AsyncRuntime *runtime;AsyncInvoke invoke;uint64_t *args,nargs;
     AsyncTask *task;AsyncInstant delay;AsyncGroup *group;uint64_t *shape,flags;

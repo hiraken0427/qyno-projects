@@ -1,6 +1,7 @@
 /* Single-threaded cooperative tasks. All retained state, including suspended
  * stacks, is allocated by the language GC. No libc or writable globals. */
 #include "async_runtime.h"
+#include "../network/net_runtime.h"
 
 void qyno_async_swap(AsyncContext *,AsyncContext *);
 __attribute__((visibility("hidden"))) void qyno_async_boot(void);
@@ -66,7 +67,7 @@ static uint64_t common_error(AsyncRuntime *r,uint64_t error)
     v[0]=v[1]=7;v[5]=e[9]?((uint64_t *)e[9])[3]:error;f=r->allocate(r,56);v[3]=(uint64_t)f;
     f[0]=source[0]|(e[7]<<16);f[1]=source[1];
     for(i=0;i<3;i++)f[2+i]=source[(e[7]==1?2:5)+i];
-    f[5]=(uint64_t)(e[7]==1?r->task_domain:e[7]==2?r->runtime_domain:r->io_domain);
+    f[5]=(uint64_t)(e[7]==1?r->task_domain:e[7]==2?r->runtime_domain:e[7]==3?r->net_domain:r->io_domain);
     f[6]=(uint64_t)related(r,error);return (uint64_t)v;
 }
 static int has_failure(uint64_t error)
@@ -142,6 +143,7 @@ static int request_cancel(AsyncTask *t,uint64_t error)
         if(current->root_group)current->root_group->cancel_error=error;
         for(i=0;i<current->input_count;i++)cancel_add(&head,&tail,current->inputs[i],error);
         if(!current->invoke&&(current->kind==ASYNC_DELAY||current->kind==ASYNC_YIELD)){current->error=error;finish(current);}
+        else if(current->kind==ASYNC_NET){((NetRequest*)current->args)->cancel=1;}
         else {if(current->kind==ASYNC_FILE&&current->io_job)file_async_cancel(current->io_job);enqueue(current->runtime,current);}
     }
     return 1;
@@ -351,6 +353,37 @@ static void poll_composite(AsyncTask *t,AsyncInstant *now)
     }
     inputs_observed(t);finish(t);
 }
+static void *network_alloc(NetRequest *q,Word n)
+{
+    AsyncRuntime *r=q->runtime;
+    return r->allocate(r,n);
+}
+static void network_step(AsyncRuntime *r,AsyncTask *t)
+{
+    NetRequest *q=(NetRequest *)t->args;
+    if(!q->phase){
+        if(t->cancel_error)goto complete;
+        if(r->net_count>128)q->phase=3;
+        else if(r->net_active>=4)return;
+        else q->phase=1;
+        r->net_active++;
+    }
+    q->dispatch(q);
+    if(q->phase!=4)return;
+    r->net_active--;
+    if(q->status){
+        Word *e=r->allocate(r,80),*f;
+        t->error=(Word)e;
+        e[0]=e[1]=12;e[6]=t->site[0];e[7]=q->domain;
+        f=r->allocate(r,96);e[3]=(Word)f;
+        f[0]=q->status;f[1]=(Word)q->message;f[2]=t->io[8];
+        f[3]=q->host?(Word)q->host:(Word)r->empty_string;f[4]=q->os;
+        for(int i=0;i<3;i++)f[5+i]=t->site[1+i];
+    }else t->result=q->result;
+complete:
+    if(t->cancel_error)t->error=t->cancel_error;
+    t->args=0;r->net_count--;finish(t);
+}
 static AsyncTask *create(AsyncRequest *q)
 {
     AsyncRuntime *r=q->runtime;AsyncTask *t=r->allocate(r,sizeof(*t));uint64_t i;AsyncInstant now;
@@ -363,7 +396,13 @@ static AsyncTask *create(AsyncRequest *q)
         if(p->cancel_error)t->cancel_error=p->cancel_error;
         else if(t->group->cancel_error)t->cancel_error=t->group->cancel_error;
     }else r->root=t;
-    if(q->op==ASYNC_FILE){io_submit(r,t,q);}
+    if(q->op==ASYNC_NET){
+        NetRequest *net=r->allocate(r,sizeof(*net));
+        for(i=0;i<sizeof(*net)/8;i++)((Word*)net)[i]=q->args[i];
+        t->args=(Word*)net;t->io[8]=r->state[40];t->state=2;
+        net->allocate=network_alloc;net->runtime=r;net->dispatch=(void (*)(NetRequest*))q->flags;
+        r->net_count++;network_step(r,t);
+    }else if(q->op==ASYNC_FILE){io_submit(r,t,q);}
     else if(q->op==ASYNC_CREATE){
         t->root_group=group_new(r,t,0);t->current_group=t->root_group;
         if(t->cancel_error){t->error=t->cancel_error;finish(t);return t;}
@@ -405,6 +444,7 @@ static void pump(AsyncRuntime *r)
     AsyncTask *t,*next;AsyncInstant now={0,0},delay;AsyncDeadline earliest={0,0};int timers=0,earliest_set=0;
     uint32_t io_sequence=r->io_pool?file_async_sequence(r->io_pool):0;
     int io_active=io_progress(r);
+    for(t=r->pending;t;t=next){next=t->pending_next;if(t->kind==ASYNC_NET)network_step(r,t);}
     r->epoch++;
     for(t=r->pending;t;t=t->pending_next)if(t->kind==ASYNC_DELAY || (t->kind==ASYNC_TIMEOUT&&!t->timeout_reason)){timers=1;break;}
     if(timers)r->clock(r,&now);
@@ -437,9 +477,11 @@ static void pump(AsyncRuntime *r)
         delay.seconds=seconds>86400?86400:(int64_t)seconds;delay.nanoseconds=(int64_t)earliest.nanoseconds-now.nanoseconds;
         if(delay.nanoseconds<0){delay.seconds--;delay.nanoseconds+=1000000000;}
         if(delay.seconds<0){delay.seconds=0;delay.nanoseconds=0;}
+        if(r->net_count && (delay.seconds || delay.nanoseconds>2000000)){delay.seconds=0;delay.nanoseconds=2000000;}
         if(io_active)file_async_wait(r->io_pool,io_sequence,delay.seconds,delay.nanoseconds);else r->sleep(r,&delay);
         if(*pending(r)){uint64_t error=*pending(r);*pending(r)=0;for(t=r->pending;t;t=next){next=t->pending_next;if(t->kind==ASYNC_DELAY){t->error=error;finish(t);}else if(t->kind==ASYNC_TIMEOUT)t->primary=error;}}
-    }else if(io_active){file_async_wait(r->io_pool,io_sequence,-1,0);}
+    }else if(r->net_count){delay.seconds=0;delay.nanoseconds=2000000;r->sleep(r,&delay);}
+    else if(io_active){file_async_wait(r->io_pool,io_sequence,-1,0);}
     else if(r->pending){
         uint64_t error=error_record(r,4,r->invalid_message,0);
         for(t=r->pending;t;t=t->pending_next)if(t->invoke&&!t->executing){t->primary=error;enqueue(r,t);}
@@ -449,7 +491,7 @@ __attribute__((visibility("hidden"))) uint64_t qyno_async(AsyncRequest *q)
 {
     AsyncRuntime *r=q->runtime;AsyncTask *self=r->current;
     switch(q->op){
-    case ASYNC_CREATE:case ASYNC_DELAY:case ASYNC_YIELD:case ASYNC_ALL:case ASYNC_TIMEOUT:case ASYNC_FILE:return (uint64_t)create(q);
+    case ASYNC_CREATE:case ASYNC_DELAY:case ASYNC_YIELD:case ASYNC_ALL:case ASYNC_TIMEOUT:case ASYNC_NET:case ASYNC_FILE:return (uint64_t)create(q);
     case ASYNC_SHUTDOWN:file_async_stop(r->io_pool);r->io_pool=0;return 0;
     case ASYNC_CHECK:checkpoint(r);return 0;
     case ASYNC_CANCEL:

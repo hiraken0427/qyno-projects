@@ -33,7 +33,7 @@ static void socket_args(Node *n, int op, Type result, Node *self) {
                 a[1] = host;
         } else
             for (Node *d = n->rhs; d; d = d->next)
-                if (d->arg_name && same_name(d->arg_name->loc,d->arg_name->len,"host",4))
+                if (d->arg_name && same_name(d->arg_name->loc, d->arg_name->len, "host", 4))
                     a[1] = host;
         if (!a[1].slot) {
             a[2] = port;
@@ -138,6 +138,16 @@ static int socket_member(Node *n) {
     Type t = self->var->ty, out = TY_NONE;
     int op = 0;
     const char *s = n->name;
+    char base[48];
+    size_t len = strlen(s);
+    if (len > 6 && len < sizeof(base) && !strcmp(s + len - 6, "_async")) {
+        if (!n->net_direct)
+            error_tok(n->tok, QMSG_1125);
+        memcpy(base, s, len - 6);
+        base[len - 6] = 0;
+        s = base;
+        n->net_async = 1;
+    }
     if (n->kind == ND_FIELD) {
         if (!strcmp(s, "local"))
             op = SO_LOCAL;
@@ -181,9 +191,11 @@ static int socket_member(Node *n) {
             out = TY_I64;
         }
     }
-    if (!op)
+    if (!op || (n->net_async && (n->kind == ND_FIELD || op == SO_CLOSE)))
         error_tok(n->tok, QMSG_0445, type_name(t), s);
     socket_args(n, op, out, self);
+    if (n->net_async)
+        n->ty = task_type(out);
     return 1;
 }
 static Node *socket_node(int kind, Token *tok) {

@@ -1075,6 +1075,7 @@ static void check_expr(Node *node)
     case ND_GUI: check_gui(node); return;
     case ND_AWAIT:
         if (!cur_func || !cur_func->is_async) error_tok(node->tok,QMSG_0863);
+        node->lhs->net_direct=1;node->lhs->net_bind=node->net_bind;
         check_expr(node->lhs);
         if (!type_is_task(node->lhs->ty)) {
             if (type_is_task(array_base(node->lhs->ty)))

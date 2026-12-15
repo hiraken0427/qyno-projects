@@ -39,7 +39,7 @@ static Word tick_ms(Session *x) {
 }
 static Word time_left(Session *x) {
     Word now = tick_ms(x);
-    if (now >= x->until) {
+    if (net_cancelled(x->q) || now >= x->until) {
         x->q->status = TIMEOUT;
         return 0;
     }
@@ -106,7 +106,12 @@ static int wait_socket(Session *x, int writing) {
         x->io.n = time_left(x);
         if (!x->io.n)
             return 0;
+        int sliced = x->q->job && x->io.n > 20;
+        if (sliced)
+            x->io.n = 20;
         int r = sock_call(x, SC_WAIT);
+        if (!r && sliced)
+            continue;
         if (r > 0)
             return 1;
         if (!r) {

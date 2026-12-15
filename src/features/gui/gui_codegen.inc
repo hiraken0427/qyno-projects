@@ -225,7 +225,9 @@ static void gen_gui(Node *node)
                 x64_load(RAX, R14, ASYNC_STATE_RUNTIME);
                 x64_test(RAX, RAX);
                 x64_jcc(CC_Z, sync);
+                x64_load(RCX,RAX,(int)offsetof(AsyncRuntime,root));
                 x64_load(RAX, RAX, (int)offsetof(AsyncRuntime,current));
+                x64_cmp(RAX,RCX);x64_jcc(CC_Z,sync);
                 x64_test(RAX, RAX);
                 x64_jcc(CC_Z, sync);
                 gen_runtime_raise(node->tok, QMSG_1062, ERROR_WINDOW_OPERATION, EX_SOFTWARE);
@@ -259,6 +261,13 @@ static void gen_gui(Node *node)
         }
         pop(R11);
     } else {
+        if(async_enabled){
+            int skip=new_label("gui.no.task");
+            x64_load(RAX,R14,ASYNC_STATE_RUNTIME);x64_test(RAX,RAX);x64_jcc(CC_Z,skip);
+            x64_load(RAX,RAX,(int)offsetof(AsyncRuntime,current));x64_test(RAX,RAX);x64_jcc(CC_Z,skip);
+            x64_call(async_yield_label);x64_call(async_await_label);gen_pending_check();
+            x64_bind(skip);
+        }
         if (op == GUI_FRAMES) {
             int positive = new_label("gui.frames.enabled");
             x64_load(RAX, R14, GUI_SLOT(clock.fps));
