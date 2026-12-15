@@ -2284,6 +2284,12 @@ static Node *stmt(void)
         }
         return node;
     }
+    if(equal(tok,"io")&&equal(tok->next,".")&&equal(tok->next->next,"sqlite")&&
+       equal(tok->next->next->next,".")&&equal(tok->next->next->next->next,"Connection")){
+        tok=tok->next->next->next->next->next;Token *name=tok;expect_kind(TK_IDENT,QMSG_0395);expect("=");
+        node=new_unary(ND_DECL,expr(),start);expect_kind(TK_NEWLINE,QMSG_0668);
+        node->var=declare_var(name,TY_DB,0);node->var->decl=node;return node;
+    }
     if(equal(tok,"net") && equal(tok->next,".") && (equal(tok->next->next,"tcp") || equal(tok->next->next,"udp") || equal(tok->next->next,"ws") || equal(tok->next->next,"http")) &&
        equal(tok->next->next->next,".")){
         Token *type=tok->next->next->next->next;

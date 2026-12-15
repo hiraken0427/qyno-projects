@@ -26,6 +26,7 @@ static int jp;
 #include "manifest.inc"
 #include "transport.inc"
 #include "install.inc"
+#include "notice.inc"
 #else
 static int run_update(int command, int dev)
 {
@@ -40,6 +41,7 @@ int update_cli(int argc, char **argv, int (*japanese)(const char *))
     int command = 0, dev = 0, invalid = 0;
     jp = diagnostic_japanese;
 #if defined(QYC_SIGNED_UPDATES) && defined(_WIN32)
+    if (argc == 3 && !strcmp(argv[1], "--notice-stable")) return notice_child(argv[2]);
     if (argc == 5 && !strcmp(argv[1], "--finish-update"))
         return finish_windows(argv);
 #endif
@@ -91,4 +93,23 @@ int update_cli(int argc, char **argv, int (*japanese)(const char *))
     if (rc)
         fprintf(stderr, "qyc: %s\n", jp ? ja[rc] : en[rc]);
     return rc;
+}
+
+void update_notice_after_success(void)
+{
+#ifdef QYC_SIGNED_UPDATES
+    const char *ci=getenv("CI"), *off=getenv("QYNO_NO_UPDATE_CHECK");
+    if(diagnostic_quiet||diagnostic_plain||(ci&&*ci&&strcmp(ci,"0")&&strcmp(ci,"false"))||
+       (off&&!strcmp(off,"1"))||!interactive()||sodium_init()<0||!init_root(0))return;
+    if(exists(".qyc-update")&&(!local_file(".qyc-update",1)||exists(JOURNAL)))return;
+    if(exists(META)||exists("manifest.json")||exists("manifest.sig")){
+        if(!current_record(1)||!build_matches(&installed.release))return;
+    }else{
+        Release *r=&installed.release;
+        r->dev=QYC_CHANNEL_DEV;
+        r->sequence=QYC_SEQUENCE;
+        if(!version_parts(QYC_RELEASE_VERSION,r->parts,r->dev))return;
+    }
+    notice_run();
+#endif
 }

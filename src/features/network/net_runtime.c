@@ -253,6 +253,7 @@ static void names(NetRequest *q)
         U8 ip[16];
         q->family = q->arg[1];
         q->ms = millis(q->mask & 4 ? (Real){.u = q->arg[2]}.d : 10);
+    if(q->budget)q->ms=q->budget;
         if (!q->ms || b->n > 254) {
             q->status = BAD_ARG;
             return;
@@ -327,9 +328,13 @@ static const char *error_message(Word status, int jp)
     }
 #undef MSG
 }
+#include "../sqlite/runtime.inc"
+#include "../binary/runtime.inc"
 static void net_run(NetRequest *q)
 {
     q->domain = 3;
+    if(q->op>=NET_BIN_ENCODE){binary_run(q);return;}
+    if(q->method>=DB_OPEN){db_run(q);return;}
     if(q->method >= SO_CONNECT) socket_execute(q);
     else if (q->method >= HR_BODY)
         response_field(q);

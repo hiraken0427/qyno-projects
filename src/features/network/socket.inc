@@ -111,6 +111,14 @@ static int wait_socket(Session *x, int writing) {
         x->io.n = time_left(x);
         if (!x->io.n)
             return 0;
+        if(x->q->cooperative){
+            x->io.n=0;
+            int ready=sock_call(x,SC_WAIT);
+            if(ready>0)return 1;
+            if(ready<0&&!pending_io(x->io.error))sock_fail(x);
+            else x->q->suspended=1;
+            return 0;
+        }
         int sliced = x->q->job && x->io.n > 20;
         if (sliced)
             x->io.n = 20;
@@ -309,7 +317,8 @@ static void stream_write(Session *x) {
     NetRequest *q = x->q;
     int line = q->method == SO_WRITE_LINE;
     Bytes *b = (Bytes *)q->arg[5];
-    if (q->mask & 128) {
+    if(q->outgoing)b=q->outgoing;
+    else if (q->mask & 128) {
         Vector *v = (Vector *)q->arg[7];
         if (v->n > STREAM_LIMIT) {
             q->status = TOO_BIG;
@@ -321,13 +330,31 @@ static void stream_write(Session *x) {
         q->status = TOO_BIG;
         return;
     }
-    if (line)
+    if (line && !q->outgoing)
         for (Word i = 0; i < b->n; i++)
             if (b->s[i] == 10 || b->s[i] == 13) {
                 q->status = BAD_ARG;
                 return;
             }
     U8 lf = 10;
+    if(q->cooperative){
+        q->outgoing=b;
+        Word pos=q->progress,total=b->n+line;
+        if(pos<total){
+            Word remaining=pos<b->n?b->n-pos:1;
+            int n=stream_io(x,pos<b->n?b->s+pos:&lf,remaining>65536?65536:remaining,1);
+            if(q->suspended)return;
+            if(n<=0){
+                if(!q->status)q->status=LOST;
+                socket_drop(x);
+                return;
+            }
+            q->progress+=n;
+            if(q->progress<total){q->suspended=1;return;}
+        }
+        q->result=total;
+        return;
+    }
     if (send_all(x, b->s, b->n) && (!line || send_all(x, &lf, 1)))
         q->result = b->n + line;
 }
@@ -365,7 +392,7 @@ static void stream_read(Session *x) {
         q->status = BAD_ARG;
         return;
     }
-    Word scan = 0;
+    Word scan = q->scan;
     for (;;) {
         Word have = s->end - s->begin;
         if (line) {
@@ -397,6 +424,7 @@ static void stream_read(Session *x) {
             s->begin += n;
             return;
         }
+        q->scan=scan;
         int n = fill_stream(x, limit + (line ? 2 : 0));
         if (n < 0)
             return;
@@ -460,9 +488,10 @@ static void datagram(Session *x) {
             q->status = BAD_ARG;
             return;
         }
-        data = alloc(q, 65536);
+        data = 0;
     }
     while (wait_socket(x, sending)) {
+        if(!data)data=alloc(q,65536);
         x->io.data = data;
         x->io.n = sending ? limit : 65536;
         int n = sock_call(x, sending ? SC_SENDTO : SC_RECVFROM);
@@ -521,7 +550,7 @@ static void socket_dispatch(NetRequest *q) {
         q->status = BAD_ARG;
         return;
     }
-    x->until = tick_ms(x) + ms;
+    x->until = tick_ms(x) + (q->budget?q->budget:ms);
     if (method == SO_WS) {
         x->s = new_state(q);
         ws_open(x);

@@ -1,3 +1,4 @@
+#include "../binary/type.inc"
 typedef struct {
     const char *name;
     Type type;
@@ -5,6 +6,8 @@ typedef struct {
 static void check_network(Node *n)
 {
     Builtin b = n->val;
+    if(b>=BI_NET_BIN_ENCODE){binary_check(n);return;}
+    if(b==BI_NET_DB_OPEN||b==BI_NET_DB_MEMORY){db_factory(n);return;}
     if(b>=BI_NET_RESOLVE_ASYNC && b<=BI_NET_TCP_CONNECT_ASYNC){
         if(!cur_func || !cur_func->is_async)error_tok(n->tok,QMSG_0861);
         if(b==BI_NET_TCP_CONNECT_ASYNC && !n->net_direct)error_tok(n->tok,QMSG_1125);

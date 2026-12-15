@@ -99,6 +99,23 @@ void linux_call(NetRequest *q)
         q->status = UNAVAILABLE;
         return;
     }
+    if(q->platform==3){
+        Transfer*t=q->transfer;
+        LocalFile f={.dir=-1,.fd=-1};
+        t->file=&f;
+        if(prepare_local(t,&f)){
+            if(q->op==NET_UPLOAD){
+                Bytes *b=q->allocate(q,t->upload_size+9);
+                b->n=t->upload_size;
+                while(t->sent<b->n&&!q->status)send_file((char*)b->s+t->sent,1,b->n-t->sent,t);
+                b->s[b->n]=0;
+                t->send=b;
+            }else if(start_download(t)&&save_chunk(t,(char*)t->send->s,t->send->n))
+                t->size=t->send->n;
+        }
+        finish_local(t,&f);return;
+    }
+    if(q->method>=100){q->library=dlopen;q->lookup=dlsym;q->unload_so=dlclose;return;}
     if(q->platform){
         if(q->platform==1){
             q->reserve=calloc;q->release=free;

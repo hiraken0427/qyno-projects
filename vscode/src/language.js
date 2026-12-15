@@ -8,7 +8,7 @@ function canonicalRandomOperation(name) {
     return name.replace(/^unsigned_int(?=_(?:8|16|32|64|128)$|$)/, 'uint');
 }
 
-const ioSubmodules = ['file','path','dir','csv','tsv','dsv'];
+const ioSubmodules = ['file','path','dir','csv','tsv','dsv','base64','json','sqlite','binary','gzip'];
 
 function environment(project, line, character, headerEnvironments = new Map()) {
     const model = project.model;
@@ -398,6 +398,7 @@ function receiverSymbol(env, text, includePrivate = false, requireStart = false)
         const model = env.modelType(symbol);
         const memberName = model?.path === 'lib.random.Random' ? canonicalRandomOperation(name) : name;
         const member = model?.members.find(m => m.name === memberName);
+        if (model?.path === 'io.sqlite.Connection' || model?.path === 'io.sqlite.Transaction') return member;
         if(!member || !includePrivate && (!env.canAccess(member) || symbol.readonly && member.kind==='function' && !member.readonly))return undefined;
         return member.kind==='field' && symbol.readonly?{...member,readonly:true}:member;
     };
@@ -450,7 +451,7 @@ function receiverSymbol(env, text, includePrivate = false, requireStart = false)
             }else if(token.value==='('){
                 const end=closing(tokens,i);if(end<0 || !['function','model','enum'].includes(symbol.kind)&&!callableOf(symbol))break;
                 if(symbol.kind!=='function'&&callableOf(symbol))symbol={...callableOf(symbol),name:symbol.name};
-                if (['io.json.parse','io.json.read','io.json.Value.read'].includes(symbol.path)) {
+                if (['io.json.parse','io.json.read','io.json.Value.read','io.binary.decode','io.binary.read','io.sqlite.Row.get'].includes(symbol.path)) {
                     const target = split(tokens.slice(i+1,end)).find(arg=>arg[0]?.value==='type'&&arg[1]?.value==='=');
                     const type = target?.slice(2).map(token=>token.value).join('');
                     symbol = type ? {...valueOf(symbol),type:type.replace(/(\[\])+$/,''),rank:(type.match(/\[\]/g)||[]).length} : valueOf(symbol);
@@ -537,6 +538,8 @@ function receiverMembers(project, env, text) {
     const collection = hashCollectionMembers(symbol);
     if (collection) return [...result, ...collection];
     const model = env.modelType(symbol);
+    if (model?.path === 'io.sqlite.Connection' || model?.path === 'io.sqlite.Transaction')
+        return model.members.filter(m => !symbol.headerInitializer || m.name !== 'close');
     if (model && model.kind!=='enum') result.push(...model.members.filter(m => !m.initializer && env.canAccess(m) && (!symbol.readonly || m.kind !== 'function' || m.readonly)).map(m => m.kind === 'field' && symbol.readonly ? { ...m, readonly: true } : m));
     if (!rank && /^complex(?:_(?:64|128))?$/.test(symbol.type)) {
         const type=symbol.type==='complex_128'?'double':'float';
@@ -695,7 +698,7 @@ function complete(project, line, character) {
         const base = part.includes('.') ? part.slice(0, part.lastIndexOf('.')) : '';
         const importing = clause[1] === 'import';
         const previous = new Set(clause[2].split(',').slice(0,-1).map(s=>s.trim()));
-        const paths = new Set(['io','io.file','io.base64','io.json','net','net.url','net.tcp','net.udp','net.ws','net.http','math','lib','lib.random','time','task','gui']);
+        const paths = new Set(['io','io.file','io.base64','io.json','io.sqlite','io.binary','io.gzip','net','net.url','net.tcp','net.udp','net.ws','net.http','math','lib','lib.random','time','task','gui']);
         if (importing) {
             for (const path of [...(project.moduleNames || []), ...Object.keys(DLL_SIGNATURES)]) paths.add(path);
         } else {
@@ -759,7 +762,7 @@ function complete(project, line, character) {
             if (allowed && !allowed(keyword)) continue;
             const type = TYPES.has(keyword);
             if (env.names.has(keyword) && !(type && typePosition)) continue;
-            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.34.11',
+            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.35.6',
                 insertText:type && typePosition && !/^(?:\s|\[)/.test(after) ? keyword+' ' : keyword,
                 ...(type && typePosition ? {sortText:'00'+keyword,preselect:keyword===word} : {})});
         }

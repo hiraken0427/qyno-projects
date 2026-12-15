@@ -414,10 +414,16 @@ function analyze(text, uri = '', legacyTaskTypes = false) {
             }
             const drawing = ts[2]?.value === '.' && ts[3]?.value === 'draw';
             const image = ts[2]?.value === '.' && ts[3]?.value === 'load_image';
-            const body = newScope(end, indent + 1, drawing ? 'canvas' : image ? 'image' : 'window', scope);
+            const window = ts[1]?.value === 'gui' && ts[3]?.value === 'open';
+            const body = newScope(end, indent + 1, drawing ? 'canvas' : image ? 'image' : window ? 'window' : 'resource', scope);
             const as = tokens[end].findIndex(t => t.value === 'as');
-            if (as >= 0) declare(tokens[end][as+1], {kind:'variable', type:drawing ? 'gui.Canvas' : image ? 'gui.Image' : 'gui.Window', rank:0,
-                readonly:true, scopeId:body.id, visibleAfter:0});
+            if (as >= 0) {
+                const type = drawing ? 'gui.Canvas' : image ? 'gui.Image' : window ? 'gui.Window' : 'auto';
+                const initializerText = tokens.slice(line, end + 1).flat().slice(1)
+                    .filter(t => t.line < end || t.start < tokens[end][as].start).map(t => t.value).join('');
+                declare(tokens[end][as+1], {kind:'variable', type, rank:0, headerInitializer:true,
+                    initializerText, readonly:true, scopeId:body.id, visibleAfter:0});
+            }
             stack.push(body);
             line = end;
             continue;

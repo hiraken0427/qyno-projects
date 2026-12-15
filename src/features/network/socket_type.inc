@@ -1,5 +1,5 @@
 #include "socket_ops.h"
-static int net_owned(Type t) { return t >= TY_STREAM && t <= TY_WS; }
+static int net_owned(Type t) { return t >= TY_STREAM && t <= TY_DB_TX; }
 typedef struct {
     const char *name;
     Type type;
@@ -190,6 +190,7 @@ static int socket_member(Node *n) {
     Node *self = n->lhs;
     if (!self || self->kind != ND_VAR || !self->var || !net_owned(self->var->ty))
         return 0;
+    if(self->var->ty==TY_DB||self->var->ty==TY_DB_TX)return db_member(n);
     Type t = self->var->ty, out = TY_NONE;
     int op = 0;
     const char *s = n->name;

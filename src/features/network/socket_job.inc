@@ -120,8 +120,25 @@ void net_execute(NetRequest *q) {
         net_run(q);
         return;
     }
-    if (q->phase == 3)
-        goto failed;
+    if(q->phase==5){
+        q->suspended=0;
+        net_run(q);
+        if(!q->suspended)q->phase=4;
+        return;
+    }
+    if(q->phase==3){
+        if(q->cooperative && q->progress){
+            Session session={.q=q,.s=(SocketState*)q->arg[15]};
+            socket_drop(&session);
+        }
+        q->domain=3;
+        if(!q->status)q->status=TIMEOUT;
+        q->message=str(q,q->status==TIMEOUT&&!q->cooperative?
+            (q->jp?"通信の開始を待っている間に制限時間を超えました":"Request timed out while queued"):
+            error_message(q->status,q->jp));
+        q->phase=4;
+        return;
+    }
     if (q->phase == 1) {
         Job *j = alloc(q, sizeof(*j));
         q->job = j;

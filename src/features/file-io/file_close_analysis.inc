@@ -7,17 +7,19 @@
 #define FC_MAX_PATHS 128
 #define FC_MAX_LOOP_STEPS 4096
 __extension__ typedef unsigned __int128 FcErrors;
-enum { FC_LAST_TASK = 4, FC_LAST_NET = 24 };
-typedef char FcErrorMaskFits[(ERROR_IO_INVALID_DATA<=32 && ERROR_RUNTIME_LAST<=32 && FC_LAST_TASK<=32 && FC_LAST_NET<=32)?1:-1];
+enum { FC_LAST_TASK = 4, FC_LAST_SQLITE = 21, FC_LAST_NET = 24 };
+typedef char FcErrorMaskFits[(ERROR_IO_INVALID_DATA<=32 && ERROR_RUNTIME_LAST<=32 && FC_LAST_TASK<=8 && FC_LAST_SQLITE<=24 && FC_LAST_NET<=32)?1:-1];
 #define FC_BIT(code) ((FcErrors)1 << ((code)-1))
 #define FC_RUNTIME_CODE(code) (FC_BIT(code)<<32)
 #define FC_TASK_CODE(code) (FC_BIT(code)<<64)
+#define FC_SQLITE_CODE(code) (FC_BIT(code)<<72)
+#define FC_SQLITE_ERRORS ((FC_BIT(FC_LAST_SQLITE+1)-1)<<72)
 #define FC_NET_CODE(code) (FC_BIT(code)<<96)
 #define FC_IO_INVALID_DATA FC_BIT(ERROR_IO_INVALID_DATA)
 #define FC_IO_SYSTEM_ERRORS (FC_IO_INVALID_DATA-1)
 #define FC_IO_ERROR_CODES (FC_IO_SYSTEM_ERRORS|FC_IO_INVALID_DATA)
 #define FC_NET_ERRORS ((FC_BIT(FC_LAST_NET+1)-1)<<96)
-#define FC_ALL_ERRORS (FC_IO_ERROR_CODES | ((FC_BIT(ERROR_RUNTIME_LAST+1)-1)<<32) | ((FC_BIT(FC_LAST_TASK+1)-1)<<64) | FC_NET_ERRORS)
+#define FC_ALL_ERRORS (FC_IO_ERROR_CODES | ((FC_BIT(ERROR_RUNTIME_LAST+1)-1)<<32) | ((FC_BIT(FC_LAST_TASK+1)-1)<<64) | FC_NET_ERRORS | FC_SQLITE_ERRORS)
 
 
 typedef struct FcEntry FcEntry;

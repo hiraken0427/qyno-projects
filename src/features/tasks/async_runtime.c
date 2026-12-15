@@ -2,6 +2,7 @@
  * stacks, is allocated by the language GC. No libc or writable globals. */
 #include "async_runtime.h"
 #include "../network/net_runtime.h"
+#include "../network/socket_ops.h"
 
 void qyno_async_swap(AsyncContext *,AsyncContext *);
 __attribute__((visibility("hidden"))) void qyno_async_boot(void);
@@ -358,19 +359,48 @@ static void *network_alloc(NetRequest *q,Word n)
     AsyncRuntime *r=q->runtime;
     return r->allocate(r,n);
 }
+static Word network_budget(NetRequest *q)
+{
+    union { Word raw; double seconds; } arg={q->arg[2]};
+    double seconds=(q->mask & 4)?arg.seconds:
+        (q->method==SO_CONNECT || q->method==SO_WS || q->op==NET_RESOLVE)?10:
+        q->method==SO_SEND?5:(q->op==NET_UPLOAD || q->op==NET_DOWNLOAD)?300:30;
+    if(!(seconds>0 && seconds<=86400))return 0;
+    double ms=seconds*1000;
+    return (Word)ms+(ms>(Word)ms);
+}
 static void network_step(AsyncRuntime *r,AsyncTask *t)
 {
     NetRequest *q=(NetRequest *)t->args;
-    if(!q->phase){
-        if(t->cancel_error)goto complete;
-        if(r->net_count>128)q->phase=3;
-        else if(r->net_active>=4)return;
-        else q->phase=1;
-        r->net_active++;
+    AsyncInstant instant={0,0};
+    r->clock(r,&instant);
+    if(*pending(r)){t->primary=*pending(r);*pending(r)=0;q->cancel=1;}
+    Word now=instant.seconds*1000+instant.nanoseconds/1000000;
+    if(!q->due_ms){
+        Word budget=network_budget(q);
+        q->due_ms=now+budget;
+        q->cooperative=(q->method==SO_ACCEPT||q->method==SO_RECEIVE||
+            (q->method>=SO_READ&&q->method<=SO_WRITE_LINE)||
+            (q->method==SO_SEND&&q->arg[8]));
+        if(!budget)q->status=BAD_ARG;
+        if(r->net_count>128)q->status=RESOURCE_LIMIT;
     }
+    if(!q->phase || q->phase==5){
+        if(q->cancel&&!q->phase)goto complete;
+        if(now>=q->due_ms&&!q->status)q->status=TIMEOUT;
+        if(q->status||q->cancel)q->phase=3;
+        else if(q->cooperative)q->phase=5;
+        else {
+            if(r->net_active>=4)return;
+            q->phase=1;
+            r->net_active++;
+        }
+        q->budget=q->due_ms>now?q->due_ms-now:0;
+    }else if(now>=q->due_ms)q->cancel=1;
+    int worker=q->phase==1||q->phase==2;
     q->dispatch(q);
     if(q->phase!=4)return;
-    r->net_active--;
+    if(worker)r->net_active--;
     if(q->status){
         Word *e=r->allocate(r,80),*f;
         t->error=(Word)e;
@@ -381,6 +411,7 @@ static void network_step(AsyncRuntime *r,AsyncTask *t)
         for(int i=0;i<3;i++)f[5+i]=t->site[1+i];
     }else t->result=q->result;
 complete:
+    if(t->primary)t->error=t->primary;
     if(t->cancel_error)t->error=t->cancel_error;
     t->args=0;r->net_count--;finish(t);
 }

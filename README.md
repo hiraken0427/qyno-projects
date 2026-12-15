@@ -1,4 +1,4 @@
-# QYNO 0.34.11
+# QYNO 0.35.6
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -50,47 +50,25 @@ modulesはモジュールの登録と名前解決、i18nは英日表示、utils�
 
 ## 新機能
 
+### 0.35シリーズ：データ処理・永続化アップデート
+
+0.35.6: io.gzip でバイト列とファイルの圧縮、展開を行える。単一メンバーのgzipに対応し、展開後のサイズを指定できる。
+
+0.35.5: io.binary で数値、配列、model をバイナリに変換し、型を指定して復元できる。
+
+0.35.4: time.Duration を追加した。日時の加算、差の計算、固定オフセットの変更に対応した。
+
+0.35.3: insert_table で io.Table の全行を挿入し、to_table で検索結果を表に変換できる。
+
+0.35.2: with db.transaction() で処理をまとめ、commit() で確定する。未確定の変更はスコープ終了時に破棄する。
+
+0.35.1: SQLの ? に変数を渡せる。NULLを含む列は lib.Option で取得できる。
+
+0.35.0: io.sqlite を追加した。SQLiteのデータベースに接続し、SQLの実行と検索結果の取得を行える。
+
 ### 0.34シリーズ：ネットワーク・通信アップデート
 
-0.34.11: Windows用インストーラーを追加した。既定の導入先は %APPDATA%\qyc である。ユーザーのPATHへの追加と .qy の関連付けは導入時に解除できる。
-
-0.34.10: WebSocketクライアントとローカルHTTPサーバーを追加した。net.ws.connect で接続し、net.http.listen で同じ端末からの要求を受け付ける。
-
-0.34.9: 名前解決、HTTP、TCP、UDPの非同期処理に対応した。async main でウィンドウを開き、通信と画面の更新を並行して行える。
-
-0.34.8: UDPの送受信に対応した。net.udp.bind で開いたソケットから送信元のアドレスとデータをまとめて取得できる。
-
-0.34.7: TCPの接続と待ち受けに対応した。バイト列とUTF-8の行を送受信できる。
-
-0.34.6: `qyc --check-update`、`qyc --update`、`qyc --rollback` を追加した。署名付きの配布版で更新の確認、インストール、直前の版への復旧を行える。
-
-0.34.5: `net.http.download` と `net.http.upload` を追加した。ファイルの内容を分割して送受信できる。
-
-0.34.4: `net.http` に GET、HEAD、POST、PUT、PATCH、DELETE を追加した。本文には文字列、バイト列、JSON を指定できる。
-
-0.34.3: `io.json` で JSON と model、配列、Map、Option を相互に変換できる。読み込み時に型を省略すると `io.json.Value` を返す。
-
-0.34.2: `net.url` で HTTP と HTTPS の URL を分解、結合できる。URL の各要素は `encode` と `decode` で符号化、復号できる。
-
-0.34.1: `io.encode` と `io.decode` が UTF-8、UTF-16LE、UTF-16BE、ASCII に対応した。`io.base64` でバイト列を符号化、復号できる。
-
-0.34.0: 標準モジュール `net` を追加した。ホスト名の取得、ローカルアドレスの列挙、IPv4 と IPv6 の名前解決に対応した。
-
-### 0.33シリーズ：数学・数値解析アップデート
-
-0.33シリーズでは、数値配列の生成から統計処理、線形代数、信号処理までを標準モジュールで扱えるようにした。
-
-**微積分・線形代数・乱数・FFT（0.33.7〜0.33.11）**
-
-不等間隔のデータに対する数値微分、台形積分、線形補間に対応した。行列積やノルム、連立一次方程式の解法 `solve`、最小二乗法 `lstsq` を追加した。正規乱数の生成、配列からの抽出と並べ替え、一次元の高速フーリエ変換と逆変換も行える。
-
-**数値配列の生成・要素ごとの演算・統計処理（0.33.4〜0.33.6）**
-
-`arange` と `linspace` で数列を生成できる。配列の要素ごとの四則演算と数学関数、許容誤差を指定する `allclose` に対応した。累積和、中央値、分散、分位点なども求められる。
-
-**基本数学・特殊関数・複素数（0.33.0〜0.33.3）**
-
-数学定数、三角関数、双曲線関数、指数関数、対数関数、ガンマ関数、誤差関数を追加した。`finfo` と `iinfo` で型の精度や範囲を確認できる。複素数の共役、偏角、初等関数にも対応した。
+0.34シリーズでは、HTTP、TCP、UDP、WebSocketと非同期通信に対応した。Windows向けのインストーラーを用意し、署名付きの配布版では安定版の確認、更新、復旧を行えるようにした。
 
 ## 使用方法
 
@@ -110,7 +88,7 @@ qyc --update
 qyc --rollback
 ~~~
 
-更新先は安定版である。開発版を指定する場合は確認時と更新時に --dev を付ける。通常のコンパイル時に更新の確認は行わない。更新対象は qyc 本体のみである。Windows では qyc の終了後に置換を行う。直前の版に戻す場合は --rollback を使用する。復旧用のファイルは .qyc-update に保存される。
+更新先は安定版である。開発版を指定する場合は確認時と更新時に --dev を付ける。署名対応版は端末でのコンパイル成功後に安定版を確認する。確認は通常6時間ごとで、同じ版の通知は24時間に1回である。QYNO_NO_UPDATE_CHECK=1 を設定すると自動確認を停止する。更新対象は qyc 本体のみである。Windows では qyc の終了後に置換を行う。直前の版に戻す場合は --rollback を使用する。復旧用のファイルは .qyc-update に保存される。
 
 ### コンパイルと実行
 
@@ -276,6 +254,39 @@ int main();
 切り出しの両端は一度ずつ評価する。結果は可変長配列であり、多次元配列では外側の要素を選ぶ。選ばれる添字が範囲外なら `lib.ErrorCode.index_out_of_range` が発生する。
 
 ## 標準モジュール
+
+### SQLite
+
+SQLiteを使用するプログラムには、実行先にSQLite 3.37.0以降が必要である。Linuxではlibsqlite3.so.0、Windowsではシステムのwinsqlite3.dllを使用する。
+
+```qyno
+int main();
+	with io.sqlite.memory() as db;
+		db.execute("CREATE TABLE readings(value REAL)")
+		with db.transaction() as tx;
+			tx.execute("INSERT INTO readings VALUES (?)", 15.5)
+			tx.commit()
+		auto result = db.query("SELECT value FROM readings")
+		io.print(result.rows[0].get("value", type=double))
+	return 0
+```
+
+ファイルに保存する場合は `io.sqlite.open("sample.db")` を使う。SQLに渡す値は `?` の順に指定する。`commit()` を呼ばずにトランザクションを抜けると、その中の変更は破棄される。
+
+### 日時とデータの保存
+
+`time.parse_datetime` で日時を読み取り、`time.add` で期間を加える。`time.between` は二つの日時の差を `time.Duration` で返す。
+
+配列やmodelは `io.binary` で型の情報を含めて保存できる。圧縮して保存する場合は `io.gzip` を併用する。
+
+```qyno
+int main();
+	int[] values = [10, 20, 30]
+	io.gzip.write("values.qyb.gz", io.binary.encode(values))
+	auto bytes = io.gzip.read("values.qyb.gz", max_bytes=1048576)
+	io.print(io.binary.decode(bytes, type=int[]))
+	return 0
+```
 
 ### 通信とデータ変換
 

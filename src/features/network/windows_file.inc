@@ -154,9 +154,8 @@ static void win_finish(Transfer *t, WinFile *f)
     if (f->handle && !f->close(f->handle) && !q->status)
         win_file_error(t, f->last());
     if (f->created && !q->status && win_check(t, f)) {
-        if (f->tick() >= t->deadline)
+        if (net_cancelled(t->q) || f->tick() >= t->deadline)
             q->status = TIMEOUT;
-        else if(net_cancelled(q))q->status=TIMEOUT;
         else if (!f->move(f->pending, f->path, 8 | (q->arg[9] ? 1 : 0)))
             win_file_error(t, f->last());
         else

@@ -113,13 +113,44 @@ static int tparse(TimeRequest *r,Q *out)
         if(!tdigits(text,r->length,&p,2,&hh)||!tsep(text,r->length,&p,':')||!tdigits(text,r->length,&p,2,&mm)||hh>14||mm>59||(hh==14&&mm))return 0;
         d.offset_minutes=sign*(hh*60+mm);
     }else return 0;
-    return p==r->length&&tto_stamp(&d,out);
+    if(p!=r->length||!tto_stamp(&d,out))return 0;
+    if(r->op==T_PARSE_DATETIME)r->date=d;
+    return 1;
+}
+static I date_ns(TimeDate*d)
+{
+    I seconds=(I)tdays(d->year,d->month,d->day)*86400+d->hour*3600+d->minute*60-d->offset_minutes*60;
+    return seconds*1000000000+tround(tq(d->second)*(Q)1000000000);
 }
 static void time_execute(TimeRequest *r)
 {
     Q a=tq(r->args[0]),b=tq(r->args[1]),value=0;int64_t integer=0,other=0;int op=(int)r->op;
     static const int64_t factors[]={1000000000,1000000,1000,1,60,3600,86400,604800};
     r->status=0;r->used=0;r->out=parts(0);
+    if(op==T_TO_SECONDS||op==T_FORMAT_SPAN){
+        a=(Q)(I)bits(r->args[0])/(Q)1000000000;
+        if(op==T_TO_SECONDS){r->out=tb(a);return;}
+        op=T_FORMAT_DURATION;
+    }
+    if(op==T_DURATION){
+        Q ns=a*(Q)1000000000;
+        if(!finite_q(a)){r->status=65;return;}
+        if(!finite_q(ns)||ns < -power2(127)||ns>=power2(127)){r->status=70;return;}
+        r->out=parts((U)tround(ns));return;
+    }
+    if(op==T_ADD||op==T_BETWEEN||op==T_AT_OFFSET||op==T_ISO_DATE||op==T_FORMAT_DATE){
+        if(!tdate_valid(&r->date)||(op==T_BETWEEN&&!tdate_valid(&r->other))){r->status=65;return;}
+        I ns=date_ns(&r->date);
+        int64_t offset=r->date.offset_minutes;
+        if(op==T_BETWEEN){r->out=parts((U)(date_ns(&r->other)-ns));return;}
+        if(op==T_AT_OFFSET&&(!tint(b,&offset)||offset < -840||offset>840)){r->status=65;return;}
+        if(op==T_ADD&&__builtin_add_overflow(ns,(I)bits(r->args[1]),&ns)){r->status=70;return;}
+        Q stamp=(Q)ns/(Q)1000000000;
+        if(op==T_FORMAT_DATE||op==T_ISO_DATE){
+            if(!tformatted_date(r,stamp,offset,op==T_ISO_DATE))r->status=65;
+        }else if(!tfrom_stamp(stamp,offset,&r->date))r->status=70;
+        return;
+    }
     if(!finite_q(a)||!finite_q(b)||!finite_q(tq(r->args[2]))){r->status=70;return;}
     if(op>=T_NANOSECONDS&&op<=T_IN_WEEKS){
         int i=(op-T_NANOSECONDS)%8,inverse=op>=T_IN_NANOSECONDS;
@@ -152,7 +183,7 @@ static void time_execute(TimeRequest *r)
         if(op==T_IS_LEAP_YEAR)r->out=parts((U)tleap(integer));
         else if(!tint(b,&other)||other<1||other>12)r->status=70;else r->out=parts((U)tmonth(integer,other));
         return;
-    case T_PARSE:case T_TRY_PARSE:if(!tparse(r,&value))r->status=65;else r->out=tb(value);return;
+    case T_PARSE_DATETIME:case T_PARSE:case T_TRY_PARSE:if(!tparse(r,&value))r->status=65;else r->out=tb(value);return;
     case T_ISOFORMAT:case T_FORMAT:
         if(!tint(op==T_FORMAT?tq(r->args[2]):b,&integer)||!tformatted_date(r,a,integer,op==T_ISOFORMAT))r->status=70;
         return;
