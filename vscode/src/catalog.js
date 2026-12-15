@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.35.1. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.35.2. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -271,7 +271,9 @@ const STANDARD = [
         members:[...Object.entries({scheme:'str',host:'str',port:'int',explicit_port:'bool',path:'str',query:'lib.Option(str)',fragment:'lib.Option(str)'}).map(([name,type])=>({name,type,kind:'field',visibility:'public',readonly:true,builtin:true})),callable('net.url.Url.text','str',[],'URLを再構成する。')]},
     callable('io.sqlite.open','io.sqlite.Connection',['path',netOption('read_only','bool'),netOption('create','bool'),netTimeout],'SQLiteファイルに接続する。'),
     callable('io.sqlite.memory','io.sqlite.Connection',[],'メモリ上にデータベースを作成する。'),
-    netModel('io.sqlite.Connection',{},[['execute','int_64',['sql']],['query','io.sqlite.Rows',['sql',netOption('max_rows','int_64'),netOption('max_bytes','int_64')]],['close','void']]),
+    enumType('io.sqlite.Mode',['deferred','immediate','exclusive']),
+    netModel('io.sqlite.Transaction',{},[['execute','int_64',['sql']],['query','io.sqlite.Rows',['sql']],['commit','void'],['rollback','void']]),
+    netModel('io.sqlite.Connection',{},[['transaction','io.sqlite.Transaction',[netOption('mode','io.sqlite.Mode')]],['execute','int_64',['sql']],['query','io.sqlite.Rows',['sql',netOption('max_rows','int_64'),netOption('max_bytes','int_64')]],['close','void']]),
     netModel('io.sqlite.Rows',{columns:'str[]',rows:'io.sqlite.Row[]'}),
     netModel('io.sqlite.Row',{},[['kind','io.sqlite.Kind',['column']],['get','T',['column',netOption('type','type')]]]),
     enumType('io.sqlite.Kind',['missing','integer','real','text','blob']),

@@ -3,7 +3,7 @@
 typedef struct {
     void *lib,*handle;
     Bytes *path;
-    int windows,internal;
+    int windows,internal,transaction,readonly;
 #define SQL(ret,f,...) union {ret (*sys)(__VA_ARGS__);ret (__attribute__((ms_abi))*win)(__VA_ARGS__);void *addr;} f;
 #include "api.def"
 #undef SQL
@@ -105,7 +105,7 @@ static void db_open(NetRequest*q){
     }
     path=bytes(q,path->s,path->n);
     Database*db=alloc(q,sizeof(*db));
-    *db=(Database){.windows=!q->linux_call,.path=path};
+    *db=(Database){.windows=!q->linux_call,.path=path,.readonly=ro};
     if(db->windows)db->lib=q->load((const uint16_t*)u"winsqlite3.dll",0,2048);
     else db->lib=q->library("libsqlite3.so.0",2);
     if(!db->lib){__atomic_fetch_sub(q->owners+1,1,__ATOMIC_RELAXED);db_error(q,D_UNAVAILABLE);return;}
@@ -215,6 +215,41 @@ end:
     rc=DB(finalize,stmt);
     if(rc&&!q->status)db_rc(q,rc);
 }
+static int db_control(Database *db,const char *sql){
+    db->internal++;
+    int rc=DB(exec,db->handle,sql,0,0,0);
+    db->internal--;
+    return rc;
+}
+static void db_transaction(NetRequest*q,Database*db){
+    int op=q->method;
+    if(op==DB_BEGIN){
+        Word mode=q->arg[0];
+        if(mode>2||(mode&&db->readonly)||db->transaction){db_error(q,D_TX);return;}
+        int rc=db_control(db,mode==1?"BEGIN IMMEDIATE":mode==2?"BEGIN EXCLUSIVE":"BEGIN DEFERRED");
+        if(rc)db_rc(q,rc);
+        else{db->transaction=1;q->result=(Word)db;}
+        return;
+    }
+    if(!db->transaction){
+        if(op!=DB_CLEANUP)db_error(q,D_TX);
+        return;
+    }
+    if(op==DB_COMMIT){
+        if(db->transaction!=1){db_error(q,D_TX);return;}
+        int rc=db_control(db,"COMMIT");
+        if(!rc){db->transaction=0;return;}
+        db_rc(q,rc);
+    }
+    if(!DB(get_autocommit,db->handle)){
+        int rc=db_control(db,"ROLLBACK");
+        if(rc){
+            if(!q->status)db_rc(q,rc);
+            db_release(q,db);
+        }
+    }
+    db->transaction=0;
+}
 static void db_run(NetRequest*q){
     q->domain=4;
     if(q->method==DB_GET||q->method==DB_KIND){db_read(q);return;}
@@ -223,7 +258,10 @@ static void db_run(NetRequest*q){
     Database *db=(Database*)q->arg[15];
     if(!db||!db->handle){if(q->method!=DB_CLOSE)db_error(q,D_CLOSED);return;}
     q->host=db->path;
-    if(q->method==DB_CLOSE)db_release(q,db);
-    else db_statement(q,db);
+    if(q->method>=DB_BEGIN){db_transaction(q,db);return;}
+    if(q->method==DB_CLOSE){db_release(q,db);return;}
+    if(db->transaction!=((q->mask&512)?1:0)){db_error(q,D_TX);return;}
+    db_statement(q,db);
+    if(q->status&&db->transaction)db->transaction=2;
 }
 #undef DB

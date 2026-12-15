@@ -77,15 +77,23 @@ static int db_row(Node *n){
 }
 static int db_member(Node *n){
     Node *self=n->lhs;
-    if(n->kind!=ND_MODEL_METHOD||self->var->ty!=TY_DB)return 0;
+    if(n->kind!=ND_MODEL_METHOD)return 0;
+    int tx=self->var->ty==TY_DB_TX;
     int op=!strcmp(n->name,"query")?DB_QUERY:!strcmp(n->name,"execute")?DB_EXEC:
-        !strcmp(n->name,"close")?DB_CLOSE:0;
+        tx&&n->net_cleanup?DB_CLEANUP:
+        tx&&!strcmp(n->name,"commit")?DB_COMMIT:
+        tx&&!strcmp(n->name,"rollback")?DB_ROLLBACK:
+        !tx&&!strcmp(n->name,"transaction")&&n->net_bind==2?DB_BEGIN:
+        !tx&&!strcmp(n->name,"close")?DB_CLOSE:0;
     if(!op)db_invalid(n);
     self->ty=self->var->ty;self->next=n->rhs;n->rhs=NULL;
     n->nargs=1;n->net_slots[0]=15;n->net_method=op;
     for(Node **it=&self->next;*it;it=&(*it)->next){
         Node *p=*it;
-        if(op==DB_CLOSE)db_invalid(p);
+        if(op==DB_BEGIN&&db_key(p,"mode")){
+            db_arg(n,it,0,standard_type(cur_ast,"io.sqlite","Mode"));continue;
+        }
+        if(op!=DB_EXEC&&op!=DB_QUERY)db_invalid(p);
         if(n->nargs==1&&!p->arg_name){
             db_arg(n,it,0,TY_STR);
             if(p->kind!=ND_STRLIT&&p->kind!=ND_STR&&!(p->kind==ND_VAR&&p->var&&p->var->is_const))
@@ -101,17 +109,24 @@ static int db_member(Node *n){
         else if(op==DB_QUERY&&db_key(p,"max_bytes"))db_arg(n,it,2,TY_I64);
         else db_invalid(p);
     }
-    if(op!=DB_CLOSE&&!(n->net_mask&1))db_invalid(n);
+    if((op==DB_EXEC||op==DB_QUERY)&&!(n->net_mask&1))db_invalid(n);
     if(op==DB_QUERY)n->numeric_hint=standard_type(cur_ast,"io.sqlite","Row");
-    db_call(n,op,op==DB_CLOSE?TY_VOID:op==DB_EXEC?TY_I64:standard_type(cur_ast,"io.sqlite","Rows"));
+    if(tx)n->net_mask|=512;
+    db_call(n,op,op==DB_BEGIN?TY_DB_TX:op>=DB_COMMIT||op==DB_CLOSE?TY_VOID:op==DB_EXEC?TY_I64:standard_type(cur_ast,"io.sqlite","Rows"));
     return 1;
 }
 /* Track the possible states of an explicit handle before lowering the
  * lexical guard. Branches with no fallthrough do not contribute a state. */
 static int db_flow(Node *list,Var *v,int state,int scoped,int loop){
     for(Node *p=list;p&&state;p=p->next){
+        if(p->kind==ND_DECL&&p->net_bind==2&&p->lhs&&p->lhs->kind==ND_MODEL_METHOD&&
+           p->lhs->lhs&&p->lhs->lhs->var==v&&!strcmp(p->lhs->name,"transaction")){
+            db_flow(p->next,v,4,scoped,loop);
+            return state;
+        }
         if(p->kind==ND_AWAIT&&(state&1))
             error_tok(p->tok,"%s",diagnostic_japanese?"SQLite の接続中は await できません":"Close SQLite resources before await");
+        if(p->kind==ND_VAR&&p->var==v&&(state&4))error_tok(p->tok,"%s",diagnostic_japanese?"トランザクション内では tx を使用してください":"Use the transaction while it borrows the connection");
         if(p->kind==ND_VAR&&p->var==v&&(state&2))
             error_tok(p->tok,"%s",diagnostic_japanese?"閉じた接続は使えません":"Connection already closed");
         db_flow(p->lhs,v,state,scoped,loop);db_flow(p->rhs,v,state,scoped,loop);
@@ -121,7 +136,8 @@ static int db_flow(Node *list,Var *v,int state,int scoped,int loop){
             state=2;
         }
         if(p->kind==ND_EXPR_STMT&&p->lhs&&p->lhs->kind==ND_MODEL_METHOD&&p->lhs->lhs&&
-            p->lhs->lhs->var==v&&!strcmp(p->lhs->name,"close"))state=2;
+            p->lhs->lhs->var==v&&(!strcmp(p->lhs->name,"close")||
+            (v->ty==TY_DB_TX&&(!strcmp(p->lhs->name,"commit")||!strcmp(p->lhs->name,"rollback")))))state=2;
         if(p->kind==ND_IF){
             state=db_flow(p->then,v,state,scoped,loop)|db_flow(p->els,v,state,scoped,loop);
         }else if(p->then){

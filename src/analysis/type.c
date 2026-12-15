@@ -62,6 +62,7 @@ const char *type_name(Type ty)
         return "char";
     case TY_SERVER:return "net.http.Server";
     case TY_EXCHANGE:return "net.http.Exchange";
+    case TY_DB_TX:return "io.sqlite.Transaction";
     case TY_DB:return "io.sqlite.Connection";
     case TY_WS:return "net.ws.Connection";
     case TY_UDP: return "net.udp.Socket";
@@ -2669,11 +2670,11 @@ static void check_stmts(Node *list)
 
     for (node = list; node != NULL; node = node->next) {
         if(node->kind==ND_DECL && node->lhs && cur_func && !node->var->is_const && !node->var->is_global && !node->var->is_ref)
-            node->lhs->net_bind=1;
+            node->lhs->net_bind=node->net_bind==2?2:1;
         check_stmt(node);
         if(node->kind==ND_DECL && net_owned(node->var->ty)){
             node->var->is_readonly=1;
-            if(node->var->ty==TY_DB){
+            if(node->var->ty==TY_DB||node->var->ty==TY_DB_TX){
                 int scoped=node->net_bind==2;
                 int state=db_flow(node->next,node->var,1,scoped,0);
                 if(!scoped&&(state&1))error_tok(node->tok,"%s",diagnostic_japanese?
