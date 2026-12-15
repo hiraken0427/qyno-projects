@@ -114,6 +114,7 @@ static int net_error(CURLcode code, long os)
         return OS_ERROR;
     }
 }
+static pthread_once_t curl_once=PTHREAD_ONCE_INIT;
 static void *curl_library;
 static void curl_prepare(void){
     void *lib=dlopen("libcurl.so.4", RTLD_NOW|RTLD_LOCAL);
@@ -133,8 +134,7 @@ static void perform_http(Transfer *t)
     t->release = release_body;
     if (!t->deadline)
         t->deadline = now_ms() + q->ms;
-    static pthread_once_t once=PTHREAD_ONCE_INIT;
-    pthread_once(&once,curl_prepare);
+    pthread_once(&curl_once,curl_prepare);
     void *lib=curl_library;
 
     q->status = UNAVAILABLE;

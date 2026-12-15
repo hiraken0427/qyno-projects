@@ -13,7 +13,7 @@ enum {
     HR_BYTES,
     HR_LENGTH,
     HR_HEADER,
-    HR_HEADERS
+    HR_HEADERS, HR_TEXT
 };
 typedef struct __attribute__((packed)) {
     int tag;

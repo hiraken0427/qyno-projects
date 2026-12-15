@@ -32,6 +32,17 @@ static void win_socket(NetRequest *q, SockIO *s) {
 #undef PROC
     Word fd = s->fd;
     switch (s->op) {
+    case SC_RANDOM: {
+        void *lib = q->load((const uint16_t *)u"bcrypt.dll", 0, 2048);
+        if (!lib)
+            goto done;
+        int(__attribute__((ms_abi)) * rng)(void *, void *, unsigned, unsigned) =
+            (__typeof__(rng))q->symbol(lib, "BCryptGenRandom");
+        if (rng && !rng(0, s->data, s->n, 2))
+            r = s->n;
+        q->unload(lib);
+        break;
+    }
     case SC_TIME: {
         void *k = q->load((const uint16_t *)u"kernel32.dll", 0, 2048);
         if (!k)

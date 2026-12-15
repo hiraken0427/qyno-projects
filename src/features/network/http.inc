@@ -166,6 +166,11 @@ bad:
 static void response_field(NetRequest *q)
 {
     Vector *v = (Vector *)q->arg[0];
+    if(q->method==HR_TEXT){
+        if(v->v[0])q->status=BAD_ARG;
+        else q->result=(Word)packed(q,(Vector*)v->v[1]);
+        return;
+    }
     Bytes *b = (Bytes *)v->v[3];
     if (q->method == HR_LENGTH) {
         q->result = b->n;

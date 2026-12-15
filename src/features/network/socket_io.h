@@ -14,11 +14,13 @@ enum SocketCall {
     SC_READ,
     SC_WRITE,
     SC_SENDTO,
-    SC_RECVFROM
+    SC_RECVFROM,
+    SC_RANDOM,
+    SC_TLS
 };
 typedef struct {
     int op, n, result, error, family, writing, udp;
-    uint64_t fd, handle;
+    uint64_t fd, handle, tls;
     unsigned char *data;
     unsigned char sa[32];
 } SockIO;

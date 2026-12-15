@@ -2284,10 +2284,12 @@ static Node *stmt(void)
         }
         return node;
     }
-    if(equal(tok,"net") && equal(tok->next,".") && (equal(tok->next->next,"tcp") || equal(tok->next->next,"udp")) &&
+    if(equal(tok,"net") && equal(tok->next,".") && (equal(tok->next->next,"tcp") || equal(tok->next->next,"udp") || equal(tok->next->next,"ws") || equal(tok->next->next,"http")) &&
        equal(tok->next->next->next,".")){
         Token *type=tok->next->next->next->next;
-        Type ty=equal(tok->next->next,"udp")?(equal(type,"Socket")?TY_UDP:TY_NONE):equal(type,"Stream")?TY_STREAM:equal(type,"Listener")?TY_LISTENER:TY_NONE;
+        Type ty=equal(tok->next->next,"http")?(equal(type,"Server")?TY_SERVER:equal(type,"Exchange")?TY_EXCHANGE:TY_NONE):
+                equal(tok->next->next,"ws")?(equal(type,"Connection")?TY_WS:TY_NONE):
+                equal(tok->next->next,"udp")?(equal(type,"Socket")?TY_UDP:TY_NONE):equal(type,"Stream")?TY_STREAM:equal(type,"Listener")?TY_LISTENER:TY_NONE;
         if(ty){
             tok=type->next;
             Token *name=tok;

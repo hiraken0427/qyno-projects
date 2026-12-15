@@ -60,6 +60,9 @@ const char *type_name(Type ty)
         return "str";
     case TY_CHAR:
         return "char";
+    case TY_SERVER:return "net.http.Server";
+    case TY_EXCHANGE:return "net.http.Exchange";
+    case TY_WS:return "net.ws.Connection";
     case TY_UDP: return "net.udp.Socket";
     case TY_STREAM: return "net.tcp.Stream";
     case TY_LISTENER: return "net.tcp.Listener";
@@ -1163,7 +1166,7 @@ static void check_expr(Node *node)
     case ND_LENGTH:
     case ND_INDEX:
         check_expr(node->lhs);
-        if(node->kind==ND_LENGTH&&standard_type_named(node->lhs->ty,"net.http","Response")){
+        if(node->kind==ND_LENGTH&&(standard_type_named(node->lhs->ty,"net.http","Response")||standard_type_named(node->lhs->ty,"net.http","Request"))){
             json_member(node,HR_LENGTH,TY_I64);return;
         }
         if(node->kind==ND_LENGTH&&standard_type_named(node->lhs->ty,"io.json","Value")){

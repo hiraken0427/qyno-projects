@@ -303,6 +303,7 @@ static const char *error_message(Word status, int jp)
         MSG(ADDRESS_MISSING, "Address unavailable", "アドレスを使用できません");
         MSG(CLOSED, "Resource closed", "通信資源は閉じられています");
         MSG(EARLY_EOF, "Unexpected end of stream", "受信の途中で切断されました");
+        MSG(PROTOCOL,"Protocol error","通信プロトコルが不正です");
         MSG(DATAGRAM_LIMIT,"Datagram too large","データグラムが大きすぎます");
         MSG(RESOURCE_LIMIT, "Network resource limit reached", "通信資源の上限に達しました");
         MSG(BAD_HEADER, "Invalid HTTP header", "HTTP ヘッダーが不正です");

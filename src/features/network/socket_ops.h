@@ -13,5 +13,14 @@ enum SocketOp {
     SO_WRITE_LINE,
     SO_BIND,
     SO_SEND,
-    SO_RECEIVE
+    SO_RECEIVE,
+    SO_SERVER,
+    SO_EXCHANGE,
+    SO_REQUEST,
+    SO_RESPOND,
+    SO_WS,
+    SO_WS_SEND,
+    SO_WS_RECV,
+    SO_CODE,
+    SO_REASON
 };

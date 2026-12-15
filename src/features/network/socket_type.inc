@@ -1,5 +1,5 @@
 #include "socket_ops.h"
-static int net_owned(Type t) { return t >= TY_STREAM && t <= TY_UDP; }
+static int net_owned(Type t) { return t >= TY_STREAM && t <= TY_WS; }
 typedef struct {
     const char *name;
     Type type;
@@ -11,6 +11,40 @@ static void socket_args(Node *n, int op, Type result, Node *self) {
     int required = 0, pos = 0;
     SocketArg host = {"host", TY_STR, 0}, port = {"port", TY_INT, 1}, timeout = {"timeout", TY_DOUBLE, 2};
     switch (op) {
+    case SO_SERVER:
+        a[0] = port;
+        a[1] = host;
+        a[2] = (SocketArg){"backlog", TY_INT, 4};
+        pos = 1;
+        break;
+    case SO_EXCHANGE:
+        a[0] = timeout;
+        a[1] = (SocketArg){"max_bytes", TY_I64, 6};
+        break;
+    case SO_RESPOND:
+        a[0] = (SocketArg){"status", TY_INT, 1};
+        a[1] = (SocketArg){"body", TY_STR, 5};
+        a[2] = (SocketArg){"bytes", array_type(TY_U8), 7};
+        a[3] = (SocketArg){"json", TY_NONE, 10};
+        a[4] = (SocketArg){"headers", TY_NONE, 9};
+        a[5] = timeout;
+        required = pos = 1;
+        break;
+    case SO_WS:
+        a[0] = (SocketArg){"url", TY_STR, 0};
+        a[1] = (SocketArg){"headers", TY_NONE, 9};
+        a[2] = timeout;
+        a[3] = (SocketArg){"max_bytes", TY_I64, 6};
+        required = pos = 1;
+        break;
+    case SO_WS_SEND:
+        a[0] = (SocketArg){"data", TY_NONE, 5};
+        a[1] = timeout;
+        required = pos = 1;
+        break;
+    case SO_WS_RECV:
+        a[0] = timeout;
+        break;
     case SO_CONNECT:
         a[0] = host;
         a[1] = port;
@@ -97,7 +131,15 @@ static void socket_args(Node *n, int op, Type result, Node *self) {
         int slot = a[j].slot;
         if (ty == TY_NONE) {
             check_expr(p);
-            if (p->ty == array_type(TY_U8)) {
+            if (slot == 10) {
+                json_metadata(n, p->ty, 0);
+                ty = p->ty;
+            } else if (slot == 9) {
+                if (!type_is_hash_collection(p->ty) || type_model(p->ty)->map_key != TY_STR ||
+                    type_model(p->ty)->map_value != TY_STR)
+                    error_tok(p->tok, QMSG_1117, "net", "headers");
+                ty = p->ty;
+            } else if (p->ty == array_type(TY_U8)) {
                 ty = p->ty;
                 slot = 7;
             } else
@@ -118,13 +160,26 @@ static void socket_args(Node *n, int op, Type result, Node *self) {
         n->rhs = NULL;
         n->val = BI_NET_TCP_CONNECT;
     }
+    if (op == SO_RESPOND && ((seen & 14) & ((seen & 14) - 1)))
+        error_tok(n->tok, QMSG_1117, "net.http", "respond");
     n->nargs = k;
     n->net_method = op;
     n->kind = ND_BUILTIN;
     n->ty = result;
 }
 static void socket_factory(Node *n) {
-    if (n->val == BI_NET_UDP_BIND)
+    if (n->val == BI_NET_HTTP_LISTEN)
+        socket_args(n, SO_SERVER, TY_SERVER, NULL);
+    else if (n->val == BI_NET_WS_CONNECT || n->val == BI_NET_WS_CONNECT_ASYNC) {
+        int async = n->val == BI_NET_WS_CONNECT_ASYNC;
+        if (async && !n->net_direct)
+            error_tok(n->tok, QMSG_1125);
+        socket_args(n, SO_WS, TY_WS, NULL);
+        if (async) {
+            n->net_async = 1;
+            n->ty = task_type(TY_WS);
+        }
+    } else if (n->val == BI_NET_UDP_BIND)
         socket_args(n, SO_BIND, TY_UDP, NULL);
     else if (n->val == BI_NET_TCP_LISTEN)
         socket_args(n, SO_LISTEN, TY_LISTENER, NULL);
@@ -149,13 +204,40 @@ static int socket_member(Node *n) {
         n->net_async = 1;
     }
     if (n->kind == ND_FIELD) {
-        if (!strcmp(s, "local"))
+        if ((t == TY_STREAM || t == TY_LISTENER || t == TY_UDP || t == TY_SERVER) && !strcmp(s, "local"))
             op = SO_LOCAL;
         if (t == TY_STREAM && !strcmp(s, "peer"))
             op = SO_PEER;
         out = standard_type(cur_ast, "net", "Endpoint");
+        if (t == TY_EXCHANGE && !strcmp(s, "request")) {
+            op = SO_REQUEST;
+            out = standard_type(cur_ast, "net.http", "Request");
+        }
+        if (t == TY_WS && !strcmp(s, "close_code")) {
+            op = SO_CODE;
+            out = checked_option_type(n->tok, TY_INT);
+        }
+        if (t == TY_WS && !strcmp(s, "close_reason")) {
+            op = SO_REASON;
+            out = TY_STR;
+        }
     } else if (!strcmp(s, "close")) {
         op = SO_CLOSE;
+        out = TY_VOID;
+    } else if (t == TY_WS) {
+        if (!strcmp(s, "send")) {
+            op = SO_WS_SEND;
+            out = TY_I64;
+        }
+        if (!strcmp(s, "receive")) {
+            op = SO_WS_RECV;
+            out = checked_option_type(n->tok, standard_type(cur_ast, "net.ws", "Message"));
+        }
+    } else if (t == TY_SERVER && !strcmp(s, "accept")) {
+        op = SO_EXCHANGE;
+        out = TY_EXCHANGE;
+    } else if (t == TY_EXCHANGE && !strcmp(s, "respond")) {
+        op = SO_RESPOND;
         out = TY_VOID;
     } else if (t == TY_LISTENER && !strcmp(s, "accept")) {
         op = SO_ACCEPT;

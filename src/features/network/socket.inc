@@ -4,6 +4,10 @@
 typedef struct {
     Word fd, live, family, cap, begin, end;
     U8 *buf;
+    Vector *request;
+    Word limit, ws, tls, code;
+    Bytes *reason;
+    void *winlib, *session, *conn, *web;
 } SocketState;
 typedef struct {
     NetRequest *q;
@@ -18,6 +22,7 @@ static int sock_call(Session *x, int op) {
     io->op = op;
     if (x->s) {
         io->fd = x->s->fd;
+        io->tls = x->s->tls;
         io->family = x->s->family;
     }
     io->error = 0;
@@ -124,9 +129,13 @@ static int wait_socket(Session *x, int writing) {
         }
     }
 }
+static void win_ws_drop(SocketState *s, NetRequest *q);
 static void socket_drop(Session *x) {
     if (x->s->live) {
-        sock_call(x, SC_CLOSE);
+        if (x->s->winlib)
+            win_ws_drop(x->s, x->q);
+        else
+            sock_call(x, SC_CLOSE);
         x->s->live = 0;
         x->s->buf = 0;
     }
@@ -209,7 +218,7 @@ static int new_fd(Session *x, int op) {
 static void socket_open(Session *x) {
     NetRequest *q = x->q;
     Word port = q->arg[1];
-    int dial = q->method == SO_CONNECT;
+    int dial = q->method == SO_CONNECT || q->method == SO_WS;
     if (port > 65535 || (!port && dial)) {
         q->status = BAD_ARG;
         return;
@@ -217,7 +226,12 @@ static void socket_open(Session *x) {
     Bytes *host = q->arg[0] ? (Bytes *)q->arg[0] : str(q, "127.0.0.1");
     q->host = host;
     if (!dial) {
-        Word backlog = q->mask & 16 ? q->arg[4] : 64;
+        if (q->method == SO_SERVER && !match(host->s, host->n, "127.0.0.1") &&
+            !match(host->s, host->n, "::1")) {
+            q->status = BAD_ARG;
+            return;
+        }
+        Word backlog = q->mask & 16 ? q->arg[4] : q->method == SO_SERVER ? 16 : 64;
         if (!backlog || backlog > 1024) {
             q->status = BAD_ARG;
             return;
@@ -472,24 +486,44 @@ static void datagram(Session *x) {
         return;
     }
 }
+#include "socket_http.inc"
+#include "socket_ws.inc"
 static void socket_execute(NetRequest *q) {
     Session a = {.q = q, .s = (SocketState *)q->arg[15]}, *x = &a;
     int method = q->method;
+    if (method == SO_REASON) {
+        q->result = (Word)(x->s->reason ? x->s->reason : str(q, ""));
+        return;
+    }
+    if (method == SO_CODE) {
+        q->result = option(q, x->s->code != 0, x->s->code);
+        return;
+    }
     if (method == SO_CLOSE) {
+        if (x->s && x->s->live && x->s->ws) {
+            x->until = tick_ms(x) + 200;
+            ws_close(x, 1000);
+            q->status = 0;
+        }
         if (x->s)
             socket_drop(x);
         return;
     }
-    Word ms = millis(q->mask & 4            ? (Real){.u = q->arg[2]}.d
-                     : method == SO_CONNECT ? 10
-                     : method == SO_SEND    ? 5
-                                            : 30);
+    Word ms = millis(q->mask & 4                                 ? (Real){.u = q->arg[2]}.d
+                     : (method == SO_CONNECT || method == SO_WS) ? 10
+                     : method == SO_SEND                         ? 5
+                                                                 : 30);
     if (!ms) {
         q->status = BAD_ARG;
         return;
     }
     x->until = tick_ms(x) + ms;
-    if (method == SO_CONNECT || method == SO_LISTEN || method == SO_BIND) {
+    if (method == SO_WS) {
+        x->s = new_state(q);
+        ws_open(x);
+        return;
+    }
+    if (method == SO_SERVER || method == SO_CONNECT || method == SO_LISTEN || method == SO_BIND) {
         x->s = new_state(q);
         socket_open(x);
         return;
@@ -510,6 +544,22 @@ static void socket_execute(NetRequest *q) {
         else
             q->result = endpoint(x);
         break;
+    case SO_WS_SEND:
+    case SO_WS_RECV:
+        ws_messages(x);
+        break;
+    case SO_REQUEST:
+        q->result = (Word)x->s->request;
+        break;
+    case SO_RESPOND:
+        respond(x);
+        break;
+    case SO_EXCHANGE:
+        if ((q->mask & 64) && q->arg[6] > STREAM_LIMIT) {
+            q->status = BAD_ARG;
+            break;
+        }
+    /* fall through */
     case SO_ACCEPT:
         while (wait_socket(x, 0)) {
             if (sock_call(x, SC_ACCEPT) >= 0) {
@@ -517,6 +567,16 @@ static void socket_execute(NetRequest *q) {
                 s->fd = x->io.handle;
                 s->live = 1;
                 s->family = x->s->family;
+                if (method == SO_EXCHANGE) {
+                    x->s = s;
+                    int failure = read_request(x, q->mask & 64 ? q->arg[6] : 1048576);
+                    if (failure) {
+                        Word saved = q->status;
+                        send_response(x, failure, str(q, ""), 0, 0);
+                        q->status = saved ? saved : (failure == 413 || failure == 431 ? TOO_BIG : PROTOCOL);
+                        break;
+                    }
+                }
                 q->result = (Word)s;
                 break;
             }

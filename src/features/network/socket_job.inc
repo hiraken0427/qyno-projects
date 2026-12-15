@@ -56,13 +56,25 @@ static Vector *publish_vector(NetRequest *q, Word item) {
 }
 static void publish_state(NetRequest *q, SocketState *dest, SocketState *src) {
     *dest = *src;
+    if (src->reason)
+        dest->reason = (Bytes *)publish_bytes(q, (Word)src->reason);
+    if (src->request) {
+        Vector *v = publish_vector(q, (Word)src->request);
+        dest->request = v;
+        for (int i = 0; i < 5; i++)
+            if (i != 2)
+                v->v[i] = publish_bytes(q, v->v[i]);
+        Vector *o = publish_vector(q, v->v[2]);
+        v->v[2] = (Word)o;
+        o->v[1] = publish_bytes(q, o->v[1]);
+    }
     if (src->buf) {
         dest->buf = alloc(q, src->cap);
         copy(dest->buf, src->buf, src->end);
     }
 }
 static void publish_result(NetRequest *q, NetRequest *w) {
-    if (w->method == SO_CONNECT || w->method == SO_ACCEPT) {
+    if (w->method == SO_WS || w->method == SO_EXCHANGE || w->method == SO_CONNECT || w->method == SO_ACCEPT) {
         SocketState *s = new_state(q);
         publish_state(q, s, (SocketState *)w->result);
         q->result = (Word)s;
@@ -74,13 +86,20 @@ static void publish_result(NetRequest *q, NetRequest *w) {
     }
     if (q->cancel)
         return;
-    if (w->method == SO_WRITE || w->method == SO_WRITE_LINE || w->method == SO_SEND) {
+    if (w->method == SO_WS_SEND || w->method == SO_RESPOND || w->method == SO_WRITE ||
+        w->method == SO_WRITE_LINE || w->method == SO_SEND) {
         q->result = w->result;
         return;
     }
     Vector *v = publish_vector(q, w->result);
     q->result = (Word)v;
-    if (w->method == SO_LINE)
+    if (w->method == SO_WS_RECV) {
+        if (v->v[0]) {
+            Vector *m = publish_vector(q, v->v[1]);
+            v->v[1] = (Word)m;
+            m->v[1] = (Word)publish_vector(q, m->v[1]);
+        }
+    } else if (w->method == SO_LINE)
         v->v[1] = publish_bytes(q, v->v[1]);
     else if (w->method == SO_RECEIVE) {
         Vector *peer = publish_vector(q, v->v[0]);
