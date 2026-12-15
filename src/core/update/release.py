@@ -49,13 +49,19 @@ def config():
                 RELEASE_REPO="hiraken0427/qyno-projects")
 
 
-def sign(folder, cfg):
+def signer_for(cfg):
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
     from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
     channel = os.environ["CHANNEL"]
     signer = Ed25519PrivateKey.from_private_bytes(bytes.fromhex(key("SIGNING_SEED")))
     if signer.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw).hex() != cfg[channel.upper()+"_PUBLIC_KEY"]:
         fail("Signing key does not match this channel")
+    return signer
+
+
+def sign(folder, cfg):
+    signer = signer_for(cfg)
+    channel = os.environ["CHANNEL"]
     now = datetime.now(timezone.utc).replace(microsecond=0)
     stamp = "%Y-%m-%dT%H:%M:%SZ"
     targets = {}
@@ -92,16 +98,109 @@ def sign(folder, cfg):
                     info.uname=info.gname=""
                     with (folder/src).open("rb") as f:
                         archive.addfile(info,f)
-    checks = "".join(f"{digest(p)}  {p.name}\n" for p in sorted(folder.iterdir())
-                     if p.name != "SHA256SUMS" and p.is_file())
-    (folder/"SHA256SUMS").write_text(checks,encoding="ascii")
-    print(meta["tag"])
+    print(sign_checks(folder,cfg,signer,not needs_setup(cfg)))
+
+
+def needs_setup(cfg):
+    return not cfg["QYC_CHANNEL_DEV"] and tuple(map(int, cfg["QYC_RELEASE_VERSION"].split("."))) >= (0, 34, 11)
+
+
+def validate_assets(folder, cfg, final):
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+    version = cfg["QYC_RELEASE_VERSION"]
+    base = version.split("-")[0]
+    permitted = set(ASSETS.values()) | {
+        "linux-test.txt", "windows-test.txt", "LICENSE", "libsodium-LICENSE",
+        "manifest.json", "manifest.sig", "qyc-linux-x64.tar.gz", "qyc-windows-x64.zip",
+        "QYNO-" + base + ".vsix"}
+    if final and needs_setup(cfg):
+        permitted.add("QYNO-" + base + "-x64-setup.exe")
+    files = set()
+    for path in folder.iterdir():
+        if path.is_symlink() or not path.is_file() or not 0 < path.stat().st_size <= 134217728:
+            fail("Invalid release file")
+        if path.name not in ("SHA256SUMS", "SHA256SUMS.sig"):
+            files.add(path.name)
+    if files != permitted:
+        fail("Unexpected or missing asset: " + repr(files ^ permitted))
+    channel = "dev" if cfg["QYC_CHANNEL_DEV"] else "stable"
+    public = Ed25519PublicKey.from_public_bytes(bytes.fromhex(cfg[channel.upper()+"_PUBLIC_KEY"]))
+    raw = (folder/"manifest.json").read_bytes()
+    public.verify((folder/"manifest.sig").read_bytes(), raw)
+    meta = json.loads(raw)
+    tag = "v" + version
+    if (meta["schema"], meta["channel"], meta["version"], meta["sequence"], meta["tag"], meta["commit"]) != (
+            1, channel, version, cfg["QYC_SEQUENCE"], tag, cfg["QYC_COMMIT"]):
+        fail("Unexpected release metadata")
+    if set(meta["targets"]) != set(ASSETS):
+        fail("Unexpected release targets")
+    for target, name in ASSETS.items():
+        path = folder/name
+        if meta["targets"][target] != dict(asset=name, size=path.stat().st_size, sha256=digest(path)):
+            fail("Compiler does not match the signed manifest")
+        contents = {k:k for k in ("manifest.json","manifest.sig","LICENSE","libsodium-LICENSE")}
+        if target == "windows-x64":
+            contents["qyc.exe"] = name
+            with zipfile.ZipFile(folder/"qyc-windows-x64.zip") as archive:
+                if sorted(archive.namelist()) != sorted(contents):
+                    fail("Unexpected ZIP members")
+                for member, source in contents.items():
+                    info = archive.getinfo(member)
+                    if (info.external_attr >> 16) & 0o170000 not in (0, 0o100000) or info.file_size != (folder/source).stat().st_size or archive.read(member) != (folder/source).read_bytes():
+                        fail("Invalid ZIP member")
+        else:
+            contents["qyc"] = name
+            with tarfile.open(folder/"qyc-linux-x64.tar.gz","r:gz") as archive:
+                if sorted(archive.getnames()) != sorted(contents):
+                    fail("Unexpected tar members")
+                for member, source in contents.items():
+                    info = archive.getmember(member)
+                    if not info.isfile() or info.size != (folder/source).stat().st_size or archive.extractfile(info).read() != (folder/source).read_bytes():
+                        fail("Invalid tar member")
+    with zipfile.ZipFile(folder/f"QYNO-{base}.vsix") as vsix:
+        package = json.loads(vsix.read("extension/package.json"))
+        if (package["version"],package["publisher"],package["name"]) != (base,"hiraken0427","qyno-vscode"):
+            fail("Unexpected extension metadata")
+    return public, tag, "".join(f"{digest(folder/name)}  {name}\n" for name in sorted(files)).encode("ascii")
+
+
+def proof(tag, data):
+    return b"QYNO-SHA256SUMS-v1\n" + tag.encode("ascii") + b"\n" + data
+
+
+def verify(folder, cfg, final=True):
+    public, tag, checks = validate_assets(folder, cfg, final)
+    data = (folder/"SHA256SUMS").read_bytes()
+    public.verify((folder/"SHA256SUMS.sig").read_bytes(), proof(tag, data))
+    if data != checks or os.getenv("TAG",tag) != tag:
+        fail("Unexpected checksums or tag")
+    return tag
+
+
+def sign_checks(folder, cfg, signer, final):
+    _, tag, checks = validate_assets(folder, cfg, final)
+    (folder/"SHA256SUMS").write_bytes(checks)
+    (folder/"SHA256SUMS.sig").write_bytes(signer.sign(proof(tag, checks)))
+    return verify(folder,cfg,final)
+
+
+def add_setup(folder, cfg, setup):
+    if not needs_setup(cfg) or setup.name != "QYNO-"+cfg["QYC_RELEASE_VERSION"]+"-x64-setup.exe":
+        fail("Unexpected installer")
+    # The installer job has no signing key. Authenticate all inputs again.
+    verify(folder,cfg,False)
+    if setup.is_symlink() or not setup.is_file() or digest(setup) != os.environ["SETUP_HASH"]:
+        fail("Untested installer")
+    with (folder/setup.name).open("xb") as f:
+        f.write(setup.read_bytes())
+    print(sign_checks(folder,cfg,signer_for(cfg),True))
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["config","sign","keys"])
+    parser.add_argument("action", choices=["config","sign","keys","checksums","verify","verify-inputs","installer"])
     parser.add_argument("dest",type=Path)
+    parser.add_argument("--setup",type=Path)
     args = parser.parse_args()
     if args.action == "keys":
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -115,5 +214,13 @@ if __name__ == "__main__":
             print(ch.upper()+"_PUBLIC_KEY="+public.public_bytes(Encoding.Raw,PublicFormat.Raw).hex())
     elif args.action == "config":
         args.dest.write_text("".join(f"#define {k} {json.dumps(v)}\n" for k,v in config().items()),encoding="ascii")
+    elif args.action == "installer":
+        print("true" if needs_setup(config()) else "false")
+    elif args.action == "checksums":
+        if not args.setup:
+            fail("Expected --setup")
+        add_setup(args.dest,config(),args.setup)
+    elif args.action.startswith("verify"):
+        print(verify(args.dest,config(),args.action=="verify"))
     else:
         sign(args.dest,config())

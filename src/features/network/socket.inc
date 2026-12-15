@@ -2,7 +2,7 @@
 #include "windows_socket.inc"
 #define STREAM_LIMIT 16777216u
 typedef struct {
-    Word fd, live, family, cap, begin, end;
+    Word fd, live, counted, family, cap, begin, end;
     U8 *buf;
     Vector *request;
     Word limit, ws, tls, code;
@@ -136,6 +136,10 @@ static void socket_drop(Session *x) {
             win_ws_drop(x->s, x->q);
         else
             sock_call(x, SC_CLOSE);
+        if (x->s->counted) {
+            __atomic_fetch_sub(x->q->owners, 1, __ATOMIC_RELAXED);
+            x->s->counted = 0;
+        }
         x->s->live = 0;
         x->s->buf = 0;
     }
@@ -488,7 +492,7 @@ static void datagram(Session *x) {
 }
 #include "socket_http.inc"
 #include "socket_ws.inc"
-static void socket_execute(NetRequest *q) {
+static void socket_dispatch(NetRequest *q) {
     Session a = {.q = q, .s = (SocketState *)q->arg[15]}, *x = &a;
     int method = q->method;
     if (method == SO_REASON) {
@@ -597,5 +601,25 @@ static void socket_execute(NetRequest *q) {
         break;
     default:
         q->status = BAD_ARG;
+    }
+}
+
+/* A handle has one stable owner object. Its identity is never reused while
+   a task or scope can still reach it, even after the OS recycles the fd. */
+static void socket_execute(NetRequest *q) {
+    int op = q->method;
+    int opening = op == SO_CONNECT || op == SO_LISTEN || op == SO_BIND || op == SO_ACCEPT || op == SO_WS ||
+                  op == SO_SERVER || op == SO_EXCHANGE;
+    if (opening && __atomic_fetch_add(q->owners, 1, __ATOMIC_RELAXED) >= 1024) {
+        __atomic_fetch_sub(q->owners, 1, __ATOMIC_RELAXED);
+        q->status = RESOURCE_LIMIT;
+        return;
+    }
+    socket_dispatch(q);
+    if (opening) {
+        if (q->status || !q->result)
+            __atomic_fetch_sub(q->owners, 1, __ATOMIC_RELAXED);
+        else
+            ((SocketState *)q->result)->counted = 1;
     }
 }

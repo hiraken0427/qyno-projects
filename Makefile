@@ -123,5 +123,6 @@ gui-blob:
 .PHONY: gui-blob
 
 .PHONY: net-blob
-net-blob:
+# NetRequest is shared by the network and async runtimes.
+net-blob: async-blob
 	python3 src/features/network/build.py

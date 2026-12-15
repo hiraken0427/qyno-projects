@@ -1992,6 +1992,7 @@ static void gen_real_to_integer(Type from, Type to, Token *tok)
     x64_bind(done);
 }
 #include "../features/numeric/math_codegen.inc"
+#define NET_OWNER_COUNT (ASYNC_STATE_SIZE + 24)
 #include "../features/network/network_codegen.inc"
 static void gen_clamp(Node *node);
 
@@ -2128,7 +2129,7 @@ static void gen_builtin(Node *node)
 #define ST_WWIDTH     (ST_RAW + 16)     /* 画面の幅 */
 #define ST_HOUT       (ST_RAW + 24)     /* 標準出力のハンドル */
 #define ST_WOLDEND    (ST_RAW + 32)     /* 前回描いた行の終わりの位置（行 × 幅 + 列） */
-#define STATE_SIZE    (ASYNC_STATE_SIZE + 24)
+#define STATE_SIZE    (NET_OWNER_COUNT + 8)
 
 #define STD_INPUT_HANDLE (-10)
 

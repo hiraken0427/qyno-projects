@@ -261,13 +261,6 @@ static void gen_gui(Node *node)
         }
         pop(R11);
     } else {
-        if(async_enabled){
-            int skip=new_label("gui.no.task");
-            x64_load(RAX,R14,ASYNC_STATE_RUNTIME);x64_test(RAX,RAX);x64_jcc(CC_Z,skip);
-            x64_load(RAX,RAX,(int)offsetof(AsyncRuntime,current));x64_test(RAX,RAX);x64_jcc(CC_Z,skip);
-            x64_call(async_yield_label);x64_call(async_await_label);gen_pending_check();
-            x64_bind(skip);
-        }
         if (op == GUI_FRAMES) {
             int positive = new_label("gui.frames.enabled");
             x64_load(RAX, R14, GUI_SLOT(clock.fps));
@@ -279,8 +272,26 @@ static void gen_gui(Node *node)
         gen_os_context(node->tok, "gui", op == GUI_RUN ? "run" : op == GUI_FRAMES ? "frames" : "events");
     }
 
-    x64_mov_imm(RSI, op);
-    x64_call(gui_bridge_label);
+    if (async_enabled && (op == GUI_RUN || op == GUI_NEXT || op == GUI_FRAMES)) {
+        int synchronous = new_label("gui.blocking"), again = new_label("gui.poll");
+        x64_load(RAX,R14,ASYNC_STATE_RUNTIME);
+        x64_test(RAX,RAX);x64_jcc(CC_Z,synchronous);
+        x64_load(RAX,RAX,(int)offsetof(AsyncRuntime,current));
+        x64_test(RAX,RAX);x64_jcc(CC_Z,synchronous);
+        x64_bind(again);
+        x64_call(async_yield_label);x64_call(async_await_label);gen_pending_check();
+        x64_mov_imm(RSI,op | GUI_COOPERATIVE);
+        x64_call(gui_bridge_label);
+        rt_cmp(RAX,GUI_COOPERATIVE);x64_jcc(CC_Z,again);
+        int complete = new_label("gui.complete");
+        x64_jmp(complete);
+        x64_bind(synchronous);
+        x64_mov_imm(RSI,op);x64_call(gui_bridge_label);
+        x64_bind(complete);
+    } else {
+        x64_mov_imm(RSI, op);
+        x64_call(gui_bridge_label);
+    }
     if (op >= GUI_DRAW && op <= GUI_IMAGE && node->nargs) {
         int slots = op == GUI_IMAGE ? IMG_SLOTS : node->nargs;
         x64_add_imm(RSP, slots * 8);

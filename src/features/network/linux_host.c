@@ -95,7 +95,7 @@ static void resolve(NetRequest *q)
 #include "linux_socket.inc"
 void linux_call(NetRequest *q)
 {
-    if (q->abi != 1) {
+    if (q->abi != 2) {
         q->status = UNAVAILABLE;
         return;
     }

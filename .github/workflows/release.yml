@@ -32,6 +32,7 @@ jobs:
     if: github.ref == 'refs/heads/main' && github.repository == 'hiraken0427/qyno-projects'
     runs-on: ubuntu-24.04
     outputs:
+      installer: ${{ steps.source.outputs.installer }}
       version: ${{ steps.source.outputs.version }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -54,6 +55,8 @@ jobs:
           grep -Fx "# QYNO $BASE_VERSION" source/README.md
           python3 -c 'import json,os; assert json.load(open("source/vscode/package.json"))["version"] == os.environ["BASE_VERSION"]'
           cp "source/vscode/QYNO-$BASE_VERSION.vsix" source/LICENSE candidate/
+          install=$(python3 src/core/update/release.py installer candidate)
+          echo "installer=$install" >> "$GITHUB_OUTPUT"
           echo "version=$BASE_VERSION" >> "$GITHUB_OUTPUT"
       - name: Prepare static signature library
         shell: bash
@@ -80,16 +83,24 @@ jobs:
           cp sodium-linux/LICENSE candidate/libsodium-LICENSE
       - name: Build both hosts and test Linux
         working-directory: source
+        env:
+          BASE_VERSION: ${{ steps.source.outputs.version }}
         shell: bash
         run: |
           set -eu
           make net-blob
+          make gui-blob
           make -j2
           bin/qyc --version
           make -j2 UPDATE_CONFIG="$RUNNER_TEMP/release.h" SODIUM_PREFIX="$RUNNER_TEMP/linux" LDFLAGS=-s
           cp bin/qyc ../candidate/qyc-linux-x64
           bin/qyc --version | tee ../candidate/linux-test.txt
           printf 'int main();\n\tio.print(net.resolve("127.0.0.1")[0])\n\treturn 0\n' > sample.qy
+          if printf '%s\n' 0.34.9 "$BASE_VERSION" | sort -V -C; then
+            printf 'async int main();\n\tauto s = net.udp.bind()\n\tawait s.send_to_async("ok",s.local)\n\tauto p = await s.receive_async(timeout=3.0)\n\tio.print(io.decode(p.bytes))\n\treturn 0\n' > packet.qy
+            bin/qyc packet.qy
+            ./packet | grep -Fx ok
+          fi
           bin/qyc sample.qy
           ./sample | grep -Fx 127.0.0.1
           make clean
@@ -111,11 +122,20 @@ jobs:
         with:
           name: candidate
       - shell: pwsh
+        env:
+          BASE_VERSION: ${{ needs.build.outputs.version }}
         run: |
           $version = .\qyc-windows-x64.exe --version
           if ($LASTEXITCODE -ne 0) { throw "Cannot start qyc" }
           $version | Tee-Object -FilePath windows-test.txt
           "int main();`n`tio.print(net.resolve(`"127.0.0.1`")[0])`n`treturn 0" | Set-Content sample.qy -Encoding utf8NoBOM
+          if ([version]$env:BASE_VERSION -ge [version]'0.34.9') {
+            "async int main();`n`tauto w = gui.open(`"QYNO`", 320, 200, fps=30)`n`tfor frame in w.frames();`n`t`tbreak`n`treturn 0" | Set-Content window.qy -Encoding utf8NoBOM
+            .\qyc-windows-x64.exe window.qy
+            if ($LASTEXITCODE -ne 0) { throw "GUI compilation failed" }
+            $window = Start-Process .\window.exe -PassThru
+            if (!$window.WaitForExit(15000) -or $window.ExitCode -ne 0) { throw "GUI smoke test failed" }
+          }
           .\qyc-windows-x64.exe sample.qy
           if ($LASTEXITCODE -ne 0 -or (.\sample.exe) -ne '127.0.0.1') { throw "Windows test failed" }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -152,24 +172,87 @@ jobs:
           name: signed
           path: signed
           if-no-files-found: error
+  installer:
+    needs: [build, sign]
+    if: needs.build.outputs.installer == 'true'
+    runs-on: windows-2022
+    outputs:
+      hash: ${{ steps.setup.outputs.hash }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: signed
+          path: signed
+      - id: setup
+        shell: pwsh
+        env:
+          BASE_VERSION: ${{ needs.build.outputs.version }}
+        run: ./installer/windows/build.ps1 -Version $env:BASE_VERSION -Assets signed -Output setup
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: setup
+          path: setup/QYNO-${{ needs.build.outputs.version }}-x64-setup.exe
+          if-no-files-found: error
+
+  checksums:
+    needs: [build, sign, installer]
+    runs-on: ubuntu-24.04
+    environment: qyc-stable
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: signed
+          path: signed
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: setup
+          path: setup
+      - name: Sign the final checksums
+        env:
+          BASE_VERSION: ${{ needs.build.outputs.version }}
+          TAG: ${{ needs.sign.outputs.tag }}
+          SETUP_HASH: ${{ needs.installer.outputs.hash }}
+          SIGNING_SEED: ${{ secrets.SIGNING_SEED }}
+        run: /usr/bin/python3 -I src/core/update/release.py checksums signed --setup "setup/QYNO-$BASE_VERSION-x64-setup.exe"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: complete
+          path: signed
+          if-no-files-found: error
+
   draft:
-    needs: sign
+    needs: [build, sign, installer, checksums]
+    if: >-
+      !cancelled() && needs.build.result == 'success' && needs.sign.result == 'success' &&
+      ((needs.build.outputs.installer == 'true' && needs.installer.result == 'success' && needs.checksums.result == 'success') ||
+       (needs.build.outputs.installer == 'false' && needs.installer.result == 'skipped' && needs.checksums.result == 'skipped'))
     runs-on: ubuntu-24.04
     environment: qyc-publish
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: signed
+          name: ${{ needs.build.outputs.installer == 'true' && 'complete' || 'signed' }}
           path: signed
       - name: Verify assets and create a draft only
         env:
+          BASE_VERSION: ${{ needs.build.outputs.version }}
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.sign.outputs.tag }}
         shell: bash
         run: |
           set -eu
+          /usr/bin/python3 -I src/core/update/release.py verify signed
           cd signed
           sha256sum -c SHA256SUMS
           options=()

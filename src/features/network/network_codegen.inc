@@ -29,7 +29,11 @@ static void gen_network(Node *n)
         x64_load(RAX, RSP, frame + (n->nargs - 1 - k) * 8);
         x64_store(RSP, NSLOT(arg[j]), RAX);
     }
-    x64_store_imm(RSP, NSLOT(abi), 1);
+    x64_store_imm(RSP, NSLOT(abi), 2);
+    if(b>=BI_NET_TCP_CONNECT){
+        x64_lea(RAX,R14,NET_OWNER_COUNT);
+        x64_store(RSP,NSLOT(owners),RAX);
+    }
     x64_store_imm(RSP, NSLOT(op), b - BI_NET_HOSTNAME);
     x64_store_imm(RSP, NSLOT(mask), n->net_mask);
     x64_store_imm(RSP, NSLOT(jp), diagnostic_japanese);

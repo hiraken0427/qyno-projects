@@ -216,7 +216,7 @@ static int open_window(GuiRuntime *g, const Wide *title, int width, int height, 
     return 0;
 }
 
-static int next_event(GuiRuntime *g)
+static int next_event(GuiRuntime *g, int cooperative)
 {
     GuiInput *in = &g->input;
     GuiClock *clock = &g->clock;
@@ -245,12 +245,14 @@ static int next_event(GuiRuntime *g)
             if (frame_ready(g,now)) return 0;
             if (!in->count) {
                 Uint timeout = frame_wait(clock,now);
+                if(cooperative && timeout>8)timeout=8;
                 in->waiting = 1;
                 Uint result = API(clock->wait,Uint,Uint,void *,Uint,Uint,Uint)
                     (0,NULL,timeout,0x04ff,4); /* QS_ALLINPUT, MWMO_INPUTAVAILABLE */
                 in->waiting = 0;
                 if (result == UINT32_MAX)
                     return failure(g,ERROR_WINDOW_OPERATION,"MsgWaitForMultipleObjectsEx");
+                if(cooperative && result==258)return GUI_COOPERATIVE;
                 continue;
             }
         }
@@ -258,6 +260,16 @@ static int next_event(GuiRuntime *g)
             if (clock->pending) clock->ahead--;
             deliver(g);
             return 0;
+        }
+        if(cooperative){
+            if(!clock->peek)clock->peek=LOOKUP(g->user,PeekMessageW);
+            if(!clock->wait)clock->wait=LOOKUP(g->user,MsgWaitForMultipleObjectsEx);
+            if(!clock->peek || !clock->wait)return failure(g,ERROR_WINDOW_OPERATION,NULL);
+            Uint result=API(clock->wait,Uint,Uint,void*,Uint,Uint,Uint)(0,NULL,8,0x04ff,4);
+            if(result==UINT32_MAX)return failure(g,ERROR_WINDOW_OPERATION,"MsgWaitForMultipleObjectsEx");
+            if(result==258)return GUI_COOPERATIVE;
+            if(!poll_messages(g))break;
+            continue;
         }
         Message m;
         in->waiting = 1;
@@ -276,6 +288,8 @@ static int next_event(GuiRuntime *g)
 int qyno_gui(GuiRuntime *g, int op, const void *text, int width, int height, int fps)
 {
     static const Wide user[] = {'u','s','e','r','3','2','.','d','l','l',0};
+    int cooperative=op & GUI_COOPERATIVE;
+    op &= ~GUI_COOPERATIVE;
     if (op == GUI_LOG) {
         const char *bytes = text;
         for (int i=0; i<width && g->log_length<sizeof(g->log); i++)
@@ -301,7 +315,7 @@ int qyno_gui(GuiRuntime *g, int op, const void *text, int width, int height, int
         if (op == GUI_FRAMES && !g->clock.fps)
             return failure(g,ERROR_WINDOW_OPERATION,NULL);
         for (;;) {
-            int error = next_event(g);
+            int error = next_event(g,cooperative);
             if (error || g->event.kind == UINT64_MAX) return error;
             if (g->event.kind == GUI_EVENT_close_requested) {
                 g->event.kind = UINT64_MAX;
@@ -310,7 +324,7 @@ int qyno_gui(GuiRuntime *g, int op, const void *text, int width, int height, int
             if (op == GUI_FRAMES && g->event.kind == GUI_EVENT_frame) return 0;
         }
     }
-    else if (op == GUI_NEXT) return next_event(g);
+    else if (op == GUI_NEXT) return next_event(g,cooperative);
     else if (op == GUI_TITLE) {
         if (!g->hwnd) return failure(g,ERROR_WINDOW_OPERATION,0);
         if (!USER(SetWindowTextW,int,Word,const Wide *)(g->hwnd,text))

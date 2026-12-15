@@ -58,6 +58,7 @@ struct NetRequest {
     void (*wide)(void *);
     void *job, *runtime;
     Word phase,cancel,done,thread,platform;
+    Word *owners;
     void (*dispatch)(NetRequest *);
     void *(*start)(void *);
     void *(*reserve)(Word,Word);
