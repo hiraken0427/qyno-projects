@@ -26,7 +26,11 @@ static void gen_network(Node *n)
         x64_store_imm(RSP, i, 0);
     int k = 0;
     for (Node *p = n->lhs; p; p = p->next, k++) {
-        int j = n->net_slots[k];
+        int j;
+        if(n->net_method==DB_EXEC||n->net_method==DB_QUERY){
+            if(k>=2&&k<2+(int)n->schema_size/4)continue;
+            j=n->net_slots[k<2?k:k-(int)n->schema_size/4];
+        }else j=n->net_slots[k];
         x64_load(RAX, RSP, frame + (n->nargs - 1 - k) * 8);
         x64_store(RSP, NSLOT(arg[j]), RAX);
     }
@@ -41,6 +45,18 @@ static void gen_network(Node *n)
     if (type_is_array(output) || b>=BI_NET_TCP_CONNECT) {
         collection_shape(type_is_array(output)?output:array_type(TY_U8), NULL, RDI);
         x64_store(RSP, NSLOT(shape), RDI);
+    }
+    if(n->net_method==DB_EXEC||n->net_method==DB_QUERY){
+        x64_store_imm(RSP,NSLOT(arg[10]),n->schema_size/4);
+        if(n->schema_size){
+            x64_lea(RAX,RSP,frame+(n->nargs-3)*8);
+            x64_store(RSP,NSLOT(arg[9]),RAX);
+        }
+    }
+    if(n->net_method==DB_GET){
+        x64_store_imm(RSP,NSLOT(arg[11]),n->numeric_hint);
+        x64_lea_label(RAX,wide_engine_label);
+        x64_store(RSP,NSLOT(wide),RAX);
     }
     if(n->net_method==DB_QUERY){
         collection_shape(array_type(n->numeric_hint),NULL,RAX);

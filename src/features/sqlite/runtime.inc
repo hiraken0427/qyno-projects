@@ -129,6 +129,7 @@ unavailable:
     db_error(q,D_UNAVAILABLE);
     db_release(q,db);
 }
+#include "values.inc"
 static void db_read(NetRequest*q){
     Vector *row=(Vector*)q->arg[0];
     Vector *names=(Vector*)row->v[0],*cells=(Vector*)row->v[1];
@@ -153,12 +154,7 @@ static void db_read(NetRequest*q){
     if(!b||!b->n){db_error(q,D_DATA);return;}
     int k=b->s[0];
     if(q->method==DB_KIND){q->result=k;return;}
-    if(!k){db_error(q,D_NULL);return;}
-    if((q->mask&255)!=(Word)k){db_error(q,D_TYPE);return;}
-    if(k==DB_TEXT)q->result=(Word)bytes(q,b->s+1,b->n-1);
-    else if(k==DB_BLOB)q->result=(Word)unpack(q,b->s+1,b->n-1);
-    else if(b->n==9)copy(&q->result,b->s+1,8);
-    else db_error(q,D_DATA);
+    db_value(q,b,k);
 }
 static void db_statement(NetRequest*q,Database*db){
     Bytes*sql=(Bytes*)q->arg[0];
@@ -174,7 +170,7 @@ static void db_statement(NetRequest*q,Database*db){
     int cols=DB(column_count,stmt);
     if(!db_tail(tail)){db_error(q,D_MULTIPLE);goto end;}
     if(query?(!cols||!DB(stmt_readonly,stmt)):cols!=0){db_error(q,D_DENIED);goto end;}
-    if(DB(bind_parameter_count,stmt)){db_error(q,D_PARAMS);goto end;}
+    if(!db_bind(q,db,stmt))goto end;
     if(!query){
         long long before=DB(total_changes64,db->handle);
         rc=DB(step,stmt);

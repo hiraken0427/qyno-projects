@@ -2,6 +2,18 @@
 static void db_invalid(Node *n){
     error_tok(n->tok,"%s",diagnostic_japanese?"SQLite の引数または型が正しくありません":"Invalid SQLite argument or type");
 }
+static int db_tag(Node *n,Type t){
+    int optional=0;
+    if(type_is_model(t)&&type_model(t)->tagged_value&&!type_model(t)->result_error){
+        optional=DB_OPTION;t=type_model(t)->tagged_value;
+    }
+    if(t==TY_BOOL)return optional+DB_BOOL;
+    if(t==TY_STR)return optional+DB_STRING;
+    if(t==TY_CHAR)return optional+DB_CHAR;
+    if(t==array_type(TY_U8))return optional+DB_BINARY;
+    if(type_is_integer(t)||(type_is_real(t)&&t!=TY_QUAD))return optional+wide_tag(t);
+    db_invalid(n);return 0;
+}
 static int db_key(Node *p,const char *name){
     Token *t=p->arg_name;
     return t&&same_name(t->loc,t->len,name,strlen(name));
@@ -9,7 +21,11 @@ static int db_key(Node *p,const char *name){
 static void db_arg(Node *n,Node **link,int slot,Type t){
     Node *p=*link,*next=p->next;
     if(n->net_mask&(1u<<slot))db_invalid(p);
-    n->net_slots[n->nargs++]=slot;
+    if((n->net_method==DB_QUERY||n->net_method==DB_EXEC)&&slot)
+        n->net_slots[n->nargs-n->schema_size/4]=slot;
+    else n->net_slots[n->nargs]=slot;
+
+    n->nargs++;
     n->net_mask|=1u<<slot;
     p->next=NULL;
     if(t!=TY_NONE){
@@ -52,8 +68,7 @@ static int db_row(Node *n){
     if(get){
         if(!type||!db_key(type,"type")||type->next)db_invalid(n);
         t=json_target(type);
-        n->net_mask=t==TY_I64?DB_INT:t==TY_DOUBLE?DB_REAL:t==TY_STR?DB_TEXT:t==array_type(TY_U8)?DB_BLOB:0;
-        if(!n->net_mask)db_invalid(type);
+        n->numeric_hint=db_tag(type,t);
     }else if(type)db_invalid(n);
     if(text)n->net_mask|=256;
     n->lhs->next=n->rhs;n->rhs=NULL;n->nargs=2;n->net_slots[1]=1;
@@ -67,7 +82,7 @@ static int db_member(Node *n){
         !strcmp(n->name,"close")?DB_CLOSE:0;
     if(!op)db_invalid(n);
     self->ty=self->var->ty;self->next=n->rhs;n->rhs=NULL;
-    n->nargs=1;n->net_slots[0]=15;
+    n->nargs=1;n->net_slots[0]=15;n->net_method=op;
     for(Node **it=&self->next;*it;it=&(*it)->next){
         Node *p=*it;
         if(op==DB_CLOSE)db_invalid(p);
@@ -75,6 +90,13 @@ static int db_member(Node *n){
             db_arg(n,it,0,TY_STR);
             if(p->kind!=ND_STRLIT&&p->kind!=ND_STR&&!(p->kind==ND_VAR&&p->var&&p->var->is_const))
                 error_tok(p->tok,"%s",diagnostic_japanese?"SQL は定数文字列にしてください":"Use a constant SQL string");
+        }else if(!p->arg_name&&!(n->net_mask&6)){
+            if(n->schema_size>=256*sizeof(int))db_invalid(p);
+            if(!n->json_schema)n->json_schema=calloc(256,sizeof(int));
+            Node *next=p->next;p->next=NULL;check_expr(p);p->next=next;
+            ((int*)n->json_schema)[n->schema_size/sizeof(int)]=db_tag(p,p->ty);
+            n->schema_size+=sizeof(int);
+            n->nargs++;
         }else if(op==DB_QUERY&&db_key(p,"max_rows"))db_arg(n,it,1,TY_I64);
         else if(op==DB_QUERY&&db_key(p,"max_bytes"))db_arg(n,it,2,TY_I64);
         else db_invalid(p);
