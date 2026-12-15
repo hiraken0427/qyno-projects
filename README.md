@@ -1,4 +1,4 @@
-# QYNO 0.35.5
+# QYNO 0.35.6
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -52,6 +52,8 @@ modulesはモジュールの登録と名前解決、i18nは英日表示、utils�
 
 ### 0.35シリーズ：データ処理・永続化アップデート
 
+0.35.6: io.gzip でバイト列とファイルの圧縮、展開を行える。単一メンバーのgzipに対応し、展開後のサイズを指定できる。
+
 0.35.5: io.binary で数値、配列、model をバイナリに変換し、型を指定して復元できる。
 
 0.35.4: time.Duration を追加した。日時の加算、差の計算、固定オフセットの変更に対応した。
@@ -69,16 +71,6 @@ modulesはモジュールの登録と名前解決、i18nは英日表示、utils�
 0.34シリーズでは、HTTP、TCP、UDP、WebSocketと非同期通信に対応した。Windows向けのインストーラーを用意し、署名付きの配布版では安定版の確認、更新、復旧を行えるようにした。
 
 ## 使用方法
-
-SQLiteを使用するプログラムには、実行先にSQLite 3.37.0以降が必要である。Linuxではlibsqlite3.so.0、Windowsではシステムのwinsqlite3.dllを使用する。
-
-```qyno
-int main();
-    with io.sqlite.memory() as db;
-        auto result = db.query("SELECT 42 AS answer")
-        io.print(result.rows[0].get("answer", type=int_64))
-    return 0
-```
 
 ### Windows へのインストール
 
@@ -262,6 +254,39 @@ int main();
 切り出しの両端は一度ずつ評価する。結果は可変長配列であり、多次元配列では外側の要素を選ぶ。選ばれる添字が範囲外なら `lib.ErrorCode.index_out_of_range` が発生する。
 
 ## 標準モジュール
+
+### SQLite
+
+SQLiteを使用するプログラムには、実行先にSQLite 3.37.0以降が必要である。Linuxではlibsqlite3.so.0、Windowsではシステムのwinsqlite3.dllを使用する。
+
+```qyno
+int main();
+	with io.sqlite.memory() as db;
+		db.execute("CREATE TABLE readings(value REAL)")
+		with db.transaction() as tx;
+			tx.execute("INSERT INTO readings VALUES (?)", 15.5)
+			tx.commit()
+		auto result = db.query("SELECT value FROM readings")
+		io.print(result.rows[0].get("value", type=double))
+	return 0
+```
+
+ファイルに保存する場合は `io.sqlite.open("sample.db")` を使う。SQLに渡す値は `?` の順に指定する。`commit()` を呼ばずにトランザクションを抜けると、その中の変更は破棄される。
+
+### 日時とデータの保存
+
+`time.parse_datetime` で日時を読み取り、`time.add` で期間を加える。`time.between` は二つの日時の差を `time.Duration` で返す。
+
+配列やmodelは `io.binary` で型の情報を含めて保存できる。圧縮して保存する場合は `io.gzip` を併用する。
+
+```qyno
+int main();
+	int[] values = [10, 20, 30]
+	io.gzip.write("values.qyb.gz", io.binary.encode(values))
+	auto bytes = io.gzip.read("values.qyb.gz", max_bytes=1048576)
+	io.print(io.binary.decode(bytes, type=int[]))
+	return 0
+```
 
 ### 通信とデータ変換
 

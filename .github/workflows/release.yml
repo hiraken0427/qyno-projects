@@ -257,4 +257,9 @@ jobs:
           sha256sum -c SHA256SUMS
           options=()
           if [[ "$CHANNEL" == dev ]]; then options+=(--prerelease); fi
-          gh release create "$TAG" ./* --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --draft "${options[@]}" --title "QYNO ${TAG#v}: Network and communication update" --notes "Source commit $SOURCE_SHA"
+          case "$BASE_VERSION" in
+            0.35.*) title="Data processing and persistence update" ;;
+            0.34.*) title="Network and communication update" ;;
+            *) title="Compiler update" ;;
+          esac
+          gh release create "$TAG" ./* --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --draft "${options[@]}" --title "QYNO ${TAG#v}: $title" --notes "Source commit $SOURCE_SHA"

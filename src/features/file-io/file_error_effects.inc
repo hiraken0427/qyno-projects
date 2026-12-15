@@ -32,6 +32,10 @@ static FcErrors fc_builtin_errors(Node *n)
     if(n->val>=BI_NET_JSON_PARSE&&n->val<=BI_NET_JSON_WRITE)return FC_IO_ERROR_CODES;
     if(n->val>=BI_NET_GET&&n->val<=BI_NET_UPLOAD)return FC_NET_ERRORS|FC_IO_ERROR_CODES;
     if (n->net_cleanup) return 0;
+    if(n->val==BI_NET_DB_OPEN||n->val==BI_NET_DB_MEMORY)
+        return FC_SQLITE_ERRORS|FC_RUNTIME_CODE(ERROR_RUNTIME_INDEX);
+    if(n->val>=BI_TIME_DURATION&&n->val<=BI_TIME_FORMAT_SPAN)
+        return FC_RUNTIME_CODE(ERROR_RUNTIME_INVALID_INPUT)|FC_RUNTIME_CODE(ERROR_RUNTIME_ARITHMETIC_OVERFLOW);
     if (n->net_method >= SO_CONNECT) return FC_NET_ERRORS | FC_IO_ERROR_CODES;
     if (builtin_network(n->val)) return FC_NET_ERRORS;
     if (numeric_builtin((int)n->val)||(builtin_is_random((int)n->val)&&random_operation((int)n->val)>=6))
@@ -94,6 +98,7 @@ static FcErrors fc_arm_codes(Node *arm, FcErrors remaining)
         if (!code) continue;
         if (domain == ERROR_DOMAIN_IO && code <= ERROR_IO_INVALID_DATA)
             codes |= FC_BIT(code);
+        if(domain==ERROR_DOMAIN_SQLITE && code<=FC_LAST_SQLITE) codes|=FC_SQLITE_CODE(code);
         if (domain == ERROR_DOMAIN_NET && code <= FC_LAST_NET) codes |= FC_NET_CODE(code);
         if (domain == ERROR_DOMAIN_RUNTIME && code <= ERROR_RUNTIME_LAST)
             codes |= FC_RUNTIME_CODE(code);

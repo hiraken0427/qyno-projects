@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.35.5. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.35.6. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -15,6 +15,8 @@ const NAMED_OPTION_CALLS = new Set([
     'net.ws.connect', 'net.http.listen', 'net.resolve', 'net.udp.bind', 'net.tcp.connect', 'net.tcp.listen',
     'io.encode',
     'io.decode',
+    'io.sqlite.open','io.sqlite.Row.get','io.binary.encode','io.binary.decode','io.binary.read','io.binary.write',
+    'io.gzip.compress','io.gzip.decompress','io.gzip.write','io.gzip.read','time.at_offset',
     'io.json.parse',
     'io.json.format',
     'io.json.read',
@@ -273,13 +275,17 @@ const STANDARD = [
     callable('io.binary.decode','T',['bytes',{name:'type',type:'type',named:true},netOption('max_bytes','int_64')],'型付きバイナリを扱う。'),
     callable('io.binary.write','int_64',['path','value',netOption('max_bytes','int_64')],'型付きバイナリを扱う。'),
     callable('io.binary.read','T',['path',{name:'type',type:'type',named:true},netOption('max_bytes','int_64')],'型付きバイナリを扱う。'),
+    callable('io.gzip.compress','uint_8[]',['bytes',netOption('level','int'),netOption('max_bytes','int_64')],'gzip形式のバイト列を扱う。'),
+    callable('io.gzip.decompress','uint_8[]',['bytes',netOption('max_bytes','int_64')],'gzip形式のバイト列を扱う。'),
+    callable('io.gzip.write','int_64',['path','bytes',netOption('level','int'),netOption('max_bytes','int_64')],'gzip形式のバイト列を扱う。'),
+    callable('io.gzip.read','uint_8[]',['path',netOption('max_bytes','int_64')],'gzip形式のバイト列を扱う。'),
     callable('io.sqlite.open','io.sqlite.Connection',['path',netOption('read_only','bool'),netOption('create','bool'),netTimeout],'SQLiteファイルに接続する。'),
     callable('io.sqlite.memory','io.sqlite.Connection',[],'メモリ上にデータベースを作成する。'),
     enumType('io.sqlite.Mode',['deferred','immediate','exclusive']),
-    netModel('io.sqlite.Transaction',{},[['insert_table','int_64',['name','table']],['execute','int_64',['sql']],['query','io.sqlite.Rows',['sql']],['commit','void'],['rollback','void']]),
+    netModel('io.sqlite.Transaction',{},[['insert_table','int_64',['name','table']],['execute','int_64',['sql']],['query','io.sqlite.Rows',['sql',netOption('max_rows','int_64'),netOption('max_bytes','int_64')]],['commit','void'],['rollback','void']]),
     netModel('io.sqlite.Connection',{},[['transaction','io.sqlite.Transaction',[netOption('mode','io.sqlite.Mode')]],['insert_table','int_64',['name','table']],['execute','int_64',['sql']],['query','io.sqlite.Rows',['sql',netOption('max_rows','int_64'),netOption('max_bytes','int_64')]],['close','void']]),
     netModel('io.sqlite.Rows',{columns:'str[]',rows:'io.sqlite.Row[]'},[['to_table','io.Table',[netOption('null_text','str'),netOption('blob','str')]]]),
-    netModel('io.sqlite.Row',{},[['kind','io.sqlite.Kind',['column']],['get','T',['column',netOption('type','type')]]]),
+    netModel('io.sqlite.Row',{},[['kind','io.sqlite.Kind',['column']],['get','T',['column',{name:'type',type:'type',named:true}]]]),
     enumType('io.sqlite.Kind',['missing','integer','real','text','blob']),
     enumType('io.sqlite.ErrorCode','no_error unavailable open_failed read_only busy closed invalid_sql multiple_statements unsupported_statement constraint parameter_mismatch column_not_found ambiguous_column null_value type_mismatch out_of_range invalid_data size_limit transaction_state io_error system_error invalid_argument'.split(' ')),
     enumType('io.json.Kind',['null_value','boolean','number','string','array','object']),
