@@ -1,6 +1,6 @@
 #pragma once
 /* Little-endian, position-independent preorder tree. Child offsets use bytes. */
-enum { JS_BOOL = 3000, JS_STR, JS_CHAR, JS_ARRAY, JS_MODEL, JS_OPTION, JS_MAP, JS_ENUM, JS_VALUE };
+enum { JS_BOOL = 3000, JS_STR, JS_CHAR, JS_ARRAY, JS_MODEL, JS_OPTION, JS_MAP, JS_ENUM, JS_VALUE, JS_DATE, JS_TABLE };
 enum {
     JV_NONE,
     JV_KIND_LENGTH,

@@ -26,6 +26,11 @@ static void json_schema(Buffer *out, Type ty, ArrayDim *dims, int read, Token *t
         prepare_model_builder(cur_ast, m);
         finish_model_builder(m);
     }
+    if(read==2){
+        if(type_is_complex(ty))tag=ty==TY_C64?NM_C64:NM_C128;
+        if(tag==JS_VALUE||tag==JS_MAP||(m&&m->field_count>1024)||
+           (tag==JS_ENUM&&type_enum(ty)->count>1024))tag=0;
+    }
     if (!tag)
         error_tok(tok, QMSG_1121, type_name(ty), field);
     size_t start = out->len;
@@ -56,7 +61,8 @@ static void json_schema(Buffer *out, Type ty, ArrayDim *dims, int read, Token *t
             schema_name(out, e->name, e->value);
         break;
     case JS_MODEL:
-        if ((read && m->initializer) || m->tok->source->module->builtin)
+        if ((read && m->initializer) || (m->tok->source->module->builtin&&
+            !(read==2&&(standard_type_named(ty,"time","DateTime")||standard_type_named(ty,"time","Duration")||standard_type_named(ty,"io","Table")))))
             error_tok(tok, QMSG_1121, type_name(ty), field);
         for (ModelField *f = m->fields; f; f = f->next) {
             if (f->is_private) {
@@ -68,6 +74,10 @@ static void json_schema(Buffer *out, Type ty, ArrayDim *dims, int read, Token *t
             json_schema(out, f->ty, f->dims, read, tok, f->name, depth + 1);
         }
         break;
+    }
+    if(read==2&&tag==JS_MODEL){
+        if(standard_type_named(ty,"time","DateTime"))buf_set_u32(out,start,JS_DATE);
+        if(standard_type_named(ty,"io","Table"))buf_set_u32(out,start,JS_TABLE);
     }
     buf_set_u32(out, start + 4, out->len - start);
 }

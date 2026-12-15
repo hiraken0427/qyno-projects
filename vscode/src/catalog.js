@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.35.4. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.35.5. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -269,6 +269,10 @@ const STANDARD = [
     {...TASK_ERROR,path:'net.Error',type:'net.Error',members:[['code','net.ErrorCode'],['message','str'],['operation','str'],['host','str'],['os_code','int_64'],['source','str'],['line','int'],['column','int']].map(([name,type])=>({name,type,rank:0,kind:'field',visibility:'public',builtin:true}))},
     {name:'Url',path:'net.url.Url',type:'net.url.Url',kind:'model',builtin:true,
         members:[...Object.entries({scheme:'str',host:'str',port:'int',explicit_port:'bool',path:'str',query:'lib.Option(str)',fragment:'lib.Option(str)'}).map(([name,type])=>({name,type,kind:'field',visibility:'public',readonly:true,builtin:true})),callable('net.url.Url.text','str',[],'URLを再構成する。')]},
+    callable('io.binary.encode','uint_8[]',['value',netOption('max_bytes','int_64')],'型付きバイナリを扱う。'),
+    callable('io.binary.decode','T',['bytes',{name:'type',type:'type',named:true},netOption('max_bytes','int_64')],'型付きバイナリを扱う。'),
+    callable('io.binary.write','int_64',['path','value',netOption('max_bytes','int_64')],'型付きバイナリを扱う。'),
+    callable('io.binary.read','T',['path',{name:'type',type:'type',named:true},netOption('max_bytes','int_64')],'型付きバイナリを扱う。'),
     callable('io.sqlite.open','io.sqlite.Connection',['path',netOption('read_only','bool'),netOption('create','bool'),netTimeout],'SQLiteファイルに接続する。'),
     callable('io.sqlite.memory','io.sqlite.Connection',[],'メモリ上にデータベースを作成する。'),
     enumType('io.sqlite.Mode',['deferred','immediate','exclusive']),

@@ -27,6 +27,7 @@ static FcErrors fc_gui_errors(Node *n)
 
 static FcErrors fc_builtin_errors(Node *n)
 {
+    if(n->val>=BI_NET_BIN_ENCODE&&builtin_network(n->val))return FC_IO_ERROR_CODES;
     if(n->val>=BI_NET_ENCODE&&n->val<=BI_NET_B64_DECODE)return FC_IO_INVALID_DATA|FC_BIT(ERROR_IO_OUT_OF_RANGE);
     if(n->val>=BI_NET_JSON_PARSE&&n->val<=BI_NET_JSON_WRITE)return FC_IO_ERROR_CODES;
     if(n->val>=BI_NET_GET&&n->val<=BI_NET_UPLOAD)return FC_NET_ERRORS|FC_IO_ERROR_CODES;

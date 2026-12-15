@@ -329,9 +329,11 @@ static const char *error_message(Word status, int jp)
 #undef MSG
 }
 #include "../sqlite/runtime.inc"
+#include "../binary/runtime.inc"
 static void net_run(NetRequest *q)
 {
     q->domain = 3;
+    if(q->op>=NET_BIN_ENCODE){binary_run(q);return;}
     if(q->method>=DB_OPEN){db_run(q);return;}
     if(q->method >= SO_CONNECT) socket_execute(q);
     else if (q->method >= HR_BODY)
