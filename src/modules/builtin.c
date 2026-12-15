@@ -238,6 +238,7 @@ int standard_type_named(Type ty,const char *ns,const char *name)
 int error_code_domain(Type ty)
 {
     if(standard_type_named(ty,"io","ErrorCode"))return ERROR_DOMAIN_IO;
+    if(standard_type_named(ty,"io.sqlite","ErrorCode"))return ERROR_DOMAIN_SQLITE;
     if(standard_type_named(ty,"net","ErrorCode"))return ERROR_DOMAIN_NET;
     if(standard_type_named(ty,"task","ErrorCode"))return ERROR_DOMAIN_TASK;
     return -1;

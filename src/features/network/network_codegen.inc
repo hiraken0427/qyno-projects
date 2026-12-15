@@ -1,6 +1,7 @@
 #include "net_runtime.h"
 #include "../../../generated/net_blob.h"
 static int net_label, net_entry, net_os;
+#include "../sqlite/ops.h"
 #define NSLOT(f) ((int)offsetof(NetRequest, f))
 
 static void gen_network(Node *n)
@@ -41,6 +42,12 @@ static void gen_network(Node *n)
         collection_shape(type_is_array(output)?output:array_type(TY_U8), NULL, RDI);
         x64_store(RSP, NSLOT(shape), RDI);
     }
+    if(n->net_method==DB_QUERY){
+        collection_shape(array_type(n->numeric_hint),NULL,RAX);
+        x64_store(RSP,NSLOT(arg[12]),RAX);
+        collection_shape(array_type(TY_STR),NULL,RAX);
+        x64_store(RSP,NSLOT(arg[13]),RAX);
+    }
     if (b >= BI_NET_GET && b <= BI_NET_UPLOAD) {
         const char agent[] = "QYNO/" QYC_VERSION;
         x64_lea_data(RAX, prog_add_data(prog, agent, sizeof(agent)));
@@ -78,7 +85,7 @@ static void gen_network(Node *n)
         x64_store(RSP, NSLOT(arg[0]), RAX);
         x64_bind(skip);
     }
-    const char *operation=n->net_method && n->name?n->name:builtin_name(b);
+    const char *operation=n->net_method==DB_OPEN?"open":n->net_method==DB_MEMORY?"memory":n->net_method && n->name?n->name:builtin_name(b);
     if(n->net_async){
         gen_os_context(n->tok,builtin_namespace(b),operation);
         x64_mov(RAX,RSP);x64_lea_label(RDI,net_os);x64_call(async_net_label);

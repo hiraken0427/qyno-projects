@@ -62,6 +62,7 @@ const char *type_name(Type ty)
         return "char";
     case TY_SERVER:return "net.http.Server";
     case TY_EXCHANGE:return "net.http.Exchange";
+    case TY_DB:return "io.sqlite.Connection";
     case TY_WS:return "net.ws.Connection";
     case TY_UDP: return "net.udp.Socket";
     case TY_STREAM: return "net.tcp.Stream";
@@ -497,6 +498,7 @@ static int check_table_method(Node *node);
 static void prepare_model_builder(Ast *,Model *);
 static void finish_model_builder(Model *);
 #include "../features/json/json_type.inc"
+#include "../features/sqlite/type.inc"
 #include "../features/models/models_type.inc"
 #include "initialization_type.inc"
 #include "../features/tagged-values/tagged_type.inc"
@@ -2671,6 +2673,12 @@ static void check_stmts(Node *list)
         check_stmt(node);
         if(node->kind==ND_DECL && net_owned(node->var->ty)){
             node->var->is_readonly=1;
+            if(node->var->ty==TY_DB){
+                int scoped=node->net_bind==2;
+                int state=db_flow(node->next,node->var,1,scoped,0);
+                if(!scoped&&(state&1))error_tok(node->tok,"%s",diagnostic_japanese?
+                    "SQLite 接続を close() するか with を使ってください":"Close the SQLite connection or use with");
+            }
             node->next=socket_guard(node);
         }else if(node->kind==ND_DECL && node->net_bind==2)error_tok(node->tok,QMSG_1122);
         if(node->kind==ND_EXPR_STMT && node->lhs && node->lhs->net_method==SO_CLOSE && !node->lhs->net_cleanup)

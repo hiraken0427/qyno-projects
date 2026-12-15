@@ -99,6 +99,7 @@ void linux_call(NetRequest *q)
         q->status = UNAVAILABLE;
         return;
     }
+    if(q->method>=100){q->library=dlopen;q->lookup=dlsym;q->unload_so=dlclose;return;}
     if(q->platform){
         if(q->platform==1){
             q->reserve=calloc;q->release=free;

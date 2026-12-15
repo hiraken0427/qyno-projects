@@ -2129,7 +2129,7 @@ static void gen_builtin(Node *node)
 #define ST_WWIDTH     (ST_RAW + 16)     /* 画面の幅 */
 #define ST_HOUT       (ST_RAW + 24)     /* 標準出力のハンドル */
 #define ST_WOLDEND    (ST_RAW + 32)     /* 前回描いた行の終わりの位置（行 × 幅 + 列） */
-#define STATE_SIZE    (NET_OWNER_COUNT + 8)
+#define STATE_SIZE    (NET_OWNER_COUNT + 16)
 
 #define STD_INPUT_HANDLE (-10)
 

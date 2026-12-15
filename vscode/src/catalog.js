@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.34.12. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.35.0. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -269,6 +269,13 @@ const STANDARD = [
     {...TASK_ERROR,path:'net.Error',type:'net.Error',members:[['code','net.ErrorCode'],['message','str'],['operation','str'],['host','str'],['os_code','int_64'],['source','str'],['line','int'],['column','int']].map(([name,type])=>({name,type,rank:0,kind:'field',visibility:'public',builtin:true}))},
     {name:'Url',path:'net.url.Url',type:'net.url.Url',kind:'model',builtin:true,
         members:[...Object.entries({scheme:'str',host:'str',port:'int',explicit_port:'bool',path:'str',query:'lib.Option(str)',fragment:'lib.Option(str)'}).map(([name,type])=>({name,type,kind:'field',visibility:'public',readonly:true,builtin:true})),callable('net.url.Url.text','str',[],'URLを再構成する。')]},
+    callable('io.sqlite.open','io.sqlite.Connection',['path',netOption('read_only','bool'),netOption('create','bool'),netTimeout],'SQLiteファイルに接続する。'),
+    callable('io.sqlite.memory','io.sqlite.Connection',[],'メモリ上にデータベースを作成する。'),
+    netModel('io.sqlite.Connection',{},[['execute','int_64',['sql']],['query','io.sqlite.Rows',['sql',netOption('max_rows','int_64'),netOption('max_bytes','int_64')]],['close','void']]),
+    netModel('io.sqlite.Rows',{columns:'str[]',rows:'io.sqlite.Row[]'}),
+    netModel('io.sqlite.Row',{},[['kind','io.sqlite.Kind',['column']],['get','T',['column',netOption('type','type')]]]),
+    enumType('io.sqlite.Kind',['missing','integer','real','text','blob']),
+    enumType('io.sqlite.ErrorCode','no_error unavailable open_failed read_only busy closed invalid_sql multiple_statements unsupported_statement constraint parameter_mismatch column_not_found ambiguous_column null_value type_mismatch out_of_range invalid_data size_limit transaction_state io_error system_error invalid_argument'.split(' ')),
     enumType('io.json.Kind',['null_value','boolean','number','string','array','object']),
     {name:'Value',path:'io.json.Value',type:'io.json.Value',kind:'model',builtin:true,
         members:[{name:'kind',type:'io.json.Kind',kind:'field',builtin:true},{name:'length',type:'int',kind:'field',builtin:true},

@@ -66,7 +66,7 @@ static void gen_recoverable_runtime(void)
      rt_enter(io_unhandled_label,5);x64_load(RAX,R14,IO_PENDING);rt_save(1,RAX);rt_set(3,EX_IOERR);
      x64_mov_imm(RDI,2064);x64_call(alloc_label);rt_save(5,RAX);rt_load(RAX,1);
      x64_load(RCX,RAX,ERROR_DOMAIN_SLOT);x64_test(RCX,RCX);x64_jcc(CC_Z,io);
-     {int task=rt_label("error.exit.task");rt_cmp(RCX,ERROR_DOMAIN_NET);x64_jcc(CC_Z,io);rt_cmp(RCX,ERROR_DOMAIN_RUNTIME);x64_jcc(CC_NZ,task);
+     {int task=rt_label("error.exit.task");rt_cmp(RCX,ERROR_DOMAIN_SQLITE);x64_jcc(CC_Z,io);rt_cmp(RCX,ERROR_DOMAIN_NET);x64_jcc(CC_Z,io);rt_cmp(RCX,ERROR_DOMAIN_RUNTIME);x64_jcc(CC_NZ,task);
       x64_load(RCX,RAX,24);x64_load(RCX,RCX,32);rt_save(3,RCX);x64_jmp(io);x64_bind(task);}
      x64_load(RCX,RAX,24);x64_load(RCX,RCX,0);rt_set(3,EX_SOFTWARE);
      rt_cmp(RCX,1);x64_jcc(CC_NZ,exit_ready);rt_set(3,130);x64_jmp(io);
@@ -127,6 +127,8 @@ static void gen_common_error_runtime(void)
     rt_load(RCX,5);rt_cmp(RCX,ERROR_DOMAIN_TASK);x64_jcc(CC_Z,task);
     for(i=0;i<3;i++){x64_load(RCX,RDX,(i+5)*8);x64_store(RAX,(i+2)*8,RCX);}
     {int io=rt_label("error.wrap.io");rt_load(RCX,5);x64_test(RCX,RCX);x64_jcc(CC_Z,io);
+     {int other=rt_label("error.wrap.sql");rt_cmp(RCX,ERROR_DOMAIN_SQLITE);x64_jcc(CC_NZ,other);
+      x64_lea_data(RCX,prog_add_str(prog,"io.sqlite",9));x64_store(RAX,40,RCX);x64_jmp(fields);x64_bind(other);}
      {int runtime=rt_label("error.wrap.runtime");rt_cmp(RCX,ERROR_DOMAIN_NET);x64_jcc(CC_NZ,runtime);
       x64_lea_data(RCX,prog_add_str(prog,"net",3));x64_store(RAX,40,RCX);x64_jmp(fields);x64_bind(runtime);}
      x64_lea_data(RCX,prog_add_str(prog,"runtime",7));x64_store(RAX,40,RCX);x64_jmp(fields);

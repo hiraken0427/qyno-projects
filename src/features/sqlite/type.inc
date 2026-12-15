@@ -1,0 +1,114 @@
+#include "ops.h"
+static void db_invalid(Node *n){
+    error_tok(n->tok,"%s",diagnostic_japanese?"SQLite の引数または型が正しくありません":"Invalid SQLite argument or type");
+}
+static int db_key(Node *p,const char *name){
+    Token *t=p->arg_name;
+    return t&&same_name(t->loc,t->len,name,strlen(name));
+}
+static void db_arg(Node *n,Node **link,int slot,Type t){
+    Node *p=*link,*next=p->next;
+    if(n->net_mask&(1u<<slot))db_invalid(p);
+    n->net_slots[n->nargs++]=slot;
+    n->net_mask|=1u<<slot;
+    p->next=NULL;
+    if(t!=TY_NONE){
+        check_expected(p,t);
+        *link=coerce(p,t,p->tok,"SQLite");
+    }else check_expr(p);
+    (*link)->next=next;
+}
+static void db_call(Node *n,int op,Type t){
+    n->net_method=op;n->ty=t;n->kind=ND_BUILTIN;
+    n->val=BI_NET_DB_OPEN;
+}
+static void db_factory(Node *n){
+    int memory=n->val==BI_NET_DB_MEMORY;
+    if(!n->net_bind)db_invalid(n);
+    n->nargs=0;
+    for(Node **it=&n->lhs;*it;it=&(*it)->next){
+        Node *p=*it;
+        if(memory)db_invalid(p);
+        if(!n->nargs&&!p->arg_name)db_arg(n,it,0,TY_STR);
+        else if(db_key(p,"read_only"))db_arg(n,it,1,TY_BOOL);
+        else if(db_key(p,"create"))db_arg(n,it,2,TY_BOOL);
+        else if(db_key(p,"timeout"))db_arg(n,it,3,TY_DOUBLE);
+        else db_invalid(p);
+    }
+    if(!memory&&!(n->net_mask&1))db_invalid(n);
+    db_call(n,memory?DB_MEMORY:DB_OPEN,TY_DB);
+}
+static int db_row(Node *n){
+    if(!standard_type_named(n->lhs->ty,"io.sqlite","Row"))return 0;
+    int get=!strcmp(n->name,"get");
+    if(!get&&strcmp(n->name,"kind"))return 0;
+    Node *p=n->rhs;
+    if(!p||p->arg_name)db_invalid(n);
+    Node *type=p->next;p->next=NULL;
+    check_expr(p);
+    int text=type_is_text(p->ty);
+    n->rhs=coerce(p,text?TY_STR:TY_I64,p->tok,"column");
+    Type t=standard_type(cur_ast,"io.sqlite","Kind");
+    if(get){
+        if(!type||!db_key(type,"type")||type->next)db_invalid(n);
+        t=json_target(type);
+        n->net_mask=t==TY_I64?DB_INT:t==TY_DOUBLE?DB_REAL:t==TY_STR?DB_TEXT:t==array_type(TY_U8)?DB_BLOB:0;
+        if(!n->net_mask)db_invalid(type);
+    }else if(type)db_invalid(n);
+    if(text)n->net_mask|=256;
+    n->lhs->next=n->rhs;n->rhs=NULL;n->nargs=2;n->net_slots[1]=1;
+    db_call(n,get?DB_GET:DB_KIND,t);
+    return 1;
+}
+static int db_member(Node *n){
+    Node *self=n->lhs;
+    if(n->kind!=ND_MODEL_METHOD||self->var->ty!=TY_DB)return 0;
+    int op=!strcmp(n->name,"query")?DB_QUERY:!strcmp(n->name,"execute")?DB_EXEC:
+        !strcmp(n->name,"close")?DB_CLOSE:0;
+    if(!op)db_invalid(n);
+    self->ty=self->var->ty;self->next=n->rhs;n->rhs=NULL;
+    n->nargs=1;n->net_slots[0]=15;
+    for(Node **it=&self->next;*it;it=&(*it)->next){
+        Node *p=*it;
+        if(op==DB_CLOSE)db_invalid(p);
+        if(n->nargs==1&&!p->arg_name){
+            db_arg(n,it,0,TY_STR);
+            if(p->kind!=ND_STRLIT&&p->kind!=ND_STR&&!(p->kind==ND_VAR&&p->var&&p->var->is_const))
+                error_tok(p->tok,"%s",diagnostic_japanese?"SQL は定数文字列にしてください":"Use a constant SQL string");
+        }else if(op==DB_QUERY&&db_key(p,"max_rows"))db_arg(n,it,1,TY_I64);
+        else if(op==DB_QUERY&&db_key(p,"max_bytes"))db_arg(n,it,2,TY_I64);
+        else db_invalid(p);
+    }
+    if(op!=DB_CLOSE&&!(n->net_mask&1))db_invalid(n);
+    if(op==DB_QUERY)n->numeric_hint=standard_type(cur_ast,"io.sqlite","Row");
+    db_call(n,op,op==DB_CLOSE?TY_VOID:op==DB_EXEC?TY_I64:standard_type(cur_ast,"io.sqlite","Rows"));
+    return 1;
+}
+/* Track the possible states of an explicit handle before lowering the
+ * lexical guard. Branches with no fallthrough do not contribute a state. */
+static int db_flow(Node *list,Var *v,int state,int scoped,int loop){
+    for(Node *p=list;p&&state;p=p->next){
+        if(p->kind==ND_AWAIT&&(state&1))
+            error_tok(p->tok,"%s",diagnostic_japanese?"SQLite の接続中は await できません":"Close SQLite resources before await");
+        if(p->kind==ND_VAR&&p->var==v&&(state&2))
+            error_tok(p->tok,"%s",diagnostic_japanese?"閉じた接続は使えません":"Connection already closed");
+        db_flow(p->lhs,v,state,scoped,loop);db_flow(p->rhs,v,state,scoped,loop);
+        db_flow(p->cond,v,state,scoped,loop);
+        if(p->kind==ND_MODEL_METHOD&&p->lhs&&p->lhs->var==v&&!strcmp(p->name,"close")){
+            if(loop)db_invalid(p);
+            state=2;
+        }
+        if(p->kind==ND_EXPR_STMT&&p->lhs&&p->lhs->kind==ND_MODEL_METHOD&&p->lhs->lhs&&
+            p->lhs->lhs->var==v&&!strcmp(p->lhs->name,"close"))state=2;
+        if(p->kind==ND_IF){
+            state=db_flow(p->then,v,state,scoped,loop)|db_flow(p->els,v,state,scoped,loop);
+        }else if(p->then){
+            int nested=loop||p->kind==ND_WHILE||p->kind==ND_FOR||p->kind==ND_FOREACH;
+            state|=db_flow(p->then,v,state,scoped,nested);
+            db_flow(p->els,v,state,scoped,nested);
+        }
+        if(p->kind==ND_RETURN||(!loop&&(p->kind==ND_BREAK||p->kind==ND_CONTINUE)))break;
+        if(p->kind==ND_THROW)return 0;
+    }
+    return state;
+}

@@ -128,7 +128,7 @@ static void check_model_method(Node *node)
     if(standard_type_named(node->lhs->ty,"net.ws","Message")&&!strcmp(node->name,"text")&&!node->rhs){
         json_member(node,HR_TEXT,TY_STR);return;
     }
-    if(json_method(node)||check_random_method(node)||check_table_method(node))return;
+    if(db_row(node)||json_method(node)||check_random_method(node)||check_table_method(node))return;
     reject_named_arguments(node->rhs);
     if(type_is_array(node->lhs->ty)){
         int count=0;Node *arg;

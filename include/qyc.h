@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.34.12"
+#define QYC_VERSION "0.35.0"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -171,7 +171,7 @@ typedef enum {
     TY_HWND,    /* Borrowed Win32 window handle, zero means none. */
     TY_CANVAS,  /* Bound by with window.draw only */
     TY_IMAGE,   /* Lexically owned native PNG pixels */
-    TY_STREAM, TY_LISTENER, TY_UDP, TY_SERVER, TY_EXCHANGE, TY_WS,
+    TY_STREAM, TY_LISTENER, TY_UDP, TY_SERVER, TY_EXCHANGE, TY_WS, TY_DB,
     TY_ARRAY    /* この値以降は types.c で管理する配列・モデル・interface・未解決の名前付き型のID */
 } Type;
 
@@ -277,7 +277,7 @@ int random_operation(int b);
 int builtin_may_raise(int b);
 int builtin_node_may_raise(Node *n);
 /* Tagged common error codes; nominal io/task enums keep their own values. */
-enum { ERROR_DOMAIN_IO, ERROR_DOMAIN_TASK, ERROR_DOMAIN_RUNTIME, ERROR_DOMAIN_NET };
+enum { ERROR_DOMAIN_IO, ERROR_DOMAIN_TASK, ERROR_DOMAIN_RUNTIME, ERROR_DOMAIN_NET, ERROR_DOMAIN_SQLITE };
 enum { ERROR_RUNTIME_INDEX = 1, ERROR_RUNTIME_FAILURE, ERROR_RUNTIME_DIVISION_BY_ZERO,
        ERROR_RUNTIME_CONVERSION, ERROR_RUNTIME_INVALID_INPUT, ERROR_RUNTIME_END_OF_INPUT,
        ERROR_RUNTIME_EMPTY_COLLECTION, ERROR_RUNTIME_NON_FINITE_VALUE, ERROR_RUNTIME_ARITHMETIC_OVERFLOW, ERROR_RUNTIME_KEY_NOT_FOUND,

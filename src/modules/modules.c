@@ -298,7 +298,7 @@ Ast *load_program(const char *path, const char **roots, int root_count, Target t
         "\ttask_cancelled=65537\n\ttask_timed_out\n\ttask_group_failed\n\ttask_invalid_state\n"
         "\tindex_out_of_range=131073\n\truntime_failure\n\tdivision_by_zero\n\tconversion_failed\n"
         "\tinvalid_input\n\tend_of_input\n\tempty_collection\n\tnon_finite_value\n\tarithmetic_overflow\n\tkey_not_found\n\tempty_option\n\tinvalid_result_access\n\tdll_load_failed\n\tdll_symbol_not_found\n\tdll_invalid_string\n\tdll_encoding_failed\n"
-        "\tinvalid_window_size\n\twindow_already_open\n\twindow_creation_failed\n\twindow_operation_failed\n\tmath_domain\n\tshape_mismatch\n\tsingular_matrix\n\trank_deficient\n\tnet_invalid_argument=196609\n\tnet_name_not_found\n\tnet_resolve_failed\n\tnet_timeout\n\tnet_connection_refused\n\tnet_unreachable\n\tnet_connection_lost\n\tnet_tls_failed\n\tnet_certificate_invalid\n\tnet_invalid_url\n\tnet_invalid_header\n\tnet_invalid_response\n\tnet_redirect_limit\n\tnet_redirect_denied\n\tnet_size_limit\n\tnet_unavailable\n\tnet_system_error\n\tnet_address_in_use\n\tnet_address_unavailable\n\tnet_closed\n\tnet_unexpected_eof\n\tnet_resource_limit\n\tnet_message_too_large\n\tnet_protocol_error\n"
+        "\tinvalid_window_size\n\twindow_already_open\n\twindow_creation_failed\n\twindow_operation_failed\n\tmath_domain\n\tshape_mismatch\n\tsingular_matrix\n\trank_deficient\n\tnet_invalid_argument=196609\n\tnet_name_not_found\n\tnet_resolve_failed\n\tnet_timeout\n\tnet_connection_refused\n\tnet_unreachable\n\tnet_connection_lost\n\tnet_tls_failed\n\tnet_certificate_invalid\n\tnet_invalid_url\n\tnet_invalid_header\n\tnet_invalid_response\n\tnet_redirect_limit\n\tnet_redirect_denied\n\tnet_size_limit\n\tnet_unavailable\n\tnet_system_error\n\tnet_address_in_use\n\tnet_address_unavailable\n\tnet_closed\n\tnet_unexpected_eof\n\tnet_resource_limit\n\tnet_message_too_large\n\tnet_protocol_error\n\tsqlite_unavailable=262145\n\tsqlite_open_failed\n\tsqlite_read_only\n\tsqlite_busy\n\tsqlite_closed\n\tsqlite_invalid_sql\n\tsqlite_multiple_statements\n\tsqlite_unsupported_statement\n\tsqlite_constraint\n\tsqlite_parameter_mismatch\n\tsqlite_column_not_found\n\tsqlite_ambiguous_column\n\tsqlite_null_value\n\tsqlite_type_mismatch\n\tsqlite_out_of_range\n\tsqlite_invalid_data\n\tsqlite_size_limit\n\tsqlite_transaction_state\n\tsqlite_io_error\n\tsqlite_system_error\n\tsqlite_invalid_argument\n"
         "model Error;\n\tErrorCode code\n\tstr message\n\tstr source\n\tint line\n\tint column\n\tstr domain\n\tError errors[]\n" QYNO_COLLECTIONS_SOURCE);
     standard_source("task",
         "enum State;\n\tpending\n\trunning\n\twaiting\n\tcancelling\n\tcompleted\n\tfailed\n\tcancelled\n"
@@ -311,6 +311,7 @@ Ast *load_program(const char *path, const char **roots, int root_count, Target t
         "model Download;\n\tpublic int status\n\tpublic str url\n\tpublic str path\n\tpublic bool saved\n\tpublic int_64 written\n"
         "model Response;\n\tpublic int status\n\tpublic bool ok\n\tpublic str url\n"
         "\tprivate str payload\n\tprivate str fields\n");
+    standard_source("io.sqlite","enum ErrorCode;\n\tno_error\n\tunavailable\n\topen_failed\n\tread_only\n\tbusy\n\tclosed\n\tinvalid_sql\n\tmultiple_statements\n\tunsupported_statement\n\tconstraint\n\tparameter_mismatch\n\tcolumn_not_found\n\tambiguous_column\n\tnull_value\n\ttype_mismatch\n\tout_of_range\n\tinvalid_data\n\tsize_limit\n\ttransaction_state\n\tio_error\n\tsystem_error\n\tinvalid_argument\nmodel Error;\n\tErrorCode code\n\tstr message\n\tstr operation\n\tstr path\n\tint sqlite_code\n\tstr source\n\tint line\n\tint column\nenum Kind;\n\tmissing\n\tinteger\n\treal\n\ttext\n\tblob\nmodel Row;\n\tprivate str[] names\n\tprivate str[] cells\nmodel Rows;\n\tstr[] columns\n\tRow[] rows\n");
     standard_source("io.json",
         "enum Kind;\n\tnull_value\n\tboolean\n\tnumber\n\tstring\n\tarray\n\tobject\n"
         "model Value;\n\tpublic Kind kind\n\tprivate int count\n\tprivate str raw\n");
@@ -330,8 +331,8 @@ Ast *load_program(const char *path, const char **roots, int root_count, Target t
     {EnumDef *e;EnumMember *member;
      for(e=standard_module("lib")->ast->enums;e;e=e->next)if(!strcmp(e->name,"ErrorCode"))
         for(member=e->members;member;member=member->next){
-            const char *ns=!strncmp(member->name,"io_",3)?"io":!strncmp(member->name,"task_",5)?"task":!strncmp(member->name,"net_",4)?"net":NULL;
-            if(ns){const char *name=member->name+strlen(ns)+1;size_t n=strlen(ns)+strlen(name)+12;
+            const char *ns=!strncmp(member->name,"sqlite_",7)?"io.sqlite":!strncmp(member->name,"io_",3)?"io":!strncmp(member->name,"task_",5)?"task":!strncmp(member->name,"net_",4)?"net":NULL;
+            if(ns){const char *name=member->name+(!strcmp(ns,"io.sqlite")?7:strlen(ns)+1);size_t n=strlen(ns)+strlen(name)+12;
                 char *full=allocate(n);snprintf(full,n,"%s.ErrorCode.%s",ns,name);member->name=full;member->symbol->name=full;member->symbol->name_len=(int)strlen(full);}
         }}
     standard_source("io.file","enum SeekOrigin;\n\tbegin\n\tcurrent\n\tend\n");
