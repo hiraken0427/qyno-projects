@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.36.1. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.36.2. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',

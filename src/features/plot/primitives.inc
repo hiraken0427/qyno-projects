@@ -40,3 +40,8 @@ static void legend(Draw*d){
  d->color=s->color;d->weight=3;stroke(d,x,y+7,x+18,y+7);
  text(d,x+24,y,(char*)s->label->s,14);y+=20;}
 }
+static void boxfill(Draw*d,int x,int y,int X,int Y){
+ int l=bigger(d->left,smaller(x,X)),r=smaller(d->left+d->w,bigger(x,X));
+ int t=bigger(d->top,smaller(y,Y)),b=smaller(d->top+d->h,bigger(y,Y));
+ for(int i=l;i<=r&&b>=t;i++)stroke(d,i,t,i,b);
+}

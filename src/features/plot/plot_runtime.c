@@ -8,10 +8,10 @@ typedef PlotArray Arr;
 typedef union{double d;W bits;} Real;
 typedef struct {double x,y;W index;} Pt;
 typedef struct Series{
- struct Series *next; Pt *p; int kind,n,color,weight,style,marker,size;Str *label;
+ struct Series *next; Pt *p; int kind,n,color,weight,style,marker,size;Str *label;int where;double base,width;
 } Series;
 typedef struct { double min,max;int set,n;double *ticks;Str **labels; } Axis;
-typedef struct { Series *head,*tail;int count,grid,legend;Axis x,y;Str *title,*xlabel,*ylabel; } Panel;
+typedef struct { Series *head,*tail;int count,grid,legend;int categories;Axis x,y;Str *title,*xlabel,*ylabel; } Panel;
 struct PlotFigure { Panel *panel;int selected,rows,cols;W points,series; };
 typedef struct {Req *q;Panel *p;Axis x,y;int left,top,w,h;int color,weight,style,clip;double phase; } Draw;
 void *memset(void *p,int c,size_t n){for(size_t i=0;i<n;i++)((unsigned char*)p)[i]=c;return p;}
@@ -50,12 +50,26 @@ static void add_series(Req*q,PlotFigure *f,Panel *p){
  if(!n){empty(q);return;}
  if(n>2000000-f->points||f->series>=256){limit(q);return;}
  Series *s=reserve(q,sizeof(*s));s->kind=q->op;s->n=n;style(q,p,s);if(q->error)return;
+int cat=q->tag[0]==PT_STRING;
+ if(cat&&n>256){limit(q);return;}
+ if(p->count&&p->categories!=cat){shape(q);return;}
+ if(cat&&p->categories&&p->x.n!=(int)n){shape(q);return;}
+ Str **labels=cat?reserve(q,n*8):NULL;
+ double *loc=cat?reserve(q,n*8):NULL;
+ int direction=0;
  s->p=reserve(q,n*sizeof(Pt));int count=0;
  for(int i=0;i<s->n;i++){
- double x=pair?at(q,0,i):i,y=at(q,pair,i);
+ if(cat){loc[i]=i;labels[i]=label(q,(Str*)a->v[i]);if(q->error)return;
+ if(p->categories&&!equal(labels[i],(char*)p->x.labels[i]->s)){shape(q);return;}}
+ double x=pair&&!cat?at(q,0,i):i,y=at(q,pair,i);
  count+=check_point(q,x,y);s->p[i]=(Pt){x,y,i};if(q->error)return;
+if(i&&(s->kind==BI_PLOT_AREA||s->kind==BI_PLOT_STEP)){
+ Pt v=s->p[i-1];
+ if(!pl_finite(x)||!pl_finite(y)||!pl_finite(v.x)||!pl_finite(v.y))direction=0;
+ else if(x!=v.x){int dir=x>v.x?1:-1;if(direction&&dir!=direction){bad(q);return;}direction=dir;}}
  }
  if(!count){empty(q);return;}
+ if(cat){p->x.n=n;p->x.labels=labels;p->x.ticks=loc;p->categories=1;}
  if(p->tail)p->tail->next=s;else p->head=s;p->tail=s;p->count++;f->series++;f->points+=n;
 }
 static void extend(Axis*a,double v){if(!a->set||v<a->min)a->min=v;if(!a->set||v>a->max)a->max=v;a->set=1;}
@@ -112,7 +126,10 @@ static void render(Draw*d){
  Panel*p=d->p;
  if(!p->head)return;
  for(Series*s=p->head;s;s=s->next)for(int i=0;i<s->n;i++){
- Pt v=s->p[i];if(!pl_finite(v.x)||!pl_finite(v.y))continue;extend(&d->x,v.x);extend(&d->y,v.y);}
+ Pt v=s->p[i];if(!pl_finite(v.x)||!pl_finite(v.y))continue;extend(&d->x,v.x);extend(&d->y,v.y);
+ if(s->kind==BI_PLOT_BAR||s->kind==BI_PLOT_AREA)extend(&d->y,s->base);
+ if(s->kind==BI_PLOT_BAR){extend(&d->x,v.x-s->width*.5);extend(&d->x,v.x+s->width*.5);}
+ }
  pad(&d->x);pad(&d->y);
 if(p->x.set)d->x=p->x;else {d->x.n=p->x.n;d->x.labels=p->x.labels;d->x.ticks=p->x.ticks;}
  if(p->y.set)d->y=p->y;else {d->y.n=p->y.n;d->y.labels=p->y.labels;d->y.ticks=p->y.ticks;}
@@ -125,8 +142,15 @@ if(p->x.set)d->x=p->x;else {d->x.n=p->x.n;d->x.labels=p->x.labels;d->x.ticks=p->
  for(Series*s=p->head;s;s=s->next){
  d->color=s->color;d->weight=s->weight;d->style=s->style;d->phase=0;d->clip=1;int prev=0,X=0,Y=0;
  for(int i=0;i<=s->n;i++){
- if(i==s->n||!pl_finite(s->p[i].x)||!pl_finite(s->p[i].y)){if(prev==1)dot(d,X,Y,2);prev=0;d->phase=0;continue;}
- int x=px(d,s->p[i].x),y=py(d,s->p[i].y);if(prev)stroke(d,X,Y,x,y);mark(d,s,x,y);X=x;Y=y;prev++;
+ if(i==s->n||!pl_finite(s->p[i].x)||!pl_finite(s->p[i].y)){if(prev==1&&s->kind==BI_PLOT_LINE)mark(d,&(Series){.marker=1,.size=2},X,Y);prev=0;d->phase=0;continue;}
+ int x=px(d,s->p[i].x),y=py(d,s->p[i].y);if(s->kind==BI_PLOT_BAR)boxfill(d,px(d,s->p[i].x-s->width*.5),y,px(d,s->p[i].x+s->width*.5),py(d,s->base));
+ else if(prev&&s->kind==BI_PLOT_AREA){
+ int lo=bigger(d->left,smaller(X,x)),hi=smaller(d->left+d->w,bigger(X,x));int b=py(d,s->base);
+ for(int k=lo;k<=hi;k++)stroke(d,k,b,k,x==X?y:pixel(Y+(double)(y-Y)*(k-X)/(x-X)));}
+ else if(prev&&s->kind==BI_PLOT_STEP){int mid=s->where==0?x:s->where==1?X:(X+x)/2;
+ stroke(d,X,Y,mid,Y);stroke(d,mid,Y,mid,y);stroke(d,mid,y,x,y);}
+ else if(prev&&s->kind!=BI_PLOT_SCATTER)stroke(d,X,Y,x,y);
+ mark(d,s,x,y);X=x;Y=y;prev++;
  }
  }
  d->clip=d->style=0;legend(d);
@@ -161,7 +185,7 @@ void qyno_plot(Req*q){
  if(!f){f=reserve(q,sizeof(*f));*q->root=f;f->cols=f->rows=1;f->panel=reserve(q,sizeof(Panel));}
  Panel *p=f->panel+f->selected;
  if(q->op==BI_PLOT_SHOW){show(q,f);return;}
- if(q->op==BI_PLOT_RESET||q->op==BI_PLOT_CLEAR){if(q->op==BI_PLOT_RESET)memset(p,0,sizeof(*p));else{p->head=p->tail=NULL;p->count=0;}f->points=f->series=0;return;}
+ if(q->op==BI_PLOT_RESET||q->op==BI_PLOT_CLEAR){if(q->op==BI_PLOT_RESET)memset(p,0,sizeof(*p));else{p->head=p->tail=NULL;p->count=0;if(p->categories){p->categories=0;p->x.n=0;p->x.labels=NULL;}}f->points=f->series=0;return;}
  if(q->op>=BI_PLOT_TITLE&&q->op<=BI_PLOT_YTICKS){configure(q,p);return;}
  add_series(q,f,p);
 }

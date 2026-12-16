@@ -49,6 +49,7 @@ if(b>=BI_PLOT_TITLE&&b<=BI_PLOT_YLABEL)kind='S';
  p->next=NULL;
  check_expr(p);
  Type t=p->ty;
+ if(b==BI_PLOT_BAR&&slot==0&&array_base(t)==TY_STR&&next&&!next->arg_name)kind='L';
  if(kind=='A'){if(array_rank(t)!=1||!is_numeric(array_base(t)))plot_bad(p);}
  else if(kind=='N'){if(!is_numeric(t))plot_bad(p);}
  else if(kind=='S'){if(t!=TY_STR&&t!=TY_CHAR)plot_bad(p);*pp=coerce(p,TY_STR,p->tok,"plot");}

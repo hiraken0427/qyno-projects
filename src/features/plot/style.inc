@@ -20,12 +20,16 @@ static Str *label(Req*q,Str*s){
 static int palette(int i){const int colors[]={0x2563eb,0xdc2626,0x059669,0x9333ea,0xd97706,0x0891b2};return colors[i%6];}
 static void style(Req*q,Panel*p,Series*s){
  int c=q->tag[PA_COLOR]?(int)q->a[PA_COLOR]:palette(p->count);
- double alpha=opt(q,PA_ALPHA,1),width=opt(q,PA_WIDTH,2);
+ double alpha=opt(q,PA_ALPHA,s->kind==BI_PLOT_AREA?.35:1),width=s->kind==BI_PLOT_BAR?1:opt(q,PA_WIDTH,2);
+ s->base=opt(q,PA_BASE,0);s->width=opt(q,PA_WIDTH,.8);s->where=choice(q,PA_WHERE,"post pre mid",0);
+ if(!pl_finite(s->base)||!pl_finite(s->width)||s->width<=0){bad(q);return;}
  if(c<0||c>0xffffff||!(alpha>=0&&alpha<=1&&width>0&&width<=64)){bad(q);return;}
  for(int i=0;i<24;i+=8)s->color|=(int)(255.5-(255-((c>>i)&255))*alpha)<<i;
  s->weight=bigger(1,width+.5);s->size=3;s->label=label(q,strarg(q,PA_LABEL));
  s->style=choice(q,PA_STYLE,"solid dash dot dash_dot",0);
  s->marker=choice(q,PA_MARKER,"none circle square triangle cross",0);
+if(s->kind==BI_PLOT_SCATTER){double size=opt(q,PA_SIZE,6);if(!(size>0&&size<=128)||(!s->marker&&q->tag[PA_MARKER])){bad(q);return;}
+ s->size=bigger(1,size*.5+.5);if(!s->marker)s->marker=1;}
 }
 static void configure(Req*q,Panel*p){
  int op=q->op;
@@ -38,6 +42,7 @@ static void configure(Req*q,Panel*p){
  if(!q->tag[0]){a->set=0;return;}
  double lo=opt(q,0,0),hi=opt(q,1,0);if(!pl_finite(lo)||!pl_finite(hi)||lo>=hi){bad(q);return;}
  a->min=lo;a->max=hi;a->set=1;return;}
+ if(a==&p->x&&p->categories){bad(q);return;}
  if(!q->tag[0]){a->n=0;a->labels=NULL;a->ticks=NULL;return;}
  W n=array(q,0)->n;Arr*names=array(q,PA_LABELS);
  if(!n||n>256||(names&&names->n!=n)){bad(q);return;}
