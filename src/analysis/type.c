@@ -677,6 +677,8 @@ static void check_clamp(Node *node)
     node->nargs = 3;
 }
 
+#include "../features/plot/plot_runtime.h"
+#include "../features/plot/plot_type.inc"
 static void check_builtin(Node *node)
 {
     Builtin b;
@@ -687,6 +689,7 @@ static void check_builtin(Node *node)
     Value v;
 
     b = (Builtin)node->val;
+    if(b>=BI_PLOT_LINE&&b<BI_GUI_OPEN){check_plot(node);return;}
     if (b == BI_GUI_OPEN) error_tok(node->tok, QMSG_1059);
     if (b == BI_IO_PRINT) {
         allow_void = 0;

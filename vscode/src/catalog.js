@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.35.6. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.36.0. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -226,6 +226,10 @@ const STANDARD = [
           ['elapsed','double'],['index','int_64'],['fps','double']]) },
     { name:'Window', path:'gui.Window', kind:'type', builtin:true, documentation:'スコープで管理するウィンドウ。' },
     { name:'Image', path:'gui.Image', kind:'type', builtin:true, documentation:'読み込み済みのPNG画像。' },
+    callable('plot.line','void',['x','y'],'数値配列を折れ線で描く。yだけでも指定できる。'),
+    callable('plot.show','void',[netOption('width','int'),netOption('height','int')],'Windowsで図を表示する。'),
+    callable('plot.clear','void',[],'系列を消去する。'),
+    callable('plot.reset','void',[],'図を初期化する。'),
     callable('gui.open', 'gui.Window', [
         {name:'title',type:'str'}, {name:'width',type:'int',optional:true,defaultText:'800'},
         {name:'height',type:'int',optional:true,defaultText:'600'}, {name:'fps',type:'int',optional:true,defaultText:'0'},

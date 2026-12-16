@@ -6,6 +6,11 @@ on:
         type: choice
         options: [stable, dev]
         required: true
+      package_mode:
+        description: Stable assets (keep bridge until ZIP updates have shipped)
+        type: choice
+        options: [bridge, compact]
+        default: bridge
       sequence:
         description: Increasing positive integer for this channel
         type: string
@@ -22,6 +27,7 @@ concurrency:
   cancel-in-progress: false
 env:
   SOURCE_SHA: ${{ inputs.commit }}
+  PACKAGE_MODE: ${{ inputs.package_mode }}
   CHANNEL: ${{ inputs.channel }}
   SEQUENCE: ${{ inputs.sequence }}
   STABLE_PUBLIC_KEY: ${{ vars.STABLE_PUBLIC_KEY }}
@@ -90,6 +96,7 @@ jobs:
           set -eu
           make net-blob
           make gui-blob
+          if [[ -f src/features/plot/build.py ]]; then make plot-blob; fi
           make -j2
           bin/qyc --version
           make -j2 UPDATE_CONFIG="$RUNNER_TEMP/release.h" SODIUM_PREFIX="$RUNNER_TEMP/linux" LDFLAGS=-s
@@ -197,8 +204,39 @@ jobs:
           path: setup/QYNO-${{ needs.build.outputs.version }}-x64-setup.exe
           if-no-files-found: error
 
+  linux-setup:
+    needs: [build, sign]
+    if: needs.build.outputs.installer == 'true'
+    runs-on: ubuntu-24.04
+    outputs:
+      hash: ${{ steps.linux.outputs.hash }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: signed
+          path: signed
+      - id: linux
+        env:
+          BASE_VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          if [[ -f signed/qyc-linux-x64.zip ]]; then
+            /usr/bin/python3 -I src/core/update/release.py verify-inputs signed
+            /usr/bin/python3 -I installer/linux/build.py | tee setup.log
+            grep -Ex 'hash=[0-9a-f]{64}' setup.log >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.linux.outputs.hash != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: linux-setup
+          path: setup/QYNO-${{ needs.build.outputs.version }}-linux-x64-setup.run
+          if-no-files-found: error
+
   checksums:
-    needs: [build, sign, installer]
+    needs: [build, sign, installer, linux-setup]
     runs-on: ubuntu-24.04
     environment: qyc-stable
     steps:
@@ -213,10 +251,16 @@ jobs:
         with:
           name: setup
           path: setup
+      - if: needs.linux-setup.outputs.hash != ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: linux-setup
+          path: setup
       - name: Sign the final checksums
         env:
           BASE_VERSION: ${{ needs.build.outputs.version }}
           TAG: ${{ needs.sign.outputs.tag }}
+          LINUX_SETUP_HASH: ${{ needs.linux-setup.outputs.hash }}
           SETUP_HASH: ${{ needs.installer.outputs.hash }}
           SIGNING_SEED: ${{ secrets.SIGNING_SEED }}
         run: /usr/bin/python3 -I src/core/update/release.py checksums signed --setup "setup/QYNO-$BASE_VERSION-x64-setup.exe"
@@ -227,11 +271,11 @@ jobs:
           if-no-files-found: error
 
   draft:
-    needs: [build, sign, installer, checksums]
+    needs: [build, sign, installer, linux-setup, checksums]
     if: >-
       !cancelled() && needs.build.result == 'success' && needs.sign.result == 'success' &&
-      ((needs.build.outputs.installer == 'true' && needs.installer.result == 'success' && needs.checksums.result == 'success') ||
-       (needs.build.outputs.installer == 'false' && needs.installer.result == 'skipped' && needs.checksums.result == 'skipped'))
+      ((needs.build.outputs.installer == 'true' && needs.installer.result == 'success' && needs.linux-setup.result == 'success' && needs.checksums.result == 'success') ||
+       (needs.build.outputs.installer == 'false' && needs.installer.result == 'skipped' && needs.linux-setup.result == 'skipped' && needs.checksums.result == 'skipped'))
     runs-on: ubuntu-24.04
     environment: qyc-publish
     permissions:
@@ -253,13 +297,32 @@ jobs:
         run: |
           set -eu
           /usr/bin/python3 -I src/core/update/release.py verify signed
-          cd signed
-          sha256sum -c SHA256SUMS
+          (cd signed && sha256sum -c SHA256SUMS)
           options=()
           if [[ "$CHANNEL" == dev ]]; then options+=(--prerelease); fi
           case "$BASE_VERSION" in
+            0.36.*) title="Data visualization update" ;;
             0.35.*) title="Data processing and persistence update" ;;
             0.34.*) title="Network and communication update" ;;
             *) title="Compiler update" ;;
           esac
-          gh release create "$TAG" ./* --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --draft "${options[@]}" --title "QYNO ${TAG#v}: $title" --notes "Source commit $SOURCE_SHA"
+          if [[ "$PACKAGE_MODE" == compact && "$CHANNEL" == stable ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/releases/latest" > previous.json
+            python3 -I src/core/update/check_bridge.py previous.json
+          fi
+          if [[ "$BASE_VERSION" == 0.36.* ]]; then
+            printf 'QYNO %s adds data visualization and a per-user Linux installer. Portable packages are available as ZIP files for Linux and Windows.\n\n' "${TAG#v}" > notes.md
+            if [[ "$CHANNEL" == stable ]]; then
+              echo 'If your compiler predates ZIP updates, download the portable ZIP for your platform and extract it into a new directory. Run qyc --version to check the installation.' >> notes.md
+              if [[ "$PACKAGE_MODE" == bridge ]]; then echo '<!-- qyno-zip-bridge -->' >> notes.md; fi
+            fi
+          else
+            echo "Source commit $SOURCE_SHA" >notes.md
+          fi
+          /usr/bin/python3 -I src/core/update/release.py publish-list signed > assets.txt
+          mapfile -t assets <assets.txt
+          test "${#assets[@]}" -gt 0
+          gh release create "$TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --draft "${options[@]}" --title "QYNO ${TAG#v}: $title" --notes-file notes.md
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
+            jq -e --arg tag "$TAG" 'add | map(select(.tag_name == $tag and .draft)) | first' > draft.json
+          python3 -I src/core/update/check_draft.py

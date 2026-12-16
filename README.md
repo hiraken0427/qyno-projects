@@ -1,4 +1,4 @@
-# QYNO 0.35.6
+# QYNO 0.36.0
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -42,6 +42,8 @@ make
 make clean
 ```
 
+Linux x64用の.runは一般ユーザーで実行する。Python 3とOpenSSLが必要である。既定では~/.local/share/qycに導入し、~/.local/binにqycを登録する。自動更新は任意で、systemdのユーザータイマーを使用する。導入後は~/.local/share/qyc/qyc-setupでstatus、auto-update on、auto-update off、uninstallを指定できる。
+
 ## ソース構成
 
 コンパイラの実装はsrcに置いている。coreは起動処理、syntaxは字句解析と構文解析、analysisは型検査、optimizerは最適化、backendはコード生成を担当する。個別機能の型検査と実行時処理はfeatures内にまとめている。
@@ -50,25 +52,13 @@ modulesはモジュールの登録と名前解決、i18nは英日表示、utils�
 
 ## 新機能
 
+### 0.36シリーズ：データ可視化アップデート
+
+0.36.0: plot.line で折れ線を描画できる。Linux用インストーラーを追加し、両OSのポータブル版をZIPに統一した。
+
 ### 0.35シリーズ：データ処理・永続化アップデート
 
-0.35.6: io.gzip でバイト列とファイルの圧縮、展開を行える。単一メンバーのgzipに対応し、展開後のサイズを指定できる。
-
-0.35.5: io.binary で数値、配列、model をバイナリに変換し、型を指定して復元できる。
-
-0.35.4: time.Duration を追加した。日時の加算、差の計算、固定オフセットの変更に対応した。
-
-0.35.3: insert_table で io.Table の全行を挿入し、to_table で検索結果を表に変換できる。
-
-0.35.2: with db.transaction() で処理をまとめ、commit() で確定する。未確定の変更はスコープ終了時に破棄する。
-
-0.35.1: SQLの ? に変数を渡せる。NULLを含む列は lib.Option で取得できる。
-
-0.35.0: io.sqlite を追加した。SQLiteのデータベースに接続し、SQLの実行と検索結果の取得を行える。
-
-### 0.34シリーズ：ネットワーク・通信アップデート
-
-0.34シリーズでは、HTTP、TCP、UDP、WebSocketと非同期通信に対応した。Windows向けのインストーラーを用意し、署名付きの配布版では安定版の確認、更新、復旧を行えるようにした。
+SQLiteへの接続とトランザクション、表データの変換、日時の演算、型付きバイナリとgzipによる保存に対応した。
 
 ## 使用方法
 
@@ -254,6 +244,18 @@ int main();
 切り出しの両端は一度ずつ評価する。結果は可変長配列であり、多次元配列では外側の要素を選ぶ。選ばれる添字が範囲外なら `lib.ErrorCode.index_out_of_range` が発生する。
 
 ## 標準モジュール
+
+### グラフ
+
+標準モジュール `plot` は数値配列を入力順に描く。`show` はWindows x64で使用する。
+
+```qyno
+int main();
+	double[] x = lib.linspace(0 <= t <= math.tau, 500)
+	plot.line(x, math.sin(x))
+	plot.show()
+	return 0
+```
 
 ### SQLite
 

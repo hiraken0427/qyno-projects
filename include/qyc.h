@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.35.6"
+#define QYC_VERSION "0.36.0"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -238,6 +238,9 @@ typedef enum {
     BI_FILE_READ_TEXT_ASYNC, BI_FILE_WRITE_TEXT_ASYNC, BI_FILE_APPEND_TEXT_ASYNC,
     BI_FILE_READ_LINES_ASYNC, BI_FILE_WRITE_LINES_ASYNC,
     BI_FILE_READ_BYTES_ASYNC, BI_FILE_WRITE_BYTES_ASYNC, BI_FILE_APPEND_BYTES_ASYNC,
+#define PLOT_API(id,name,lo,hi,opt) BI_PLOT_##id,
+#include "../src/features/plot/plot_api.def"
+#undef PLOT_API
     BI_GUI_OPEN,
     BI_FILE_OPEN,
     BI_FILE_CLOSE,
@@ -285,7 +288,7 @@ enum { ERROR_RUNTIME_INDEX = 1, ERROR_RUNTIME_FAILURE, ERROR_RUNTIME_DIVISION_BY
        ERROR_RUNTIME_DLL_LOAD, ERROR_RUNTIME_DLL_SYMBOL,
        ERROR_RUNTIME_DLL_INVALID_STRING, ERROR_RUNTIME_DLL_ENCODING,
        ERROR_WINDOW_SIZE, ERROR_WINDOW_ACTIVE, ERROR_WINDOW_CREATE, ERROR_WINDOW_OPERATION,
-       ERROR_MATH_DOMAIN, ERROR_SHAPE_MISMATCH, ERROR_SINGULAR_MATRIX, ERROR_RANK_DEFICIENT, ERROR_RUNTIME_LAST = ERROR_RANK_DEFICIENT };
+       ERROR_MATH_DOMAIN, ERROR_SHAPE_MISMATCH, ERROR_SINGULAR_MATRIX, ERROR_RANK_DEFICIENT, ERROR_PLOT_ARGUMENT, ERROR_PLOT_LIMIT, ERROR_PLOT_RENDER, ERROR_RUNTIME_LAST = ERROR_PLOT_RENDER };
 enum { CLAMP_VALUE, CLAMP_LOW, CLAMP_HIGH };
 enum { IMG_X, IMG_Y, IMG_SOURCE, IMG_WIDTH, IMG_HEIGHT, IMG_FLIP_X, IMG_FLIP_Y,
        IMG_ROTATE, IMG_SX, IMG_SY, IMG_SW, IMG_SH,
@@ -522,6 +525,7 @@ struct Node {
     size_t schema_size;
     unsigned char numeric_slots[6];
     unsigned char clamp_slots[3]; /* value, low, high -> source positions */
+    unsigned char plot_slots[32];
     unsigned char gui_slots[IMG_SLOTS]; /* destination slots in evaluation order */
     EmbeddedPng *embedded;
     int reversed_options; /* the last two arguments are in source order, reversed for the ABI */
@@ -694,6 +698,7 @@ struct Ast {
     Module *modules;
     Module *entry;
     int check_only; /* semantic checks without requiring an executable entry */
+    int plot_used;
     int gui_used, gui_subsystem;
     EmbeddedPng *images;
     int dll_slots;

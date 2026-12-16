@@ -1,0 +1,153 @@
+/* Freestanding drawing engine. All persistent data is in managed blocks. */
+#include "qyc.h"
+#include "plot_runtime.h"
+typedef PlotRequest Req;
+typedef PlotWord W;
+typedef PlotString Str;
+typedef PlotArray Arr;
+typedef union{double d;W bits;} Real;
+typedef struct {double x,y;W index;} Pt;
+typedef struct Series{
+ struct Series *next; Pt *p; int kind,n,color;
+} Series;
+typedef struct { double min,max;int set; } Axis;
+typedef struct { Series *head,*tail;int count; } Panel;
+struct PlotFigure { Panel *panel;int selected,rows,cols;W points,series; };
+typedef struct {Req *q;Panel *p;Axis x,y;int left,top,w,h;int color,weight; } Draw;
+void *memset(void *p,int c,size_t n){for(size_t i=0;i<n;i++)((unsigned char*)p)[i]=c;return p;}
+void *memcpy(void *p,const void *v,size_t n){for(size_t i=0;i<n;i++)((unsigned char*)p)[i]=((const unsigned char*)v)[i];return p;}
+static void *reserve(Req *q,W n){return memset(q->alloc(q,n),0,n);}
+static int length(const char *s){int n=0;while(s[n])n++;return n;}
+static Str *string(Req*q,const char *s){int n=length(s);Str *p=reserve(q,9+n);p->n=n;memcpy(p->s,s,n);return p;}
+static void fail(Req*q,int code,const char *en,const char *jp){if(!q->error){q->error=code;q->message=string(q,q->jp?jp:en);}}
+static void bad(Req*q){fail(q,ERROR_PLOT_ARGUMENT,"Invalid plot argument","グラフの引数が不正です");}
+static void empty(Req*q){fail(q,ERROR_RUNTIME_EMPTY_COLLECTION,"No data to plot","描画するデータがありません");}
+static void limit(Req*q){fail(q,ERROR_PLOT_LIMIT,"Plot size limit exceeded","グラフの上限を超えました");}
+static void shape(Req*q){fail(q,ERROR_SHAPE_MISMATCH,"Plot dimensions do not match","グラフの要素数が一致しません");}
+static int pl_finite(double x){return __builtin_isfinite(x);}
+static double absolute(double x){return __builtin_fabs(x);}
+static double smaller(double a,double b){return a<b?a:b;}
+static double bigger(double a,double b){return a>b?a:b;}
+static double number(Req*q,W raw,int t){
+ if(t==W_DOUBLE)return (Real){.bits=raw}.d;
+ if(t==-32)return (int)raw;
+ if(t==-64)return (int64_t)raw;
+ WideRequest a={.op=W_CONVERT,.ty=W_DOUBLE,.from=t};
+ a.a=t==128||t==-128||t==W_QUAD?*(WideBits*)raw:(WideBits){raw,0};
+ q->wide(&a);return (Real){.bits=a.out.lo}.d;
+}
+static Arr *array(Req*q,int k){return (Arr*)q->a[k];}
+static double at(Req*q,int k,int i){return number(q,array(q,k)->v[i],q->tag[k]);}
+static int check_point(Req*q,double x,double y){
+ if(__builtin_isinf(x)||__builtin_isinf(y))fail(q,ERROR_RUNTIME_NON_FINITE_VALUE,"Infinite plot value","無限大は描画できません");
+ return pl_finite(x)&&pl_finite(y);
+}
+static void add_series(Req*q,PlotFigure *f,Panel *p){
+ int pair=q->tag[1]!=0;
+ Arr *a=array(q,0);W n=a->n;
+ if(pair&&array(q,1)->n!=n){shape(q);return;}
+ if(!n){empty(q);return;}
+ if(n>2000000-f->points||f->series>=256){limit(q);return;}
+ Series *s=reserve(q,sizeof(*s));s->kind=q->op;s->n=n;s->color=0x2563eb;
+ s->p=reserve(q,n*sizeof(Pt));int count=0;
+ for(int i=0;i<s->n;i++){
+ double x=pair?at(q,0,i):i,y=at(q,pair,i);
+ count+=check_point(q,x,y);s->p[i]=(Pt){x,y,i};if(q->error)return;
+ }
+ if(!count){empty(q);return;}
+ if(p->tail)p->tail->next=s;else p->head=s;p->tail=s;p->count++;f->series++;f->points+=n;
+}
+static void extend(Axis*a,double v){if(!a->set||v<a->min)a->min=v;if(!a->set||v>a->max)a->max=v;a->set=1;}
+static void pad(Axis*a){
+ double m=a->min==a->max?bigger(1,absolute(a->min)*.05):a->max*.05-a->min*.05;
+ if(pl_finite(a->min-m))a->min-=m;
+ if(pl_finite(a->max+m))a->max+=m;
+}
+static int pixel(double x){return x>10000000?10000000:x< -10000000?-10000000:(int)(x+(x<0?-.5:.5));}
+static double ratio(Axis a,double v){double z=a.max-a.min;return !pl_finite(z)?(v*.5-a.min*.5)/(a.max*.5-a.min*.5):(v-a.min)/z;}
+static int px(Draw*d,double x){return d->left+pixel(d->w*ratio(d->x,x));}
+static int py(Draw*d,double y){return d->top+d->h-pixel(d->h*ratio(d->y,y));}
+static void gui_cmd(Draw*d,int op,W *a){
+ Req*q=d->q;
+ if(!q->error&&q->gui(q->window,op,a,0,0,0))fail(q,ERROR_PLOT_RENDER,"Drawing failed","グラフを描画できません");
+}
+static void stroke(Draw*d,int x,int y,int X,int Y){W a[]={x,y,X,Y,d->color,d->weight};gui_cmd(d,GUI_LINE,a);}
+static void dot(Draw*d,int x,int y,int radius){W a[]={x,y,radius,d->color,1};gui_cmd(d,GUI_CIRCLE,a);}
+static void text(Draw*d,int x,int y,const char*s,int size){
+ uint16_t t[256];int i=0;while(*s&&i<255)t[i++]=(unsigned char)*s++;t[i]=0;
+ W a[]={x,y,(W)t,d->color,size};gui_cmd(d,GUI_TEXT,a);
+}
+static void format(char *s,double v){
+ if(v<0){*s++='-';v=-v;}int exp=0;
+ if(v&&(v<.001||v>=1e6)){while(v>=10){v/=10;exp++;}while(v<1){v*=10;exp--;}}
+ W u=(W)(v*1000000+.5);char b[32];int n=0;
+ do{b[n++]='0'+u%10;u/=10;}while(u||n<7);
+ while(n){*s++=b[--n];if(n==6)*s++='.';}
+ while(s[-1]=='0')s--;
+ if(s[-1]=='.')s--;
+ if(exp){*s++='e';if(exp<0){*s++='-';exp=-exp;}while(exp){b[n++]='0'+exp%10;exp/=10;}while(n)*s++=b[--n];}
+ *s=0;
+}
+static void ticks(Draw*d,int vertical){
+ Axis a=vertical?d->y:d->x;
+ int n=smaller(10,bigger(2,(vertical?d->h:d->w)/90));
+ double span=a.max/n-a.min/n;if(!(span>0)||!pl_finite(span))return;
+ double step=1;while(step<span&&step<1e307)step*=10;while(step*.1>=span)step*=.1;
+ if(step*.2>=span)step*=.2;else if(step*.25>=span)step*=.25;else if(step*.5>=span)step*=.5;
+ double first=__builtin_ceil(a.min/step);if(!pl_finite(first))return;
+ for(int i=0;i<16;i++){
+ double v=(first+i)*step;if(!pl_finite(v)||v>a.max)break;
+ char buf[40];format(buf,v);
+ if(vertical){int y=py(d,v);stroke(d,d->left-4,y,d->left,y);text(d,d->left-59,y-7,buf,13);}
+ else {int x=px(d,v);stroke(d,x,d->top+d->h,x,d->top+d->h+4);text(d,x-10,d->top+d->h+6,buf,13);}
+ }
+}
+static void render(Draw*d){
+ Panel*p=d->p;
+ if(!p->head)return;
+ for(Series*s=p->head;s;s=s->next)for(int i=0;i<s->n;i++){
+ Pt v=s->p[i];if(!pl_finite(v.x)||!pl_finite(v.y))continue;extend(&d->x,v.x);extend(&d->y,v.y);}
+ pad(&d->x);pad(&d->y);
+ d->color=0x111827;d->weight=1;ticks(d,0);ticks(d,1);
+ stroke(d,d->left,d->top,d->left,d->top+d->h);stroke(d,d->left,d->top+d->h,d->left+d->w,d->top+d->h);
+ for(Series*s=p->head;s;s=s->next){
+ d->color=s->color;d->weight=2;int prev=0,X=0,Y=0;
+ for(int i=0;i<=s->n;i++){
+ if(i==s->n||!pl_finite(s->p[i].x)||!pl_finite(s->p[i].y)){if(prev==1)dot(d,X,Y,2);prev=0;continue;}
+ int x=px(d,s->p[i].x),y=py(d,s->p[i].y);if(prev)stroke(d,X,Y,x,y);X=x;Y=y;prev++;
+ }
+ }
+}
+static void paint(Req*q,PlotFigure*f,int left,int top,int w,int h){
+ if(w<128||h<100){bad(q);return;}
+ Draw d={.q=q,.p=f->panel,.left=left+68,.top=top+28,.w=w-98,.h=h-66};render(&d);
+}
+static void show(Req*q,PlotFigure*f){
+ if(!f->series){empty(q);return;}
+ GuiRuntime*g=q->window;
+ if(!g||g->hwnd){fail(q,ERROR_WINDOW_ACTIVE,"Window already open","ウィンドウは既に開いています");return;}
+ int w=q->tag[PA_WIDTH]?q->a[PA_WIDTH]:800,h=q->tag[PA_HEIGHT]?q->a[PA_HEIGHT]:600;
+ if(w<128||h<100||w>16384||h>16384||(W)w*h>16777216){bad(q);return;}
+ g->open_scale=GUI_SCALE_dynamic;g->open_fullscreen=0;
+ int rc=q->gui(g,GUI_OPEN,u"QYNO",w,h,0);
+ while(!rc&&!q->error){
+ if(g->view.width>=128&&g->view.height>=100){
+ W bg=0xffffff;
+ if((rc=q->gui(g,GUI_DRAW,&bg,0,0,0)))break;
+ paint(q,f,0,0,g->view.width,g->view.height);
+ if((rc=q->gui(g,GUI_PRESENT,0,0,0,0)))break;
+ }
+ do{rc=q->gui(g,GUI_NEXT,0,0,0,0);}while(!rc&&g->event.kind!=GUI_EVENT_resized&&g->event.kind!=GUI_EVENT_close_requested&&g->event.kind!=UINT64_MAX);
+ if(g->event.kind!=GUI_EVENT_resized)break;
+ }
+ if(g->hwnd)q->gui(g,GUI_CLOSE,0,0,0,0);
+ if(rc)fail(q,ERROR_PLOT_RENDER,"Cannot display plot","グラフの表示に失敗しました");
+}
+void qyno_plot(Req*q){
+ PlotFigure *f=*q->root;
+ if(!f){f=reserve(q,sizeof(*f));*q->root=f;f->cols=f->rows=1;f->panel=reserve(q,sizeof(Panel));}
+ Panel *p=f->panel+f->selected;
+ if(q->op==BI_PLOT_SHOW){show(q,f);return;}
+ if(q->op==BI_PLOT_RESET||q->op==BI_PLOT_CLEAR){memset(p,0,sizeof(*p));f->points=f->series=0;return;}
+ add_series(q,f,p);
+}

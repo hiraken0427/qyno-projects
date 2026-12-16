@@ -1,0 +1,2 @@
+PLOT_OPT(WIDTH,"width",N)
+PLOT_OPT(HEIGHT,"height",I)

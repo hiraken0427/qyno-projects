@@ -1994,6 +1994,8 @@ static void gen_real_to_integer(Type from, Type to, Token *tok)
 #include "../features/numeric/math_codegen.inc"
 #define NET_OWNER_COUNT (ASYNC_STATE_SIZE + 24)
 #include "../features/network/network_codegen.inc"
+#include "../features/plot/plot_runtime.h"
+#include "../features/plot/plot_codegen.inc"
 static void gen_clamp(Node *node);
 
 static void gen_builtin(Node *node)
@@ -2164,9 +2166,10 @@ static void input_labels(void)
 static void gen_input_state_init(void)
 {
     gui_offset = STATE_SIZE + 8 * emitting_ast->dll_slots;
-    x64_mov_imm(RDI, gui_offset + (gui_enabled ? sizeof(GuiRuntime) : 0));
+    x64_mov_imm(RDI, gui_offset + (gui_enabled ? sizeof(GuiRuntime) : 0) + (emitting_ast->plot_used ? 8 : 0));
     x64_call(alloc_label);
     x64_mov(R14, RAX);
+    if(emitting_ast->plot_used)x64_store_imm(R14,gui_offset+(gui_enabled?sizeof(GuiRuntime):0),0);
     x64_store(R14,ASYNC_STATE_TOP,R15);
     if (gui_enabled) {
         Import apis[] = {IMP_LOAD_LIBRARY_EX_W, IMP_GET_PROC_ADDRESS,
@@ -5799,7 +5802,8 @@ static void gen_expr_inner(Node *node)
     case ND_BUILTIN:
         if(node->val==BI_TASK_YIELD||node->val==BI_TIME_SLEEP_ASYNC||node->val==BI_TASK_ALL||node->val==BI_TASK_TIMEOUT||builtin_is_file_async((int)node->val)){gen_async_builtin(node);return;}
         if (node->val == BI_COMPLEX) { gen_complex_constructor(node); return; }
-        if(builtin_network(node->val))gen_network(node);
+        if(node->val>=BI_PLOT_LINE&&node->val<BI_GUI_OPEN)gen_plot(node);
+        else if(builtin_network(node->val))gen_network(node);
         else if(builtin_is_random((int)node->val))gen_random_builtin(node);
         else if(builtin_is_directory((int)node->val))gen_directory_builtin(node);
         else if(builtin_is_time((int)node->val))gen_time_builtin(node);
@@ -6950,6 +6954,7 @@ static void codegen_pass(Ast *ast, Program *out_prog, FILE *out_text, Target out
     gen_model_runtime();
     gen_async_runtime(ast);
     gen_gui_runtime();
+    gen_plot_runtime();
 
     /* ユーザーのプログラム */
     for (fn = ast->funcs; fn != NULL; fn = fn->next) {

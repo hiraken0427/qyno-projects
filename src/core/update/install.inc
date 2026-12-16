@@ -168,6 +168,7 @@ static int finish_install(int rollback)
     }
     if (!store_record(META, &candidate) || !save(COMPLETE, r->version, strlen(r->version)))
         return 5;
+    if(!rollback) discard(STATE "auto-hold");
     discard(JOURNAL);
     clean_stage();
     printf(jp ? "QYNO %s をインストールしました。\n" : "QYNO %s installed successfully.\n", r->version);
@@ -228,6 +229,7 @@ static int run_update(int command, int dev)
     if (!check) {
         if (!acquire())
             return 4;
+        if(command==4 && (QYC_CHANNEL_DEV || exists(STATE "auto-hold"))) return 0;
         discard(HELPER);
         if (exists(JOURNAL)) {
             int completed = load_record(NEW_RECORD, &candidate) && check_file(CURRENT, &candidate.release);
@@ -285,6 +287,7 @@ static int run_update(int command, int dev)
         !verified_copy(CURRENT, OLD_COPY, &installed.release, 0) || !store_record(OLD_RECORD, &installed) ||
         !store_record(NEW_RECORD, &candidate))
         return 4;
+    if (rollback && !save(STATE "auto-hold", "1", 1))return 4;
     discard(COMPLETE);
     if (!save(JOURNAL, rollback ? "R" : "U", 1))
         return 4;

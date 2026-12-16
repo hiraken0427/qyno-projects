@@ -1,0 +1,4 @@
+PLOT_API(LINE,"line",1,2,"")
+PLOT_API(CLEAR,"clear",0,0,"")
+PLOT_API(RESET,"reset",0,0,"")
+PLOT_API(SHOW,"show",0,0,"width height")

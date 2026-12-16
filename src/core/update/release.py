@@ -59,6 +59,16 @@ def signer_for(cfg):
     return signer
 
 
+def portable(cfg):
+    return tuple(map(int, cfg["QYC_RELEASE_VERSION"].split("-")[0].split("."))) >= (0,36,0)
+
+
+def portable_files(windows, asset):
+    return {"manifest.json":"manifest.json", "manifest.sig":"manifest.sig",
+            ("qyc.exe" if windows else "qyc"):asset, "LICENSE":"LICENSE",
+            "libsodium-LICENSE":"libsodium-LICENSE"}
+
+
 def sign(folder, cfg):
     signer = signer_for(cfg)
     channel = os.environ["CHANNEL"]
@@ -85,7 +95,14 @@ def sign(folder, cfg):
         members = {asset:"qyc.exe" if windows else "qyc"}
         for name in ["manifest.json","manifest.sig","LICENSE","libsodium-LICENSE"]:
             members[name] = name
-        if windows:
+        if portable(cfg):
+            with zipfile.ZipFile(folder/(f"qyc-{os_name}.zip"),"w",allowZip64=False) as z:
+                for dest,src in portable_files(windows,asset).items():
+                    header=zipfile.ZipInfo(dest)
+                    header.create_system=3
+                    header.external_attr=(0o100755 if src==asset else 0o100644)<<16
+                    z.writestr(header,(folder/src).read_bytes())
+        elif windows:
             with zipfile.ZipFile(folder/"qyc-windows-x64.zip","w",zipfile.ZIP_DEFLATED) as archive:
                 for src, dest in members.items():
                     archive.write(folder/src,dest)
@@ -111,15 +128,18 @@ def validate_assets(folder, cfg, final):
     base = version.split("-")[0]
     permitted = set(ASSETS.values()) | {
         "linux-test.txt", "windows-test.txt", "LICENSE", "libsodium-LICENSE",
-        "manifest.json", "manifest.sig", "qyc-linux-x64.tar.gz", "qyc-windows-x64.zip",
+        "manifest.json", "manifest.sig", ("qyc-linux-x64.zip" if portable(cfg) else "qyc-linux-x64.tar.gz"), "qyc-windows-x64.zip",
         "QYNO-" + base + ".vsix"}
     if final and needs_setup(cfg):
         permitted.add("QYNO-" + base + "-x64-setup.exe")
+        if portable(cfg):
+            permitted.add("QYNO-"+base+"-linux-x64-setup.run")
     files = set()
     for path in folder.iterdir():
-        if path.is_symlink() or not path.is_file() or not 0 < path.stat().st_size <= 134217728:
+        maximum = 256 if path.name.endswith(("-setup.run","-setup.exe")) else 129 if path.suffix==".zip" else 128
+        if path.is_symlink() or not path.is_file() or not 0 < path.stat().st_size <= maximum*1048576:
             fail("Invalid release file")
-        if path.name not in ("SHA256SUMS", "SHA256SUMS.sig"):
+        if path.name not in ("SHA256SUMS", "SHA256SUMS.sig", "public.sig"):
             files.add(path.name)
     if files != permitted:
         fail("Unexpected or missing asset: " + repr(files ^ permitted))
@@ -139,7 +159,22 @@ def validate_assets(folder, cfg, final):
         if meta["targets"][target] != dict(asset=name, size=path.stat().st_size, sha256=digest(path)):
             fail("Compiler does not match the signed manifest")
         contents = {k:k for k in ("manifest.json","manifest.sig","LICENSE","libsodium-LICENSE")}
-        if target == "windows-x64":
+        if portable(cfg):
+            contents=portable_files(target=="windows-x64",name)
+            with zipfile.ZipFile(folder/f"qyc-{target}.zip") as archive:
+                if archive.namelist()!=list(contents) or archive.comment:
+                    fail("Unexpected portable package")
+                offset=0
+                for entry in archive.infolist():
+                    source=contents[entry.filename]
+                    mode=0o100755 if source==name else 0o100644
+                    if (entry.compress_type or entry.flag_bits or entry.extra or entry.comment or
+                        entry.header_offset!=offset or entry.external_attr>>16!=mode or
+                        entry.file_size!=(folder/source).stat().st_size or
+                        archive.read(entry)!=(folder/source).read_bytes()):
+                        fail("Invalid portable member")
+                    offset+=30+len(entry.filename)+entry.file_size
+        elif target == "windows-x64":
             contents["qyc.exe"] = name
             with zipfile.ZipFile(folder/"qyc-windows-x64.zip") as archive:
                 if sorted(archive.namelist()) != sorted(contents):
@@ -193,12 +228,55 @@ def add_setup(folder, cfg, setup):
         fail("Untested installer")
     with (folder/setup.name).open("xb") as f:
         f.write(setup.read_bytes())
-    print(sign_checks(folder,cfg,signer_for(cfg),True))
+    if portable(cfg):
+        linux=setup.parent/("QYNO-"+cfg["QYC_RELEASE_VERSION"]+"-linux-x64-setup.run")
+        if linux.is_symlink() or not linux.is_file() or digest(linux)!=os.environ["LINUX_SETUP_HASH"]:
+            fail("Untested Linux installer")
+        with (folder/linux.name).open("xb") as f:
+            f.write(linux.read_bytes())
+    signer=signer_for(cfg)
+    tag=sign_checks(folder,cfg,signer,True)
+    if portable(cfg):
+        (folder/"public.sig").write_bytes(signer.sign(proof(tag,public_checks(folder,cfg))))
+    print(tag)
+
+
+def public_files(cfg):
+    v=cfg["QYC_RELEASE_VERSION"].split("-")[0]
+    return sorted(["qyc-linux-x64.zip","qyc-windows-x64.zip",f"QYNO-{v}.vsix",
+                   f"QYNO-{v}-x64-setup.exe",f"QYNO-{v}-linux-x64-setup.run"])
+
+
+def public_checks(folder,cfg):
+    return "".join(f"{digest(folder/name)}  {name}\n" for name in public_files(cfg)).encode()
+
+
+def publish_list(folder,cfg):
+    import base64
+    tag=verify(folder,cfg)
+    if not portable(cfg):
+        names=sorted(p.name for p in folder.iterdir() if p.name!="public.sig")
+    else:
+        names=["qyc-linux-x64.zip","qyc-windows-x64.zip","QYNO-"+cfg["QYC_RELEASE_VERSION"].split("-")[0]+".vsix"]
+        if not cfg["QYC_CHANNEL_DEV"]:
+            from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+            names=public_files(cfg)
+            sums=public_checks(folder,cfg)
+            sig=(folder/"public.sig").read_bytes()
+            Ed25519PublicKey.from_public_bytes(bytes.fromhex(cfg["STABLE_PUBLIC_KEY"])).verify(sig,proof(tag,sums))
+            with Path("notes.md").open("a") as notes:
+                notes.write("\n<details><summary>Verify downloads</summary>\n\n```text\n"+sums.decode()+"```\n\nEd25519 signature (Base64)\n\n```text\n"+base64.b64encode(sig).decode()+"\n```\n</details>\n")
+        if cfg["QYC_CHANNEL_DEV"] or os.getenv("PACKAGE_MODE","bridge")=="bridge":
+            names+=["manifest.json","manifest.sig",*ASSETS.values()]
+        elif os.environ["PACKAGE_MODE"]!="compact":
+            fail("Invalid package mode")
+    for name in names:
+        print(folder/name)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["config","sign","keys","checksums","verify","verify-inputs","installer"])
+    parser.add_argument("action", choices=["publish-list","config","sign","keys","checksums","verify","verify-inputs","installer"])
     parser.add_argument("dest",type=Path)
     parser.add_argument("--setup",type=Path)
     args = parser.parse_args()
@@ -212,6 +290,8 @@ if __name__ == "__main__":
             (args.dest/(ch+".seed")).write_text(seed.hex(),encoding="ascii")
             (args.dest/(ch+".seed")).chmod(0o600)
             print(ch.upper()+"_PUBLIC_KEY="+public.public_bytes(Encoding.Raw,PublicFormat.Raw).hex())
+    elif args.action == "publish-list":
+        publish_list(args.dest,config())
     elif args.action == "config":
         args.dest.write_text("".join(f"#define {k} {json.dumps(v)}\n" for k,v in config().items()),encoding="ascii")
     elif args.action == "installer":
