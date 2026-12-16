@@ -762,7 +762,7 @@ function complete(project, line, character) {
             if (allowed && !allowed(keyword)) continue;
             const type = TYPES.has(keyword);
             if (env.names.has(keyword) && !(type && typePosition)) continue;
-            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.36.7',
+            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.36.8',
                 insertText:type && typePosition && !/^(?:\s|\[)/.test(after) ? keyword+' ' : keyword,
                 ...(type && typePosition ? {sortText:'00'+keyword,preselect:keyword===word} : {})});
         }

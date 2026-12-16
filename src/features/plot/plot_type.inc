@@ -56,7 +56,7 @@ static void check_plot(Node *n){
  if(b==BI_PLOT_SELECT)kind='I';
  if(sampling)kind=slot?'N':'F';
 if(b>=BI_PLOT_TITLE&&b<=BI_PLOT_YLABEL)kind='S';
- if(b==BI_PLOT_GRID||b==BI_PLOT_LEGEND){kind='B';slot=PA_ENABLED;}
+ if(b==BI_PLOT_COLORBAR||b==BI_PLOT_GRID||b==BI_PLOT_LEGEND){kind='B';slot=PA_ENABLED;}
  if(b==BI_PLOT_XLIM||b==BI_PLOT_YLIM)kind='N';
  }
  if(used[slot]++||n->nargs>=32)plot_bad(p);
@@ -67,6 +67,8 @@ if(b>=BI_PLOT_TITLE&&b<=BI_PLOT_YLABEL)kind='S';
  Type expected=function_type(&sig);check_expected(p,expected);if(p->ty!=expected)plot_bad(p);
  }else check_expr(p);
  Type t=p->ty;
+ int matrix=b==BI_PLOT_HEATMAP||b==BI_PLOT_CONTOUR;
+ if(matrix) {if(!slot){if(array_rank(t)!=2||!is_numeric(array_base(t)))plot_bad(p);kind='F';}else if(slot==PA_X||slot==PA_Y)kind='A';}
  if(slot==0&&!sampling&&(b==BI_PLOT_LINE||b==BI_PLOT_SCATTER||b==BI_PLOT_BAR||b==BI_PLOT_HIST)&&standard_type_named(t,"io","Table")){
  kind='F';table=1;lo=hi=1;
  }
@@ -89,7 +91,7 @@ else if(kind=='I'){if(!type_is_integer(t))plot_bad(p); *pp=coerce(p,TY_INT,p->to
  (*pp)->next=next;
  }
  if(table){if(b==BI_PLOT_HIST?!used[PA_COLUMN]:!used[PA_X]||!used[PA_Y])plot_bad(n);}
- else if(used[PA_X]||used[PA_Y]||used[PA_COLUMN]||used[PA_MISSING]||used[PA_X_TYPE])plot_bad(n);
+ else if(b!=BI_PLOT_HEATMAP&&b!=BI_PLOT_CONTOUR)if(used[PA_X]||used[PA_Y]||used[PA_COLUMN]||used[PA_MISSING]||used[PA_X_TYPE])plot_bad(n);
  if(pos<lo)plot_bad(n);
 if((b==BI_PLOT_XLIM||b==BI_PLOT_YLIM)&&pos==1)plot_bad(n);
  if((b==BI_PLOT_XTICKS||b==BI_PLOT_YTICKS)&&!pos&&used[PA_LABELS])plot_bad(n);

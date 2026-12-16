@@ -8,10 +8,10 @@ typedef PlotArray Arr;
 typedef union{double d;W bits;} Real;
 typedef struct {double x,y;W index;} Pt;
 typedef struct Series{
- struct Series *next; Pt *p; int kind,n,color,weight,style,marker,size;Str *label;int where;double base,width;double *aux,q1,median,q3,lo,hi;int *colors;Str **labels;
+ struct Series *next; Pt *p; int kind,n,color,weight,style,marker,size;Str *label;int where;double base,width;double *aux,q1,median,q3,lo,hi;struct Grid *grid;int *colors;Str **labels;
 } Series;
 typedef struct { double min,max;int set,n;double *ticks;Str **labels; } Axis;
-typedef struct { Series *head,*tail;int count,grid,legend;int categories,date,offset,zone;Str *pattern;WideBits epoch;Axis x,y;Str *title,*xlabel,*ylabel; } Panel;
+typedef struct { Series *head,*tail;int count,grid,legend;struct Grid *scale;int bar;Str*bar_label;int categories,date,offset,zone;Str *pattern;WideBits epoch;Axis x,y;Str *title,*xlabel,*ylabel; } Panel;
 struct PlotFigure { Panel *panel;int selected,rows,cols;W points,series; };
 typedef struct {Req *q;Panel *p;Axis x,y;int left,top,w,h;int color,weight,style,clip;double phase; } Draw;
 void *memset(void *p,int c,size_t n){for(size_t i=0;i<n;i++)((unsigned char*)p)[i]=c;return p;}
@@ -133,11 +133,13 @@ const char *label=a.labels?(char*)a.labels[i]->s:buf;
  else {int x=px(d,v);stroke(d,x,d->top+d->h,x,d->top+d->h+4);text(d,x-10,d->top+d->h+6,label,13);}
  }
 }
+#include "matrix.inc"
 static void render(Draw*d){
  Panel*p=d->p;
  if(!p->head)return;
  if(p->head->kind==BI_PLOT_PIE){draw_pie(d,p->head);return;}
  for(Series*s=p->head;s;s=s->next)for(int i=0;i<s->n;i++){
+ if(s->grid){grid_bounds(d,s);break;}
  Pt v=s->p[i];if(!pl_finite(v.x)||!pl_finite(v.y))continue;extend(&d->x,v.x);extend(&d->y,v.y);
  if(s->kind==BI_PLOT_HIST){extend(&d->x,s->aux[0]);extend(&d->x,s->aux[s->n]);extend(&d->y,0);}
  if(s->kind==BI_PLOT_ERRORBAR){extend(&d->y,v.y-s->aux[i]);extend(&d->y,v.y+s->aux[i]);}
@@ -155,6 +157,7 @@ if(p->x.set)d->x=p->x;else {d->x.n=p->x.n;d->x.labels=p->x.labels;d->x.ticks=p->
  stroke(d,d->left,d->top,d->left,d->top+d->h);stroke(d,d->left,d->top+d->h,d->left+d->w,d->top+d->h);
  for(Series*s=p->head;s;s=s->next){
  d->color=s->color;d->weight=s->weight;d->style=s->style;d->phase=0;d->clip=1;int prev=0,X=0,Y=0;
+ if(s->grid){grid_draw(d,s);continue;}
  if(s->kind>=BI_PLOT_HIST&&s->kind<=BI_PLOT_ERRORBAR){draw_stat(d,s);continue;}
  for(int i=0;i<=s->n;i++){
  if(i==s->n||!pl_finite(s->p[i].x)||!pl_finite(s->p[i].y)){if(prev==1&&s->kind==BI_PLOT_LINE)mark(d,&(Series){.marker=1,.size=2},X,Y);prev=0;d->phase=0;continue;}
@@ -169,6 +172,7 @@ if(p->x.set)d->x=p->x;else {d->x.n=p->x.n;d->x.labels=p->x.labels;d->x.ticks=p->
  }
  }
  d->clip=d->style=0;legend(d);
+ if(p->scale&&p->bar)draw_scale(d,p->scale);
 }
 static void paint(Req*q,PlotFigure*f,int left,int top,int w,int h){
  if(w<128||h<100){bad(q);return;}
@@ -178,7 +182,7 @@ static void paint(Req*q,PlotFigure*f,int left,int top,int w,int h){
  Panel*p=f->panel+i;int row=i/f->cols,col=i%f->cols;
  int x=left+margin+col*(gutter+width/f->cols)+smaller(col,width%f->cols);
  int y=top+margin+row*(gutter+height/f->rows)+smaller(row,height%f->rows);
- Draw d={.q=q,.p=p,.left=x+68,.top=y+28,.w=width/f->cols+(col<width%f->cols)-98-(p->legend==5?144:0),.h=height/f->rows+(row<height%f->rows)-76};
+ Draw d={.q=q,.p=p,.left=x+68,.top=y+28,.w=width/f->cols+(col<width%f->cols)-98-(p->bar?96:0)-(p->legend==5?144:0),.h=height/f->rows+(row<height%f->rows)-76};
  if(d.w<20||d.h<20){bad(q);return;}render(&d);
  }
 }
@@ -221,8 +225,10 @@ void qyno_plot(Req*q){
  if(q->op==BI_PLOT_RESET){memset(f->panel,0,f->rows*f->cols*sizeof(Panel));f->selected=f->points=f->series=0;return;}
  if(q->op==BI_PLOT_CLEAR){
  for(Series*s=p->head;s;s=s->next){f->points-=s->n;f->series--;}
- p->head=p->tail=NULL;p->count=0;p->date=0;if(p->categories){p->categories=0;p->x.n=0;p->x.labels=NULL;}return;}
+ p->head=p->tail=NULL;p->count=0;p->scale=NULL;p->date=0;if(p->categories){p->categories=0;p->x.n=0;p->x.labels=NULL;}return;}
  if(q->op>=BI_PLOT_TITLE&&q->op<=BI_PLOT_YTICKS){configure(q,p);return;}
+ if(q->op==BI_PLOT_COLORBAR){Str*name=label(q,strarg(q,PA_LABEL));if(!q->error){p->bar_label=name;p->bar=!q->tag[PA_ENABLED]||q->a[PA_ENABLED];}return;}
+ if(q->op==BI_PLOT_HEATMAP||q->op==BI_PLOT_CONTOUR){grid_add(q,f,p);return;}
  if(q->op==BI_PLOT_XTIME){
  Str*fmt=label(q,strarg(q,PA_FORMAT));int zone=(int)q->a[PA_OFFSET_MINUTES];
  if(zone< -1439||zone>1439||(fmt&&fmt->n>120)){bad(q);return;}

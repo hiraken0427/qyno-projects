@@ -43,5 +43,10 @@ static void legend(Draw*d){
 static void boxfill(Draw*d,int x,int y,int X,int Y){
  int l=bigger(d->left,smaller(x,X)),r=smaller(d->left+d->w,bigger(x,X));
  int t=bigger(d->top,smaller(y,Y)),b=smaller(d->top+d->h,bigger(y,Y));
+ if(l>r||t>b)return;
+ Req*q=d->q;
+ if(q->surface){if(q->surface->svg){attr(q,"<rect x=\"",l);attr(q," y=\"",t);attr(q," width=\"",r-l+1);attr(q," height=\"",b-t+1);shade(q," fill=\"#",d->color);emit(q,"/>");}
+ else fill_rgb(q->surface,l,t,r-l+1,b-t+1,d->color);
+ return;}
  for(int i=l;i<=r&&b>=t;i++)stroke(d,i,t,i,b);
 }
