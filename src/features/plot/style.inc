@@ -40,13 +40,13 @@ static void configure(Req*q,Panel*p){
  Axis*a=op==BI_PLOT_XLIM||op==BI_PLOT_XTICKS?&p->x:&p->y;
  if(op<=BI_PLOT_YLIM){
  if(!q->tag[0]){a->set=0;return;}
- double lo=opt(q,0,0),hi=opt(q,1,0);if(!pl_finite(lo)||!pl_finite(hi)||lo>=hi){bad(q);return;}
+ double lo=opt(q,0,0),hi=opt(q,1,0);if(!pl_finite(lo)||!pl_finite(hi)||(a->base&&lo<=0)||lo>=hi){bad(q);return;}
  a->min=lo;a->max=hi;a->set=1;return;}
  if(a==&p->x&&p->categories){bad(q);return;}
  if(!q->tag[0]){a->n=0;a->labels=NULL;a->ticks=NULL;return;}
  W n=array(q,0)->n;Arr*names=array(q,PA_LABELS);
  if(!n||n>256||(names&&names->n!=n)){bad(q);return;}
  double *v=reserve(q,n*8);Str **labels=names?reserve(q,n*8):NULL;
- for(W i=0;i<n;i++){v[i]=at(q,0,i);if(!pl_finite(v[i])||(i&&v[i]<=v[i-1])){bad(q);return;}if(names)labels[i]=label(q,(Str*)names->v[i]);}
+ for(W i=0;i<n;i++){v[i]=at(q,0,i);if((a->base&&v[i]<=0)||!pl_finite(v[i])||(i&&v[i]<=v[i-1])){bad(q);return;}if(names)labels[i]=label(q,(Str*)names->v[i]);}
  if(!q->error){a->ticks=v;a->n=n;a->labels=labels;}
 }

@@ -52,7 +52,7 @@ static void check_plot(Node *n){
  }else{
  if(named||pos>=hi)plot_bad(p);
  slot=pos++;
- if(b==BI_PLOT_SAVE)kind='S';
+ if(b==BI_PLOT_XSCALE||b==BI_PLOT_YSCALE||b==BI_PLOT_SAVE)kind='S';
  if(b==BI_PLOT_SELECT)kind='I';
  if(sampling)kind=slot?'N':'F';
 if(b>=BI_PLOT_TITLE&&b<=BI_PLOT_YLABEL)kind='S';

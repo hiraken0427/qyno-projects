@@ -17,7 +17,7 @@ static double boundary(double*v,int n,int i){
 }
 static void grid_add(Req*q,PlotFigure*f,Panel*p){
  Arr*z=array(q,0);int contour=q->op==BI_PLOT_CONTOUR;
- if(p->categories||p->date||(p->head&&p->head->kind==BI_PLOT_PIE)){bad(q);return;}
+ if(p->x.base||p->y.base||p->categories||p->date||(p->head&&p->head->kind==BI_PLOT_PIE)){bad(q);return;}
  if(!z->n){empty(q);return;}
  W w=((Arr*)z->v[0])->n,h=z->n;
  if(!w||(contour&&(w<2||h<2))){shape(q);return;}
