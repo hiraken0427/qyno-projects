@@ -16,7 +16,7 @@ static int allowed_url(const char *s)
 typedef struct {
     unsigned char *data;
     size_t size, cap;
-    int excess;
+    int excess, prefix;
 } Download;
 #ifdef _WIN32
 #include <winhttp.h>
@@ -45,14 +45,14 @@ static int fetch_one(const char *url, char *location, Download *d, unsigned time
     h = WinHttpOpenRequest(c, L"GET", parts.lpszUrlPath, NULL, NULL, NULL,
                            WINHTTP_FLAG_SECURE | WINHTTP_FLAG_ESCAPE_DISABLE);
     if (!h || !WinHttpSetOption(h, WINHTTP_OPTION_DISABLE_FEATURE, &off, sizeof(off)) ||
-        !WinHttpSendRequest(h, L"Accept-Encoding: identity\r\n", -1, NULL, 0, 0, 0) ||
+        !WinHttpSendRequest(h, d->prefix ? L"Range: bytes=0-65791\r\nAccept-Encoding: identity\r\n" : L"Accept-Encoding: identity\r\n", -1, NULL, 0, 0, 0) ||
         !WinHttpReceiveResponse(h, NULL))
         goto end;
     DWORD status, n = sizeof(status);
     if (!WinHttpQueryHeaders(h, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, NULL, &status, &n,
                              NULL))
         goto end;
-    if (status == 200) {
+    if (status == 200 || (d->prefix && status == 206)) {
         BYTE block[65536];
         DWORD got;
         for (;;) {
@@ -61,6 +61,7 @@ static int fetch_one(const char *url, char *location, Download *d, unsigned time
             if (!got)
                 break;
             if (got > d->cap - d->size) {
+                if(d->prefix){memcpy(d->data+d->size,block,d->cap-d->size);d->size=d->cap;break;}
                 rc = 3;
                 goto end;
             }
@@ -90,6 +91,7 @@ static size_t receive_bytes(char *s, size_t a, size_t b, void *ctx)
     Download *d = ctx;
     size_t n = a * b;
     if (d->excess || n > d->cap - d->size) {
+        if(d->prefix){memcpy(d->data+d->size,s,d->cap-d->size);d->size=d->cap;return 0;}
         d->excess = 1;
         if (d->size + n > 65536)
             return 0;
@@ -109,6 +111,7 @@ static int fetch_one(const char *url, char *location, Download *d, unsigned time
 #define SET(k, v)                                                                                            \
     if (curl_easy_setopt(h, CURLOPT_##k, v))                                                                 \
     goto end
+    if(d->prefix)SET(RANGE,"0-65791");
     SET(URL, url);
     SET(FOLLOWLOCATION, 0L);
     SET(PROXY, "");
@@ -123,12 +126,13 @@ static int fetch_one(const char *url, char *location, Download *d, unsigned time
 #undef SET
     long code = 0;
     char *next = NULL;
-    if (curl_easy_perform(h) || curl_easy_getinfo(h, CURLINFO_RESPONSE_CODE, &code)) {
+    CURLcode result=curl_easy_perform(h);
+    if ((result&&!(result==CURLE_WRITE_ERROR&&d->prefix&&d->size==d->cap)) || curl_easy_getinfo(h, CURLINFO_RESPONSE_CODE, &code)) {
         if (d->excess)
             rc = 3;
         goto end;
     }
-    if (code == 200)
+    if (code == 200 || (d->prefix&&code==206))
         rc = d->excess ? 3 : 0;
     else if ((code == 301 || code == 302 || code == 303 || code == 307 || code == 308) &&
              !curl_easy_getinfo(h, CURLINFO_REDIRECT_URL, &next) && next && strlen(next) < 8192) {
@@ -140,6 +144,7 @@ end:
     return rc;
 }
 #endif
+#define ZIP_PREFIX 65792
 static int download(const char *channel, const char *asset, unsigned char *dst, size_t cap, size_t *len)
 {
     char url[8192], next[8192];
@@ -151,7 +156,7 @@ static int download(const char *channel, const char *asset, unsigned char *dst, 
         uint64_t now = ticks();
         if (now >= deadline || !allowed_url(url))
             return 2;
-        Download d = {dst, 0, cap, 0};
+        Download d = {dst, 0, cap, 0,cap==ZIP_PREFIX&&strstr(asset,".zip")!=NULL};
         int rc = fetch_one(url, next, &d, (unsigned)(deadline - now));
         if (ticks() >= deadline)
             return 2;

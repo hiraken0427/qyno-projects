@@ -8,12 +8,12 @@ typedef PlotArray Arr;
 typedef union{double d;W bits;} Real;
 typedef struct {double x,y;W index;} Pt;
 typedef struct Series{
- struct Series *next; Pt *p; int kind,n,color;
+ struct Series *next; Pt *p; int kind,n,color,weight,style,marker,size;Str *label;
 } Series;
-typedef struct { double min,max;int set; } Axis;
-typedef struct { Series *head,*tail;int count; } Panel;
+typedef struct { double min,max;int set,n;double *ticks;Str **labels; } Axis;
+typedef struct { Series *head,*tail;int count,grid,legend;Axis x,y;Str *title,*xlabel,*ylabel; } Panel;
 struct PlotFigure { Panel *panel;int selected,rows,cols;W points,series; };
-typedef struct {Req *q;Panel *p;Axis x,y;int left,top,w,h;int color,weight; } Draw;
+typedef struct {Req *q;Panel *p;Axis x,y;int left,top,w,h;int color,weight,style,clip;double phase; } Draw;
 void *memset(void *p,int c,size_t n){for(size_t i=0;i<n;i++)((unsigned char*)p)[i]=c;return p;}
 void *memcpy(void *p,const void *v,size_t n){for(size_t i=0;i<n;i++)((unsigned char*)p)[i]=((const unsigned char*)v)[i];return p;}
 static void *reserve(Req *q,W n){return memset(q->alloc(q,n),0,n);}
@@ -42,13 +42,14 @@ static int check_point(Req*q,double x,double y){
  if(__builtin_isinf(x)||__builtin_isinf(y))fail(q,ERROR_RUNTIME_NON_FINITE_VALUE,"Infinite plot value","無限大は描画できません");
  return pl_finite(x)&&pl_finite(y);
 }
+#include "style.inc"
 static void add_series(Req*q,PlotFigure *f,Panel *p){
  int pair=q->tag[1]!=0;
  Arr *a=array(q,0);W n=a->n;
  if(pair&&array(q,1)->n!=n){shape(q);return;}
  if(!n){empty(q);return;}
  if(n>2000000-f->points||f->series>=256){limit(q);return;}
- Series *s=reserve(q,sizeof(*s));s->kind=q->op;s->n=n;s->color=0x2563eb;
+ Series *s=reserve(q,sizeof(*s));s->kind=q->op;s->n=n;style(q,p,s);if(q->error)return;
  s->p=reserve(q,n*sizeof(Pt));int count=0;
  for(int i=0;i<s->n;i++){
  double x=pair?at(q,0,i):i,y=at(q,pair,i);
@@ -71,10 +72,12 @@ static void gui_cmd(Draw*d,int op,W *a){
  Req*q=d->q;
  if(!q->error&&q->gui(q->window,op,a,0,0,0))fail(q,ERROR_PLOT_RENDER,"Drawing failed","グラフを描画できません");
 }
-static void stroke(Draw*d,int x,int y,int X,int Y){W a[]={x,y,X,Y,d->color,d->weight};gui_cmd(d,GUI_LINE,a);}
+static void raw_line(Draw*d,int x,int y,int X,int Y){W a[]={x,y,X,Y,d->color,d->weight};gui_cmd(d,GUI_LINE,a);}
 static void dot(Draw*d,int x,int y,int radius){W a[]={x,y,radius,d->color,1};gui_cmd(d,GUI_CIRCLE,a);}
 static void text(Draw*d,int x,int y,const char*s,int size){
- uint16_t t[256];int i=0;while(*s&&i<255)t[i++]=(unsigned char)*s++;t[i]=0;
+ uint16_t t[4097];int i=0;
+ while(*s&&i<4095){unsigned u=(unsigned char)*s++;if(u>=192){int n=u<224?1:u<240?2:3;u&=127>>(n+1);while(n--&&*s)u=(u<<6)|(*s++&63);}
+ if(u>65535){u-=65536;t[i++]=0xd800+(u>>10);u=0xdc00+(u&1023);}t[i++]=u;}t[i]=0;
  W a[]={x,y,(W)t,d->color,size};gui_cmd(d,GUI_TEXT,a);
 }
 static void format(char *s,double v){
@@ -88,6 +91,7 @@ static void format(char *s,double v){
  if(exp){*s++='e';if(exp<0){*s++='-';exp=-exp;}while(exp){b[n++]='0'+exp%10;exp/=10;}while(n)*s++=b[--n];}
  *s=0;
 }
+#include "primitives.inc"
 static void ticks(Draw*d,int vertical){
  Axis a=vertical?d->y:d->x;
  int n=smaller(10,bigger(2,(vertical?d->h:d->w)/90));
@@ -95,11 +99,13 @@ static void ticks(Draw*d,int vertical){
  double step=1;while(step<span&&step<1e307)step*=10;while(step*.1>=span)step*=.1;
  if(step*.2>=span)step*=.2;else if(step*.25>=span)step*=.25;else if(step*.5>=span)step*=.5;
  double first=__builtin_ceil(a.min/step);if(!pl_finite(first))return;
- for(int i=0;i<16;i++){
- double v=(first+i)*step;if(!pl_finite(v)||v>a.max)break;
+ for(int i=0;i<(a.n?a.n:16);i++){
+ double v=a.n?a.ticks[i]:(first+i)*step;if(v<a.min)continue;if(!pl_finite(v)||v>a.max)break;
  char buf[40];format(buf,v);
- if(vertical){int y=py(d,v);stroke(d,d->left-4,y,d->left,y);text(d,d->left-59,y-7,buf,13);}
- else {int x=px(d,v);stroke(d,x,d->top+d->h,x,d->top+d->h+4);text(d,x-10,d->top+d->h+6,buf,13);}
+const char *label=a.labels?(char*)a.labels[i]->s:buf;
+ if(d->p->grid){d->color=0xe5e7eb;if(vertical)stroke(d,d->left,py(d,v),d->left+d->w,py(d,v));else stroke(d,px(d,v),d->top,px(d,v),d->top+d->h);d->color=0x111827;}
+ if(vertical){int y=py(d,v);stroke(d,d->left-4,y,d->left,y);text(d,d->left-59,y-7,label,13);}
+ else {int x=px(d,v);stroke(d,x,d->top+d->h,x,d->top+d->h+4);text(d,x-10,d->top+d->h+6,label,13);}
  }
 }
 static void render(Draw*d){
@@ -108,19 +114,26 @@ static void render(Draw*d){
  for(Series*s=p->head;s;s=s->next)for(int i=0;i<s->n;i++){
  Pt v=s->p[i];if(!pl_finite(v.x)||!pl_finite(v.y))continue;extend(&d->x,v.x);extend(&d->y,v.y);}
  pad(&d->x);pad(&d->y);
+if(p->x.set)d->x=p->x;else {d->x.n=p->x.n;d->x.labels=p->x.labels;d->x.ticks=p->x.ticks;}
+ if(p->y.set)d->y=p->y;else {d->y.n=p->y.n;d->y.labels=p->y.labels;d->y.ticks=p->y.ticks;}
+ d->color=0x111827;
+ caption(d,d->left+d->w/2,d->top-25,p->title,18);
+ caption(d,d->left+d->w/2,d->top+d->h+25,p->xlabel,14);
+ caption(d,d->left-28,d->top-21,p->ylabel,14);
  d->color=0x111827;d->weight=1;ticks(d,0);ticks(d,1);
  stroke(d,d->left,d->top,d->left,d->top+d->h);stroke(d,d->left,d->top+d->h,d->left+d->w,d->top+d->h);
  for(Series*s=p->head;s;s=s->next){
- d->color=s->color;d->weight=2;int prev=0,X=0,Y=0;
+ d->color=s->color;d->weight=s->weight;d->style=s->style;d->phase=0;d->clip=1;int prev=0,X=0,Y=0;
  for(int i=0;i<=s->n;i++){
- if(i==s->n||!pl_finite(s->p[i].x)||!pl_finite(s->p[i].y)){if(prev==1)dot(d,X,Y,2);prev=0;continue;}
- int x=px(d,s->p[i].x),y=py(d,s->p[i].y);if(prev)stroke(d,X,Y,x,y);X=x;Y=y;prev++;
+ if(i==s->n||!pl_finite(s->p[i].x)||!pl_finite(s->p[i].y)){if(prev==1)dot(d,X,Y,2);prev=0;d->phase=0;continue;}
+ int x=px(d,s->p[i].x),y=py(d,s->p[i].y);if(prev)stroke(d,X,Y,x,y);mark(d,s,x,y);X=x;Y=y;prev++;
  }
  }
+ d->clip=d->style=0;legend(d);
 }
 static void paint(Req*q,PlotFigure*f,int left,int top,int w,int h){
  if(w<128||h<100){bad(q);return;}
- Draw d={.q=q,.p=f->panel,.left=left+68,.top=top+28,.w=w-98,.h=h-66};render(&d);
+ Draw d={.q=q,.p=f->panel,.left=left+68,.top=top+28,.w=w-98-(f->panel->legend==5?144:0),.h=h-76};render(&d);
 }
 static void show(Req*q,PlotFigure*f){
  if(!f->series){empty(q);return;}
@@ -148,6 +161,7 @@ void qyno_plot(Req*q){
  if(!f){f=reserve(q,sizeof(*f));*q->root=f;f->cols=f->rows=1;f->panel=reserve(q,sizeof(Panel));}
  Panel *p=f->panel+f->selected;
  if(q->op==BI_PLOT_SHOW){show(q,f);return;}
- if(q->op==BI_PLOT_RESET||q->op==BI_PLOT_CLEAR){memset(p,0,sizeof(*p));f->points=f->series=0;return;}
+ if(q->op==BI_PLOT_RESET||q->op==BI_PLOT_CLEAR){if(q->op==BI_PLOT_RESET)memset(p,0,sizeof(*p));else{p->head=p->tail=NULL;p->count=0;}f->points=f->series=0;return;}
+ if(q->op>=BI_PLOT_TITLE&&q->op<=BI_PLOT_YTICKS){configure(q,p);return;}
  add_series(q,f,p);
 }

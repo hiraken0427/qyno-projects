@@ -40,6 +40,9 @@ static void check_plot(Node *n){
  }else{
  if(named||pos>=hi)plot_bad(p);
  slot=pos++;
+if(b>=BI_PLOT_TITLE&&b<=BI_PLOT_YLABEL)kind='S';
+ if(b==BI_PLOT_GRID||b==BI_PLOT_LEGEND){kind='B';slot=PA_ENABLED;}
+ if(b==BI_PLOT_XLIM||b==BI_PLOT_YLIM)kind='N';
  }
  if(used[slot]++||n->nargs>=32)plot_bad(p);
  n->plot_slots[n->nargs++]=slot;
@@ -47,9 +50,16 @@ static void check_plot(Node *n){
  check_expr(p);
  Type t=p->ty;
  if(kind=='A'){if(array_rank(t)!=1||!is_numeric(array_base(t)))plot_bad(p);}
- else if(kind=='I'){if(!type_is_integer(t))plot_bad(p); *pp=coerce(p,TY_INT,p->tok,"plot");}
+ else if(kind=='N'){if(!is_numeric(t))plot_bad(p);}
+ else if(kind=='S'){if(t!=TY_STR&&t!=TY_CHAR)plot_bad(p);*pp=coerce(p,TY_STR,p->tok,"plot");}
+ else if(kind=='L'){if(array_rank(t)!=1||array_base(t)!=TY_STR)plot_bad(p);}
+ else if(kind=='B'){if(t!=TY_BOOL)plot_bad(p);}
+else if(kind=='I'){if(!type_is_integer(t))plot_bad(p); *pp=coerce(p,TY_INT,p->tok,"plot");}
  else plot_bad(p);
+ if(slot==PA_COLOR&&is_const_expr(*pp)&&(uint64_t)eval_const(*pp).i>0xffffff)plot_bad(p);
  (*pp)->next=next;
  }
  if(pos<lo)plot_bad(n);
+if((b==BI_PLOT_XLIM||b==BI_PLOT_YLIM)&&pos==1)plot_bad(n);
+ if((b==BI_PLOT_XTICKS||b==BI_PLOT_YTICKS)&&!pos&&used[PA_LABELS])plot_bad(n);
 }

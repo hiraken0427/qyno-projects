@@ -69,6 +69,7 @@ static int verified_copy(const char *src, const char *dst, const Release *r, int
     free(buf);
     return ok;
 }
+#include "portable.inc"
 static int current_record(int offline)
 {
     if (exists(META))
@@ -76,6 +77,7 @@ static int current_record(int offline)
     size_t n;
     if (!offline && !exists("manifest.json") && !exists("manifest.sig")) {
         const char *ref = "download/v" QYC_RELEASE_VERSION;
+        if(!QYC_CHANNEL_DEV)return !portable_fetch(ref,&installed,NULL,0);
         return !download(ref, "manifest.json", installed.proof.data, 65536, &installed.n) &&
                !download(ref, "manifest.sig", installed.proof.sig, 64, &n) && n == 64 &&
                validate(&installed, QYC_CHANNEL_DEV, 0);
@@ -124,6 +126,7 @@ static int record_version(const Record *r)
 static int fetch_manifest(int dev)
 {
     const char *ref = dev ? "download/dev-channel" : "latest/download";
+    if(!dev){int rc=portable_fetch(ref,&candidate,NULL,1);return rc?rc:permitted(&candidate.release)?0:3;}
     for (int attempt = 0; attempt < 2; attempt++) {
         int rc = download(ref, "manifest.json", candidate.proof.data, 65536, &candidate.n);
         if (rc)
@@ -272,7 +275,8 @@ static int run_update(int command, int dev)
         unsigned char *data = malloc(size);
         if (!data)
             return 4;
-        rc = download(tag, PACKAGE, data, size, &n);
+        n=size;
+        rc = dev?download(tag, PACKAGE, data, size, &n):portable_fetch(tag,&candidate,data,1);
         if (!rc && (n != size || !matches(&candidate.release, data)))
             rc = 3;
         if (!rc && !create_file(STAGE, data, n, 1))
