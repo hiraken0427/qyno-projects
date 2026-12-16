@@ -16,7 +16,7 @@ struct PlotFigure { Panel *panel;int selected,rows,cols;W points,series; };
 typedef struct {Req *q;Panel *p;Axis x,y;int left,top,w,h;int color,weight,style,clip;double phase; } Draw;
 void *memset(void *p,int c,size_t n){for(size_t i=0;i<n;i++)((unsigned char*)p)[i]=c;return p;}
 void *memcpy(void *p,const void *v,size_t n){for(size_t i=0;i<n;i++)((unsigned char*)p)[i]=((const unsigned char*)v)[i];return p;}
-static void *reserve(Req *q,W n){return memset(q->alloc(q,n),0,n);}
+static void *reserve(Req *q,W n){return memset(q->net.allocate(&q->net,n),0,n);}
 static int length(const char *s){int n=0;while(s[n])n++;return n;}
 static Str *string(Req*q,const char *s){int n=length(s);Str *p=reserve(q,9+n);p->n=n;memcpy(p->s,s,n);return p;}
 static void fail(Req*q,int code,const char *en,const char *jp){if(!q->error){q->error=code;q->message=string(q,q->jp?jp:en);}}
@@ -85,16 +85,20 @@ static int pixel(double x){return x>10000000?10000000:x< -10000000?-10000000:(in
 static double ratio(Axis a,double v){double z=a.max-a.min;return !pl_finite(z)?(v*.5-a.min*.5)/(a.max*.5-a.min*.5):(v-a.min)/z;}
 static int px(Draw*d,double x){return d->left+pixel(d->w*ratio(d->x,x));}
 static int py(Draw*d,double y){return d->top+d->h-pixel(d->h*ratio(d->y,y));}
+#include "surface.inc"
 static void gui_cmd(Draw*d,int op,W *a){
  Req*q=d->q;
  if(!q->error&&q->gui(q->window,op,a,0,0,0))fail(q,ERROR_PLOT_RENDER,"Drawing failed","グラフを描画できません");
 }
-static void raw_line(Draw*d,int x,int y,int X,int Y){W a[]={x,y,X,Y,d->color,d->weight};gui_cmd(d,GUI_LINE,a);}
-static void dot(Draw*d,int x,int y,int radius){W a[]={x,y,radius,d->color,1};gui_cmd(d,GUI_CIRCLE,a);}
+static void raw_line(Draw*d,int x,int y,int X,int Y){if(d->q->surface){out_line(d,x,y,X,Y);return;}W a[]={x,y,X,Y,d->color,d->weight};gui_cmd(d,GUI_LINE,a);}
+
+static void dot(Draw*d,int x,int y,int radius){if(d->q->surface){out_circle(d,x,y,radius);return;}W a[]={x,y,radius,d->color,1};gui_cmd(d,GUI_CIRCLE,a);}
 static void text(Draw*d,int x,int y,const char*s,int size){
+ const char*utf=s;
  uint16_t t[4097];int i=0;
  while(*s&&i<4095){unsigned u=(unsigned char)*s++;if(u>=192){int n=u<224?1:u<240?2:3;u&=127>>(n+1);while(n--&&*s)u=(u<<6)|(*s++&63);}
  if(u>65535){u-=65536;t[i++]=0xd800+(u>>10);u=0xdc00+(u&1023);}t[i++]=u;}t[i]=0;
+ if(d->q->surface){out_text(d,x,y,utf,t,i,size);return;}
  W a[]={x,y,(W)t,d->color,size};gui_cmd(d,GUI_TEXT,a);
 }
 static void format(char *s,double v){
@@ -175,6 +179,7 @@ static void paint(Req*q,PlotFigure*f,int left,int top,int w,int h){
  if(d.w<20||d.h<20){bad(q);return;}render(&d);
  }
 }
+#include "export.inc"
 static void show(Req*q,PlotFigure*f){
  if(!f->series){empty(q);return;}
  GuiRuntime*g=q->window;
@@ -205,6 +210,7 @@ void qyno_plot(Req*q){
  PlotFigure *f=*q->root;
  if(!f){f=reserve(q,sizeof(*f));*q->root=f;f->cols=f->rows=1;f->panel=reserve(q,sizeof(Panel));}
  Panel *p=f->panel+f->selected;
+ if(q->op==BI_PLOT_SAVE){save_plot(q,f);return;}
  if(q->op==BI_PLOT_SHOW){show(q,f);return;}
  if(q->op==BI_PLOT_SELECT){
  if(q->a[0]>=(W)f->rows||q->a[1]>=(W)f->cols){fail(q,ERROR_RUNTIME_INDEX,"Panel index out of range","パネルの添字が範囲外です");return;}

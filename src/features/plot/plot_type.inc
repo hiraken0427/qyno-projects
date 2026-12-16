@@ -47,10 +47,11 @@ static void check_plot(Node *n){
  for(;j<sizeof(keys)/sizeof(*keys);j++)if(same_name(key->loc,key->len,keys[j].name,strlen(keys[j].name)))break;
  if(j==sizeof(keys)/sizeof(*keys)||!plot_allowed(opts,keys[j].name))plot_bad(p);
  slot=PA_WIDTH+(int)j;kind=keys[j].kind;
- if(b==BI_PLOT_SHOW)kind='I';
+ if(b==BI_PLOT_SHOW||(b==BI_PLOT_SAVE&&slot!=PA_OVERWRITE))kind='I';
  }else{
  if(named||pos>=hi)plot_bad(p);
  slot=pos++;
+ if(b==BI_PLOT_SAVE)kind='S';
  if(b==BI_PLOT_SELECT)kind='I';
  if(sampling)kind=slot?'N':'F';
 if(b>=BI_PLOT_TITLE&&b<=BI_PLOT_YLABEL)kind='S';

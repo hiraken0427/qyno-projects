@@ -10,9 +10,9 @@ static int plot_tag(Type t){
 }
 static void gen_invoke(Node *node);
 static void call_plot(void){
- for(int i=0;i<4;i++)x64_store(RSP,PS(saved[i]),heap_regs[i]);
+ for(int i=0;i<4;i++)x64_store(RSP,PS(net.saved[i]),heap_regs[i]);
  x64_mov(RDI,RSP);x64_call(plot_bridge);
- for(int i=0;i<2;i++)x64_load(heap_regs[i],RSP,PS(saved[i]));
+ for(int i=0;i<2;i++)x64_load(heap_regs[i],RSP,PS(net.saved[i]));
 }
 static void gen_plot(Node *n){
  int frame=(sizeof(PlotRequest)+15)&~15;
@@ -32,7 +32,7 @@ static void gen_plot(Node *n){
  x64_store(RSP,PS(root),RAX);
  x64_lea_label(RAX,wide_engine_label);x64_store(RSP,PS(wide),RAX);
  if(gui_enabled){x64_lea_label(RAX,gui_engine_label);x64_store(RSP,PS(gui),RAX);x64_lea(RAX,R14,gui_offset);x64_store(RSP,PS(window),RAX);}
- x64_lea_label(RAX,numeric_alloc);x64_store(RSP,PS(alloc),RAX);
+ x64_lea_label(RAX,numeric_alloc);x64_store(RSP,PS(net.allocate),RAX);
  if(n->numeric_flags){
  int loop=rt_label("plot.sample"),finish=rt_label("plot.finish");
  x64_store_imm(RSP,PS(sampling),n->numeric_flags);
@@ -45,6 +45,19 @@ static void gen_plot(Node *n){
  x64_load(RDX,RSP,PS(ys));x64_load(RCX,RSP,PS(current));x64_shl_imm(RCX,3);x64_add(RDX,RCX);x64_store(RDX,0,RAX);
  x64_load(RCX,RSP,PS(current));x64_add_imm(RCX,1);x64_store(RSP,PS(current),RCX);x64_load(RAX,RSP,PS(count));x64_cmp(RCX,RAX);x64_jcc(CC_NZ,loop);
  call_plot();x64_bind(finish);
+ }else if(n->val==BI_PLOT_SAVE){
+ x64_store_imm(RSP,PS(net.op),NET_PLOT_FILE);
+ x64_store_imm(RSP,PS(net.abi),2);
+ x64_store_imm(RSP,PS(net.jp),diagnostic_japanese);
+ x64_lea_label(RAX,plot_entry);x64_store(RSP,PS(net.dispatch),RAX);
+ for(int i=0;i<4;i++)x64_store(RSP,PS(net.saved[i]),heap_regs[i]);
+ x64_mov(RDI,RSP);x64_call(net_os);
+ for(int i=0;i<2;i++)x64_load(heap_regs[i],RSP,PS(net.saved[i]));
+ int ok=rt_label("plot.file");
+ x64_load(RDI,RSP,PS(net.status));x64_test(RDI,RDI);x64_jcc(CC_Z,ok);
+ gen_os_context(n->tok,"plot","save");x64_load(RCX,RSP,PS(a[0]));x64_store(R14,FILE_PATH,RCX);
+ x64_load(RAX,RSP,PS(net.message));x64_load(RSI,RSP,PS(net.os));x64_call(runtime_raise_label);
+ x64_store_imm(RAX,ERROR_DOMAIN_SLOT,0);x64_bind(ok);
  }else call_plot();
  int done=rt_label("plot.done");
  x64_load(RDI,RSP,PS(error));x64_load(RAX,RSP,PS(result));x64_test(RDI,RDI);x64_jcc(CC_Z,done);

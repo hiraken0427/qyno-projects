@@ -333,6 +333,14 @@ static const char *error_message(Word status, int jp)
 static void net_run(NetRequest *q)
 {
     q->domain = 3;
+    if(q->op==NET_PLOT_FILE){
+        q->domain=0;
+        if(q->linux_call){q->method=100;q->linux_call(q);q->method=0;}
+        q->dispatch(q);
+        if(q->outgoing)binary_file(q,q->outgoing,128*1024*1024);
+        if(q->status)q->message=str(q,q->jp?"グラフを保存できません":"Cannot save plot");
+        return;
+    }
     if(q->op>=NET_BIN_ENCODE){binary_run(q);return;}
     if(q->method>=DB_OPEN){db_run(q);return;}
     if(q->method >= SO_CONNECT) socket_execute(q);

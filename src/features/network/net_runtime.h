@@ -18,6 +18,7 @@ enum NetOp {
 #include "network_api.def"
 #undef NET_API
 };
+#define NET_PLOT_FILE 0x504c4f54
 enum NetStatus {
     NET_OK,
     BAD_ARG,

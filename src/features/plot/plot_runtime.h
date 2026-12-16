@@ -1,4 +1,5 @@
 #pragma once
+#include "../network/net_runtime.h"
 #include "../numeric/wide_runtime.h"
 #include "../gui/gui_runtime.h"
 typedef uint64_t PlotWord;
@@ -14,8 +15,8 @@ enum {
 };
 enum {PT_STRING=2000,PT_BOOL,PT_TABLE,PT_DATE,PT_FUNC};
 typedef struct PlotRequest {
- void *(*alloc)(struct PlotRequest*,PlotWord);
- PlotWord saved[4];
+ NetRequest net;
+ struct Surface *surface;
  void (*wide)(WideRequest*);
  int (*gui)(GuiRuntime*,int,const void*,int,int,int);
  GuiRuntime *window;
