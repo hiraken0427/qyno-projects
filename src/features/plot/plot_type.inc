@@ -37,6 +37,8 @@ static void check_plot(Node *n){
  n->lhs->next=u->lhs;u->lhs->next=v->rhs;v->rhs->next=chain->next;lo=hi=3;
  }
  n->ty=TY_VOID;n->nargs=0;unsigned char used[PA_END]={0};
+ if(b==BI_PLOT_FIGURE){if(!n->net_bind)plot_bad(n);n->ty=TY_FIGURE;}
+ if(b==BI_PLOT_SELECT&&!n->var)plot_bad(n);
  for(Node **pp=&n->lhs;*pp;pp=&(*pp)->next){
  Node *p=*pp,*next=p->next; Token *key=p->arg_name;
  char kind='A';int slot;
@@ -49,6 +51,7 @@ static void check_plot(Node *n){
  }else{
  if(named||pos>=hi)plot_bad(p);
  slot=pos++;
+ if(b==BI_PLOT_SELECT)kind='I';
  if(sampling)kind=slot?'N':'F';
 if(b>=BI_PLOT_TITLE&&b<=BI_PLOT_YLABEL)kind='S';
  if(b==BI_PLOT_GRID||b==BI_PLOT_LEGEND){kind='B';slot=PA_ENABLED;}

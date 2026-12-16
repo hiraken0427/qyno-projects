@@ -165,7 +165,15 @@ if(p->x.set)d->x=p->x;else {d->x.n=p->x.n;d->x.labels=p->x.labels;d->x.ticks=p->
 }
 static void paint(Req*q,PlotFigure*f,int left,int top,int w,int h){
  if(w<128||h<100){bad(q);return;}
- Draw d={.q=q,.p=f->panel,.left=left+68,.top=top+28,.w=w-98-(f->panel->legend==5?144:0),.h=h-76};render(&d);
+ int gutter=16,margin=f->rows*f->cols>1?12:0;
+ int width=w-2*margin-gutter*(f->cols-1),height=h-2*margin-gutter*(f->rows-1);
+ for(int i=0;i<f->rows*f->cols;i++){
+ Panel*p=f->panel+i;int row=i/f->cols,col=i%f->cols;
+ int x=left+margin+col*(gutter+width/f->cols)+smaller(col,width%f->cols);
+ int y=top+margin+row*(gutter+height/f->rows)+smaller(row,height%f->rows);
+ Draw d={.q=q,.p=p,.left=x+68,.top=y+28,.w=width/f->cols+(col<width%f->cols)-98-(p->legend==5?144:0),.h=height/f->rows+(row<height%f->rows)-76};
+ if(d.w<20||d.h<20){bad(q);return;}render(&d);
+ }
 }
 static void show(Req*q,PlotFigure*f){
  if(!f->series){empty(q);return;}
@@ -189,11 +197,22 @@ static void show(Req*q,PlotFigure*f){
  if(rc)fail(q,ERROR_PLOT_RENDER,"Cannot display plot","グラフの表示に失敗しました");
 }
 void qyno_plot(Req*q){
+ if(q->op==BI_PLOT_FIGURE){
+ int rows=q->tag[PA_ROWS]?(int)q->a[PA_ROWS]:1,cols=q->tag[PA_COLS]?(int)q->a[PA_COLS]:1;
+ if(rows<1||rows>8||cols<1||cols>8){bad(q);return;}
+ PlotFigure*fig=reserve(q,sizeof(*fig));fig->rows=rows;fig->cols=cols;fig->panel=reserve(q,rows*cols*sizeof(Panel));q->result=(W)fig;return;
+ }
  PlotFigure *f=*q->root;
  if(!f){f=reserve(q,sizeof(*f));*q->root=f;f->cols=f->rows=1;f->panel=reserve(q,sizeof(Panel));}
  Panel *p=f->panel+f->selected;
  if(q->op==BI_PLOT_SHOW){show(q,f);return;}
- if(q->op==BI_PLOT_RESET||q->op==BI_PLOT_CLEAR){if(q->op==BI_PLOT_RESET)memset(p,0,sizeof(*p));else{p->head=p->tail=NULL;p->count=0;if(p->categories){p->categories=0;p->x.n=0;p->x.labels=NULL;}}f->points=f->series=0;return;}
+ if(q->op==BI_PLOT_SELECT){
+ if(q->a[0]>=(W)f->rows||q->a[1]>=(W)f->cols){fail(q,ERROR_RUNTIME_INDEX,"Panel index out of range","パネルの添字が範囲外です");return;}
+ f->selected=q->a[0]*f->cols+q->a[1];return;}
+ if(q->op==BI_PLOT_RESET){memset(f->panel,0,f->rows*f->cols*sizeof(Panel));f->selected=f->points=f->series=0;return;}
+ if(q->op==BI_PLOT_CLEAR){
+ for(Series*s=p->head;s;s=s->next){f->points-=s->n;f->series--;}
+ p->head=p->tail=NULL;p->count=0;if(p->categories){p->categories=0;p->x.n=0;p->x.labels=NULL;}return;}
  if(q->op>=BI_PLOT_TITLE&&q->op<=BI_PLOT_YTICKS){configure(q,p);return;}
  if(q->sampling){
  if(!q->xs){

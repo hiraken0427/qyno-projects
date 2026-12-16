@@ -28,7 +28,8 @@ static void gen_plot(Node *n){
  }
  x64_store_imm(RSP,PS(op),n->val);
  x64_store_imm(RSP,PS(jp),diagnostic_japanese);
- x64_lea(RAX,R14,gui_offset+(gui_enabled?sizeof(GuiRuntime):0));x64_store(RSP,PS(root),RAX);
+ if(n->var)x64_lea(RAX,RBP,-n->var->offset);else x64_lea(RAX,R14,gui_offset+(gui_enabled?sizeof(GuiRuntime):0));
+ x64_store(RSP,PS(root),RAX);
  x64_lea_label(RAX,wide_engine_label);x64_store(RSP,PS(wide),RAX);
  if(gui_enabled){x64_lea_label(RAX,gui_engine_label);x64_store(RSP,PS(gui),RAX);x64_lea(RAX,R14,gui_offset);x64_store(RSP,PS(window),RAX);}
  x64_lea_label(RAX,numeric_alloc);x64_store(RSP,PS(alloc),RAX);

@@ -62,6 +62,7 @@ const char *type_name(Type ty)
         return "char";
     case TY_SERVER:return "net.http.Server";
     case TY_EXCHANGE:return "net.http.Exchange";
+    case TY_FIGURE:return "plot.Figure";
     case TY_DB_TX:return "io.sqlite.Transaction";
     case TY_DB:return "io.sqlite.Connection";
     case TY_WS:return "net.ws.Connection";
@@ -1060,6 +1061,14 @@ static void check_expr(Node *node)
     Type ty;
     Node *cmp;
 
+    if(node->kind==ND_VAR&&node->var&&node->var->ty==TY_FIGURE)plot_bad(node);
+    if(node->kind==ND_MODEL_METHOD&&node->lhs->kind==ND_VAR&&node->lhs->var&&node->lhs->var->ty==TY_FIGURE){
+        int op=BI_PLOT_LINE;
+        while(op<BI_GUI_OPEN&&strcmp(node->name,builtin_name(op)))op++;
+        if(op==BI_GUI_OPEN||op==BI_PLOT_FIGURE)plot_bad(node);
+        node->var=node->lhs->var;node->lhs=node->rhs;node->rhs=NULL;
+        node->kind=ND_BUILTIN;node->val=op;check_plot(node);return;
+    }
     if(node->kind==ND_VAR && node->var && net_owned(node->var->ty))
         error_tok(node->tok,QMSG_1122);
     if (node->kind == ND_VAR && node->var && node->var->ty == TY_IMAGE)
@@ -2675,7 +2684,8 @@ static void check_stmts(Node *list)
         if(node->kind==ND_DECL && node->lhs && cur_func && !node->var->is_const && !node->var->is_global && !node->var->is_ref)
             node->lhs->net_bind=node->net_bind==2?2:1;
         check_stmt(node);
-        if(node->kind==ND_DECL && net_owned(node->var->ty)){
+        if(node->kind==ND_DECL&&node->var->ty==TY_FIGURE)node->var->is_readonly=1;
+        else if(node->kind==ND_DECL && net_owned(node->var->ty)){
             node->var->is_readonly=1;
             if(node->var->ty==TY_DB||node->var->ty==TY_DB_TX){
                 int scoped=node->net_bind==2;

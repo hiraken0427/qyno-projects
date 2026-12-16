@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.36.4"
+#define QYC_VERSION "0.36.5"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -171,7 +171,7 @@ typedef enum {
     TY_HWND,    /* Borrowed Win32 window handle, zero means none. */
     TY_CANVAS,  /* Bound by with window.draw only */
     TY_IMAGE,   /* Lexically owned native PNG pixels */
-    TY_STREAM, TY_LISTENER, TY_UDP, TY_SERVER, TY_EXCHANGE, TY_WS, TY_DB, TY_DB_TX,
+    TY_STREAM, TY_LISTENER, TY_UDP, TY_SERVER, TY_EXCHANGE, TY_WS, TY_DB, TY_DB_TX, TY_FIGURE,
     TY_ARRAY    /* この値以降は types.c で管理する配列・モデル・interface・未解決の名前付き型のID */
 } Type;
 
