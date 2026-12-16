@@ -21,6 +21,7 @@ typedef struct PlotRequest {
  GuiRuntime *window;
  PlotFigure **root;
  PlotWord op,result,error,jp;
+ PlotWord sampling,count,current,*xs,*ys;
  PlotString *message;
  PlotWord a[PA_END], rank[PA_END];
  int64_t tag[PA_END];

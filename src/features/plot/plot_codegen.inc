@@ -4,8 +4,15 @@ static int plot_bridge,plot_entry;
 static int plot_tag(Type t){
  t=array_base(t);
  if(t==TY_STR||t==TY_CHAR)return PT_STRING;
+ if(type_is_function(t))return PT_FUNC;
  if(t==TY_BOOL)return PT_BOOL;
  return wide_tag(t);
+}
+static void gen_invoke(Node *node);
+static void call_plot(void){
+ for(int i=0;i<4;i++)x64_store(RSP,PS(saved[i]),heap_regs[i]);
+ x64_mov(RDI,RSP);x64_call(plot_bridge);
+ for(int i=0;i<2;i++)x64_load(heap_regs[i],RSP,PS(saved[i]));
 }
 static void gen_plot(Node *n){
  int frame=(sizeof(PlotRequest)+15)&~15;
@@ -25,9 +32,19 @@ static void gen_plot(Node *n){
  x64_lea_label(RAX,wide_engine_label);x64_store(RSP,PS(wide),RAX);
  if(gui_enabled){x64_lea_label(RAX,gui_engine_label);x64_store(RSP,PS(gui),RAX);x64_lea(RAX,R14,gui_offset);x64_store(RSP,PS(window),RAX);}
  x64_lea_label(RAX,numeric_alloc);x64_store(RSP,PS(alloc),RAX);
- for(int i=0;i<4;i++)x64_store(RSP,PS(saved[i]),heap_regs[i]);
- x64_mov(RDI,RSP);x64_call(plot_bridge);
- for(int i=0;i<2;i++)x64_load(heap_regs[i],RSP,PS(saved[i]));
+ if(n->numeric_flags){
+ int loop=rt_label("plot.sample"),finish=rt_label("plot.finish");
+ x64_store_imm(RSP,PS(sampling),n->numeric_flags);
+ call_plot();
+ x64_load(RAX,RSP,PS(error));x64_test(RAX,RAX);x64_jcc(CC_NZ,finish);
+ x64_bind(loop);
+ x64_load(RAX,RSP,PS(xs));x64_load(RCX,RSP,PS(current));x64_shl_imm(RCX,3);x64_add(RAX,RCX);x64_load(RAX,RAX,0);push();
+ Node invoke={.kind=ND_INVOKE,.nargs=1,.val=PS(a[0]),.tok=n->tok};
+ gen_invoke(&invoke);x64_add_imm(RSP,8);depth--;gen_pending_check();
+ x64_load(RDX,RSP,PS(ys));x64_load(RCX,RSP,PS(current));x64_shl_imm(RCX,3);x64_add(RDX,RCX);x64_store(RDX,0,RAX);
+ x64_load(RCX,RSP,PS(current));x64_add_imm(RCX,1);x64_store(RSP,PS(current),RCX);x64_load(RAX,RSP,PS(count));x64_cmp(RCX,RAX);x64_jcc(CC_NZ,loop);
+ call_plot();x64_bind(finish);
+ }else call_plot();
  int done=rt_label("plot.done");
  x64_load(RDI,RSP,PS(error));x64_load(RAX,RSP,PS(result));x64_test(RDI,RDI);x64_jcc(CC_Z,done);
  gen_os_context(n->tok,"plot",builtin_name(n->val));

@@ -27,6 +27,15 @@ static void check_plot(Node *n){
  cur_func->gui_effect=cur_ast->gui_used=1;
  }
  cur_ast->plot_used=1;
+ int sampling=(b==BI_PLOT_LINE||b==BI_PLOT_SCATTER)&&n->lhs&&n->lhs->next&&n->lhs->next->kind==ND_CHAIN;
+ if(sampling){
+ Node *chain=n->lhs->next,*u=chain->lhs,*v=u?u->next:NULL;
+ if(!v||v->next||chain->arg_name||u->rhs->kind!=ND_VAR||(u->val!=CMP_LE&&u->val!=CMP_GE))plot_bad(chain);
+ int down=u->val==CMP_GE;
+ if(down?(v->val!=CMP_GT&&v->val!=CMP_GE):(v->val!=CMP_LT&&v->val!=CMP_LE))plot_bad(chain);
+ n->numeric_flags=1+2*down+4*(v->val==CMP_GT||v->val==CMP_LT);
+ n->lhs->next=u->lhs;u->lhs->next=v->rhs;v->rhs->next=chain->next;lo=hi=3;
+ }
  n->ty=TY_VOID;n->nargs=0;unsigned char used[PA_END]={0};
  for(Node **pp=&n->lhs;*pp;pp=&(*pp)->next){
  Node *p=*pp,*next=p->next; Token *key=p->arg_name;
@@ -40,6 +49,7 @@ static void check_plot(Node *n){
  }else{
  if(named||pos>=hi)plot_bad(p);
  slot=pos++;
+ if(sampling)kind=slot?'N':'F';
 if(b>=BI_PLOT_TITLE&&b<=BI_PLOT_YLABEL)kind='S';
  if(b==BI_PLOT_GRID||b==BI_PLOT_LEGEND){kind='B';slot=PA_ENABLED;}
  if(b==BI_PLOT_XLIM||b==BI_PLOT_YLIM)kind='N';
@@ -47,16 +57,20 @@ if(b>=BI_PLOT_TITLE&&b<=BI_PLOT_YLABEL)kind='S';
  if(used[slot]++||n->nargs>=32)plot_bad(p);
  n->plot_slots[n->nargs++]=slot;
  p->next=NULL;
- check_expr(p);
+ if(kind=='F'){
+ Var v={.ty=TY_DOUBLE};Function sig={.params=&v,.param_count=1,.ret=TY_DOUBLE};
+ Type expected=function_type(&sig);check_expected(p,expected);if(p->ty!=expected)plot_bad(p);
+ }else check_expr(p);
  Type t=p->ty;
  if(b==BI_PLOT_BAR&&slot==0&&array_base(t)==TY_STR&&next&&!next->arg_name)kind='L';
- if(kind=='A'){if(array_rank(t)!=1||!is_numeric(array_base(t)))plot_bad(p);}
+ if(kind=='F'){}else if(kind=='A'){if(array_rank(t)!=1||!is_numeric(array_base(t)))plot_bad(p);}
  else if(kind=='N'){if(!is_numeric(t))plot_bad(p);}
  else if(kind=='S'){if(t!=TY_STR&&t!=TY_CHAR)plot_bad(p);*pp=coerce(p,TY_STR,p->tok,"plot");}
  else if(kind=='L'){if(array_rank(t)!=1||array_base(t)!=TY_STR)plot_bad(p);}
  else if(kind=='B'){if(t!=TY_BOOL)plot_bad(p);}
 else if(kind=='I'){if(!type_is_integer(t))plot_bad(p); *pp=coerce(p,TY_INT,p->tok,"plot");}
  else plot_bad(p);
+ if(slot==PA_SAMPLES&&(!sampling||(is_const_expr(*pp)&&(eval_const(*pp).i<2||eval_const(*pp).i>1000000))))plot_bad(p);
  if(slot==PA_COLOR&&is_const_expr(*pp)&&(uint64_t)eval_const(*pp).i>0xffffff)plot_bad(p);
  (*pp)->next=next;
  }

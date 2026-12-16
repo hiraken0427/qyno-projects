@@ -187,5 +187,23 @@ void qyno_plot(Req*q){
  if(q->op==BI_PLOT_SHOW){show(q,f);return;}
  if(q->op==BI_PLOT_RESET||q->op==BI_PLOT_CLEAR){if(q->op==BI_PLOT_RESET)memset(p,0,sizeof(*p));else{p->head=p->tail=NULL;p->count=0;if(p->categories){p->categories=0;p->x.n=0;p->x.labels=NULL;}}f->points=f->series=0;return;}
  if(q->op>=BI_PLOT_TITLE&&q->op<=BI_PLOT_YTICKS){configure(q,p);return;}
+ if(q->sampling){
+ if(!q->xs){
+ int n=q->tag[PA_SAMPLES]?(int)q->a[PA_SAMPLES]:512;
+ double a=opt(q,1,0),b=opt(q,2,0);
+ if(!pl_finite(a)||!pl_finite(b)||((q->sampling&2)?a<=b:a>=b)||n<2||n>1000000){bad(q);return;}
+ Series tmp={0};tmp.kind=q->op;style(q,p,&tmp);if(q->error)return;
+ q->count=n;q->xs=reserve(q,n*8);q->ys=reserve(q,n*8);
+ double prev=a;
+ for(int i=0;i<n;i++){double t=(double)i/((q->sampling&4)?n:n-1),x=pl_finite(b-a)?a+(b-a)*t:a*(1-t)+b*t;
+ if(t==1)x=b;
+ if(!pl_finite(x)||(i&&((q->sampling&2)?prev<=x:prev>=x))){bad(q);return;}
+ q->xs[i]=(Real){.d=x}.bits;prev=x;}
+ return;
+ }
+ Arr x={.n=q->count,.v=q->xs},y={.n=q->count,.v=q->ys};
+ q->a[0]=(W)&x;q->a[1]=(W)&y;q->tag[0]=q->tag[1]=W_DOUBLE;
+ add_series(q,f,p);return;
+ }
  add_series(q,f,p);
 }
