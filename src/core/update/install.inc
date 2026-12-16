@@ -126,7 +126,10 @@ static int record_version(const Record *r)
 static int fetch_manifest(int dev)
 {
     const char *ref = dev ? "download/dev-channel" : "latest/download";
-    if(!dev){int rc=portable_fetch(ref,&candidate,NULL,1);return rc?rc:permitted(&candidate.release)?0:3;}
+    if (!dev) {
+        int rc = portable_fetch(ref, &candidate, NULL, 1);
+        return rc ? rc : permitted(&candidate.release) ? 0 : 3;
+    }
     for (int attempt = 0; attempt < 2; attempt++) {
         int rc = download(ref, "manifest.json", candidate.proof.data, 65536, &candidate.n);
         if (rc)
@@ -222,6 +225,21 @@ static int space_available(uint64_t required)
            st.f_bavail >= (required + st.f_frsize - 1) / st.f_frsize;
 #endif
 }
+/* An offline installer supplies a length, a signed record and the exact
+ * executable on stdin. The installed compiler remains the trust anchor. */
+static int bundle_manifest(void)
+{
+    unsigned char len[4];
+    if (fread(len, 1, 4, stdin) != 4)
+        return 3;
+    candidate.n = le32(len);
+    if (!candidate.n || candidate.n > sizeof(candidate.proof.data) ||
+        fread(&candidate.proof, 1, candidate.n + 64, stdin) != candidate.n + 64 ||
+        !validate(&candidate, 0, 1) || !permitted(&candidate.release))
+        return 3;
+    return 0;
+}
+
 static int run_update(int command, int dev)
 {
     int rollback = command == 3, check = command == 1;
@@ -242,7 +260,7 @@ static int run_update(int command, int dev)
         }
         clean_stage();
     }
-    if (!current_record(rollback) || !build_matches(&installed.release) ||
+    if (!current_record(rollback || command == 5) || !build_matches(&installed.release) ||
         !check_file(CURRENT, &installed.release))
         return 3;
     if (rollback) {
@@ -251,7 +269,7 @@ static int run_update(int command, int dev)
         if (!load_record(OLD_META, &candidate) || !verified_copy(BACKUP, STAGE, &candidate.release, 1))
             return 5;
     } else {
-        int rc = fetch_manifest(dev);
+        int rc = command == 5 ? bundle_manifest() : fetch_manifest(dev);
         if (rc)
             return rc;
         printf(jp ? "現在のバージョン  %s\n最新のバージョン  %s\n"
@@ -276,7 +294,10 @@ static int run_update(int command, int dev)
         if (!data)
             return 4;
         n=size;
-        rc = dev?download(tag, PACKAGE, data, size, &n):portable_fetch(tag,&candidate,data,1);
+        if (command == 5)
+            rc = fread(data, 1, size, stdin) == size && fgetc(stdin) == EOF && !ferror(stdin) ? 0 : 3;
+        else
+            rc = dev ? download(tag, PACKAGE, data, size, &n) : portable_fetch(tag, &candidate, data, 1);
         if (!rc && (n != size || !matches(&candidate.release, data)))
             rc = 3;
         if (!rc && !create_file(STAGE, data, n, 1))

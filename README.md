@@ -1,4 +1,4 @@
-# QYNO 0.36.10
+# QYNO 0.36.11
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -36,13 +36,11 @@ Linux x64では、ソースコードを取得したディレクトリで次の�
 make
 ```
 
-生成されるコンパイラはbin/qycである。Windowsではbin/qyc.exeとなる。中間生成物はbuildに置く。タスク実行基盤や非同期ファイルのワーカーを変更した場合は、Linux x64でmake async-blobを実行してgenerated内の同梱ヘッダーを更新する。make async-file-blobでも同じヘッダーを更新できる。再生成にはGCC、binutils、Python 3を使用する。数値や文字の実行時処理を変更した場合は、make wide-blobで同梱ヘッダーを更新する。ウィンドウの実行時処理を変更した場合はmake gui-blobで更新する。ビルド時の生成物は次のコマンドで削除できる。
+生成されるコンパイラはbin/qycである。Windowsではbin/qyc.exeとなる。中間生成物はbuildに置く。タスク実行基盤や非同期ファイルのワーカーを変更した場合は、Linux x64でmake async-blobを実行してgenerated内の同梱ヘッダーを更新する。make async-file-blobでも同じヘッダーを更新できる。再生成にはGCC、binutils、Python 3を使用する。数値や文字の実行時処理を変更した場合は、make wide-blobで同梱ヘッダーを更新する。ウィンドウの実行時処理を変更した場合はmake gui-blobで更新する。グラフの描画処理を変更した場合はmake plot-blobで更新する。ビルド時の生成物は次のコマンドで削除できる。
 
 ```sh
 make clean
 ```
-
-Linux x64用の.runは一般ユーザーで実行する。Python 3とOpenSSLが必要である。既定では~/.local/share/qycに導入し、~/.local/binにqycを登録する。自動更新は任意で、systemdのユーザータイマーを使用する。導入後は~/.local/share/qyc/qyc-setupでstatus、auto-update on、auto-update off、uninstallを指定できる。
 
 ## ソース構成
 
@@ -53,6 +51,8 @@ modulesはモジュールの登録と名前解決、i18nは英日表示、utils�
 ## 新機能
 
 ### 0.36シリーズ：データ可視化アップデート
+
+0.36.11: グラフを拡大、移動して元のデータ点を選択できる。大規模な折れ線の描画点を削減した。
 
 0.36.10: canvas.plotでウィンドウ内に描画できる。replaceとappendで表示データを更新できる。
 
@@ -88,9 +88,22 @@ SQLiteへの接続とトランザクション、表データの変換、日時�
 
 Visual Studio Code がある場合は .qy の関連付けと拡張機能の導入も選択されている。既に別のアプリが設定されている場合はその設定を維持する。.qy を開いてもプログラムは実行されない。
 
+### Linux へのインストール
+
+Linux x64では、安定版の.runを一般ユーザーで実行する。Python 3とOpenSSL 3が必要である。
+
+```sh
+chmod u+x QYNO-0.36.11-linux-x64-setup.run
+./QYNO-0.36.11-linux-x64-setup.run --jp
+```
+
+既定では `~/.local/share/qyc` にインストールし、`~/.local/bin` にqycへのリンクを作る。XDG_DATA_HOMEが設定されている場合はその下のqycを使用する。導入後はターミナルを開き直す。
+
+自動更新は初期状態では無効である。インストール先の `qyc-setup auto-update on` でsystemdのユーザータイマーを有効にすると、毎日安定版を確認して更新する。停止には `auto-update off`、状態の確認には `status`、削除には `uninstall` を使用する。直前の版に戻すと自動更新は一時停止する。
+
 ### コンパイラの更新
 
-手動で導入する場合は GitHub Releases にある各 OS 用の圧縮ファイルを展開する。qyc と同じ場所に manifest.json と manifest.sig を置く。通常の make で生成した開発用ビルドは自己更新を行わない。
+ポータブル版はGitHub Releasesから使用するOSのZIPを取得し、専用のディレクトリに展開する。ZIPに含まれるmanifest.jsonとmanifest.sigはqycと同じ場所に置く。通常の make で生成した開発用ビルドは自己更新を行わない。
 
 ~~~sh
 qyc --check-update
@@ -267,13 +280,25 @@ int main();
 
 ### グラフ
 
-標準モジュール `plot` は数値配列を入力順に描く。`show` はWindows x64で使用する。
+標準モジュール `plot` は配列、関数、表の列を描画する。`plot.show` はWindows x64で使用する。`plot.save` はWindowsとLinuxで使用できる。LinuxでPNGを保存するにはPangoとCairoが必要である。
 
 ```qyno
 int main();
 	double[] x = lib.linspace(0 <= t <= math.tau, 500)
 	plot.line(x, math.sin(x))
-	plot.show()
+	plot.save("sin.svg")
+	return 0
+```
+
+`plot.figure` で図を作り、`select` でパネルを指定する。`canvas.plot` で既存のウィンドウに表示できる。
+
+```qyno
+int main();
+	auto g = plot.figure(rows=1, cols=2)
+	g.line(func(x) = x^2, -2 <= x <= 2)
+	g.select(0, 1)
+	g.hist([1, 1, 2, 3, 4], bins=4)
+	g.save("result.png", width=960, height=400)
 	return 0
 ```
 

@@ -8,87 +8,80 @@
 #define MEMBER "qyc"
 #endif
 static unsigned le16(const unsigned char *p) { return p[0] + 256u * p[1]; }
-static unsigned le32(const unsigned char *p) {
-  return le16(p) + (le16(p + 2) << 16);
-}
+static unsigned le32(const unsigned char *p) { return le16(p) + (le16(p + 2) << 16); }
 static unsigned member_crc(const unsigned char *p, size_t n) {
-  unsigned table[256], c = ~0u;
-  for (unsigned i = 0; i < 256; i++) {
-    unsigned v = i;
-    for (int j = 0; j < 8; j++)
-      v = (v >> 1) ^ ((0u - (v & 1)) & 0xedb88320u);
-    table[i] = v;
-  }
-  while (n--)
-    c = (c >> 8) ^ table[(c ^ *p++) & 255];
-  return ~c;
+    unsigned table[256], c = ~0u;
+    for (unsigned i = 0; i < 256; i++) {
+        unsigned v = i;
+        for (int j = 0; j < 8; j++)
+            v = (v >> 1) ^ ((0u - (v & 1)) & 0xedb88320u);
+        table[i] = v;
+    }
+    while (n--)
+        c = (c >> 8) ^ table[(c ^ *p++) & 255];
+    return ~c;
 }
-static int portable_read(const unsigned char *z, size_t n, Record *r,
-                         unsigned char *dest, int fresh) {
-  const char *names[] = {"manifest.json", "manifest.sig", MEMBER, "LICENSE",
-                         "libsodium-LICENSE"};
-  size_t off[5], p = 0;
-  for (int i = 0; i < (dest ? 5 : 2); i++) {
-    size_t l = strlen(names[i]);
-    const unsigned char *h = z + p;
-    off[i] = p;
-    if (n - p < 30 + l || le32(h) != 0x04034b50 || le32(h + 6) ||
-        le16(h + 26) != l || le16(h + 28) || memcmp(h + 30, names[i], l))
-      return 3;
-    p += 30 + l;
-    size_t len = le32(h + 18);
-    if (!len || len > n - p || len != le32(h + 22) ||
-        len > (i == 2 ? MAX_PACKAGE : 65536) ||
-        member_crc(z + p, len) != le32(h + 14))
-      return 3;
-    if (i == 0) {
-      if (dest && (len != r->n || memcmp(z + p, r->proof.data, len)))
-        return 3;
-      memcpy(r->proof.data, z + p, len);
-      r->n = len;
+static int portable_read(const unsigned char *z, size_t n, Record *r, unsigned char *dest, int fresh) {
+    const char *names[] = {"manifest.json", "manifest.sig", MEMBER, "LICENSE", "libsodium-LICENSE"};
+    size_t off[5], p = 0;
+    for (int i = 0; i < (dest ? 5 : 2); i++) {
+        size_t l = strlen(names[i]);
+        const unsigned char *h = z + p;
+        off[i] = p;
+        if (n - p < 30 + l || le32(h) != 0x04034b50 || le16(h + 4) != 20 || le32(h + 10) != 0x00210000 ||
+            le32(h + 6) || le16(h + 26) != l || le16(h + 28) || memcmp(h + 30, names[i], l))
+            return 3;
+        p += 30 + l;
+        size_t len = le32(h + 18);
+        if (!len || len > n - p || len != le32(h + 22) || len > (i == 2 ? MAX_PACKAGE : 65536) ||
+            member_crc(z + p, len) != le32(h + 14))
+            return 3;
+        if (i == 0) {
+            if (dest && (len != r->n || memcmp(z + p, r->proof.data, len)))
+                return 3;
+            memcpy(r->proof.data, z + p, len);
+            r->n = len;
+        }
+        if (i == 1) {
+            if (len != 64 || (dest && memcmp(z + p, r->proof.sig, 64)))
+                return 3;
+            memcpy(r->proof.sig, z + p, len);
+            if (!validate(r, 0, fresh))
+                return 3;
+        }
+        if (i == 2) {
+            if (len != (size_t)r->release.size)
+                return 3;
+            memcpy(dest, z + p, len);
+        }
+        p += len;
     }
-    if (i == 1) {
-      if (len != 64 || (dest && memcmp(z + p, r->proof.sig, 64)))
-        return 3;
-      memcpy(r->proof.sig, z + p, len);
-      if (!validate(r, 0, fresh))
-        return 3;
+    if (!dest)
+        return 0;
+    size_t central = p;
+    for (int i = 0; i < 5; i++) {
+        size_t l = strlen(names[i]);
+        const unsigned char *h = z + p;
+        if (n - p < 46 + l || le32(h) != 0x02014b50 || memcmp(h + 6, z + off[i] + 4, 26) || le32(h + 32) ||
+            h[5] != 3 || le32(h + 38) != ((i == 2 ? 0100755u : 0100644u) << 16) || le32(h + 42) != off[i] ||
+            memcmp(h + 46, names[i], l))
+            return 3;
+        p += 46 + l;
     }
-    if (i == 2) {
-      if (len != (size_t)r->release.size)
-        return 3;
-      memcpy(dest, z + p, len);
-    }
-    p += len;
-  }
-  if (!dest)
-    return 0;
-  size_t central = p;
-  for (int i = 0; i < 5; i++) {
-    size_t l = strlen(names[i]);
-    const unsigned char *h = z + p;
-    if (n - p < 46 + l || le32(h) != 0x02014b50 ||
-        memcmp(h + 6, z + off[i] + 4, 26) || le32(h + 32) ||
-        le32(h + 42) != off[i] || memcmp(h + 46, names[i], l))
-      return 3;
-    p += 46 + l;
-  }
-  const unsigned char *end = z + p;
-  return n - p == 22 && le32(end) == 0x06054b50 && !le32(end + 4) &&
-                 le32(end + 8) == 0x50005 && le32(end + 12) == p - central &&
-                 le32(end + 16) == central && !le16(end + 20)
-             ? 0
-             : 3;
+    const unsigned char *end = z + p;
+    return n - p == 22 && le32(end) == 0x06054b50 && !le32(end + 4) && le32(end + 8) == 0x50005 &&
+                   le32(end + 12) == p - central && le32(end + 16) == central && !le16(end + 20)
+               ? 0
+               : 3;
 }
-static int portable_fetch(const char *ref, Record *r, unsigned char *dest,
-                          int fresh) {
-  size_t cap = dest ? (size_t)r->release.size + 1048576 : ZIP_PREFIX, n;
-  unsigned char *z = malloc(cap);
-  if (!z)
-    return 4;
-  int rc = download(ref, PORTABLE, z, cap, &n);
-  if (!rc)
-    rc = portable_read(z, n, r, dest, fresh);
-  free(z);
-  return rc;
+static int portable_fetch(const char *ref, Record *r, unsigned char *dest, int fresh) {
+    size_t cap = dest ? (size_t)r->release.size + 1048576 : ZIP_PREFIX, n;
+    unsigned char *z = malloc(cap);
+    if (!z)
+        return 4;
+    int rc = download(ref, PORTABLE, z, cap, &n);
+    if (!rc)
+        rc = portable_read(z, n, r, dest, fresh);
+    free(z);
+    return rc;
 }

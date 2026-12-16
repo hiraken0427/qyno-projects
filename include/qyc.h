@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.36.10"
+#define QYC_VERSION "0.36.11"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -525,6 +525,7 @@ struct Node {
     size_t schema_size;
     unsigned char numeric_slots[6];
     unsigned char clamp_slots[3]; /* value, low, high -> source positions */
+    int inside_canvas;
     unsigned char plot_slots[32];
     unsigned char gui_slots[IMG_SLOTS]; /* destination slots in evaluation order */
     EmbeddedPng *embedded;

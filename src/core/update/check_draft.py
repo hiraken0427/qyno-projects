@@ -8,7 +8,7 @@ import subprocess
 draft=json.loads(Path("draft.json").read_text())
 assets={a["name"]:a for a in draft["assets"]}
 expected=[Path(s) for s in Path("assets.txt").read_text().splitlines()]
-if (not draft["draft"] or draft["tag_name"]!=os.environ["TAG"] or
+if (draft["name"]!=os.environ["RELEASE_TITLE"] or len(assets)!=len(draft["assets"]) or not draft["draft"] or draft["tag_name"]!=os.environ["TAG"] or
     draft["target_commitish"]!=os.environ["SOURCE_SHA"] or
     draft["prerelease"]!=(os.environ["CHANNEL"]=="dev") or
     set(assets)!={p.name for p in expected} or len(assets)!=len(expected) or

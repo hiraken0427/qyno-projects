@@ -168,7 +168,7 @@ def validate_assets(folder, cfg, final):
                 for entry in archive.infolist():
                     source=contents[entry.filename]
                     mode=0o100755 if source==name else 0o100644
-                    if (entry.compress_type or entry.flag_bits or entry.extra or entry.comment or
+                    if (entry.create_system!=3 or entry.date_time!=(1980,1,1,0,0,0) or entry.compress_type or entry.flag_bits or entry.extra or entry.comment or
                         entry.header_offset!=offset or entry.external_attr>>16!=mode or
                         entry.file_size!=(folder/source).stat().st_size or
                         archive.read(entry)!=(folder/source).read_bytes()):

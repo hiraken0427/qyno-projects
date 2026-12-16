@@ -96,6 +96,7 @@ static Node *new_node(NodeKind kind, Token *t)
         fatal(QMSG_0437);
     }
     node->async_scope=async_group_depth;
+    node->inside_canvas=canvas_depth>0;
     node->kind = kind;
     node->tok = t;
     node->usings = local_usings;

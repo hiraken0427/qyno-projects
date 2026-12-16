@@ -46,6 +46,7 @@ int update_cli(int argc, char **argv, int (*japanese)(const char *))
         return finish_windows(argv);
 #endif
 #if defined(QYC_SIGNED_UPDATES) && !defined(_WIN32)
+    if (argc == 2 && !strcmp(argv[1], "--install-bundle")) return run_update(5, 0);
     if(argc==2 && !strcmp(argv[1],"--scheduled-update")) return run_update(4,0);
 #endif
     for (int i = 1; i < argc; i++) {

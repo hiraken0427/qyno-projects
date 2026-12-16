@@ -110,6 +110,12 @@ jobs:
           fi
           bin/qyc sample.qy
           ./sample | grep -Fx 127.0.0.1
+          if [[ "$BASE_VERSION" == 0.36.* ]]; then
+            printf 'int main();\n\tplot.line([1,2,3])\n\tplot.save("chart.svg")\n\treturn 0\n' > chart.qy
+            bin/qyc chart.qy
+            ./chart
+            grep -q '<line ' chart.svg
+          fi
           make clean
           make -j2 CC=x86_64-w64-mingw32-gcc-posix EXEEXT=.exe LDFLAGS="-static -s"
           make -j2 CC=x86_64-w64-mingw32-gcc-posix EXEEXT=.exe LDFLAGS="-static -s" UPDATE_CONFIG="$RUNNER_TEMP/release.h" SODIUM_PREFIX="$RUNNER_TEMP/win"
@@ -295,7 +301,7 @@ jobs:
           TAG: ${{ needs.sign.outputs.tag }}
         shell: bash
         run: |
-          set -eu
+          set -euo pipefail
           /usr/bin/python3 -I src/core/update/release.py verify signed
           (cd signed && sha256sum -c SHA256SUMS)
           options=()
@@ -311,8 +317,18 @@ jobs:
             python3 -I src/core/update/check_bridge.py previous.json
           fi
           if [[ "$BASE_VERSION" == 0.36.* ]]; then
-            printf 'QYNO %s adds data visualization and a per-user Linux installer. Portable packages are available as ZIP files for Linux and Windows.\n\n' "${TAG#v}" > notes.md
+            {
+              echo "QYNO ${TAG#v} introduces the plot module for data visualization."
+              if [[ "$BASE_VERSION" == 0.36.11 ]]; then
+                echo
+                echo 'Plot arrays, functions and table columns, export PNG and SVG files, or embed interactive charts in Windows applications. Live plots can retain a fixed number of samples.'
+              fi
+              echo
+              echo 'Portable ZIP packages are available for Linux and Windows x64.'
+            } > notes.md
             if [[ "$CHANNEL" == stable ]]; then
+              echo 'The Linux installer supports per-user installation and optional daily updates through systemd. Run chmod +x on the downloaded .run file before starting it.' >> notes.md
+              echo >> notes.md
               echo 'If your compiler predates ZIP updates, download the portable ZIP for your platform and extract it into a new directory. Run qyc --version to check the installation.' >> notes.md
               if [[ "$PACKAGE_MODE" == bridge ]]; then echo '<!-- qyno-zip-bridge -->' >> notes.md; fi
             fi
@@ -322,7 +338,8 @@ jobs:
           /usr/bin/python3 -I src/core/update/release.py publish-list signed > assets.txt
           mapfile -t assets <assets.txt
           test "${#assets[@]}" -gt 0
-          gh release create "$TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --draft "${options[@]}" --title "QYNO ${TAG#v}: $title" --notes-file notes.md
+          export RELEASE_TITLE="QYNO ${TAG#v}: $title"
+          gh release create "$TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --draft "${options[@]}" --title "$RELEASE_TITLE" --notes-file notes.md
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
             jq -e --arg tag "$TAG" 'add | map(select(.tag_name == $tag and .draft)) | first' > draft.json
           python3 -I src/core/update/check_draft.py

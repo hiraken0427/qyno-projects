@@ -148,7 +148,7 @@ def register():
         put(p,old+block,p.stat().st_mode & 0o777 if p.exists() else 0o600)
 
 def associate():
-    if not shutil.which("xdg-mime"):
+    if not all(shutil.which(t) for t in ("xdg-mime","update-mime-database","update-desktop-database")):
         stop(6,"xdg-mime is required")
     name="text/x-qyno"
     xml=data/"mime/packages/qyno.xml"
@@ -163,7 +163,29 @@ def associate():
             owned(path,b'[Desktop Entry]\nType=Application\nName=QYNO (Visual Studio Code)\nNoDisplay=true\nExec=code %f\nMimeType=text/x-qyno;\n')
             subprocess.run(["update-desktop-database",data/"applications"],check=True)
 
+def recognize_update():
+    # Only remove an updated compiler if its signed record still matches it.
+    meta=state/"installed"
+    binary=root/"qyc"
+    if not meta.exists() or not binary.exists():
+        return
+    secure(meta)
+    secure(binary)
+    proof=meta.read_bytes()
+    if not 64<len(proof)<=65600:
+        return
+    with zipfile.ZipFile(setup) as z:
+        public=json.loads(z.read("bundle.json"))["public"]
+    if not authentic(public,proof[:64],proof[64:]):
+        return
+    m=json.loads(proof[64:])
+    expected=m["targets"]["linux-x64"]
+    if m["channel"]=="stable" and expected["size"]==binary.stat().st_size:
+        info["files"][str(binary)]=expected["sha256"]
+
+
 def remove():
+    recognize_update()
     if info["auto"]:
         timer(False)
     for filename,(block,existed) in info["profiles"].items():
@@ -200,20 +222,23 @@ def remove():
     else:
         print("Kept unrecognized or modified files in",root)
 
+def authentic(public,signature,raw):
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp=Path(tmp)
+        (tmp/"public").write_bytes(bytes.fromhex("302a300506032b6570032100"+public))
+        (tmp/"signature").write_bytes(signature)
+        (tmp/"data").write_bytes(raw)
+        return subprocess.run(["/usr/bin/openssl","pkeyutl","-verify","-pubin","-keyform","DER",
+                "-inkey",tmp/"public","-rawin","-in",tmp/"data","-sigfile",tmp/"signature"],
+                stdout=subprocess.DEVNULL).returncode==0
+
 def verify(z):
     spec=json.loads(z.read("bundle.json"))
     for name,h in spec["hashes"].items():
         if digest(z.read(name))!=h:
             stop(3,"Invalid setup package")
-    with tempfile.TemporaryDirectory() as tmp:
-        tmp=Path(tmp)
-        (tmp/"public").write_bytes(bytes.fromhex("302a300506032b6570032100"+spec["public"]))
-        (tmp/"signature").write_bytes(z.read("manifest.sig"))
-        (tmp/"data").write_bytes(z.read("manifest.json"))
-        if subprocess.run(["/usr/bin/openssl","pkeyutl","-verify","-pubin","-keyform","DER",
-                "-inkey",tmp/"public","-rawin","-in",tmp/"data","-sigfile",tmp/"signature"],
-                stdout=subprocess.DEVNULL).returncode:
-            stop(3,"Invalid release signature")
+    if not authentic(spec["public"],z.read("manifest.sig"),z.read("manifest.json")):
+        stop(3,"Invalid release signature")
     m=json.loads(z.read("manifest.json"))
     t=m["targets"]["linux-x64"]
     now=dt.datetime.now(dt.timezone.utc)
@@ -307,8 +332,24 @@ def main():
                     stop(3,"Compiler probe failed")
                 put(stage/"install.json",json.dumps(info).encode())
                 stage.rename(root)
-        elif digest((root/"qyc").read_bytes())!=spec["hashes"]["qyc"]:
-            stop(4,msg("Use qyc --update to upgrade an installed compiler.","導入済みの版は qyc --update で更新してください。"))
+        else:
+            binary=root/"qyc"
+            secure(binary)
+            if digest(binary.read_bytes())!=spec["hashes"]["qyc"]:
+                meta=z.read("manifest.json")
+                payload=len(meta).to_bytes(4,"little")+z.read("manifest.sig")+meta+z.read("qyc")
+                # The child takes the same update lock itself. The setup lock
+                # on the data directory stays held throughout the upgrade.
+                fcntl.flock(holder[-1],fcntl.LOCK_UN)
+                try:
+                    result=subprocess.run([binary,"--install-bundle"],input=payload,timeout=120)
+                finally:
+                    lock(state/"lock")
+                if result.returncode or digest(binary.read_bytes())!=spec["hashes"]["qyc"]:
+                    stop(4,msg("Cannot apply this update. Check qyc --update.",
+                               "この版を適用できません。qyc --update を確認してください。"))
+                info["files"][str(binary)]=spec["hashes"]["qyc"]
+                save()
         if path:
             register()
         if auto!=info["auto"]:
@@ -316,6 +357,12 @@ def main():
         if vscode:
             if not code:
                 stop(6,"VS Code not found")
+            versions=subprocess.check_output([code,"--list-extensions","--show-versions"],text=True)
+            installed=[line.split("@",1)[1] for line in versions.splitlines()
+                       if line.lower().startswith("hiraken0427.qyno-vscode@")]
+            if any(tuple(map(int,v.split(".")))>=tuple(map(int,spec["version"].split("."))) for v in installed):
+                vscode=False
+        if vscode:
             with tempfile.TemporaryDirectory() as tmp:
                 vsix=Path(tmp)/"qyno.vsix"
                 vsix.write_bytes(z.read("extension.vsix"))
