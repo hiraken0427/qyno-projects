@@ -1,4 +1,5 @@
 /* Freestanding drawing engine. All persistent data is in managed blocks. */
+#include <dlfcn.h>
 #include "qyc.h"
 #include "plot_runtime.h"
 typedef PlotRequest Req;

@@ -22,7 +22,9 @@ static int open_rgb(Req *q, Surface *s) {
     NetRequest *n = &q->net;
     if (n->linux_call) {
         s->pixels = reserve(q, (W)s->w * s->h * 4);
-        s->lib = n->library("libpangocairo-1.0.so.0", 2);
+        /* Pango registers GObject types and thread-local callbacks globally.
+         * Balance dlopen/dlclose per image, but keep their code mapped. */
+        s->lib = n->library("libpangocairo-1.0.so.0", RTLD_NOW | RTLD_NODELETE);
         if (!s->lib)
             return 0;
         void *(*image)(void *, int, int, int, int), *(*context)(void *);

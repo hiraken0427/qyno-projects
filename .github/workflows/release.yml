@@ -69,7 +69,7 @@ jobs:
         run: |
           set -eu
           sudo apt-get update
-          sudo apt-get install -y libcurl4-openssl-dev gcc-mingw-w64-x86-64-posix
+          sudo apt-get install -y libpangocairo-1.0-0 libcurl4-openssl-dev gcc-mingw-w64-x86-64-posix
           curl --fail --silent --show-error --location --proto '=https' https://deb.debian.org/debian/pool/main/libs/libsodium/libsodium_1.0.22.orig.tar.gz -o sodium.tar.gz
           echo "5838bb0c3da6148c24ebe531d1ed1297de9a87aea77d426bcd99f289e681631c  sodium.tar.gz" | sha256sum -c -
           for os in linux win; do
@@ -111,10 +111,12 @@ jobs:
           bin/qyc sample.qy
           ./sample | grep -Fx 127.0.0.1
           if [[ "$BASE_VERSION" == 0.36.* ]]; then
-            printf 'int main();\n\tplot.line([1,2,3])\n\tplot.save("chart.svg")\n\treturn 0\n' > chart.qy
+            printf 'int main();\n\tplot.line([1,2,3])\n\tplot.save("chart.svg")\n\tplot.save("chart.png")\n\tplot.save("chart2.png")\n\treturn 0\n' > chart.qy
             bin/qyc chart.qy
             ./chart
             grep -q '<line ' chart.svg
+            test -s chart.png
+            cmp chart.png chart2.png
           fi
           make clean
           make -j2 CC=x86_64-w64-mingw32-gcc-posix EXEEXT=.exe LDFLAGS="-static -s"
