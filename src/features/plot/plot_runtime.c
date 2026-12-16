@@ -8,7 +8,7 @@ typedef PlotArray Arr;
 typedef union{double d;W bits;} Real;
 typedef struct {double x,y;W index;} Pt;
 typedef struct Series{
- struct Series *next; Pt *p; int kind,n,color,weight,style,marker,size;Str *label;int where;double base,width;
+ struct Series *next; Pt *p; int kind,n,color,weight,style,marker,size;Str *label;int where;double base,width;double *aux,q1,median,q3,lo,hi;int *colors;Str **labels;
 } Series;
 typedef struct { double min,max;int set,n;double *ticks;Str **labels; } Axis;
 typedef struct { Series *head,*tail;int count,grid,legend;int categories;Axis x,y;Str *title,*xlabel,*ylabel; } Panel;
@@ -43,7 +43,9 @@ static int check_point(Req*q,double x,double y){
  return pl_finite(x)&&pl_finite(y);
 }
 #include "style.inc"
+#include "statistics.inc"
 static void add_series(Req*q,PlotFigure *f,Panel *p){
+ if(p->head&&(p->head->kind==BI_PLOT_PIE||q->op==BI_PLOT_PIE)){bad(q);return;}
  int pair=q->tag[1]!=0;
  Arr *a=array(q,0);W n=a->n;
  if(pair&&array(q,1)->n!=n){shape(q);return;}
@@ -69,6 +71,7 @@ if(i&&(s->kind==BI_PLOT_AREA||s->kind==BI_PLOT_STEP)){
  else if(x!=v.x){int dir=x>v.x?1:-1;if(direction&&dir!=direction){bad(q);return;}direction=dir;}}
  }
  if(!count){empty(q);return;}
+ if(s->kind>=BI_PLOT_HIST&&s->kind<=BI_PLOT_PIE){statistics(q,p,s);if(q->error)return;n=s->n;if(n>2000000-f->points){limit(q);return;}}
  if(cat){p->x.n=n;p->x.labels=labels;p->x.ticks=loc;p->categories=1;}
  if(p->tail)p->tail->next=s;else p->head=s;p->tail=s;p->count++;f->series++;f->points+=n;
 }
@@ -106,6 +109,7 @@ static void format(char *s,double v){
  *s=0;
 }
 #include "primitives.inc"
+#include "stat_draw.inc"
 static void ticks(Draw*d,int vertical){
  Axis a=vertical?d->y:d->x;
  int n=smaller(10,bigger(2,(vertical?d->h:d->w)/90));
@@ -125,8 +129,11 @@ const char *label=a.labels?(char*)a.labels[i]->s:buf;
 static void render(Draw*d){
  Panel*p=d->p;
  if(!p->head)return;
+ if(p->head->kind==BI_PLOT_PIE){draw_pie(d,p->head);return;}
  for(Series*s=p->head;s;s=s->next)for(int i=0;i<s->n;i++){
  Pt v=s->p[i];if(!pl_finite(v.x)||!pl_finite(v.y))continue;extend(&d->x,v.x);extend(&d->y,v.y);
+ if(s->kind==BI_PLOT_HIST){extend(&d->x,s->aux[0]);extend(&d->x,s->aux[s->n]);extend(&d->y,0);}
+ if(s->kind==BI_PLOT_ERRORBAR){extend(&d->y,v.y-s->aux[i]);extend(&d->y,v.y+s->aux[i]);}
  if(s->kind==BI_PLOT_BAR||s->kind==BI_PLOT_AREA)extend(&d->y,s->base);
  if(s->kind==BI_PLOT_BAR){extend(&d->x,v.x-s->width*.5);extend(&d->x,v.x+s->width*.5);}
  }
@@ -141,6 +148,7 @@ if(p->x.set)d->x=p->x;else {d->x.n=p->x.n;d->x.labels=p->x.labels;d->x.ticks=p->
  stroke(d,d->left,d->top,d->left,d->top+d->h);stroke(d,d->left,d->top+d->h,d->left+d->w,d->top+d->h);
  for(Series*s=p->head;s;s=s->next){
  d->color=s->color;d->weight=s->weight;d->style=s->style;d->phase=0;d->clip=1;int prev=0,X=0,Y=0;
+ if(s->kind>=BI_PLOT_HIST&&s->kind<=BI_PLOT_ERRORBAR){draw_stat(d,s);continue;}
  for(int i=0;i<=s->n;i++){
  if(i==s->n||!pl_finite(s->p[i].x)||!pl_finite(s->p[i].y)){if(prev==1&&s->kind==BI_PLOT_LINE)mark(d,&(Series){.marker=1,.size=2},X,Y);prev=0;d->phase=0;continue;}
  int x=px(d,s->p[i].x),y=py(d,s->p[i].y);if(s->kind==BI_PLOT_BAR)boxfill(d,px(d,s->p[i].x-s->width*.5),y,px(d,s->p[i].x+s->width*.5),py(d,s->base));
