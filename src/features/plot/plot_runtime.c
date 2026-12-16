@@ -8,7 +8,7 @@ typedef PlotArray Arr;
 typedef union{double d;W bits;} Real;
 typedef struct {double x,y;W index;} Pt;
 typedef struct Series{
- struct Series *next; Pt *p; int kind,n,color,weight,style,marker,size;Str *label;int where;double base,width;double *aux,q1,median,q3,lo,hi;Pt *ends;struct Grid *grid;int *colors;Str **labels;
+ struct Series *next; Pt *p; W serial;int start,cap,limit;int kind,n,color,weight,style,marker,size;Str *label;int where;double base,width;double *aux,q1,median,q3,lo,hi;Pt *ends;struct Grid *grid;int *colors;Str **labels;
 } Series;
 typedef struct { double min,max,base;int set,n;double *ticks;Str **labels; } Axis;
 typedef struct { Series *head,*tail;int count,grid,legend;struct Grid *scale;int bar;Str*bar_label;int categories,date,offset,zone;Str *pattern;WideBits epoch;Axis x,y;Str *title,*xlabel,*ylabel; } Panel;
@@ -44,6 +44,7 @@ static int check_point(Req*q,double x,double y){
 }
 #include "style.inc"
 #include "statistics.inc"
+static Pt point(Series*s,int i);
 #include "coordinates.inc"
 static void add_series(Req*q,PlotFigure *f,Panel *p){
  if(p->head&&(p->head->kind==BI_PLOT_PIE||q->op==BI_PLOT_PIE)){bad(q);return;}
@@ -77,6 +78,8 @@ if(i&&(s->kind==BI_PLOT_AREA||s->kind==BI_PLOT_STEP)){
  if(cat){p->x.n=n;p->x.labels=labels;p->x.ticks=loc;p->categories=1;}
  if(p->tail)p->tail->next=s;else p->head=s;p->tail=s;p->count++;f->series++;f->points+=n;
 }
+static Pt point(Series*s,int i){return s->p[s->start?(s->start+i)%s->cap:i];}
+#include "live.inc"
 static void extend(Axis*a,double v){if(!a->set||v<a->min)a->min=v;if(!a->set||v>a->max)a->max=v;a->set=1;}
 static void pad(Axis*a){
  double m=a->min==a->max?bigger(1,absolute(a->min)*.05):a->max*.05-a->min*.05;
@@ -145,7 +148,7 @@ static void render(Draw*d){
  if(p->head->kind==BI_PLOT_PIE){draw_pie(d,p->head);return;}
  for(Series*s=p->head;s;s=s->next)for(int i=0;i<s->n;i++){
  if(s->grid){grid_bounds(d,s);break;}
- Pt v=s->p[i];if(!pl_finite(v.x)||!pl_finite(v.y))continue;extend(&d->x,v.x);extend(&d->y,v.y);
+ Pt v=point(s,i);if(!pl_finite(v.x)||!pl_finite(v.y))continue;extend(&d->x,v.x);extend(&d->y,v.y);
  if(s->ends){extend(&d->x,s->ends[i].x);extend(&d->y,s->ends[i].y);}
  if(s->kind==BI_PLOT_HIST){extend(&d->x,s->aux[0]);extend(&d->x,s->aux[s->n]);extend(&d->y,0);}
  if(s->kind==BI_PLOT_ERRORBAR){extend(&d->y,v.y-s->aux[i]);extend(&d->y,v.y+s->aux[i]);}
@@ -171,9 +174,9 @@ if(p->x.set)d->x=p->x;else {d->x.n=p->x.n;d->x.labels=p->x.labels;d->x.ticks=p->
  if(s->grid){grid_draw(d,s);continue;}
  if(s->kind>=BI_PLOT_HIST&&s->kind<=BI_PLOT_ERRORBAR){draw_stat(d,s);continue;}
  for(int i=0;i<=s->n;i++){
- if(i==s->n||!pl_finite(s->p[i].x)||!pl_finite(s->p[i].y)){if(prev==1&&s->kind==BI_PLOT_LINE)mark(d,&(Series){.marker=1,.size=2},X,Y);prev=0;d->phase=0;continue;}
- int x=px(d,s->p[i].x),y=py(d,s->p[i].y); if(s->ends){arrow(d,x,y,px(d,s->ends[i].x),py(d,s->ends[i].y));continue;}
-if(s->kind==BI_PLOT_BAR)boxfill(d,px(d,s->p[i].x-s->width*.5),y,px(d,s->p[i].x+s->width*.5),py(d,s->base));
+ if(i==s->n||!pl_finite(point(s,i).x)||!pl_finite(point(s,i).y)){if(prev==1&&s->kind==BI_PLOT_LINE)mark(d,&(Series){.marker=1,.size=2},X,Y);prev=0;d->phase=0;continue;}
+ int x=px(d,point(s,i).x),y=py(d,point(s,i).y); if(s->ends){arrow(d,x,y,px(d,s->ends[i].x),py(d,s->ends[i].y));continue;}
+if(s->kind==BI_PLOT_BAR)boxfill(d,px(d,point(s,i).x-s->width*.5),y,px(d,point(s,i).x+s->width*.5),py(d,s->base));
  else if(prev&&s->kind==BI_PLOT_AREA){
  int lo=bigger(d->left,smaller(X,x)),hi=smaller(d->left+d->w,bigger(X,x));int b=py(d,s->base);
  for(int k=lo;k<=hi;k++)stroke(d,k,b,k,x==X?y:pixel(Y+(double)(y-Y)*(k-X)/(x-X)));}
@@ -229,6 +232,11 @@ void qyno_plot(Req*q){
  PlotFigure *f=*q->root;
  if(!f){f=reserve(q,sizeof(*f));*q->root=f;f->cols=f->rows=1;f->panel=reserve(q,sizeof(Panel));}
  Panel *p=f->panel+f->selected;
+ if(q->op==BI_PLOT_CANVAS){
+ if(!q->window||!q->window->drawing.active||q->a[0]>16384||q->a[1]>16384||q->a[2]>16384||q->a[3]>16384){bad(q);return;}
+ if(!f->series){empty(q);return;}
+ paint(q,f,q->a[0],q->a[1],q->a[2],q->a[3]);return;}
+ if(q->op==BI_PLOT_APPEND||q->op==BI_PLOT_REPLACE){change_series(q,f,p);return;}
  if(q->op==BI_PLOT_SAVE){save_plot(q,f);return;}
  if(q->op==BI_PLOT_SHOW){show(q,f);return;}
  if(q->op==BI_PLOT_SELECT){

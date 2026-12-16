@@ -12,7 +12,7 @@ static double inverse_scale(double base,double x){
 static int scale_ok(Series*s,int vertical){
  if(s->kind!=BI_PLOT_LINE&&s->kind!=BI_PLOT_STEP&&s->kind!=BI_PLOT_ERRORBAR&&s->kind!=BI_PLOT_SCATTER)return 0;
  for(int i=0;i<s->n;i++){
- Pt v=s->p[i];if(!pl_finite(v.x)||!pl_finite(v.y))continue;
+ Pt v=point(s,i);if(!pl_finite(v.x)||!pl_finite(v.y))continue;
  if((vertical?v.y-(s->aux?s->aux[i]:0):v.x)<=0)return 0;}
  return 1;
 }

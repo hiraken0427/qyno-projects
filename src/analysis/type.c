@@ -1062,6 +1062,12 @@ static void check_expr(Node *node)
     Node *cmp;
 
     if(node->kind==ND_VAR&&node->var&&node->var->ty==TY_FIGURE)plot_bad(node);
+    if(node->kind==ND_MODEL_METHOD&&node->lhs->kind==ND_VAR&&node->lhs->var&&node->lhs->var->ty==TY_CANVAS&&!strcmp(node->name,"plot")){
+        Node *fig=node->rhs;
+        if(!fig||fig->arg_name||fig->kind!=ND_VAR||!fig->var||fig->var->ty!=TY_FIGURE)plot_bad(node);
+        node->var=fig->var;node->lhs=fig->next;node->rhs=NULL;
+        node->kind=ND_BUILTIN;node->val=BI_PLOT_CANVAS;check_plot(node);return;
+    }
     if(node->kind==ND_MODEL_METHOD&&node->lhs->kind==ND_VAR&&node->lhs->var&&node->lhs->var->ty==TY_FIGURE){
         int op=BI_PLOT_LINE;
         while(op<BI_GUI_OPEN&&strcmp(node->name,builtin_name(op)))op++;
