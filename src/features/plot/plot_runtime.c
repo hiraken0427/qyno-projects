@@ -11,7 +11,7 @@ typedef struct Series{
  struct Series *next; Pt *p; int kind,n,color,weight,style,marker,size;Str *label;int where;double base,width;double *aux,q1,median,q3,lo,hi;int *colors;Str **labels;
 } Series;
 typedef struct { double min,max;int set,n;double *ticks;Str **labels; } Axis;
-typedef struct { Series *head,*tail;int count,grid,legend;int categories;Axis x,y;Str *title,*xlabel,*ylabel; } Panel;
+typedef struct { Series *head,*tail;int count,grid,legend;int categories,date,offset,zone;Str *pattern;WideBits epoch;Axis x,y;Str *title,*xlabel,*ylabel; } Panel;
 struct PlotFigure { Panel *panel;int selected,rows,cols;W points,series; };
 typedef struct {Req *q;Panel *p;Axis x,y;int left,top,w,h;int color,weight,style,clip;double phase; } Draw;
 void *memset(void *p,int c,size_t n){for(size_t i=0;i<n;i++)((unsigned char*)p)[i]=c;return p;}
@@ -114,6 +114,7 @@ static void format(char *s,double v){
 }
 #include "primitives.inc"
 #include "stat_draw.inc"
+#include "table.inc"
 static void ticks(Draw*d,int vertical){
  Axis a=vertical?d->y:d->x;
  int n=smaller(10,bigger(2,(vertical?d->h:d->w)/90));
@@ -125,6 +126,8 @@ static void ticks(Draw*d,int vertical){
  double v=a.n?a.ticks[i]:(first+i)*step;if(v<a.min)continue;if(!pl_finite(v)||v>a.max)break;
  char buf[40];format(buf,v);
 const char *label=a.labels?(char*)a.labels[i]->s:buf;
+ char datebuf[256];
+ if(!vertical&&d->p->date&&!a.labels){date_label(d,v,datebuf);label=datebuf;}
  if(d->p->grid){d->color=0xe5e7eb;if(vertical)stroke(d,d->left,py(d,v),d->left+d->w,py(d,v));else stroke(d,px(d,v),d->top,px(d,v),d->top+d->h);d->color=0x111827;}
  if(vertical){int y=py(d,v);stroke(d,d->left-4,y,d->left,y);text(d,d->left-59,y-7,label,13);}
  else {int x=px(d,v);stroke(d,x,d->top+d->h,x,d->top+d->h+4);text(d,x-10,d->top+d->h+6,label,13);}
@@ -218,8 +221,14 @@ void qyno_plot(Req*q){
  if(q->op==BI_PLOT_RESET){memset(f->panel,0,f->rows*f->cols*sizeof(Panel));f->selected=f->points=f->series=0;return;}
  if(q->op==BI_PLOT_CLEAR){
  for(Series*s=p->head;s;s=s->next){f->points-=s->n;f->series--;}
- p->head=p->tail=NULL;p->count=0;if(p->categories){p->categories=0;p->x.n=0;p->x.labels=NULL;}return;}
+ p->head=p->tail=NULL;p->count=0;p->date=0;if(p->categories){p->categories=0;p->x.n=0;p->x.labels=NULL;}return;}
  if(q->op>=BI_PLOT_TITLE&&q->op<=BI_PLOT_YTICKS){configure(q,p);return;}
+ if(q->op==BI_PLOT_XTIME){
+ Str*fmt=label(q,strarg(q,PA_FORMAT));int zone=(int)q->a[PA_OFFSET_MINUTES];
+ if(zone< -1439||zone>1439||(fmt&&fmt->n>120)){bad(q);return;}
+ if(!q->error){p->zone=1;p->offset=zone;p->pattern=fmt;}return;}
+ if(q->tag[0]==PT_TABLE||q->tag[0]==PT_DATE){table_series(q,f,p);return;}
+ if(p->date){bad(q);return;}
  if(q->sampling){
  if(!q->xs){
  int n=q->tag[PA_SAMPLES]?(int)q->a[PA_SAMPLES]:512;

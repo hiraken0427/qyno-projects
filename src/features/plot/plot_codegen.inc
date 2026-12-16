@@ -3,6 +3,8 @@
 static int plot_bridge,plot_entry;
 static int plot_tag(Type t){
  t=array_base(t);
+ if(standard_type_named(t,"io","Table"))return PT_TABLE;
+ if(standard_type_named(t,"time","DateTime"))return PT_DATE;
  if(t==TY_STR||t==TY_CHAR)return PT_STRING;
  if(type_is_function(t))return PT_FUNC;
  if(t==TY_BOOL)return PT_BOOL;

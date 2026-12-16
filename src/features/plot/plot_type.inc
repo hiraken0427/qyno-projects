@@ -27,6 +27,7 @@ static void check_plot(Node *n){
  cur_func->gui_effect=cur_ast->gui_used=1;
  }
  cur_ast->plot_used=1;
+ int table=0;
  int sampling=(b==BI_PLOT_LINE||b==BI_PLOT_SCATTER)&&n->lhs&&n->lhs->next&&n->lhs->next->kind==ND_CHAIN;
  if(sampling){
  Node *chain=n->lhs->next,*u=chain->lhs,*v=u?u->next:NULL;
@@ -66,6 +67,11 @@ if(b>=BI_PLOT_TITLE&&b<=BI_PLOT_YLABEL)kind='S';
  Type expected=function_type(&sig);check_expected(p,expected);if(p->ty!=expected)plot_bad(p);
  }else check_expr(p);
  Type t=p->ty;
+ if(slot==0&&!sampling&&(b==BI_PLOT_LINE||b==BI_PLOT_SCATTER||b==BI_PLOT_BAR||b==BI_PLOT_HIST)&&standard_type_named(t,"io","Table")){
+ kind='F';table=1;lo=hi=1;
+ }
+ if(slot==0&&(b==BI_PLOT_LINE||b==BI_PLOT_SCATTER)&&array_rank(t)==1&&standard_type_named(array_base(t),"time","DateTime")){kind='F';lo=2;}
+ if(kind=='K')kind=t==TY_STR||t==TY_CHAR?'S':'I';
  if(b==BI_PLOT_BAR&&slot==0&&array_base(t)==TY_STR&&next&&!next->arg_name)kind='L';
  if(kind=='H')kind=array_rank(t)?'A':'I';
  if(b==BI_PLOT_ERRORBAR&&slot==2&&!array_rank(t))kind='N';
@@ -82,6 +88,8 @@ else if(kind=='I'){if(!type_is_integer(t))plot_bad(p); *pp=coerce(p,TY_INT,p->to
  if(slot==PA_COLOR&&is_const_expr(*pp)&&(uint64_t)eval_const(*pp).i>0xffffff)plot_bad(p);
  (*pp)->next=next;
  }
+ if(table){if(b==BI_PLOT_HIST?!used[PA_COLUMN]:!used[PA_X]||!used[PA_Y])plot_bad(n);}
+ else if(used[PA_X]||used[PA_Y]||used[PA_COLUMN]||used[PA_MISSING]||used[PA_X_TYPE])plot_bad(n);
  if(pos<lo)plot_bad(n);
 if((b==BI_PLOT_XLIM||b==BI_PLOT_YLIM)&&pos==1)plot_bad(n);
  if((b==BI_PLOT_XTICKS||b==BI_PLOT_YTICKS)&&!pos&&used[PA_LABELS])plot_bad(n);
