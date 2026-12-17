@@ -340,6 +340,9 @@ void resolve_model_types(Ast *ast)
 {
     Function *fn; Model *m; ModelField *f; Var *v;
     type_program = ast;
+    for (Module *mod=ast->modules; mod; mod=mod->next)
+        if (mod->ast) for (TypeAlias *a=mod->ast->aliases; a; a=a->all_next)
+            (void)resolve_type(a->base);
     for (m = ast->models; m; m = m->next)
         for (f = m->fields; f; f = f->next) f->ty = resolve_type(f->ty);
     for (fn = ast->funcs; fn; fn = fn->next) {

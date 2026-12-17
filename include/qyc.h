@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.37.0"
+#define QYC_VERSION "0.37.1"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -684,7 +684,18 @@ struct InputField {
 
 /* プログラム全体 */
 typedef struct PrintLiteral PrintLiteral;
+typedef struct TypeAlias TypeAlias;
+struct TypeAlias {
+    TypeAlias *next, *all_next;
+    Token *name, *start, *end;
+    Using *scope;
+    Type base;
+    ArrayDim *dims;
+    int state;
+};
+
 struct Ast {
+    TypeAlias *aliases;
     Function *entry_function; /* checked startup function; private adapter for a model main */
     EnumDef *enums;
     Model *models;

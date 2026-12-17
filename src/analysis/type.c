@@ -2827,6 +2827,9 @@ void typecheck(Ast *ast, Target out_target)
 
     /* ファイル先頭の const（ほかの const から参照されたものは、その時点で計算済み） */
     check_stmts(ast->globals);
+    for (Module *mod=ast->modules; mod; mod=mod->next)
+        if (mod->ast) for (TypeAlias *a=mod->ast->aliases; a; a=a->all_next)
+            check_dims(a->dims);
     check_module_exports(ast);
 
     for (fn = ast->funcs; fn != NULL; fn = fn->next) {

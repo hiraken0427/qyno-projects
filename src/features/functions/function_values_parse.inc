@@ -11,15 +11,16 @@ static Type parse_function_type(Token *at,Token **end)
     ArrayDim *return_shape;
     if(f.ret==TY_NONE)error_tok(tok,QMSG_0897);
     skip_type();
-    return_shape = read_dimensions();
+    return_shape = declarator_shape(at->next);
     expect("(");
     if(equal(tok,"void")&&equal(tok->next,")"))tok=tok->next;
     while(!equal(tok,")")){
         Var *p=calloc(1,sizeof(*p));if(!p)fatal(QMSG_0437);p->tok=tok;
         parameter_qualifiers(&p->is_ref, &p->is_readonly);
         ArrayDim *param_shape;
+        Token *param_start=tok;
         p->ty=type_keyword(tok);if(p->ty==TY_NONE)error_tok(tok,QMSG_0897);skip_type();
-        param_shape = read_dimensions();
+        param_shape = declarator_shape(param_start);
         if(tok->kind==TK_IDENT&&!is_keyword(tok)){p->name=tok->loc;p->name_len=tok->len;tok=tok->next;}
         p->dims=dimensions(&p->ty, param_shape);*tail=p;tail=&p->next;f.param_count++;
         if(!consume(","))break;

@@ -684,6 +684,7 @@ static void resolve_using(Using *u)
     if(target.kind==SYM_NONE)diagnose_renamed(u->tok->source->module,u->path,u->scope,u,u->path_tok);
     if (target.kind == SYM_NONE) error_tok(u->path_tok, QMSG_0364, u->path);
     if (u->alias != NULL && target.kind != SYM_MODULE &&
+        target.kind != SYM_MODEL && target.kind != SYM_INTERFACE && target.kind != SYM_ENUM &&
         !(target.kind == SYM_BUILTIN && (target.builtin == BI_IO_PRINT || target.builtin == BI_IO_INPUT)))
         error_tok(u->alias, QMSG_0095, u->path);
     u->target_hwnd = target.kind == SYM_HWND;
@@ -876,6 +877,9 @@ void validate_module_names(Ast *program)
             }
         }
         for (u = module->ast->all_usings; u != NULL; u = u->all_next) resolve_using(u);
+        for (TypeAlias *a=module->ast->aliases; a; a=a->all_next) {
+            validate_declaration(a->name, a->scope);
+        }
         for (u = module->ast->all_usings; u != NULL; u = u->all_next) validate_using(u);
     }
     { Interface *in; for (in = program->interfaces; in; in = in->next) {

@@ -303,17 +303,38 @@ static Token *after_parameterized_type(Token *t)
     error_tok(t, parameterized_type_message(name));
 }
 
+static TypeAlias *type_aliases, *type_groups;
+static TypeAlias *type_binding(Token *name);
+static ArrayDim *declarator_shape(Token *start);
+static ArrayDim *apply_dimensions(Type *ty, const ArrayDim *prefix);
+static Type scalar_type(Token *name)
+{
+    if (name->kind != TK_IDENT) return TY_NONE;
+    TypeAlias *a = type_binding(name);
+    return a ? (a->dims ? TY_NONE : a->base) : standard_type_name(name);
+}
+
 /* Primitive names are contextual, and a qualified path may start with one. */
+static int signature_head(Token *at)
+{
+    Token *end=at->next;
+    if (!equal(end,"(")) return 1;
+    int depth=0;
+    do {
+        if (!end || end->kind==TK_EOF || end->kind==TK_NEWLINE) return 0;
+        if (equal(end,"(")) depth++;
+        if (equal(end,")")) depth--;
+        end=end->next;
+    } while (depth);
+    return equal(after_dimensions(end),"(");
+}
+
 static Type type_keyword(Token *t)
 {
-    if (equal(t, "(") && equal(t->next, "func")) {
-        Token *end;
-        Type inner = parse_function_type(t->next, &end);
-        if (!equal(end, ")")) return TY_NONE;
-        return inner;
-    }
+    TypeAlias *binding = type_binding(t);
+    if (binding) return binding->base;
     if (standard_parameterized_head(t)) return parse_parameterized_type(t);
-    if (equal(t,"func")) return equal(t->next,"(") ? TY_NONE : parse_function_type(t,NULL);
+    if (equal(t,"func")) return signature_head(t) ? parse_function_type(t,NULL) : TY_NONE;
     if (!equal(t->next, ".")) {
         Type type = standard_type_name(t);
         if (type != TY_NONE) return type;
@@ -343,11 +364,16 @@ static Type declaration_type(Token *start)
 {
     Token *end = start;
     Type type;
-    if (equal(start, "(") && equal(start->next, "func")) {
-        type = type_keyword(start);
-        if (type == TY_NONE) return TY_NONE;
-        parse_function_type(start->next, &end);
-        return after_dimensions(end->next)->kind == TK_IDENT ? type : TY_NONE;
+    if (equal(start, "(")) {
+        int level = 0;
+        do {
+            if (end->kind==TK_EOF || end->kind==TK_NEWLINE) return TY_NONE;
+            if (equal(end,"(")) level++;
+            if (equal(end,")")) level--;
+            end=end->next;
+        } while (level);
+        end=after_dimensions(end);
+        return end->kind==TK_IDENT && !is_keyword(end) ? type_keyword(start) : TY_NONE;
     }
     if (start->kind != TK_IDENT) return TY_NONE;
     if (standard_parameterized_head(start)) {
@@ -355,7 +381,7 @@ static Type declaration_type(Token *start)
         return end->kind == TK_IDENT && !is_keyword(end) ? parse_parameterized_type(start) : TY_NONE;
     }
     if (equal(start, "func")) {
-        if (equal(start->next, "(")) return TY_NONE;
+        if (!signature_head(start)) return TY_NONE;
         type = parse_function_type(start, &end);
         end = after_dimensions(end);
         return end->kind == TK_IDENT && !is_keyword(end) ? type : TY_NONE;
@@ -369,7 +395,7 @@ static Type declaration_type(Token *start)
 
 static void skip_type(void)
 {
-    if (equal(tok, "(")) { tok=tok->next; skip_type(); expect(")"); return; }
+    if (equal(tok, "(")) { tok=type_binding(tok)->end; return; }
     if (standard_parameterized_head(tok)) { tok = after_parameterized_type(tok); return; }
     if(equal(tok,"func")){Token *end;parse_function_type(tok,&end);tok=end;return;}
     if (equal(tok, "unsigned")) standard_type_name(tok);
@@ -379,13 +405,12 @@ static void skip_type(void)
 
 static Type type_argument(const char *message)
 {
+    Token *start = tok;
     Type type = type_keyword(tok);
     if (type == TY_NONE) error_tok(tok, message);
     skip_type();
-    int rank = 0;
-    while (consume("[")) {
-        if (++rank > MAX_ARRAY_RANK) error_tok(tok, QMSG_0760, MAX_ARRAY_RANK);
-        expect("]");
+    for (ArrayDim *dim=declarator_shape(start); dim; dim=dim->next) {
+        if (dim->bound) error_tok(dim->tok, message);
         type = array_type(type);
     }
     return type;
@@ -446,6 +471,8 @@ static ArrayDim *apply_dimensions(Type *ty, const ArrayDim *prefix)
     }
     return shape;
 }
+
+#include "type_aliases.inc"
 
 static ArrayDim *dimensions(Type *ty, const ArrayDim *prefix)
 {
@@ -520,6 +547,7 @@ static Var *new_var(Token *t, Type ty)
     if (is_keyword(t)) {
         error_tok(t, QMSG_0506);
     }
+    reject_type_collision(t);
     v = calloc(1, sizeof(Var));
     if (v == NULL) {
         fatal(QMSG_0437);
@@ -733,22 +761,22 @@ static void call_args(Node *node)
                 tok = tok->next->next;
             }
             mark = tok;
-            if (!name && !node->nargs && node->kind==ND_CALL && standard_type_name(tok)!=TY_NONE &&
+            if (!name && !node->nargs && node->kind==ND_CALL && scalar_type(tok)!=TY_NONE &&
                 equal(tok->next,")") && equal(tok->next->next,".")) {
                 /* A type operand is consumed only by the resolved type-info builtin. */
                 arg = new_node(ND_VAR,tok);
-                arg->numeric_hint=standard_type_name(tok);
+                arg->numeric_hint=scalar_type(tok);
                 arg->name=calloc((size_t)tok->len+1,1);
                 if(!arg->name)fatal(QMSG_0835);
                 memcpy(arg->name,tok->loc,(size_t)tok->len);
                 tok=tok->next;
             } else if (name && equal(name, "type") && type_option) {
-                Type type = standard_type_name(tok);
+                Type type = scalar_type(tok);
                 if (type == TY_NONE) error_tok(tok, QMSG_0961);
                 arg = new_num(type, tok);
                 if (equal(tok, "unsigned")) standard_type_name(tok);
                 tok = tok->next;
-            } else if (name && equal(name,"type") && ((standard_type_name(tok)!=TY_NONE && !equal(tok->next,"(")) ||
+            } else if (name && equal(name,"type") && ((tok->kind==TK_IDENT && (type_binding(tok) || standard_type_name(tok)!=TY_NONE) && !equal(tok->next,"(")) ||
                        standard_parameterized_head(tok) || (tok->kind==TK_IDENT && equal(tok->next,"[") && equal(tok->next->next,"]")))) {
                 parsing_signature++;
                 arg=new_num(0,tok);arg->numeric_hint=type_argument(QMSG_0961);
@@ -912,8 +940,11 @@ static Node *primary(void)
             node->kind = ND_CALL;
             node->var = v;
             if (equal(start->next, "(")) {
-                Type type = standard_type_name(start);
-                int builtin = type_is_integer(type) ? BI_INT : type_is_complex(type) ? BI_COMPLEX : builtin_find(NULL, start);
+                Type type = scalar_type(start);
+                int builtin = type_is_integer(type) ? BI_INT : type_is_complex(type) ? BI_COMPLEX :
+                    type==TY_FLOAT ? BI_FLOAT : type==TY_DOUBLE ? BI_DOUBLE :
+                    type==TY_HALF ? BI_HALF : type==TY_QUAD ? BI_QUAD :
+                    type==TY_CHAR ? BI_CHAR : type==TY_STR ? BI_STR : builtin_find(NULL, start);
                 if (builtin >= 0) {
                     node->fallback_builtin = builtin + 1;
                     node->cmp_ty = type;
@@ -1482,11 +1513,12 @@ static Node *declaration_ref(Token *start, int is_const, int is_ref, int try_hea
     int short_const = is_const && tok->kind == TK_IDENT && !is_keyword(tok) && equal(tok->next, "=");
     int infer = short_const || equal(tok, "auto");
 
+    Token *type_start=tok;
     base = infer ? TY_NONE : type_keyword(tok);
     if (infer && is_ref) error_tok(tok, QMSG_0100);
     if (!infer && base == TY_NONE) error_tok(tok, QMSG_0593);
     if (!short_const) skip_type();
-    if (!infer) type_dims = read_dimensions();
+    if (!infer) type_dims = declarator_shape(type_start);
     do {
         Node *node;
         Token *name = tok;
@@ -1606,8 +1638,10 @@ static Using *using_list(Token *start)
         u->locals = visible;
         if (consume("as")) {
             if (tok->kind != TK_IDENT || is_keyword(tok)) {
+                if (equal(tok,"func")) error_tok(tok,Q37("ALIAS","Write using Type as Name","using 型 as 名前 と記述してください"));
                 error_tok(tok, QMSG_0096);
             }
+            reject_type_collision(tok);
             u->alias = tok;
             tok = tok->next;
         }
@@ -1726,6 +1760,7 @@ static Node *block(const char *indent_msg)
 {
     Node *head = NULL, **tail = &head;
     Var *saved = visible;
+    TypeAlias *saved_aliases = type_aliases;
     Using *saved_usings = local_usings;
     int windows = window_depth;
     expect_kind(TK_NEWLINE, QMSG_0435);
@@ -1742,6 +1777,7 @@ static Node *block(const char *indent_msg)
     }
     expect_kind(TK_DEDENT, QMSG_0390);
     block_depth--;
+    type_aliases = saved_aliases;
     window_depth = windows;
     visible = saved;
     local_usings = saved_usings;
@@ -2243,6 +2279,11 @@ static Node *stmt(void)
     }
     if (consume("using")) {
         /* 関数の中の using：書いた位置から、そのブロックの終わりまで有効 */
+        if (alias_declaration(tok)) {
+            TypeAlias *a=register_alias(tok);
+            resolve_alias(a);
+            return new_node(ND_PASS,start);
+        }
         node = new_node(ND_USING, start);
         node->using_ref = using_list(start);
         for (u = node->using_ref; u != NULL; u = u->next) {
@@ -2367,17 +2408,19 @@ static Function *function_def(int is_readonly, int external)
         error_tok(tok, QMSG_0859);
     fn->is_readonly = is_readonly;
     fn->infer_return = omitted || equal(tok, "auto");
+    Token *return_start=tok;
     fn->ret = fn->infer_return ? TY_NONE : return_type(tok);
     if (fn->ret == TY_NONE && !fn->infer_return) {
         error_tok(tok, QMSG_0413);
     }
     if (!omitted) skip_type();
-    if (!fn->infer_return) return_shape = read_dimensions();
+    if (!fn->infer_return) return_shape = declarator_shape(return_start);
     if (async_fn) for (ArrayDim *d=return_shape; d; d=d->next)
         if (d->bound) error_tok(d->tok, QMSG_0931);
     if (tok->kind != TK_IDENT || is_keyword(tok)) {
         error_tok(tok, QMSG_0790);
     }
+    if (!parsing_model && !parsing_interface) reject_type_collision(tok);
     if (external) {
         Token *last = tok;
         while (equal(last->next, ".") && last->next->next->kind == TK_IDENT)
@@ -2434,6 +2477,7 @@ static Function *function_def(int is_readonly, int external)
             param_infer = param_omitted || equal(tok, "auto");
             if (param_infer && (parsing_interface || fn->is_initializer))
                 error_tok(tok, QMSG_0251);
+            Token *param_start=tok;
             ty = param_infer ? TY_NONE : type_keyword(tok);
             if (!param_infer && ty == TY_NONE) {
                 error_tok(tok, QMSG_0630);
@@ -2445,7 +2489,7 @@ static Function *function_def(int is_readonly, int external)
                 else if (!consume("utf8")) error_tok(tok, QMSG_1052);
                 expect(")");
             }
-            if (!param_infer) param_shape = read_dimensions();
+            if (!param_infer) param_shape = declarator_shape(param_start);
             if (tok->kind != TK_IDENT) {
                 error_tok(tok, QMSG_0629);
             }
@@ -2542,6 +2586,7 @@ static EnumDef *enum_def(void)
     if(!e)fatal(QMSG_0165);
     expect("enum");name=tok;
     if(tok->kind!=TK_IDENT||is_keyword(tok))error_tok(tok,QMSG_0154);
+    reject_type_collision(tok);
     if (standard_type_name(tok) != TY_NONE) error_tok(tok, QMSG_0932);
     e->tok=tok;e->name=calloc((size_t)tok->len+1,1);if(!e->name)fatal(QMSG_0169);
     memcpy(e->name,tok->loc,(size_t)tok->len);e->ty=enum_type(e);tok=tok->next;
@@ -2581,6 +2626,7 @@ static Model *model_def(Function **tail)
     if (!m) fatal(QMSG_0458);
     expect("model"); start = tok;
     if (tok->kind != TK_IDENT || is_keyword(tok)) error_tok(tok, QMSG_0460);
+    reject_type_collision(tok);
     if (standard_type_name(tok) != TY_NONE) error_tok(tok, QMSG_0932);
     m->tok = tok; m->name = calloc((size_t)tok->len + 1, 1);
     if (!m->name) fatal(QMSG_0462);
@@ -2639,7 +2685,7 @@ static Model *model_def(Function **tail)
             if (is_readonly) error_tok(name, QMSG_0320);
             tok = shape_start;
             cur_fn = NULL; visible = NULL; local_usings = NULL;
-            type_dims = read_dimensions();
+            type_dims = declarator_shape(name);
             do {
                 ModelField *f = calloc(1, sizeof(*f));
                 if (!f) fatal(QMSG_0429);
@@ -2669,6 +2715,7 @@ static Interface *interface_def(void)
     if (!in) fatal(QMSG_0260);
     expect("interface");
     if (tok->kind != TK_IDENT || is_keyword(tok)) error_tok(tok, QMSG_0264);
+    reject_type_collision(tok);
     if (standard_type_name(tok) != TY_NONE) error_tok(tok, QMSG_0932);
     in->tok = tok; in->name = calloc((size_t)tok->len + 1, 1);
     if (!in->name) fatal(QMSG_0266);
@@ -2720,6 +2767,8 @@ Ast *parse(Token *t)
     local_usings = NULL;
     parsing_model = NULL; parsing_interface = NULL;
 
+    type_aliases = type_groups = NULL;
+    parsing_signature = 0;
     /* Collect top-level using declarations before parsing any type syntax.
      * Name resolution and collision checks still run after all modules load. */
     int depth = 0, line_start = 1;
@@ -2729,6 +2778,7 @@ Ast *parse(Token *t)
         if (!depth && line_start && equal(tok, "using")) {
             start = tok;
             tok = tok->next;
+            if (alias_declaration(tok)) { register_alias(tok); continue; }
             ucur->next = using_list(start);
             while (ucur->next) ucur = ucur->next;
         } else {
@@ -2736,7 +2786,24 @@ Ast *parse(Token *t)
             tok = tok->next;
         }
     }
+    /* Bare aliases may refer to another alias declared later in the file. */
+    for (int changed=1; changed;) {
+        changed=0;
+        for (Using **link=&uhead.next; *link;) {
+            Using *u=*link;
+            if (u->alias && !strchr(u->path,'.') && lookup_alias(u->path_tok)) {
+                tok=u->path_tok;
+                register_alias(tok);
+                *link=u->next;
+                Using **all=&ast->all_usings;
+                while (*all!=u) all=&(*all)->all_next;
+                *all=u->all_next;
+                changed=1;
+            } else link=&u->next;
+        }
+    }
     ast->usings = uhead.next;
+    for (TypeAlias *a=type_aliases; a; a=a->next) resolve_alias(a);
     tok = t;
     while (tok->kind != TK_EOF) {
         int is_private=0;Token *visibility=NULL;

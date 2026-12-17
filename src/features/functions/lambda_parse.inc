@@ -47,10 +47,11 @@ static Node *lambda_expr(void)
         parameter_qualifiers(&ref,&ro);
         omitted = tok->kind == TK_IDENT && !is_keyword(tok) && standard_type_name(tok) == TY_NONE &&
             (equal(tok->next, ",") || equal(tok->next, ")"));
+        Token *type_start=tok;
         infer=omitted||equal(tok,"auto");ty=infer?TY_NONE:type_keyword(tok);
         if(!infer&&ty==TY_NONE)error_tok(tok,QMSG_0915);
         if(!omitted)skip_type();
-        if (!infer) type_dims = read_dimensions();
+        if (!infer) type_dims = declarator_shape(type_start);
         if(tok->kind!=TK_IDENT||is_keyword(tok))error_tok(tok,QMSG_0629);
         for(p=fn->params;p;p=p->next)if(same_name(p,tok))error_tok(tok,QMSG_0627,tok->len,tok->loc);
         v=new_var(tok,ty);tok=tok->next;v->is_param=1;v->is_ref=ref;v->is_readonly=ro;v->is_inferred=infer;

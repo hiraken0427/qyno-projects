@@ -243,6 +243,11 @@ function readBaseType(tokens, start, level) {
 
 function readCallableType(tokens, start = 0, level = 0) {
     if (level > 32) return null;
+    if (tokens[start]?.typeAlias) {
+        const shape=arrayDimensions(tokens,start+1), inner=tokens[start].typeAlias;
+        return {...inner, end:shape.end, typeRank:shape.rank+(inner.typeRank||0),
+            bounds:[...shape.bounds,...(inner.bounds||[])]};
+    }
     if (tokens[start]?.value === '(') {
         const inner = readCallableType(tokens, start + 1, level + 1);
         if (!inner || tokens[inner.end]?.value !== ')') return null;
@@ -371,6 +376,32 @@ function analyze(text, uri = '') {
             if(scope.kind==='model'&&variable)scope.owner?.members.push(variable);
         }
     };
+    const typeAliases = new Map();
+    function aliasInfo(ts) {
+        if (ts[0]?.value !== 'using' || ts.at(-2)?.value !== 'as') return null;
+        const def = ts.slice(1,-2);
+        if (!def.length || !(TYPES.has(def[0].value) || def[0].typeAlias || typeAliases.has(def[0].value) ||
+            def.some(t=>t.value==='[' || t.value==='('))) return null;
+        const inner = readCallableType(def);
+        if (!inner || inner.end !== def.length) return null;
+        return {inner, name:ts.at(-1), label:lines[ts[0].line].slice(def[0].start,def.at(-1).end)};
+    }
+    // Resolve forward references without expanding recursive aliases forever.
+    const definitions = tokens.filter(row=>row[0]?.value==='using' && !blockDepth(lines[row[0].line]))
+        .map(row=>row.filter(t=>t.kind!=='comment')).filter(row=>row.at(-2)?.value==='as');
+    const byName = new Map(definitions.map(row=>[row.at(-1).value,row]));
+    function bindAlias(name, active=new Set()) {
+        if (typeAliases.has(name)) return typeAliases.get(name);
+        const row=byName.get(name);
+        if (!row || active.has(name) || active.size>=32) return null;
+        active.add(name);
+        for (const t of row.slice(1,-2)) if (byName.has(t.value)) t.typeAlias=bindAlias(t.value,active);
+        active.delete(name);
+        const info=aliasInfo(row);
+        if (info) typeAliases.set(name,info.inner);
+        return info?.inner;
+    }
+    for (const name of byName.keys()) bindAlias(name);
     const lineDepths = [];
     let brackets = 0;
     for (let line = 0; line < lines.length; line++) {
@@ -384,6 +415,23 @@ function analyze(text, uri = '') {
         if (!aliases.has(scope.id)) aliases.set(scope.id, aliases.get(scope.parent));
         const visibleAliases = aliases.get(scope.id);
         if (visibleAliases.size) markLibTypes(ts, visibleAliases);
+        if (ts[0]?.value==='using' && scope.id) {
+            for (const token of ts.slice(1,-2)) {
+                token.typeAlias=symbols.findLast(s=>s.alias && s.name===token.value &&
+                    stack.some(parent=>parent.id===s.scopeId))?.alias || typeAliases.get(token.value);
+            }
+        }
+        const alias=aliasInfo(ts);
+        if (alias) {
+            declare(alias.name,{kind:'type',type:alias.label,scopeId:scope.id,alias:alias.inner});
+            continue;
+        }
+        for (const token of ts) {
+            if (token.kind!=='id') continue;
+            const local=symbols.findLast(s=>s.alias && s.name===token.value && stack.some(scope=>scope.id===s.scopeId));
+            const base=local?.alias || typeAliases.get(token.value);
+            if (base) token.typeAlias=base;
+        }
         if (['import', 'using'].includes(ts[0].value)) {
             for (const part of split(ts.slice(1))) {
                 const importing = ts[0].value === 'import';
