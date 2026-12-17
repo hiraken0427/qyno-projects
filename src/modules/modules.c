@@ -276,7 +276,7 @@ Ast *load_program(const char *path, const char **roots, int root_count, Target t
             "\tint_64 os_code\n\tstr source\n\tint line\n\tint column\n"
             "\tint_64 data_line\n\tint_64 data_column\n\tint record\n\tint field\n"
             "model Table;\n\tstr[] header\n\tstr[][] rows\n"
-            "\tpublic readonly Table filter_rows(func bool(str[]) predicate);\n"
+            "\tpublic const Table filter_rows(func bool(str[]) predicate);\n"
             "\t\tTable result = {header=this.header}\n"
             "\t\tfor 0 <= i < this.rows.length;\n"
             "\t\t\tif predicate(this.rows[i]);\n"
@@ -299,12 +299,12 @@ Ast *load_program(const char *path, const char **roots, int root_count, Target t
         "\tindex_out_of_range=131073\n\truntime_failure\n\tdivision_by_zero\n\tconversion_failed\n"
         "\tinvalid_input\n\tend_of_input\n\tempty_collection\n\tnon_finite_value\n\tarithmetic_overflow\n\tkey_not_found\n\tempty_option\n\tinvalid_result_access\n\tdll_load_failed\n\tdll_symbol_not_found\n\tdll_invalid_string\n\tdll_encoding_failed\n"
         "\tinvalid_window_size\n\twindow_already_open\n\twindow_creation_failed\n\twindow_operation_failed\n\tmath_domain\n\tshape_mismatch\n\tsingular_matrix\n\trank_deficient\n\tinvalid_plot_argument\n\tplot_limit\n\tplot_render_failed\n\tnet_invalid_argument=196609\n\tnet_name_not_found\n\tnet_resolve_failed\n\tnet_timeout\n\tnet_connection_refused\n\tnet_unreachable\n\tnet_connection_lost\n\tnet_tls_failed\n\tnet_certificate_invalid\n\tnet_invalid_url\n\tnet_invalid_header\n\tnet_invalid_response\n\tnet_redirect_limit\n\tnet_redirect_denied\n\tnet_size_limit\n\tnet_unavailable\n\tnet_system_error\n\tnet_address_in_use\n\tnet_address_unavailable\n\tnet_closed\n\tnet_unexpected_eof\n\tnet_resource_limit\n\tnet_message_too_large\n\tnet_protocol_error\n\tsqlite_unavailable=262145\n\tsqlite_open_failed\n\tsqlite_read_only\n\tsqlite_busy\n\tsqlite_closed\n\tsqlite_invalid_sql\n\tsqlite_multiple_statements\n\tsqlite_unsupported_statement\n\tsqlite_constraint\n\tsqlite_parameter_mismatch\n\tsqlite_column_not_found\n\tsqlite_ambiguous_column\n\tsqlite_null_value\n\tsqlite_type_mismatch\n\tsqlite_out_of_range\n\tsqlite_invalid_data\n\tsqlite_size_limit\n\tsqlite_transaction_state\n\tsqlite_io_error\n\tsqlite_system_error\n\tsqlite_invalid_argument\n"
-        "model Error;\n\tErrorCode code\n\tstr message\n\tstr source\n\tint line\n\tint column\n\tstr domain\n\tError errors[]\n" QYNO_COLLECTIONS_SOURCE);
+        "model Error;\n\tErrorCode code\n\tstr message\n\tstr source\n\tint line\n\tint column\n\tstr domain\n\tError[] errors\n" QYNO_COLLECTIONS_SOURCE);
     standard_source("plot","model Point;\n\tint row\n\tint col\n\tint series\n\tint_64 index\n\tdouble x\n\tdouble y\n");
     standard_source("task",
         "enum State;\n\tpending\n\trunning\n\twaiting\n\tcancelling\n\tcompleted\n\tfailed\n\tcancelled\n"
         "enum ErrorCode;\n\tno_error\n\tcancelled\n\ttimed_out\n\tgroup_failed\n\tinvalid_state\n"
-        "model Error;\n\tErrorCode code\n\tstr message\n\tstr source\n\tint line\n\tint column\n\tlib.Error errors[]\n");
+        "model Error;\n\tErrorCode code\n\tstr message\n\tstr source\n\tint line\n\tint column\n\tlib.Error[] errors\n");
     standard_source("net.ws",
         "enum Kind;\n\ttext\n\tbinary\nmodel Message;\n\tpublic net.ws.Kind kind\n\tpublic uint_8[] bytes\n");
     standard_source("net.http",
@@ -320,7 +320,7 @@ Ast *load_program(const char *path, const char **roots, int root_count, Target t
         "model Url;\n\tpublic str scheme\n\tpublic str host\n\tpublic int port\n"
         "\tpublic bool explicit_port\n\tpublic str path\n"
         "\tpublic lib.Option(str) query\n\tpublic lib.Option(str) fragment\n"
-        "\tprivate str canonical\n\tpublic readonly str text();\n\t\treturn this.canonical\n");
+        "\tprivate str canonical\n\tpublic const str text();\n\t\treturn this.canonical\n");
     standard_source("net.udp","model Datagram;\n\tpublic net.Endpoint peer\n\tpublic uint_8[] bytes\n");
     standard_source("net",
         "model Endpoint;\n\tpublic str address\n\tpublic int port\n\tpublic net.Family family\n"

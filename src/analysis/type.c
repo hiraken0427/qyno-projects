@@ -333,7 +333,7 @@ static Node *coerce(Node *expr, Type to, Token *where, const char *what)
         if (expr->ty == TY_DOUBLE && to == TY_FLOAT) {
             error_tok(where, QMSG_0064, what);
         }
-        if (!legacy_task_types && type_is_array(to) && type_is_task(array_base(to)) && type_is_task(expr->ty)) {
+        if (type_is_array(to) && type_is_task(array_base(to)) && type_is_task(expr->ty)) {
             Type completed = task_result(expr->ty);
             if (array_rank(completed) == array_rank(to) && array_base(completed) == task_result(array_base(to)))
                 error_tok(where, QMSG_0926, what, type_name(expr->ty), type_name(to), type_name(completed));
@@ -931,6 +931,7 @@ static void check_ref_arg(Node *arg, Var *param, int index)
     int rank = 0;
     Node *saved_interface_use = allowed_interface_use;
     allowed_interface_use = arg->lhs;
+    if (arg->explicit_ref && param->is_readonly) error_tok(arg->tok, Q37("MODE", "Pass a read-only argument with view", "読み取り専用の引数には view を使用してください"));
     if (arg->arg_view && !param->is_readonly) error_tok(arg->tok, QMSG_0921);
     check_expr(arg->lhs);
     v = param->is_readonly ? check_read_place(arg->lhs) : check_place(arg->lhs);
@@ -2514,7 +2515,8 @@ static void check_stmt(Node *node)
     case ND_THROW:return;
     case ND_MATCH:check_match(node);return;
     case ND_DECL:
-        if (type_is_task(array_base(node->var->ty)) && !node->lhs) error_tok(node->tok,QMSG_0867);
+        if (type_is_task(array_base(node->var->ty)) && !node->lhs &&
+            (!node->var->dims || node->var->dims->bound)) error_tok(node->tok,QMSG_0867);
         if (node->var->is_const) {
             if (node->var->const_state == 2) return;
             if (node->var->const_state == 1)

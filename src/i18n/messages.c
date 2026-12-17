@@ -700,7 +700,7 @@ char qyno_message_0695[31] = "can't get watch";
 char qyno_message_0696[65] = "Clock acquisition, wait, and try_parse cannot be used with const";
 char qyno_message_0697[37] = "Too many dimensions to update";
 char qyno_message_0698[87] = "The update destination should be a variable or a subscript starting from the variable.";
-char qyno_message_0699[56] = "Please specify the format as 0b / 0o / 0d / 0x";
+char qyno_message_0699[56] = "Please specify the format as #b / #o / #d / #x";
 char qyno_message_0700[40] = "Could not allocate optimization value";
 char qyno_message_0701[52] = "Unable to ensure optimization control flow";
 char qyno_message_0702[42] = "Could not allocate optimization statement";
@@ -888,7 +888,7 @@ char qyno_message_0883[52] = "Invalid arguments for the task operation";
 char qyno_message_0884[60] = "with_timeout requires a task";
 char qyno_message_0885[77] = "all requires tasks with the same completed value type";
 char qyno_message_0886[71] = "Use cancel() without arguments on a task or group";
-char qyno_message_0887[75] = "An async group statement requires task.group()";
+char qyno_message_0887[75] = "Use with task.group() to start a task group";
 char qyno_message_0888[67] = "A group cannot be copied, stored, or passed as a value";
 char qyno_message_0889[85] = "A task cannot escape the group where it was created";
 char qyno_message_0890[43] = "The task was cancelled";
@@ -1827,7 +1827,7 @@ static const Message messages[] = {
     {qyno_message_0696, "Clock acquisition, wait, and try_parse cannot be used with const", "時計取得・待機・try_parseはconstに使えません"},
     {qyno_message_0697, "Too many dimensions to update", "更新先の次元が多すぎます"},
     {qyno_message_0698, "The update destination should be a variable or a subscript starting from the variable.", "更新先は変数、または変数から始まる添字にしてください"},
-    {qyno_message_0699, "Please specify the format as 0b / 0o / 0d / 0x", "書式指定は 0b / 0o / 0d / 0x にしてください"},
+    {qyno_message_0699, "Please specify the format as #b / #o / #d / #x", "書式指定は #b / #o / #d / #x にしてください"},
     {qyno_message_0700, "Could not allocate optimization value", "最適化の値を確保できません"},
     {qyno_message_0701, "Unable to ensure optimization control flow", "最適化の制御フローを確保できません"},
     {qyno_message_0702, "Could not allocate optimization statement", "最適化の文を確保できません"},
@@ -2015,7 +2015,7 @@ static const Message messages[] = {
     {qyno_message_0884, "with_timeout requires a task", "with_timeout の第1引数はタスクにしてください"},
     {qyno_message_0885, "all requires tasks with the same completed value type", "all には完了値の型が一致するタスクを指定してください"},
     {qyno_message_0886, "Use cancel() without arguments on a task or group", "タスクとグループの cancel() に引数は指定できません"},
-    {qyno_message_0887, "An async group statement requires task.group()", "async のグループ宣言には task.group() を指定してください"},
+    {qyno_message_0887, "Use with task.group() to start a task group", "グループ宣言には with task.group() を指定してください"},
     {qyno_message_0888, "A group cannot be copied, stored, or passed as a value", "グループのコピー、格納、引数渡しはできません"},
     {qyno_message_0889, "A task cannot escape the group where it was created", "タスクを作成元のグループの外側へ保存することはできません"},
     {qyno_message_0890, "The task was cancelled", "タスクがキャンセルされました"},

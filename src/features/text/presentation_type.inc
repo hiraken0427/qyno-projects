@@ -7,7 +7,7 @@ static void check_presentation(Node *part)
        (s->type&&strchr("dboxX",(int)s->type)&&!integer)||
        (s->type&&strchr("feE",(int)s->type)&&!real)||
        ((s->flags&(PF_PLUS|PF_ZERO))&&!integer&&!real)||
-       ((s->flags&PF_PREFIX)&&(!integer||!s->type||!strchr("boxX",(int)s->type)))||
+       ((s->flags&PF_PREFIX)&&(!integer||!s->type||!strchr("dboxX",(int)s->type)))||
        (s->precision>=0&&s->type&&strchr("dboxX",(int)s->type))||
        (!integer&&!real&&!type_is_text(ty)&&ty!=TY_BOOL&&!type_is_enum(ty)))
         error_tok(site,QMSG_0910,type_name(ty));

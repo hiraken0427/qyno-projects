@@ -79,6 +79,7 @@ static int check_random_method(Node *node)
 {
     Node *receiver=node->lhs,*self;int b;Var param={0};
     if(!type_is_model(receiver->ty)||receiver->ty!=standard_type(cur_ast,"lib.random","Random"))return 0;
+    check_random_name(node->tok);
     b=random_builtin_find(node->tok->loc,node->tok->len);if(b<0||b==BI_RANDOM_INIT)return 0;
     self=calloc(1,sizeof(*self));if(!self)fatal(QMSG_0505);
     self->kind=ND_REFARG;self->tok=node->tok;self->lhs=receiver;param.ty=receiver->ty;

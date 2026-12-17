@@ -104,7 +104,10 @@ int builtin_find(Token *ns, Token *name)
 {
     int i;
 
-    if (name && token_is(ns, "lib.random")) return random_builtin_find(name->loc, name->len);
+    if (name && token_is(ns, "lib.random")) {
+        check_random_name(name);
+        return random_builtin_find(name->loc, name->len);
+    }
     for (i = 0; i < BI_COUNT; i++) {
         if (ns == NULL) {
             if (builtins[i].ns == NULL && token_is(name, builtins[i].name)) {
@@ -162,23 +165,17 @@ int builtin_network(int b){
     }
 }
 int builtin_is_random(int b){return b>=BI_RANDOM_INT8&&b<=BI_RANDOM_SHUFFLE;}
+void check_random_name(Token *name)
+{
+    if (name->len >= 12 && !memcmp(name->loc, "unsigned_int", 12))
+        error_tok(name, Q37("RANDOM", "Use lib.random.uint or uint_N", "lib.random.uint または uint_N を使用してください"));
+}
 int random_builtin_find(const char *name, int length)
 {
-    static const struct { const char *name; Builtin operation; } aliases[] = {
-        {"unsigned_int_8", BI_RANDOM_UINT8},
-        {"unsigned_int_16", BI_RANDOM_UINT16},
-        {"unsigned_int", BI_RANDOM_UINT},
-        {"unsigned_int_32", BI_RANDOM_UINT32},
-        {"unsigned_int_64", BI_RANDOM_UINT64},
-        {"unsigned_int_128", BI_RANDOM_UINT128}
-    };
     for (int b = BI_RANDOM_INT8; b <= BI_RANDOM_SHUFFLE; b++) {
         const char *canonical = builtin_name((Builtin)b);
         if ((int)strlen(canonical) == length && !memcmp(name, canonical, (size_t)length)) return b;
     }
-    for (size_t i = 0; i < sizeof(aliases) / sizeof(*aliases); i++)
-        if ((int)strlen(aliases[i].name) == length && !memcmp(name, aliases[i].name, (size_t)length))
-            return aliases[i].operation;
     return -1;
 }
 Type random_return_type(int b){static const Type types[]={

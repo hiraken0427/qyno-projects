@@ -110,7 +110,7 @@ jobs:
           fi
           bin/qyc sample.qy
           ./sample | grep -Fx 127.0.0.1
-          if [[ "$BASE_VERSION" == 0.36.* ]]; then
+          if [[ "$BASE_VERSION" == 0.36.* || "$BASE_VERSION" == 0.37.* ]]; then
             printf 'int main();\n\tplot.line([1,2,3])\n\tplot.save("chart.svg")\n\tplot.save("chart.png")\n\tplot.save("chart2.png")\n\treturn 0\n' > chart.qy
             bin/qyc chart.qy
             ./chart
@@ -309,6 +309,7 @@ jobs:
           options=()
           if [[ "$CHANNEL" == dev ]]; then options+=(--prerelease); fi
           case "$BASE_VERSION" in
+            0.37.*) title="Language and syntax standardization update" ;;
             0.36.*) title="Data visualization update" ;;
             0.35.*) title="Data processing and persistence update" ;;
             0.34.*) title="Network and communication update" ;;
@@ -318,9 +319,15 @@ jobs:
             gh api "repos/$GITHUB_REPOSITORY/releases/latest" > previous.json
             python3 -I src/core/update/check_bridge.py previous.json
           fi
-          if [[ "$BASE_VERSION" == 0.36.* ]]; then
+          if [[ "$BASE_VERSION" == 0.36.* || "$BASE_VERSION" == 0.37.* ]]; then
             {
-              echo "QYNO ${TAG#v} introduces the plot module for data visualization."
+              if [[ "$BASE_VERSION" == 0.37.* ]]; then
+                echo "QYNO ${TAG#v} uses type-first array declarations and consistent integer formats for input and output."
+                echo
+                echo 'Update older array declarations and task groups before rebuilding your projects.'
+              else
+                echo "QYNO ${TAG#v} introduces the plot module for data visualization."
+              fi
               if [[ "$BASE_VERSION" == 0.36.11 ]]; then
                 echo
                 echo 'Plot arrays, functions and table columns, export PNG and SVG files, or embed interactive charts in Windows applications. Live plots can retain a fixed number of samples.'

@@ -5,16 +5,16 @@
  * import   = "import" path ("of" ident)? ("," path ("of" ident)?)* NEWLINE
  * using    = "using" path ("as" ident)? ("," path ("as" ident)?)* NEWLINE
  * path     = ident ("." ident)*
- * function = (rtype | "auto")? ident "(" params? ")" dimensions (";" block | "=" expr NEWLINE)
+ * function = (rtype | "auto")? ident "(" params? ")" (";" block | "=" expr NEWLINE)
  * rtype    = type | "void"
- * params   = ("ref" "readonly"? | "val")? (type | "auto")? ident dimensions ("," params)?
+ * params   = ("ref" | "view")? (type dimensions | "auto")? ident ("," params)?
  * dimensions = ("[" expr? "]")*
  * block    = NEWLINE INDENT stmt+ DEDENT
  * stmt     = "return" expr? NEWLINE
  *          | "print" "(" print_arg? ("," print_arg)* ("," keyword "=" print_arg)* ")" NEWLINE
  *          | ident "(" args? ")" NEWLINE      （関数呼び出しの文）
  *          | input NEWLINE                    （形に当てはめる input は、失敗すると実行時エラー）
- *          | "if" "(" expr ")" ";" block ("else" "if" "(" expr ")" ";" block)* ("else" ";" block)?
+ *          | "if" "(" expr ")" ";" block ("elif" "(" expr ")" ";" block)* ("else" ";" block)?
  *          | "while" "(" expr ")" ";" block
  *          | "for" "(" range_header ")" ";" block
  *          | "break" NEWLINE
@@ -23,7 +23,7 @@
  *          | const_decl
  *          | "auto" ident "=" expr NEWLINE
  *          | ident "=" expr NEWLINE          （宣言済みの変数への代入）
- *          | type ident dimensions ("=" expr)? NEWLINE
+ *          | type dimensions ident ("=" expr)? NEWLINE
  *          | postfix update NEWLINE | postfix（配列操作）NEWLINE
  * update   = "=" expr | "+=" expr | "-=" expr | "++" | "--"
  * range_header = shift order type? ident order shift ("," range_step)?
@@ -198,7 +198,6 @@ static Type parse_function_type(Token *at,Token **end);
 static Type parse_parameterized_type(Token *at);
 static void skip_type(void);
 static int parsing_signature;
-int legacy_task_types;
 
 /* Look ahead without evaluating a bound or changing the current scope. */
 static Token *after_dimensions(Token *t)
@@ -218,13 +217,8 @@ static Type standard_type_name(Token *t)
 {
     if (equal(t, "complex") || equal(t, "complex_64")) return TY_C64;
     if (equal(t, "complex_128")) return TY_C128;
-    if (equal(t, "unsigned")) {
-        Type base;
-        if (equal(t->next, "unsigned")) error_tok(t, QMSG_0357);
-        base = standard_type_name(t->next);
-        if (!type_is_integer(base) || integer_unsigned(base)) error_tok(t, QMSG_0356);
-        return integer_type(integer_width(base), 1);
-    }
+    if (equal(t, "unsigned")) error_tok(t, Q37("TYPE", "Use uint or uint_N", "uint または uint_N を使用してください"));
+    if (equal(t,"Void")) error_tok(t, Q37("VOID", "Use void instead of Void", "Void は void と記述してください"));
     if (equal(t, "uint_8")) return TY_U8;
     if (equal(t, "uint_16")) return TY_U16;
     if (equal(t, "uint") || equal(t, "uint_32")) return TY_U32;
@@ -237,7 +231,7 @@ static Type standard_type_name(Token *t)
     if (equal(t, "int_128")) return TY_I128;
     if (equal(t, "half")) return TY_HALF;
     if (equal(t, "quadruple")) return TY_QUAD;
-    if (equal(t,"void")||equal(t,"Void"))return TY_VOID;
+    if (equal(t,"void"))return TY_VOID;
     if (equal(t, "file")) return TY_FILE;
     if (equal(t, "int")) {
         return TY_INT;
@@ -312,6 +306,12 @@ static Token *after_parameterized_type(Token *t)
 /* Primitive names are contextual, and a qualified path may start with one. */
 static Type type_keyword(Token *t)
 {
+    if (equal(t, "(") && equal(t->next, "func")) {
+        Token *end;
+        Type inner = parse_function_type(t->next, &end);
+        if (!equal(end, ")")) return TY_NONE;
+        return inner;
+    }
     if (standard_parameterized_head(t)) return parse_parameterized_type(t);
     if (equal(t,"func")) return equal(t->next,"(") ? TY_NONE : parse_function_type(t,NULL);
     if (!equal(t->next, ".")) {
@@ -343,6 +343,12 @@ static Type declaration_type(Token *start)
 {
     Token *end = start;
     Type type;
+    if (equal(start, "(") && equal(start->next, "func")) {
+        type = type_keyword(start);
+        if (type == TY_NONE) return TY_NONE;
+        parse_function_type(start->next, &end);
+        return after_dimensions(end->next)->kind == TK_IDENT ? type : TY_NONE;
+    }
     if (start->kind != TK_IDENT) return TY_NONE;
     if (standard_parameterized_head(start)) {
         end = after_dimensions(after_parameterized_type(start));
@@ -354,7 +360,7 @@ static Type declaration_type(Token *start)
         end = after_dimensions(end);
         return end->kind == TK_IDENT && !is_keyword(end) ? type : TY_NONE;
     }
-    if (equal(start, "unsigned")) end = end->next;
+    if (equal(start, "unsigned")) return standard_type_name(start);
     while (equal(end->next, ".") && end->next->next->kind == TK_IDENT) end = end->next->next;
     end = after_dimensions(end->next);
     if (equal(end, "extern")) error_tok(end, QMSG_0506);
@@ -363,9 +369,10 @@ static Type declaration_type(Token *start)
 
 static void skip_type(void)
 {
+    if (equal(tok, "(")) { tok=tok->next; skip_type(); expect(")"); return; }
     if (standard_parameterized_head(tok)) { tok = after_parameterized_type(tok); return; }
     if(equal(tok,"func")){Token *end;parse_function_type(tok,&end);tok=end;return;}
-    if (equal(tok, "unsigned")) tok = tok->next;
+    if (equal(tok, "unsigned")) standard_type_name(tok);
     tok = tok->next;
     while (equal(tok, ".") && tok->next->kind == TK_IDENT) tok = tok->next->next;
 }
@@ -424,68 +431,44 @@ static ArrayDim *read_dimensions(void)
     return head.next;
 }
 
-static int dimension_count(const ArrayDim *dim)
+/* The shape is part of the type. Each declarator checks its own bounds. */
+static ArrayDim *apply_dimensions(Type *ty, const ArrayDim *prefix)
 {
-    int count = 0;
-    for (; dim; dim = dim->next) count++;
-    return count;
-}
-
-/* Declarators share the parsed type, but have independent checked bounds. */
-static ArrayDim *dimensions(Type *ty, const ArrayDim *prefix)
-{
-    Token *suffix_start = tok;
-    ArrayDim *shape = read_dimensions();
-    ArrayDim *dim;
-    if (!shape) {
-        ArrayDim **tail = &shape;
-        for (; prefix; prefix = prefix->next) {
-            dim = malloc(sizeof(*dim));
-            if (!dim) fatal(QMSG_0758);
-            *dim = *prefix;
-            dim->next = NULL;
-            *tail = dim;
-            tail = &dim->next;
-        }
-    } else if (prefix) {
-        int left = dimension_count(prefix), right = dimension_count(shape);
-        if (left != right) error_tok(suffix_start, QMSG_0924, left, right);
-        for (dim = shape; dim; dim = dim->next, prefix = prefix->next) {
-            if (!prefix->bound) continue;
-            if (dim->bound) error_tok(dim->tok, QMSG_0930);
-            dim->bound = prefix->bound;
-            dim->tok = prefix->tok;
-        }
+    ArrayDim *shape = NULL, **tail = &shape;
+    for (; prefix; prefix = prefix->next) {
+        ArrayDim *dim = malloc(sizeof(*dim));
+        if (!dim) fatal(QMSG_0758);
+        *dim = *prefix;
+        dim->next = NULL;
+        *tail = dim;
+        tail = &dim->next;
+        *ty = array_type(*ty);
     }
-    for (dim = shape; dim; dim = dim->next) *ty = array_type(*ty);
     return shape;
 }
 
-/* Unlike a regular array, the dimensions on a task's type and name apply
- * to different objects. Keep the old wrapping order only in legacy mode. */
-static ArrayDim *task_dimensions(Type *type, const ArrayDim *result)
+static ArrayDim *dimensions(Type *ty, const ArrayDim *prefix)
 {
-    if (legacy_task_types && !result && equal(tok, "[")) {
-        Token *suffix = tok;
-        ArrayDim *dims = dimensions(type, NULL);
-        warning_tok(suffix, QMSG_0925, type_name(*type));
-        *type = task_type(*type);
-        return dims;
-    }
+    if (equal(tok, "[")) error_tok(tok, Q37("DIMS", "Put array dimensions before the name, e.g. int[] values", "配列の次元は int[] values のように名前の前に記述してください"));
+    return apply_dimensions(ty, prefix);
+}
+
+static ArrayDim *task_dimensions(Type *type, const ArrayDim *result, const ArrayDim *counts)
+{
     for (; result; result = result->next) {
         if (result->bound) error_tok(result->tok, QMSG_0931);
         *type = array_type(*type);
     }
     *type = task_type(*type);
-    return dimensions(type, NULL);
+    return dimensions(type, counts);
 }
 
 static void parameter_qualifiers(int *ref, int *readonly)
 {
     *ref = *readonly = 0;
     if (consume("view")) *ref = *readonly = 1;
-    else if (consume("ref")) { *ref = 1; *readonly = consume("readonly"); }
-    else consume("val");
+    else if (consume("ref")) *ref = 1;
+    if (equal(tok,"readonly") || equal(tok,"val")) error_tok(tok, Q37("MODE", "Use view for read-only parameters and omit val", "読み取り専用には view を使い、val は省略してください"));
 }
 
 #include "../features/functions/function_values_parse.inc"
@@ -763,7 +746,7 @@ static void call_args(Node *node)
                 Type type = standard_type_name(tok);
                 if (type == TY_NONE) error_tok(tok, QMSG_0961);
                 arg = new_num(type, tok);
-                if (equal(tok, "unsigned")) tok = tok->next;
+                if (equal(tok, "unsigned")) standard_type_name(tok);
                 tok = tok->next;
             } else if (name && equal(name,"type") && ((standard_type_name(tok)!=TY_NONE && !equal(tok->next,"(")) ||
                        standard_parameterized_head(tok) || (tok->kind==TK_IDENT && equal(tok->next,"[") && equal(tok->next->next,"]")))) {
@@ -773,10 +756,10 @@ static void call_args(Node *node)
             } else if (consume("ref") || consume("view")) {
                 arg = new_node(ND_REFARG, mark);
                 arg->arg_view = equal(mark, "view");
+                arg->explicit_ref = !arg->arg_view;
                 arg->lhs = expr();
             } else if (consume("val")) {
-                arg = expr();
-                arg->arg_val = 1;
+                error_tok(mark, Q37("MODE", "Omit val for a value argument", "値渡しでは val を省略してください"));
             } else if (!name && node->kind == ND_CALL && node->tok == statement_start && tok->kind == TK_STR &&
                        (equal(tok->next, ")") || equal(tok->next, ",")) &&
                        (memchr(tok->loc, '[', (size_t)tok->len) || memchr(tok->loc, ']', (size_t)tok->len))) {
@@ -911,15 +894,7 @@ static Node *primary(void)
         }
         return node;
     }
-    /* The two-token unsigned spelling cannot be a user-defined name. */
-    if (equal(tok, "unsigned") && equal(tok->next->next, "(")) {
-        node = new_node(ND_BUILTIN, tok);
-        node->val = BI_INT;
-        node->cmp_ty = standard_type_name(tok);
-        tok = tok->next->next->next;
-        call_args(node);
-        return node;
-    }
+    if (equal(tok,"unsigned")) standard_type_name(tok);
     if (tok->kind == TK_IDENT && !is_keyword(tok)) {
         start = tok;
         v = find_var(start);
@@ -1406,7 +1381,7 @@ static Node *embedded_expr(Token *t, const char *open, const char *close)
     Node *node;
     const char *line_start;
 
-    const char *p, *colon = NULL; int depth = 0, base = 0; char quote = 0;
+    const char *p, *colon = NULL; int depth = 0; char quote = 0;
     for (p = open + 1; p < close; p++) {
         if (*p == '\\' && p + 1 < close) { p++; continue; }
         if (quote) { if (*p == quote) quote = 0; continue; }
@@ -1423,7 +1398,8 @@ static Node *embedded_expr(Token *t, const char *open, const char *close)
         while(finish>p&&(finish[-1]==' '||finish[-1]=='\t'))finish--;
         format_tok=calloc(1,sizeof(*format_tok));if(!format_tok)fatal(QMSG_0450);
         *format_tok=*t;format_tok->loc=colon;format_tok->col=col_in(t,colon);format_tok->len=(int)(finish-colon);
-        if(finish-p==2&&p[0]=='0'&&strchr("bodx",p[1]))base=integer_prefix(p[1]);
+        if(finish-p==2&&p[0]=='0'&&strchr("bodx",p[1]))
+            error_tok(format_tok, Q37("BASE", "Use #b, #o, #d or #x", "基数には #b、#o、#d、#x を使用してください"));
         else presentation=parse_presentation(p,finish,format_tok);
     }
     line_start = t->loc - (t->col - 1);
@@ -1437,7 +1413,7 @@ static Node *embedded_expr(Token *t, const char *open, const char *close)
         error_tok(tok, QMSG_0594);
     }
     tok = saved;
-    node->format_base = base;node->presentation=presentation;node->format_tok=format_tok;
+    node->presentation=presentation;node->format_tok=format_tok;
     return node;
 }
 
@@ -1501,6 +1477,7 @@ static Node *declaration_ref(Token *start, int is_const, int is_ref, int try_hea
     Node head = {0}, *tail = &head;
     Type base;
     int task_decl = consume("async");
+    ArrayDim *counts = task_decl ? read_dimensions() : NULL;
     ArrayDim *type_dims = NULL;
     int short_const = is_const && tok->kind == TK_IDENT && !is_keyword(tok) && equal(tok->next, "=");
     int infer = short_const || equal(tok, "auto");
@@ -1521,7 +1498,7 @@ static Node *declaration_ref(Token *start, int is_const, int is_ref, int try_hea
         if (infer && equal(tok, "[")) error_tok(tok, QMSG_0099);
         if (task_decl) {
             if (infer || is_ref || is_const) error_tok(start, QMSG_0858);
-            dims = task_dimensions(&ty, type_dims);
+            dims = task_dimensions(&ty, type_dims, counts);
         } else {
             dims = infer ? NULL : dimensions(&ty, type_dims);
         }
@@ -1801,14 +1778,9 @@ static Node *if_stmt(Token *start)
         else_if = tok; tok = tok->next;
         node->els = if_stmt(else_if);
     } else if (consume("else")) {
-        if (equal(tok, "if")) {
-            else_if = tok;
-            tok = tok->next;
-            node->els = if_stmt(else_if);
-        } else {
-            expect(";");
-            node->els = block(QMSG_0138);
-        }
+        if (equal(tok, "if")) error_tok(tok, Q37("ELIF", "Use elif instead of else if", "else if は elif と記述してください"));
+        expect(";");
+        node->els = block(QMSG_0138);
     }
     return node;
 }
@@ -2044,12 +2016,12 @@ static Node *match_stmt(Token *start)
 static Node *try_stmt(Token *start)
 {
     Node *n=new_node(ND_TRY,start), **tail=&n->els;
-    Var *entry=visible, *saved, *binding=NULL;
+    Var *entry=visible, *saved;
     int wrapped = header_wrapped(1);
     n->try_depth=block_depth;
     if (wrapped) expect("(");
     if (!(wrapped && equal(tok,")")) && !equal(tok,";") && !equal(tok,"as")) {
-        Token *type_start = equal(tok, "async") ? tok->next : tok;
+        Token *type_start = equal(tok, "async") ? after_dimensions(tok->next) : tok;
         if (equal(tok, "auto") || declaration_type(type_start) != TY_NONE) {
             /* The declaration belongs to the success body. Its initializer
              * is parsed before the new name is published. */
@@ -2068,44 +2040,33 @@ static Node *try_stmt(Token *start)
         }
     }
     if (wrapped) expect(")");
-    if(consume("as")) {
-        Token *name=tok; if(is_keyword(tok))error_tok(tok,QMSG_0396);expect_kind(TK_IDENT,QMSG_0395);
-        binding=hidden_var(named_type(name,"io.Error",local_usings),name);
-        binding->name=name->loc;binding->name_len=name->len;binding->is_readonly=1;
-    }
-    n->var=binding?binding:hidden_var(named_type(start,"io.Error",local_usings),start);
+    if (equal(tok,"as")) error_tok(tok, Q37("CASE", "Bind an error on each case", "エラー名は各 case に指定してください"));
+    n->var=hidden_var(named_type(start,"io.Error",local_usings),start);
     n->ref_temp=hidden_var(TY_ADDR,start);
     expect(";");n->then=block(QMSG_0350);
     visible=entry;
     while(consume("case")) {
         Node *arm=new_node(ND_CASE,start), **values=&arm->lhs;
-        Token *implicit=NULL;
         arm->tok=tok;
         wrapped = header_wrapped(1);
         if (wrapped) expect("(");
         if(wrapped && equal(tok,"success") && equal(tok->next,")")){
             if(n->els)error_tok(tok,QMSG_0987);
             arm->try_success=1;tok=tok->next;
-        }else if(wrapped && equal(tok,"error") && equal(tok->next,")")){
-            implicit=tok;tok=tok->next;
-        }else if(wrapped && equal(tok,"error") && equal(tok->next,".") &&
-                 equal(tok->next->next,"code") && equal(tok->next->next->next,"==")){
-            implicit=tok;tok=tok->next->next->next->next;
-            *values=expr();
+        }else if(wrapped && equal(tok,"error") && (equal(tok->next,")") || equal(tok->next,"."))){
+            error_tok(tok, Q37("CASE", "Use case(code) as error or case() as error", "case(コード) as error または case() as error を使用してください"));
         }else if (!(wrapped && equal(tok,")")) && !equal(tok,";") && !equal(tok,"as"))
             do {*values=expr();values=&(*values)->next;}while(consume(","));
         if (wrapped) expect(")");
         if(arm->try_success && equal(tok,"as"))error_tok(tok,QMSG_0988);
-        if(implicit || consume("as")){
-            Token *name=implicit?implicit:tok;
-            if(implicit && equal(tok,"as"))error_tok(tok,QMSG_0988);
+        if(consume("as")){
+            Token *name=tok;
             if(is_keyword(name))error_tok(name,QMSG_0396);
-            if(!implicit)expect_kind(TK_IDENT,QMSG_0395);
+            expect_kind(TK_IDENT,QMSG_0395);
             arm->var=hidden_var(TY_NONE,name);arm->var->name=name->loc;
             arm->var->name_len=name->len;arm->var->is_readonly=1;
         }
         expect(";");saved=visible;
-        if(binding&&!arm->try_success){binding->vnext=visible;visible=binding;}
         if(arm->var){arm->var->vnext=visible;visible=arm->var;}
         arm->then=block(QMSG_0108);visible=saved;
         *tail=arm;tail=&arm->next;
@@ -2206,9 +2167,14 @@ static Node *stmt(void)
         expect_kind(TK_NEWLINE, QMSG_0668);
         return node;
     }
-    if (equal(tok, "async") && async_group_header(tok)) {
+    if (equal(tok, "async") && async_group_header(tok))
+        error_tok(tok, Q37("GROUP", "Use with task.group()", "with task.group() を使用してください"));
+    if (equal(tok, "with") && async_group_header(tok)) {
+        Token *target = tok->next;
+        while (equal(target->next,".")) target=target->next->next;
+        if (!equal(target,"group")) { tok=tok->next; return window_scope(start); }
         Var *saved=visible;
-        tok = tok->next; consume("with");
+        tok = tok->next;
         node=new_node(ND_GROUP,start);node->lhs=expr();
         async_group_depth++;
         node->var=hidden_var(TY_GROUP,start);node->var->task_scope=async_group_depth;
@@ -2407,6 +2373,8 @@ static Function *function_def(int is_readonly, int external)
     }
     if (!omitted) skip_type();
     if (!fn->infer_return) return_shape = read_dimensions();
+    if (async_fn) for (ArrayDim *d=return_shape; d; d=d->next)
+        if (d->bound) error_tok(d->tok, QMSG_0931);
     if (tok->kind != TK_IDENT || is_keyword(tok)) {
         error_tok(tok, QMSG_0790);
     }
@@ -2452,11 +2420,12 @@ static Function *function_def(int is_readonly, int external)
         v = new_var(self, parsing_model ? parsing_model->ty : parsing_interface->ty); v->is_param = 1; v->is_ref = 1; v->is_readonly = is_readonly;
         cur = cur->next = v; fn->param_count++;
     }
-    if ((equal(tok,"void")||equal(tok,"Void"))&&equal(tok->next,")")) tok=tok->next;
+    if (equal(tok,"void")&&equal(tok->next,")")) tok=tok->next;
     if (!equal(tok, ")")) {
         for (;;) {
             int param_ref = 0, param_readonly = 0, param_infer, param_omitted;
             int task_param = consume("async");
+            ArrayDim *counts = task_param ? read_dimensions() : NULL;
             ArrayDim *param_shape = NULL;
             parameter_qualifiers(&param_ref, &param_readonly);
             param_omitted = tok->kind == TK_IDENT && !is_keyword(tok) && standard_type_name(tok) == TY_NONE &&
@@ -2499,7 +2468,7 @@ static Function *function_def(int is_readonly, int external)
                 error_tok(tok, QMSG_0646);
             if (task_param) {
                 if (param_infer || param_ref) error_tok(v->tok, QMSG_0860);
-                v->dims = task_dimensions(&v->ty, param_shape);
+                v->dims = task_dimensions(&v->ty, param_shape, counts);
             } else {
                 v->dims = dimensions(&v->ty, param_shape);
             }
@@ -2599,7 +2568,8 @@ static EnumDef *enum_def(void)
 
 static int method_qualifier(void)
 {
-    if (!consume("const") && !consume("readonly")) return 0;
+    if (equal(tok,"readonly")) error_tok(tok, Q37("MODE", "Use const for a read-only method", "読み取り専用メソッドは const にしてください"));
+    if (!consume("const")) return 0;
     if (equal(tok, "const") || equal(tok, "readonly")) error_tok(tok, QMSG_0532);
     return 1;
 }

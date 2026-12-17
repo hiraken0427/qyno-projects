@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.36.11"
+#define QYC_VERSION "0.37.0"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -274,6 +274,7 @@ int builtin_returns_fresh_table_groups(const Node *node);
 static inline int numeric_builtin(int b) { return b > BI_CLAMP && b < BI_INT; }
 int builtin_is_aggregate(int b);
 int builtin_is_random(int b);
+void check_random_name(Token *name);
 int random_builtin_find(const char *name,int length);
 Type random_return_type(int b);
 int random_operation(int b);
@@ -496,7 +497,7 @@ struct Node {
     Function *func;     /* ND_CALL の呼び出し先（型検査で決まる） */
     Using *using_ref;   /* ND_USING の宣言リスト */
     int arg_view;       /* explicit readonly borrow at the call site */
-    int arg_val;        /* 呼び出しの引数に val を付けたら 1 */
+    int explicit_ref;   /* Distinguish ref syntax from a synthesized receiver. */
     int input_pattern;  /* ND_INPUT：{変数} を含む形に当てはめる形なら 1（結果は bool） */
     int input_stmt;     /* ND_INPUT：文として使う（失敗したら実行時エラーで止める）なら 1 */
     char *prompt;       /* ND_INPUT の形に当てはめる形：最初の { より前に表示する文字 */
@@ -786,7 +787,6 @@ void render_math(Buffer *out, Token *where, const char *begin, const char *end, 
 Token *tokenize_fragment(const char *start, const char *end, int line, const char *line_start);
 
 /* parse.c */
-extern int legacy_task_types;
 Ast *parse(Token *tok);
 
 /* type.c：工程4 型検査（式の型を決め、必要な型変換を挿入する） */
@@ -1006,6 +1006,7 @@ void diagnostic_enter_call(DiagnosticCall *context, Function *function, Token *s
 void diagnostic_leave_call(DiagnosticCall *context);
 QYC_NORETURN void error_tok_with_note(Token *tok, Token *related, const char *note, const char *fmt, ...);
 
+#define Q37(key,en,ja) (diagnostic_japanese ? "[D37-" key "] " ja : "[D37-" key "] " en)
 extern int diagnostic_japanese,diagnostic_plain,diagnostic_quiet;
 void messages_select(int japanese);
 void diagnostic_phase(int phase);

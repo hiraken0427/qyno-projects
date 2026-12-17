@@ -181,12 +181,13 @@ function rankOf(tokens) { return arrayDimensions(tokens).rank; }
 function displayedArrayType(symbol) {
     if (symbol.type?.startsWith('async ')) {
         const resultRank = symbol.resultRank ?? (symbol.taskArray ? 0 : symbol.rank || 0);
-        return {type: symbol.type + '[]'.repeat(resultRank), suffix: '[]'.repeat(symbol.taskArray || 0)};
+        const counts = symbol.counts?.map(n=>'['+n+']').join('') ?? '[]'.repeat(symbol.taskArray || 0);
+        return {type: 'async'+counts+symbol.type.slice(5)+'[]'.repeat(resultRank), suffix: ''};
     }
     const brackets = '[]'.repeat(symbol.rank || 0);
     const prefix = symbol.bounds && symbol.bounds.length === symbol.rank
         ? symbol.bounds.map(bound => `[${bound}]`).join('') : brackets;
-    return {type: symbol.type + (symbol.typeRank ? prefix : ''), suffix: symbol.typeRank ? '' : brackets};
+    return {type: symbol.type + prefix, suffix: ''};
 }
 function visibilityLabel(symbol) { return symbol.declaringModelId ? `${symbol.visibility || 'public'} ` : symbol.moduleVisibility ? `${symbol.moduleVisibility} ` : ''; }
 function typeLabel(symbol) {
@@ -194,11 +195,11 @@ function typeLabel(symbol) {
     if (symbol.encoding) return `str(${symbol.encoding}) ${symbol.name}`;
     const {type, suffix} = displayedArrayType(symbol);
     if (symbol.named) return `${symbol.name}=${type}${suffix}`;
-    return `${visibilityLabel(symbol)}${symbol.kind === 'constant' ? 'const ' : ''}${symbol.ref ? symbol.view ? 'view ' : `ref ${symbol.readonly ? 'readonly ' : ''}` : ''}${type} ${symbol.name}${suffix}${symbol.kind === 'field' && symbol.readonly ? ' (readonly)' : ''}${symbol.defaultText !== undefined ? `=${symbol.defaultText}` : ''}`;
+    return `${visibilityLabel(symbol)}${symbol.kind === 'constant' ? 'const ' : ''}${symbol.ref ? symbol.view ? 'view ' : `ref ${symbol.readonly ? 'const ' : ''}` : ''}${type} ${symbol.name}${suffix}${symbol.kind === 'field' && symbol.readonly ? ' (readonly)' : ''}${symbol.defaultText !== undefined ? `=${symbol.defaultText}` : ''}`;
 }
 function functionLabel(symbol, name = symbol.name) {
     const {type, suffix} = displayedArrayType(symbol);
-    return `${visibilityLabel(symbol)}${symbol.constMethod ? 'const ' : symbol.readonly ? 'readonly ' : ''}${symbol.async ? 'async ' : ''}${type} ${name}(${symbol.params.map(typeLabel).join(', ')})${suffix}`;
+    return `${visibilityLabel(symbol)}${symbol.constMethod ? 'const ' : symbol.readonly ? 'const ' : ''}${symbol.async ? 'async ' : ''}${type} ${name}(${symbol.params.map(typeLabel).join(', ')})${suffix}`;
 }
 
 function parameterQualifier(tokens,start=0) {
@@ -242,6 +243,13 @@ function readBaseType(tokens, start, level) {
 
 function readCallableType(tokens, start = 0, level = 0) {
     if (level > 32) return null;
+    if (tokens[start]?.value === '(') {
+        const inner = readCallableType(tokens, start + 1, level + 1);
+        if (!inner || tokens[inner.end]?.value !== ')') return null;
+        const shape = arrayDimensions(tokens, inner.end + 1);
+        return {...inner, end:shape.end, typeRank:shape.rank + (inner.typeRank || 0),
+            bounds:[...shape.bounds,...(inner.bounds || [])]};
+    }
     if (tokens[start]?.value !== 'func') return readBaseType(tokens, start, level);
     const result = readCallableType(tokens, start + 1, level + 1);
     if (!result || tokens[result.end]?.value !== '(') return null;
@@ -260,10 +268,10 @@ function readCallableType(tokens, start = 0, level = 0) {
             ref, readonly, view, callable: value.callable});
     }
     const shape = arrayDimensions(tokens, close + 1);
-    const callable = {type: result.name, params, ...arrayShape(result, tokens.slice(close + 1, shape.end)),
+    const callable = {type: result.name, params, ...arrayShape(result, []),
         kind: 'function', name: '', callable: result.callable};
     const {type, suffix} = displayedArrayType(callable);
-    return {name: 'func ' + type + '(' + params.map(typeLabel).join(', ') + ')' + suffix, end: shape.end, callable};
+    return {name: 'func ' + type + '(' + params.map(typeLabel).join(', ') + ')' + suffix, end: shape.end, callable, typeRank:shape.rank, bounds:shape.bounds};
 }
 function callableOf(symbol){if(!symbol)return undefined;if(symbol.kind==='function')return symbol;if(symbol.rank)return undefined;return symbol.callable||(/^(?:func)\b/.test(symbol.type||'')?readCallableType(lexLine(symbol.type))?.callable:undefined);}
 
@@ -277,21 +285,11 @@ function taggedShape(symbol) {
 }
 function readType(tokens, start) {
     const task = tokens[start]?.value === 'async';
-    if (task) start++;
+    const counts = task ? arrayDimensions(tokens, start + 1) : null;
+    if (task) start = counts.end;
     const type = readCallableType(tokens, start);
     if (!type || tokens[type.end]?.kind !== 'id') return null;
-    return {...type, name: (task ? 'async ' : '') + type.name, task};
-}
-
-function asyncGroupHeader(tokens) {
-    if (tokens[0]?.value !== 'async') return false;
-    if (tokens[1]?.value === 'with') return true;
-    if (tokens[1]?.kind !== 'id' || KEYWORDS.has(tokens[1].value)) return false;
-    let at = 2;
-    while (tokens[at]?.value === '.' && tokens[at + 1]?.kind === 'id') at += 2;
-    if (tokens[at]?.value !== '(') return false;
-    const end = closing(tokens, at);
-    return end >= 0 && ['as', ';'].includes(tokens[end + 1]?.value);
+    return {...type, name: (task ? 'async ' : '') + type.name, task, counts};
 }
 
 function arrayShape(type, suffix) {
@@ -324,14 +322,12 @@ function markLibTypes(tokens, aliases) {
     }
 }
 
-function analyze(text, uri = '', legacyTaskTypes = false) {
+function analyze(text, uri = '') {
     const declarationShape = (type, suffix) => {
         if (!type.task) return arrayShape(type, suffix);
-        const suffixRank = rankOf(suffix);
-        const useLegacy = legacyTaskTypes && !type.typeRank;
-        const resultRank = useLegacy ? suffixRank : type.typeRank || 0;
-        const taskArray = useLegacy ? 0 : suffixRank;
-        return {rank: taskArray || resultRank, resultRank, taskArray};
+        const resultRank = type.typeRank || 0;
+        const taskArray = type.counts?.rank || 0;
+        return {rank: taskArray || resultRank, resultRank, taskArray, counts:type.counts?.bounds};
     };
     const lines = text.split(/\r?\n/);
     const tokens = lines.map(lexLine);
@@ -412,13 +408,14 @@ function analyze(text, uri = '', legacyTaskTypes = false) {
                 lineDepths[end] = null;
                 brackets = bracketDepth(tokens[end], brackets);
             }
+            const group = ts[1]?.value === 'task' && ts[3]?.value === 'group';
             const drawing = ts[2]?.value === '.' && ts[3]?.value === 'draw';
             const image = ts[2]?.value === '.' && ts[3]?.value === 'load_image';
             const window = ts[1]?.value === 'gui' && ts[3]?.value === 'open';
-            const body = newScope(end, indent + 1, drawing ? 'canvas' : image ? 'image' : window ? 'window' : 'resource', scope);
+            const body = newScope(end, indent + 1, group ? 'asyncGroup' : drawing ? 'canvas' : image ? 'image' : window ? 'window' : 'resource', scope);
             const as = tokens[end].findIndex(t => t.value === 'as');
             if (as >= 0) {
-                const type = drawing ? 'gui.Canvas' : image ? 'gui.Image' : window ? 'gui.Window' : 'auto';
+                const type = group ? 'task.Group' : drawing ? 'gui.Canvas' : image ? 'gui.Image' : window ? 'gui.Window' : 'auto';
                 const initializerText = tokens.slice(line, end + 1).flat().slice(1)
                     .filter(t => t.line < end || t.start < tokens[end][as].start).map(t => t.value).join('');
                 declare(tokens[end][as+1], {kind:'variable', type, rank:0, headerInitializer:true,
@@ -427,12 +424,6 @@ function analyze(text, uri = '', legacyTaskTypes = false) {
             stack.push(body);
             line = end;
             continue;
-        }
-        if (indent > 0 && asyncGroupHeader(ts)) {
-            const body=newScope(line,indent+1,'asyncGroup',scope);
-            const as=ts.findIndex(t=>t.value==='as');
-            if(as>=0)declare(ts[as+1],{kind:'variable',type:'task.Group',rank:0,readonly:true,scopeId:body.id,visibleAfter:0});
-            stack.push(body);continue;
         }
         const visibilityOffset=['public','private'].includes(ts[0]?.value)?1:0;
         if (['model', 'interface', 'enum'].includes(ts[visibilityOffset]?.value) && ts[visibilityOffset+1]?.kind === 'id') {

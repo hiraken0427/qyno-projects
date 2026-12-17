@@ -19,16 +19,9 @@ static void check_try(Node *n)
             p->next=NULL;
             if(enum_unbound_name(p))check_expected(p,io_code);else check_expr(p);
             d=error_code_domain(p->ty);
-            if(type_is_integer(p->ty)&&is_const_expr(p)){
-                /* Preserve the existing numeric io.ErrorCode conversion.
-                 * Numeric spellings never select a different domain. */
-                Node *converted=coerce(p,io_code,p->tok,"case");
-                v=eval_const(converted);d=0;
-            }else{
-                if(d<0&&!error_common_code(p->ty))error_tok(p->tok,QMSG_0855);
-                if(!is_const_expr(p))error_tok(p->tok,QMSG_0855);
-                v=eval_const(p);
-            }
+            if(type_is_integer(p->ty)) error_tok(p->tok, Q37("CASE", "Use a named error code", "名前付きのエラーコードを指定してください"));
+            if((d<0&&!error_common_code(p->ty)) || !is_const_expr(p))error_tok(p->tok,QMSG_0855);
+            v=eval_const(p);
             packed=error_common_code(p->ty)?v.i:((long long)d<<ERROR_CODE_SHIFT)|v.i;
             d=(int)(packed>>ERROR_CODE_SHIFT);
             if(!(packed&ERROR_CODE_MASK))error_tok(p->tok,QMSG_0304);

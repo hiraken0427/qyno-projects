@@ -78,7 +78,7 @@ async function checkProject(command, project, signal) {
             source.imports?.some(item => item.dll) || source.scopes?.some(s => s.kind === 'window') ||
             source.usings?.some(u => u.path === 'gui' || u.path.startsWith('gui.')));
         const execution = await new Promise(resolve => {
-            execFile(command, [entry, '--check', ...(windows ? ['--target', 'windows'] : []), ...(project.legacyTaskTypes ? ['--legacy-task-types'] : []), ...rootArgs],
+            execFile(command, [entry, '--check', ...(windows ? ['--target', 'windows'] : []), ...rootArgs],
                 { env: { ...process.env, QYNO_DIAGNOSTICS: 'plain', QYNO_QUIET: '1', NO_COLOR: '1' }, cwd: directory, encoding: 'utf8', windowsHide: true, timeout: 10000, maxBuffer: 1024 * 1024, signal },
                 (error, stdout, stderr) => resolve({ error, stderr }));
         });
@@ -87,7 +87,7 @@ async function checkProject(command, project, signal) {
         let issue;
         if (execution.error && !diagnostics.some(d => d.severity === 'error')) {
             issue = execution.error.code === 'ENOENT'
-                ? 'qyc が見つかりません。QYNO 0.36.11 のコンパイラをインストールし、qyno.compilerPath に実行ファイルを指定してください。'
+                ? 'qyc が見つかりません。QYNO 0.37.0 のコンパイラをインストールし、qyno.compilerPath に実行ファイルを指定してください。'
                 : `qyc の検査を完了できません: ${execution.stderr.trim() || execution.error.message}`;
         }
         return { diagnostics, issue };

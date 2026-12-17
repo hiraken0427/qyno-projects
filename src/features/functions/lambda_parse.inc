@@ -40,7 +40,7 @@ static Node *lambda_expr(void)
     strcpy((char *)fn->name,name);fn->name_len=(int)strlen(name);
     node=new_node(ND_LAMBDA,start);node->func=fn;
     tok=tok->next;expect("(");cur_fn=fn;async_group_depth=0;param_tail=&fn->params;
-    if((equal(tok,"void")||equal(tok,"Void"))&&equal(tok->next,")"))tok=tok->next;
+    if(equal(tok,"void")&&equal(tok->next,")"))tok=tok->next;
     while(!equal(tok,")")){
         int ref,ro,infer,omitted;Type ty;Var *v,*p;
         ArrayDim *type_dims = NULL;

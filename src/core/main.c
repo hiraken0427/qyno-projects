@@ -49,7 +49,6 @@ static void usage(int status)
         fprintf(out,"  -o <ファイル>           出力ファイル名を指定する\n");
         fprintf(out,"  -S                      アセンブリだけを出力する\n");
         fprintf(out,"  --check                 mainを必須とせず、構文と型だけを検査する\n");
-        fprintf(out,"  --legacy-task-types     旧版のタスク型の表記を使う\n");
         fprintf(out,"  -I <ディレクトリ>       import の探索ルートを追加する（複数指定可）\n");
         fprintf(out,"  --target windows|linux  出力先OSを指定する（既定は実行中のOS）\n");
         fprintf(out,"  --gui                   Windows向けにコンソールなしで起動する実行ファイルを生成する\n");
@@ -69,7 +68,6 @@ static void usage(int status)
         fprintf(out,"  -o <file>               Set the output filename\n");
         fprintf(out,"  -S                      Emit assembly instead of an executable\n");
         fprintf(out,"  --check                 Check syntax and types without requiring main\n");
-        fprintf(out,"  --legacy-task-types     Interpret task declarations using the old syntax\n");
         fprintf(out,"  -I <directory>          Add an import search root (repeatable)\n");
         fprintf(out,"  --target windows|linux  Set the target OS (default: host OS)\n");
         fprintf(out,"  --gui                   Build a Windows application without a console\n");
@@ -241,7 +239,6 @@ int main(int argc, char **argv)
             continue;
         }
         if(!strcmp(argv[i],"--check")){check_only=1;continue;}
-        if(!strcmp(argv[i],"--legacy-task-types")){legacy_task_types=1;continue;}
         if (strcmp(argv[i], "-S") == 0) {
             asm_only = 1;
             continue;

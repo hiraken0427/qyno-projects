@@ -13,7 +13,7 @@ static Type parse_function_type(Token *at,Token **end)
     skip_type();
     return_shape = read_dimensions();
     expect("(");
-    if((equal(tok,"void")||equal(tok,"Void"))&&equal(tok->next,")"))tok=tok->next;
+    if(equal(tok,"void")&&equal(tok->next,")"))tok=tok->next;
     while(!equal(tok,")")){
         Var *p=calloc(1,sizeof(*p));if(!p)fatal(QMSG_0437);p->tok=tok;
         parameter_qualifiers(&p->is_ref, &p->is_readonly);
@@ -24,7 +24,7 @@ static Type parse_function_type(Token *at,Token **end)
         p->dims=dimensions(&p->ty, param_shape);*tail=p;tail=&p->next;f.param_count++;
         if(!consume(","))break;
     }
-    expect(")");f.return_dims=dimensions(&f.ret, return_shape);result=function_type(&f);
+    expect(")");f.return_dims=apply_dimensions(&f.ret, return_shape);result=function_type(&f);
     cached=calloc(1,sizeof(*cached));if(!cached)fatal(QMSG_0437);cached->start=at;cached->end=tok;cached->type=result;cached->next=function_type_parses;function_type_parses=cached;
     if(end)*end=tok;
     tok=saved;parsing_signature--;return result;

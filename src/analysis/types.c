@@ -270,10 +270,12 @@ static void describe_type(Buffer *out, Type ty, const ArrayDim *dims, int *compl
         describe_type(out, entry->element, NULL, complete);
     } else {
         Type base = array_base(ty);
-        int parens = type_is_function(base) || type_is_task(base);
-        if (parens) buf_add_u8(out, '(');
-        describe_type(out, base, NULL, complete);
-        if (parens) buf_add_u8(out, ')');
+        if (type_is_task(base)) add_type_text(out, "async");
+        else {
+            if (type_is_function(base)) buf_add_u8(out, '(');
+            describe_type(out, base, NULL, complete);
+            if (type_is_function(base)) buf_add_u8(out, ')');
+        }
         for (int rank = array_rank(ty); rank > 0; rank--) {
             if (dims && dims->checked && dims->limit >= 0) {
                 char bound[32];
@@ -284,6 +286,10 @@ static void describe_type(Buffer *out, Type ty, const ArrayDim *dims, int *compl
                 *complete = 0;
             } else add_type_text(out, "[]");
             if (dims) dims = dims->next;
+        }
+        if (type_is_task(base)) {
+            buf_add_u8(out, ' ');
+            describe_type(out, task_result(base), NULL, complete);
         }
     }
 }

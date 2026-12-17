@@ -109,7 +109,7 @@ static void presentation_execute(WideRequest *r)
     if(s->flags&PF_ZERO){
         if(prefix)presentation_emit(r,"+",1);
         if(length&&(text[0]=='-'||text[0]=='+')){presentation_emit(r,text++,1);length--;}
-        if(length>=2&&text[0]=='0'&&(text[1]=='b'||text[1]=='o'||text[1]=='x'||text[1]=='X')){presentation_emit(r,text,2);text+=2;length-=2;}
+        if(length>=2&&text[0]=='0'&&(text[1]=='b'||text[1]=='o'||text[1]=='d'||text[1]=='x'||text[1]=='X')){presentation_emit(r,text,2);text+=2;length-=2;}
         for(i=0;i<pad;i++)presentation_emit(r,"0",1);
         presentation_emit(r,text,length);return;
     }
