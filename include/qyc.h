@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.37.3"
+#define QYC_VERSION "0.37.4"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -486,6 +486,7 @@ struct Node {
     Node *init;         /* ND_FOR のループ変数の宣言（ND_DECL） */
     Node *step;         /* ND_FOR の増分（ND_ASSIGN） */
     Node *inc;          /* ND_FOR の増分の量（i += 2 なら 2、i++ なら 1） */
+    Token *range_update; /* update candidate in call arguments, pending builtin resolution */
     int inc_sign;       /* ND_FOR の増分の向き（+= と ++ は 1、-= と -- は -1） */
     int for_infer;      /* omitted counter type: integer start, at least signed 32bit */
     int for_open;       /* ND_FOR：開始側の境界を含まない */

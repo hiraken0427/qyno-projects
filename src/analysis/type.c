@@ -616,6 +616,7 @@ static void check_file_builtin(Node *node)
  *   int(x)・float(x)・double(x)  x は数値
  */
 static void check_sampling(Node*);
+#include "range_type.inc"
 #include "../features/random/random_type.inc"
 #include "../features/filesystem/directory_type.inc"
 #include "../modules/library_type.inc"
@@ -690,6 +691,7 @@ static void check_builtin(Node *node)
     Value v;
 
     b = (Builtin)node->val;
+    if (b != BI_MATH_ARANGE) reject_range_update(node);
     if(b>=BI_PLOT_LINE&&b<BI_GUI_OPEN){check_plot(node);return;}
     if (b == BI_GUI_OPEN) error_tok(node->tok, QMSG_1059);
     if (b == BI_IO_PRINT) {
@@ -705,7 +707,6 @@ static void check_builtin(Node *node)
         check_input(node);
         return;
     }
-    if(node->inc&&b!=BI_MATH_ARANGE)error_tok(node->tok,QMSG_0201);
     if (builtin_network(b)) { check_network(node); return; }
     if (numeric_builtin(b)) { check_numeric(node); return; }
     if(builtin_is_random(b)&&random_operation(b)>=6){check_sampling(node);return;}
@@ -977,6 +978,7 @@ static void check_call(Node *node)
     if(node->kind==ND_CALL&&node->var){
         if(node->var->is_const&&node->var->ty==TY_NONE)ensure_const(node->var);
         if (type_is_function(node->var->ty)) {
+            reject_range_update(node);
             Node *callee=calloc(1,sizeof(*callee));if(!callee)fatal(QMSG_0437);
             callee->kind=ND_VAR;callee->var=node->var;callee->tok=node->tok;
             node->kind=ND_INVOKE;node->rhs=callee;allow_void=allow;check_invoke(node);return;
@@ -984,6 +986,7 @@ static void check_call(Node *node)
         if (node->fallback_builtin) error_tok(node->tok, QMSG_0901);
     }
     if (!node->func) resolve_module_name(node);
+    if (node->kind != ND_BUILTIN) reject_range_update(node);
     if(node->kind==ND_INVOKE&&!node->func){allow_void=allow;check_invoke(node);return;}
     if (node->kind != ND_BUILTIN && node->kind != ND_MODEL_METHOD) reject_named_arguments(node->lhs);
     if(node->kind==ND_ENUM_CONVERT){check_enum_conversion(node);return;}
@@ -1164,6 +1167,7 @@ static void check_expr(Node *node)
         }
         check_model_field(node); return;
     case ND_MODEL_METHOD:
+        reject_range_update(node);
         if (socket_member(node) || check_window_member(node)) return;
         if(node->lhs){
             check_interface_receiver(node->lhs);
@@ -1236,10 +1240,9 @@ static void check_expr(Node *node)
         return;
     case ND_LAMBDA:check_lambda(node,TY_NONE);return;
     case ND_FUNCTION_REF:check_function_value(node,TY_NONE);return;
-    case ND_INVOKE:check_invoke(node);return;
+    case ND_INVOKE:reject_range_update(node);check_invoke(node);return;
     case ND_CALL:
         check_call(node);
-        if(node->inc)error_tok(node->tok,QMSG_0201);
         return;
     case ND_BUILTIN:
         check_builtin(node);

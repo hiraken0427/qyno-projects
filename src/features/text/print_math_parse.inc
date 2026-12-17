@@ -113,6 +113,7 @@ void finish_print_literals(Ast *module)
         Token *where = arg->tok;
         cur_fn = literal->function;
         visible = literal->visible;
+        type_aliases = literal->aliases;
         parsing_model = arg->access_model;
         local_usings = arg->usings;
         block_depth = literal->scope_depth;
@@ -146,6 +147,7 @@ void finish_print_literals(Ast *module)
     lambda_functions = NULL;
     cur_fn = NULL;
     visible = NULL;
+    type_aliases = NULL;
     parsing_model = NULL;
     local_usings = NULL;
     async_group_depth = block_depth = 0;

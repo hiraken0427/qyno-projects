@@ -51,17 +51,13 @@ static void check_plot(Node *n) {
     int sampling = (b == BI_PLOT_LINE || b == BI_PLOT_SCATTER) && n->lhs && n->lhs->next &&
                    n->lhs->next->kind == ND_CHAIN;
     if (sampling) {
-        Node *chain = n->lhs->next, *u = chain->lhs, *v = u ? u->next : NULL;
-        if (!v || v->next || chain->arg_name || u->rhs->kind != ND_VAR ||
-            (u->rhs->name && strchr(u->rhs->name, '.')) || (u->val != CMP_LE && u->val != CMP_GE))
-            plot_bad(chain);
-        int down = u->val == CMP_GE;
-        if (down ? (v->val != CMP_GT && v->val != CMP_GE) : (v->val != CMP_LT && v->val != CMP_LE))
-            plot_bad(chain);
-        n->numeric_flags = 1 + 2 * down + 4 * (v->val == CMP_GT || v->val == CMP_LT);
-        n->lhs->next = u->lhs;
-        u->lhs->next = v->rhs;
-        v->rhs->next = chain->next;
+        Node *chain = n->lhs->next;
+        RangeSpec spec = range_spec(chain);
+        if (spec.start_open) plot_bad(chain);
+        n->numeric_flags = 1 + 2 * spec.descending + 4 * spec.stop_open;
+        n->lhs->next = spec.start;
+        spec.start->next = spec.stop;
+        spec.stop->next = chain->next;
         lo = hi = 3;
     }
     n->ty = TY_VOID;

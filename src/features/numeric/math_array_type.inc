@@ -9,20 +9,26 @@ static void check_math_range(Node *node, int op)
 {
     int linear = op == NM_LINSPACE;
     Node *chain = node->lhs;
-    if (node->nargs != 1 + linear || chain->kind != ND_CHAIN || chain->arg_name)
+    if (!chain || chain->kind != ND_CHAIN) math_bad(node);
+    RangeSpec spec = range_spec(chain);
+    if (!linear && node->nargs == 2 && chain->next->arg_name) {
+        Node *update = chain->next;
+        Token *name = spec.middle->tok;
+        if ((update->kind != ND_ADD && update->kind != ND_SUB) || update->lhs->kind != ND_VAR ||
+            update->arg_name->len != name->len || update->lhs->tok->len != name->len ||
+            memcmp(update->arg_name->loc, name->loc, name->len) ||
+            memcmp(update->lhs->tok->loc, name->loc, name->len))
+            math_bad(node);
+        node->inc = update->rhs;
+        node->inc_sign = update->kind == ND_ADD ? 1 : -1;
+        chain->next = NULL;
+        node->nargs = 1;
+    }
+    if (node->nargs != 1 + linear || (linear && spec.start_open) ||
+        (node->inc && node->inc_sign != (spec.descending ? -1 : 1)))
         math_bad(node);
-    Node *a = chain->lhs, *b = a->next;
-    if (!b || b->next || a->rhs->kind != ND_VAR || (a->rhs->name && strchr(a->rhs->name, '.')))
-        math_bad(node);
-    int down = a->val == CMP_GT || a->val == CMP_GE;
-    if ((!down && a->val != CMP_LT && a->val != CMP_LE) ||
-        (down ? (b->val != CMP_GT && b->val != CMP_GE) : (b->val != CMP_LT && b->val != CMP_LE)))
-        math_bad(node);
-    int open = a->val == CMP_GT || a->val == CMP_LT;
-    if ((linear && open) || (node->inc && node->inc_sign != (down ? -1 : 1)))
-        math_bad(node);
-    node->numeric_flags = down + 2 * open + 4 * (b->val == CMP_LT || b->val == CMP_GT);
-    Node *x = a->lhs, *y = b->rhs, *z = linear ? chain->next : node->inc;
+    node->numeric_flags = spec.descending + 2 * spec.start_open + 4 * spec.stop_open;
+    Node *x = spec.start, *y = spec.stop, *z = linear ? chain->next : node->inc;
     node->inc = NULL;
     node->lhs = x;
     x->next = y;

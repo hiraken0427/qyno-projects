@@ -722,6 +722,7 @@ struct PrintLiteral {
     Node *call, *arg;
     Function *function;
     Var *visible;
+    TypeAlias *aliases;
     int scope_depth;
 };
 
@@ -733,6 +734,7 @@ static Node *defer_print_literal(Node *call, Token *text)
     literal->arg = new_node(ND_STRLIT, text);
     literal->function = cur_fn;
     literal->visible = visible;
+    literal->aliases = type_aliases;
     literal->scope_depth = block_depth;
     literal->next = ast->print_literals;
     ast->print_literals = literal;
@@ -807,9 +809,10 @@ static void call_args(Node *node)
             if(node->nargs==1&&arg->kind==ND_CHAIN&&equal(tok,",")&&tok->next->kind==TK_IDENT){
                 Token *op=tok->next->next;
                 Node *mid=arg->lhs->rhs;
-                if(mid->kind==ND_VAR&&(equal(op,"++")||equal(op,"--")||equal(op,"+=")||equal(op,"-=")||
-                   (equal(op,"=")&&same_identifier(tok->next,mid->tok)))){
-                    range_step(node,mid->tok,")",1);
+                /* A plain '=' always starts a named argument, even after a comparison. */
+                if (mid->kind == ND_VAR && (equal(op,"++") || equal(op,"--") ||
+                                            equal(op,"+=") || equal(op,"-="))) {
+                    node->range_update = range_step(node, mid->tok, ")", 1);
                     if(!equal(tok,")"))error_tok(tok,QMSG_0201);
                     break;
                 }
