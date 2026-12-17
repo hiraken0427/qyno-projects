@@ -11,19 +11,8 @@ static void check_math_range(Node *node, int op)
     Node *chain = node->lhs;
     if (!chain || chain->kind != ND_CHAIN) math_bad(node);
     RangeSpec spec = range_spec(chain);
-    if (!linear && node->nargs == 2 && chain->next->arg_name) {
-        Node *update = chain->next;
-        Token *name = spec.middle->tok;
-        if ((update->kind != ND_ADD && update->kind != ND_SUB) || update->lhs->kind != ND_VAR ||
-            update->arg_name->len != name->len || update->lhs->tok->len != name->len ||
-            memcmp(update->arg_name->loc, name->loc, name->len) ||
-            memcmp(update->lhs->tok->loc, name->loc, name->len))
-            math_bad(node);
-        node->inc = update->rhs;
-        node->inc_sign = update->kind == ND_ADD ? 1 : -1;
-        chain->next = NULL;
-        node->nargs = 1;
-    }
+    if (!linear && node->nargs == 2 && chain->next->arg_name)
+        error_tok(chain->next->arg_name, Q37("STEP", "Use += or -= to specify a range step", "範囲の刻みには += または -= を指定してください"));
     if (node->nargs != 1 + linear || (linear && spec.start_open) ||
         (node->inc && node->inc_sign != (spec.descending ? -1 : 1)))
         math_bad(node);

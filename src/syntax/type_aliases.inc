@@ -10,6 +10,7 @@ static TypeAlias *lookup_alias(Token *name)
 
 static void reject_type_collision(Token *name)
 {
+    reject_discard_name(name);
     TypeAlias *a=lookup_alias(name);
     if (a) error_tok(name, Q37("ALIAS","Type alias already declared on line %d","同名の型別名は %d 行目で宣言済みです"),a->name->line);
 }

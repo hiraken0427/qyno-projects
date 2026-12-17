@@ -636,17 +636,9 @@ static void check_clamp(Node *node)
 {
     Node *args[3];
     unsigned char *slot = node->clamp_slots;
-    if (node->nargs == 1 && node->lhs->kind == ND_CHAIN) {
-        Node *first = node->lhs->lhs, *second = first->next;
-        if (!second || second->next || first->val != second->val ||
-            (first->val != CMP_LE && first->val != CMP_GE)) error_tok(node->tok, QMSG_1099);
-        args[0] = first->lhs;
-        args[1] = first->rhs;
-        args[2] = second->rhs;
-        slot[CLAMP_VALUE] = 1;
-        slot[CLAMP_LOW] = first->val == CMP_LE ? 0 : 2;
-        slot[CLAMP_HIGH] = 2 - slot[CLAMP_LOW];
-    } else if (node->nargs == 3) {
+    if (node->nargs == 1 && node->lhs->kind == ND_CHAIN)
+        error_tok(node->tok, Q37("BOUNDS", "Use math.clamp(value, low, high)", "math.clamp(値, 下限, 上限) と記述してください"));
+    if (node->nargs == 3) {
         args[0] = node->lhs;
         args[1] = args[0]->next;
         args[2] = args[1]->next;
@@ -1065,6 +1057,8 @@ static void check_expr(Node *node)
     Type ty;
     Node *cmp;
 
+    if (node->kind == ND_VAR && !node->var && node->tok->len == 1 && node->tok->loc[0] == '_')
+        error_tok(node->tok, Q37("DISCARD", "_ is a discarded binding and has no value", "_ は値として参照できません"));
     if(node->kind==ND_VAR&&node->var&&node->var->ty==TY_FIGURE)plot_bad(node);
     if(node->kind==ND_MODEL_METHOD&&node->lhs->kind==ND_VAR&&node->lhs->var&&node->lhs->var->ty==TY_CANVAS&&!strcmp(node->name,"plot")){
         Node *fig=node->rhs;
@@ -2290,7 +2284,7 @@ static void check_for_finite_constant(Node *expr, Type ty, const char *part)
 static void check_range_step(Node *node, Type ty, int direction)
 {
     Value v;
-    int effective;
+    if (node->inc_sign != direction) error_tok(node->inc->tok, QMSG_0605);
 
     if (!is_const_expr(node->inc)) {
         error_tok(node->inc->tok,
@@ -2301,7 +2295,7 @@ static void check_range_step(Node *node, Type ty, int direction)
         int sign=wide_sign(v);
         if(!wide_finite(v))error_tok(node->inc->tok,QMSG_0197);
         if(!sign)error_tok(node->inc->tok,QMSG_0191);
-        if(sign*node->inc_sign!=direction)error_tok(node->inc->tok,QMSG_0605);
+        if(sign < 0) error_tok(node->inc->tok, Q37("STEP", "Range step must be positive", "範囲の刻み幅には正の値を指定してください"));
         node->for_amount=value_node(v,node->inc->tok);return;
     }
     if (!type_is_integer(ty) && !isfinite(v.d)) {
@@ -2310,11 +2304,8 @@ static void check_range_step(Node *node, Type ty, int direction)
     if (type_is_integer(ty) ? v.i == 0 : v.d == 0) {
         error_tok(node->inc->tok, QMSG_0192);
     }
-    effective = (type_is_integer(ty) ? (integer_unsigned(ty) || v.i > 0 ? 1 : -1) : (v.d > 0 ? 1 : -1)) * node->inc_sign;
-    if (effective != direction) {
-        error_tok(node->inc->tok, QMSG_0606,
-                 direction > 0 ? QMSG_0604 : QMSG_0714, direction > 0 ? QMSG_0603 : QMSG_0713);
-    }
+    if (type_is_integer(ty) ? (!integer_unsigned(ty) && v.i < 0) : v.d < 0)
+        error_tok(node->inc->tok, Q37("STEP", "Range step must be positive", "範囲の刻み幅には正の値を指定してください"));
     node->for_amount = value_node(v, node->inc->tok);
 }
 
@@ -2331,6 +2322,7 @@ static void check_slice(Node *node, Type expected)
     Node counter_value = {0};
 
     if (node->ty != TY_NONE) return;
+    check_range_binding(node->range_name, NULL, node->usings);
     check_expected(node->lhs, expected);
     if (!type_is_array(node->lhs->ty))
         error_tok(node->tok, QMSG_1007, type_name(node->lhs->ty));
@@ -2620,7 +2612,7 @@ static void check_stmt(Node *node)
             check_expr(node->init->lhs); start = node->init->lhs->ty;
             if (type_is_integer(start)) {
                 node->init->var->ty = inferred_range_type(start);
-            } else if (node->for_unit_step) error_tok(node->init->lhs->tok, QMSG_0937);
+            } else if (type_is_real(start)) error_tok(node->init->lhs->tok, Q37("STEP", "A real counter requires an explicit type and update", "小数の走査では型と更新式を明示してください"));
         }
         if (node->for_unit_step && !type_is_integer(node->init->var->ty))
             error_tok(node->init->var->tok, QMSG_0937);

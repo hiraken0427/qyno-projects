@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.37.4"
+#define QYC_VERSION "0.37.5"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -486,6 +486,7 @@ struct Node {
     Node *init;         /* ND_FOR のループ変数の宣言（ND_DECL） */
     Node *step;         /* ND_FOR の増分（ND_ASSIGN） */
     Node *inc;          /* ND_FOR の増分の量（i += 2 なら 2、i++ なら 1） */
+    Token *range_name; /* slice binding is not a value expression */
     Token *range_update; /* update candidate in call arguments, pending builtin resolution */
     int inc_sign;       /* ND_FOR の増分の向き（+= と ++ は 1、-= と -- は -1） */
     int for_infer;      /* omitted counter type: integer start, at least signed 32bit */
@@ -823,6 +824,7 @@ int type_is_enum(Type ty);
 EnumDef *type_enum(Type ty);
 Type enum_type(EnumDef *definition);
 EnumMember *enum_find(EnumDef *definition, const char *name);
+void check_range_binding(Token *name, Var *local, Using *scope);
 int module_name_exists(Node *node);
 int type_is_model(Type ty);
 Model *type_model(Type ty);

@@ -1,11 +1,3 @@
-static int random_mentions(Node *n,Token *name)
-{
-    for(;n;n=n->next){
-        if(n->kind==ND_VAR&&n->tok->len==name->len&&!memcmp(n->tok->loc,name->loc,(size_t)name->len))return 1;
-        if(random_mentions(n->lhs,name)||random_mentions(n->rhs,name)||random_mentions(n->cond,name))return 1;
-    }
-    return 0;
-}
 static Node *random_default_pool(Token *tok)
 {
     Node *n=calloc(1,sizeof(*n));int i;if(!n)fatal(QMSG_0492);
@@ -27,9 +19,6 @@ static void check_random_builtin(Node *node)
     if(op==1||op==2){
         if(count==1&&a->kind==ND_CHAIN){
             RangeSpec spec = range_spec(a);
-            Token *name = spec.middle->tok;
-            if (random_mentions(spec.start,name) || random_mentions(spec.stop,name))
-                error_tok(name,QMSG_0723);
             node->random_flags = 1 | (spec.descending ? 8 : 0) |
                 ((spec.descending ? spec.stop_open : spec.start_open) ? 0 : 2) |
                 ((spec.descending ? spec.start_open : spec.stop_open) ? 0 : 4);

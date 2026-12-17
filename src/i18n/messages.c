@@ -258,7 +258,7 @@ char qyno_message_0253[50] = "No implementation method for interface";
 char qyno_message_0254[65] = "interface specialization requires a concrete model type";
 char qyno_message_0255[96] = "There are up to 4096 interface specializations in the entire program (Development source: %.*s)";
 char qyno_message_0256[48] = "Could not allocate specialization for interface";
-char qyno_message_0257[67] = "interface can only be used with ref / ref readonly arguments";
+char qyno_message_0257[67] = "interface can only be used with ref / view arguments";
 char qyno_message_0258[35] = "interface cannot be generated";
 char qyno_message_0259[85] = "Please specify the type of the argument of the method that implements the interface.";
 char qyno_message_0260[35] = "Unable to allocate interface";
@@ -321,7 +321,7 @@ char qyno_message_0316[62] = "Please specify ref str as the output destination o
 char qyno_message_0317[80] = "%s cannot be used for readonly file (the shared state will change)";
 char qyno_message_0318[100] = "Cannot copy readonly file or value containing file as a modifiable value";
 char qyno_message_0319[55] = "Cannot retrieve addr from readonly reference";
-char qyno_message_0320[66] = "Specify readonly for methods and ref arguments";
+char qyno_message_0320[66] = "Use const for methods and view for parameters";
 char qyno_message_0321[38] = "Cannot seek on readonly file";
 char qyno_message_0322[50] = "ref variable %.*s points to nothing";
 char qyno_message_0323[107] = "The destination of the ref argument %.*s cannot be changed (it is fixed to the caller's variable)";
@@ -533,7 +533,7 @@ char qyno_message_0528[56] = "Specify exactly one input file";
 char qyno_message_0529[37] = "Could not allocate input destination";
 char qyno_message_0530[134] = "Private type %s cannot be used in a public definition. Please make the definition private or convert it to a public type.";
 char qyno_message_0531[65] = "Please write only one public/private public specification.";
-char qyno_message_0532[84] = "Use only one const or readonly method qualifier";
+char qyno_message_0532[84] = "Use const only once per method";
 char qyno_message_0533[61] = "Internal error: Conversion from %s to %s not supported";
 char qyno_message_0534[73] = "Internal error: 8-bit operations only support al~bl";
 char qyno_message_0535[46] = "Internal error: Import ID is out of range";
@@ -1010,7 +1010,7 @@ char qyno_message_1005[31] = "Variable declared here";
 char qyno_message_1006[61] = "While specializing %s";
 char qyno_message_1007[97] = "Array slicing requires an array (got %s)";
 char qyno_message_1008[79] = "The slice bounds, index, and step must be integers";
-char qyno_message_1009[112] = "Update %.*s with ++, --, +=, -=, or an equivalent addition or subtraction assignment";
+char qyno_message_1009[112] = "Update %.*s with ++, --, += or -=";
 char qyno_message_1010[67] = "Expected lib.Map(key type, value type)";
 char qyno_message_1011[103] = "Map keys must be str, char, bool, an integer, or an enum (got %s)";
 char qyno_message_1012[88] = "A Map cannot store values of type %s because it includes a resource, task, or interface";
@@ -1095,7 +1095,7 @@ char qyno_message_1095[256] = "rotate must be a multiple of 90 degrees";
 char qyno_message_1096[256] = "Use image.frame(index, columns, rows=1) as the third argument of canvas.image";
 char qyno_message_1097[256] = "frame requires positive columns and rows";
 char qyno_message_1098[256] = "Frame index must be in the range 0 <= index < columns * rows";
-char qyno_message_1099[256] = "Use math.clamp(low <= value <= high) or math.clamp(value, low, high)";
+char qyno_message_1099[256] = "Use math.clamp(value, low, high)";
 char qyno_message_1100[256] = "math.clamp requires integers or real numbers";
 char qyno_message_1101[256] = "The lower bound of math.clamp exceeds the upper bound";
 char qyno_message_1102[256] = "math.clamp requires finite numbers";
@@ -1104,7 +1104,7 @@ char qyno_message_1104[256] = "fullscreen requires a boolean value";
 char qyno_message_1105[256] = "Only simple assignment is supported for window.fullscreen";
 char qyno_message_1106[320] = "Argument outside the mathematical domain";
 char qyno_message_1107[320] = "Invalid arguments to %s";
-char qyno_message_1108[320] = "Expected remap(a <= x <= b, c, d) or remap(x, a, b, c, d)";
+char qyno_message_1108[320] = "Expected remap(x, a, b, c, d)";
 char qyno_message_1109[320] = "Numeric result out of range";
 char qyno_message_1110[320] = "Division by zero";
 char qyno_message_1111[320] = "Expected finite numeric input";
@@ -1385,7 +1385,7 @@ static const Message messages[] = {
     {qyno_message_0254, "interface specialization requires a concrete model type", "interface の特殊化に具体的なモデル型が必要です"},
     {qyno_message_0255, "There are up to 4096 interface specializations in the entire program (Development source: %.*s)", "interface の特殊化はプログラム全体で4096件までです（展開元: %.*s）"},
     {qyno_message_0256, "Could not allocate specialization for interface", "interface の特殊化を確保できません"},
-    {qyno_message_0257, "interface can only be used with ref / ref readonly arguments", "interface は ref / ref readonly 引数にだけ使用できます"},
+    {qyno_message_0257, "interface can only be used with ref / view arguments", "interface は ref / view 引数にだけ使用できます"},
     {qyno_message_0258, "interface cannot be generated", "interface は生成できません"},
     {qyno_message_0259, "Please specify the type of the argument of the method that implements the interface.", "interface を実装するメソッドの引数には型を明示してください"},
     {qyno_message_0260, "Unable to allocate interface", "interface を確保できません"},
@@ -1448,7 +1448,7 @@ static const Message messages[] = {
     {qyno_message_0317, "%s cannot be used for readonly file (the shared state will change)", "readonly の file に %s は使えません（共有状態が変化します）"},
     {qyno_message_0318, "Cannot copy readonly file or value containing file as a modifiable value", "readonly の file または file を含む値を変更可能な値としてコピーできません"},
     {qyno_message_0319, "Cannot retrieve addr from readonly reference", "readonly の参照から addr を取り出せません"},
-    {qyno_message_0320, "Specify readonly for methods and ref arguments", "readonly はメソッドと ref 引数に指定してください"},
+    {qyno_message_0320, "Use const for methods and view for parameters", "メソッドには const、引数には view を指定してください"},
     {qyno_message_0321, "Cannot seek on readonly file", "readonlyのfileでseekできません"},
     {qyno_message_0322, "ref variable %.*s points to nothing", "ref の変数 %.*s が何も指していません"},
     {qyno_message_0323, "The destination of the ref argument %.*s cannot be changed (it is fixed to the caller's variable)", "ref の引数 %.*s の指す先は変えられません（呼び出し側の変数に固定されます）"},
@@ -1660,7 +1660,7 @@ static const Message messages[] = {
     {qyno_message_0529, "Could not allocate input destination", "入力先を確保できません"},
     {qyno_message_0530, "Private type %s cannot be used in a public definition. Please make the definition private or convert it to a public type.", "公開する定義に private の型 %s を使用できません。定義を private にするか公開型へ変換してください"},
     {qyno_message_0531, "Please write only one public/private public specification.", "公開指定 public / private は1つだけ書いてください"},
-    {qyno_message_0532, "Use only one const or readonly method qualifier", "メソッドには const または readonly を一つだけ指定してください"},
+    {qyno_message_0532, "Use const only once per method", "メソッドには const を一つだけ指定してください"},
     {qyno_message_0533, "Internal error: Conversion from %s to %s not supported", "内部エラー: %s から %s への変換は未対応です"},
     {qyno_message_0534, "Internal error: 8-bit operations only support al~bl", "内部エラー: 8ビット演算は al〜bl のみ対応しています"},
     {qyno_message_0535, "Internal error: Import ID is out of range", "内部エラー: Import ID が範囲外です"},
@@ -2137,7 +2137,7 @@ static const Message messages[] = {
     {qyno_message_1006, "While specializing %s", "%s の型を確定するために呼び出した場所です"},
     {qyno_message_1007, "Array slicing requires an array (got %s)", "スライスの対象には配列を指定してください（%s が指定されています）"},
     {qyno_message_1008, "The slice bounds, index, and step must be integers", "スライスの境界、添字、刻みには整数を指定してください"},
-    {qyno_message_1009, "Update %.*s with ++, --, +=, -=, or an equivalent addition or subtraction assignment", "刻みには %.*s を ++、--、+=、-=、または同じ意味の加減算の代入で更新してください"},
+    {qyno_message_1009, "Update %.*s with ++, --, += or -=", "刻みには %.*s を ++、--、+=、-=で更新してください"},
     {qyno_message_1010, "Expected lib.Map(key type, value type)", "lib.Map(キー型, 値型) の形で型を指定してください"},
     {qyno_message_1011, "Map keys must be str, char, bool, an integer, or an enum (got %s)", "Map のキー型には str、char、bool、整数、enum を使用してください（指定は %s）"},
     {qyno_message_1012, "A Map cannot store values of type %s because it includes a resource, task, or interface", "リソース、タスク、interface を含む型 %s は Map の値にできません"},
@@ -2223,7 +2223,7 @@ static const Message messages[] = {
     {qyno_message_1096, "Use image.frame(index, columns, rows=1) as the third argument of canvas.image", "image.frame(index, columns, rows=1) は canvas.image の第3引数に直接指定してください"},
     {qyno_message_1097, "frame requires positive columns and rows", "frame の列数と行数には正の整数を指定してください"},
     {qyno_message_1098, "Frame index must be in the range 0 <= index < columns * rows", "コマ番号は 0 <= index < columns * rows の範囲で指定してください"},
-    {qyno_message_1099, "Use math.clamp(low <= value <= high) or math.clamp(value, low, high)", "math.clamp(下限 <= 値 <= 上限) または math.clamp(値, 下限, 上限) と記述してください"},
+    {qyno_message_1099, "Use math.clamp(value, low, high)", "math.clamp(値, 下限, 上限) と記述してください"},
     {qyno_message_1100, "math.clamp requires integers or real numbers", "math.clamp には整数または実数を指定してください"},
     {qyno_message_1101, "The lower bound of math.clamp exceeds the upper bound", "math.clamp の下限が上限を超えています"},
     {qyno_message_1102, "math.clamp requires finite numbers", "math.clamp には有限の数値を指定してください"},
@@ -2232,7 +2232,7 @@ static const Message messages[] = {
     {qyno_message_1105, "Only simple assignment is supported for window.fullscreen", "window.fullscreen の変更には = を使用してください"},
     {qyno_message_1106, "Argument outside the mathematical domain", "数学関数の引数が定義域外です"},
     {qyno_message_1107, "Invalid arguments to %s", "%s の引数の個数または型が不正です"},
-    {qyno_message_1108, "Expected remap(a <= x <= b, c, d) or remap(x, a, b, c, d)", "remap(a <= x <= b, c, d) または remap(x, a, b, c, d) と書いてください"},
+    {qyno_message_1108, "Expected remap(x, a, b, c, d)", "remap(x, a, b, c, d) と書いてください"},
     {qyno_message_1109, "Numeric result out of range", "数値の計算結果が型の範囲外です"},
     {qyno_message_1110, "Division by zero", "零では割れません"},
     {qyno_message_1111, "Expected finite numeric input", "有限の数値を指定してください"},

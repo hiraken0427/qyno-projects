@@ -833,6 +833,27 @@ static void validate_using(Using *u)
     }
 }
 
+void check_range_binding(Token *site, Var *local, Using *scope)
+{
+    if (token_matches(site, "_")) return;
+    Module *owner = site->source->module;
+    Token *previous = local ? local->tok : NULL;
+    char *name = copy_name(site->loc, (size_t)site->len);
+    if (!previous) {
+        Symbol symbol = direct_symbol(owner, name);
+        if (symbol.kind == SYM_CONSTANT) previous = symbol.constant->tok;
+    }
+    for (Using *u = scope; !previous && u; u = u->vnext)
+        if (using_symbol(u, name).kind != SYM_NONE) previous = u->tok;
+    for (Using *u = owner->ast->usings; !previous && u; u = u->next)
+        if (using_symbol(u, name).kind != SYM_NONE) previous = u->tok;
+    if (previous)
+        error_tok(site, Q37("SHADOW", "Range name %s hides the declaration on line %d. Choose another name or _",
+                           "範囲名 %s は %d 行目の宣言と重なります。別の名前か _ を指定してください"),
+                  name, previous->line);
+    free(name);
+}
+
 static void validate_declaration(Token *site, Using *scope)
 {
     Module *owner = site->source->module;
@@ -897,7 +918,10 @@ void validate_module_names(Ast *program)
         if (!fn->model && fn->tok->source->module != program->entry && token_matches(fn->tok, "main")) error_tok(fn->tok, QMSG_0521);
         for (v = fn->params; v != NULL; v = v->next) validate_declaration(v->tok, v->usings);
         for (v = fn->locals; v != NULL; v = v->next)
-            if (v->name_len != 0) validate_declaration(v->tok, v->usings);
+            if (v->name_len != 0) {
+                if (v->is_loop) check_range_binding(v->tok, NULL, v->usings);
+                validate_declaration(v->tok, v->usings);
+            }
     }
     for (v = program->global_vars; v != NULL; v = v->next) validate_declaration(v->tok, NULL);
 }

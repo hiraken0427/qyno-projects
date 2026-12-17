@@ -21,7 +21,7 @@ static Type parse_function_type(Token *at,Token **end)
         Token *param_start=tok;
         p->ty=type_keyword(tok);if(p->ty==TY_NONE)error_tok(tok,QMSG_0897);skip_type();
         param_shape = declarator_shape(param_start);
-        if(tok->kind==TK_IDENT&&!is_keyword(tok)){p->name=tok->loc;p->name_len=tok->len;tok=tok->next;}
+        if(tok->kind==TK_IDENT&&!is_keyword(tok)){reject_discard_name(tok);p->name=tok->loc;p->name_len=tok->len;tok=tok->next;}
         p->dims=dimensions(&p->ty, param_shape);*tail=p;tail=&p->next;f.param_count++;
         if(!consume(","))break;
     }

@@ -84,22 +84,8 @@ static void check_numeric(Node *node)
     }
     if (op == NM_FINFO || op == NM_IINFO)
         math_bad(node);
-    int reverse = 0, range = 0;
-    if (op == NM_REMAP && node->nargs == 3) {
-        Node *chain = node->lhs;
-        if (chain->kind != ND_CHAIN || chain->arg_name)
-            error_tok(node->tok, QMSG_1108);
-        Node *a = chain->lhs, *b = a->next;
-        if (!b || b->next || b->val != a->val || (a->val != CMP_LE && a->val != CMP_GE))
-            error_tok(node->tok, QMSG_1108);
-        reverse = a->val == CMP_GE;
-        range = 1;
-        node->lhs = a->lhs;
-        a->lhs->next = a->rhs;
-        a->rhs->next = b->rhs;
-        b->rhs->next = chain->next;
-        node->nargs = 5;
-    }
+    if (op == NM_REMAP && node->nargs == 3 && node->lhs->kind == ND_CHAIN)
+        error_tok(node->tok, Q37("BOUNDS", "Use math.remap(value, low, high, outLow, outHigh)", "math.remap(値, 下限, 上限, 変換先の下限, 変換先の上限) と記述してください"));
     int need = arity[op], k = 0, used = 0;
     if (node->nargs < need || node->nargs > ((op == NM_ISCLOSE || op == NM_ALLCLOSE) ? 4 : need))
         math_bad(node);
@@ -107,8 +93,6 @@ static void check_numeric(Node *node)
     Type precision = TY_HALF;
     for (Node *p = node->lhs; p; p = p->next, k++) {
         int j = k;
-        if (range && k < 3)
-            j = k == 1 ? 0 : (k == 0) ^ reverse ? 1 : 2;
         if (p->arg_name) {
             if ((op != NM_ISCLOSE && op != NM_ALLCLOSE) || k < 2)
                 math_bad(node);

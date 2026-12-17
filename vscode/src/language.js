@@ -4,10 +4,6 @@ const { TYPES, codeContext, visibleSymbols, visibleUsings, functionLabel, typeLa
 const { declaredName, blocks, usedCases, statementKeyword } = require('./suggestions');
 const { initializationContext } = require('./initialization');
 
-function canonicalRandomOperation(name) {
-    return name.replace(/^unsigned_int(?=_(?:8|16|32|64|128)$|$)/, 'uint');
-}
-
 const ioSubmodules = ['file','path','dir','csv','tsv','dsv','base64','json','sqlite','binary','gzip'];
 
 function environment(project, line, character, headerEnvironments = new Map()) {
@@ -33,10 +29,7 @@ function environment(project, line, character, headerEnvironments = new Map()) {
     const exported = (path) => {
         if (['io', 'math', 'lib', 'lib.random', 'time', 'task', 'net', 'plot', 'gui'].includes(path) ||
             (path.startsWith('io.') && ioSubmodules.includes(path.slice(3)))) return namespace(path);
-        const randomPrefix = 'lib.random.';
-        const builtinPath = path.startsWith(randomPrefix)
-            ? randomPrefix + canonicalRandomOperation(path.slice(randomPrefix.length)) : path;
-        const builtin = STANDARD.find(s => s.path === builtinPath);
+        const builtin = STANDARD.find(s => s.path === path);
         if (builtin) return builtin;
         const enumeration=STANDARD.find(s=>s.kind==='enum'&&path.startsWith(s.path+'.'));
         if(enumeration)return enumeration.members.find(m=>m.name===path.slice(enumeration.path.length+1));
@@ -201,7 +194,7 @@ function literalType(tokens) {
 }
 
 function integerShape(type) {
-    const match = /^(u?int|unsigned int)(?:_(8|16|32|64|128))?$/.exec(type);
+    const match = /^(u?int)(?:_(8|16|32|64|128))?$/.exec(type);
     return match && {unsigned:match[1] !== 'int', width:Number(match[2] || 32)};
 }
 
@@ -278,7 +271,7 @@ function sliceSelector(tokens) {
             const binding = tokens[i + 1];
             if (binding?.kind !== 'id') return false;
             if (order.includes(tokens[i + 2]?.value)) return true;
-            const name = binding.value === 'unsigned' ? i + 3 : i + 2;
+            const name = i + 2;
             return tokens[name]?.kind === 'id' && order.includes(tokens[name + 1]?.value);
         }
     }
@@ -398,8 +391,7 @@ function receiverSymbol(env, text, includePrivate = false, requireStart = false)
         if(!symbol.rank && /^complex(?:_(?:64|128))?$/.test(symbol.type) && ['real','imag'].includes(name))
             return {...properties[name],type:symbol.type==='complex_128'?'double':'float'};
         const model = env.modelType(symbol);
-        const memberName = model?.path === 'lib.random.Random' ? canonicalRandomOperation(name) : name;
-        const member = model?.members.find(m => m.name === memberName);
+        const member = model?.members.find(m => m.name === name);
         if (model?.path === 'io.sqlite.Connection' || model?.path === 'io.sqlite.Transaction') return member;
         if(!member || !includePrivate && (!env.canAccess(member) || symbol.readonly && member.kind==='function' && !member.readonly))return undefined;
         return member.kind==='field' && symbol.readonly?{...member,readonly:true}:member;
@@ -579,7 +571,7 @@ function enumContext(project,env,line,character,text){
     const compared=env.modelType(target);return compared?.kind==='enum'?compared:undefined;
 }
 
-const typeQualifiers = new Set(['public','private','const','readonly','ref','view','val','async','unsigned']);
+const typeQualifiers = new Set(['public','private','const','ref','view','async']);
 function declarationTypeContext(model, line, context, before, after) {
     if (context.start || /^\s*\(/.test(after)) return false;
     const tokens = lexLine(before);
@@ -634,7 +626,7 @@ function complete(project, line, character) {
     if (context.format) {
         const word=/\S*$/.exec(text)[0];
         const end=character+(/^[^\s{}"']*/.exec(project.model.lines[line].slice(character))[0].length);
-        const formats=[['0b','2進数'],['0o','8進数'],['0d','10進数'],['0x','16進数']];
+        const formats=[['#b','2進数'],['#o','8進数'],['#d','10進数'],['#x','16進数'],['#X','16進数（大文字）']];
         const string=project.model.tokens[line].find(t=>t.kind==='string' && t.start<character && t.end>=character);
         const call=string && callAt(project.model,line,string.start);
         if(!call || env.resolve(call.path)?.path!=='io.input')
@@ -764,12 +756,12 @@ function complete(project, line, character) {
             if (allowed && !allowed(keyword)) continue;
             const type = TYPES.has(keyword);
             if (env.names.has(keyword) && !(type && typePosition)) continue;
-            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.37.4',
+            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.37.5',
                 insertText:type && typePosition && !/^(?:\s|\[)/.test(after) ? keyword+' ' : keyword,
                 ...(type && typePosition ? {sortText:'00'+keyword,preselect:keyword===word} : {})});
         }
         if (context.start || !typePosition && !/^\s*$/.test(before) && !/^\s*(?:case|for)\b/.test(before)) {
-            items = items.filter(i=>i.kind!=='keyword' || ['true','false','none','not','bnot','await','ref','view','val','and','or','xor'].includes(i.label));
+            items = items.filter(i=>i.kind!=='keyword' || ['true','false','none','not','bnot','await','ref','view','and','or','xor'].includes(i.label));
         }
         if (enumeration?.path?.startsWith('gui.')) {
             items = items.filter(item => item.kind === 'namespace' ||
@@ -876,7 +868,7 @@ function callAt(model, line, character) {
             let j = i - 1, path = '';
             while (j >= 0 && (ts[j].kind === 'id' || ts[j].value === '.')) path = ts[j--].value + path;
             const prefix = model.lines[ts[i].line].slice(context.start, ts[i].start);
-            const simple=/((?:unsigned\s+)?[A-Za-z_]\w*(?:(?:\[[^\]\n]*\])|(?:\.[A-Za-z_]\w*))*)$/.exec(prefix)?.[1] || path;
+            const simple=/([A-Za-z_]\w*(?:(?:\[[^\]\n]*\])|(?:\.[A-Za-z_]\w*))*)$/.exec(prefix)?.[1] || path;
             path=prefix.slice(0,prefix.length-simple.length).trimEnd().endsWith('.')?prefix.trim():simple;
             stack.push({ kind: '(', path, argument: 0, argStart: ts[i].end, argLine: ts[i].line, namedArgs: new Set() });
         } else if (value === '[' || value === '{') stack.push({ kind: value });
@@ -946,7 +938,7 @@ function signature(project, line, character, call = callAt(project.model, line, 
         return {...signatures[activeSignature], signatures, activeSignature, activeParameter:0};
     }
     const named = symbol?.namedOptions || symbol?.builtin &&
-        /^(?:(?:(?:unsigned )?int|uint)(?:_(?:8|16|32|64|128))?|str|complex(?:_(?:64|128))?)$/.test(symbol.path);
+        /^(?:u?int(?:_(?:8|16|32|64|128))?|str|complex(?:_(?:64|128))?)$/.test(symbol.path);
     const index = named && call.argName ? symbol.params.findIndex(p => p.name === call.argName) : call.argument;
     return symbol?.kind === 'function' ? { symbol, label: functionLabel(symbol, symbol.expression || call.path), activeParameter: Math.min(Math.max(0,index), Math.max(0, symbol.params.length - 1)) } : undefined;
 }

@@ -27,7 +27,7 @@
  *          | postfix update NEWLINE | postfix（配列操作）NEWLINE
  * update   = "=" expr | "+=" expr | "-=" expr | "++" | "--"
  * range_header = shift order type? ident order shift ("," range_step)?
- * range_step   = ident ("++" | "--" | ("+=" | "-=") expr | "=" ident ("+" | "-") expr)
+ * range_step   = ident ("++" | "--" | ("+=" | "-=") expr)
  * order        = "<" | "<=" | ">" | ">="
  * const_decl = "const" (type | "auto")? ident "=" expr NEWLINE
  * type     = "int" | "float" | "double" | "bool" | "str" | "char"
@@ -470,6 +470,12 @@ static ArrayDim *apply_dimensions(Type *ty, const ArrayDim *prefix)
         *ty = array_type(*ty);
     }
     return shape;
+}
+
+static void reject_discard_name(Token *name)
+{
+    if (equal(name, "_"))
+        error_tok(name, Q37("DISCARD", "_ cannot be declared as a name", "_ は名前として宣言できません"));
 }
 
 #include "type_aliases.inc"
@@ -1193,15 +1199,11 @@ static Token *range_step(Node *node, Token *name, const char *end, int ascending
         node->inc = new_num(1, op);
         return op;
     }
-    if (consume("=")) {
-        if (!same_identifier(tok, name)) error_tok(tok, QMSG_1009, name->len, name->loc);
-        tok = tok->next;
-        op = tok;
-        if (!consume("+") && !consume("-")) error_tok(op, QMSG_1009, name->len, name->loc);
-    } else if (!consume("+=") && !consume("-=")) {
+    if (equal(tok, "="))
+        error_tok(op, Q37("STEP", "Use += or -= to specify a range step", "範囲の刻みには += または -= を指定してください"));
+    if (!consume("+=") && !consume("-="))
         error_tok(op, QMSG_1009, name->len, name->loc);
-    }
-    node->inc_sign = equal(op, "+") || equal(op, "+=") ? 1 : -1;
+    node->inc_sign = equal(op, "+=") ? 1 : -1;
     node->inc = expr();
     return op;
 }
@@ -1220,7 +1222,6 @@ static Token *slice_counter(Token *t)
             t = t->next;
             if (t->kind != TK_IDENT) return NULL;
             if (order_op(t->next)) return t;
-            if (equal(t, "unsigned")) t = t->next;
             if (t->kind == TK_IDENT && t->next->kind == TK_IDENT && order_op(t->next->next)) return t->next;
             return NULL;
         } else if (!depth && equal(t, ",")) return NULL;
@@ -1246,6 +1247,9 @@ static Node *subscript(Node *source, Token *start)
         if (!type_is_integer(node->cmp_ty)) error_tok(tok, QMSG_1008);
     }
     if (is_keyword(name)) error_tok(name, QMSG_0478);
+    node->range_name = name;
+    Var *outer = find_var(name);
+    if (outer) check_range_binding(name, outer, NULL);
     end = name->next;
     if (ascending_op(begin) != ascending_op(end)) error_tok(end, QMSG_0724);
     node->for_open = equal(begin, "<") || equal(begin, ">");
@@ -1854,6 +1858,11 @@ static int foreach_header(Token *head)
     return name->kind == TK_IDENT && equal(name->next, "in");
 }
 
+static Var *iteration_var(Token *name, Type type)
+{
+    return equal(name, "_") ? hidden_var(type, name) : declare_var(name, type, 0);
+}
+
 /* in is contextual. Parse the source before introducing either binding. */
 static Node *foreach_stmt(Token *start, int wrapped)
 {
@@ -1885,7 +1894,7 @@ static Node *foreach_stmt(Token *start, int wrapped)
         node->kind = ND_WHILE;
         node->cond = new_node(ND_GUI, start);
         node->cond->val = frames ? GUI_FRAMES : GUI_NEXT;
-        node->cond->var = declare_var(element, TY_NONE, 0);
+        node->cond->var = iteration_var(element, TY_NONE);
         node->cond->var->is_readonly = 1;
         node->lhs = NULL;
         block_depth--;
@@ -1897,9 +1906,9 @@ static Node *foreach_stmt(Token *start, int wrapped)
         visible = saved;
         return node;
     }
-    node->foreach_index = index ? declare_var(index, TY_I64, 0) : hidden_var(TY_I64, start);
+    node->foreach_index = index ? iteration_var(index, TY_I64) : hidden_var(TY_I64, start);
     node->foreach_index->is_loop = node->foreach_index->is_readonly = 1;
-    node->var = declare_var(element, TY_NONE, 0);
+    node->var = iteration_var(element, TY_NONE);
     node->var->is_readonly = !ref;
     node->var->is_ref = node->var->is_iteration_ref = ref;
     block_depth--;
@@ -1956,8 +1965,8 @@ static Node *for_stmt(Token *start)
         error_tok(tok, QMSG_0478);
     }
     name = tok;
-    if (!explicit_type && find_var(name) != NULL)
-        error_tok(name, QMSG_0611);
+    Var *outer = find_var(name);
+    if (outer) check_range_binding(name, outer, NULL);
     tok = tok->next;
 
     /* 終了側の比較 */
@@ -1970,10 +1979,12 @@ static Node *for_stmt(Token *start)
     }
     tok = tok->next;
 
-    /* ループ変数はここから for の終わりまで見える */
+    /* Only the body and the update target bind the counter. */
+    Node *limit = shift();
+    step_op = range_step(node, name, wrapped ? ")" : ";", increasing);
     saved = visible;
     block_depth++;                      /* 繰り返しの変数は for 文の中だけで見えるので、1段内側とみなす */
-    v = declare_var(name, ty, 0);
+    v = iteration_var(name, ty);
     block_depth--;
     v->is_loop = 1;
     v->depth = block_depth + 1;
@@ -1986,11 +1997,10 @@ static Node *for_stmt(Token *start)
     cmp = new_node(ND_CMP, op2);
     cmp->val = cmp_kind(op2);
     cmp->lhs = read;
-    cmp->rhs = shift();
+    cmp->rhs = limit;
     chain = new_node(ND_CHAIN, op2);
     chain->lhs = cmp;
 
-    step_op = range_step(node, name, wrapped ? ")" : ";", increasing);
     node->step = new_node(ND_ASSIGN, name);
     node->step->var = v;
     read = new_node(ND_VAR, name);
@@ -2426,6 +2436,7 @@ static Function *function_def(int is_readonly, int external)
         error_tok(tok, QMSG_0790);
     }
     if (!parsing_model && !parsing_interface) reject_type_collision(tok);
+    else reject_discard_name(tok);
     if (external) {
         Token *last = tok;
         while (equal(last->next, ".") && last->next->next->kind == TK_IDENT)
@@ -2601,6 +2612,7 @@ static EnumDef *enum_def(void)
         EnumMember *m=calloc(1,sizeof(*m));EnumMember *old;
         if(!m)fatal(QMSG_0167);
         if(tok->kind!=TK_IDENT||is_keyword(tok))error_tok(tok,QMSG_0144);
+        reject_discard_name(tok);
         m->owner=e;m->tok=tok;m->index=e->count++;m->name=calloc((size_t)tok->len+1,1);
         if(!m->name)fatal(QMSG_0168);
         memcpy(m->name,tok->loc,(size_t)tok->len);
@@ -2695,6 +2707,7 @@ static Model *model_def(Function **tail)
                 ModelField *f = calloc(1, sizeof(*f));
                 if (!f) fatal(QMSG_0429);
                 if (tok->kind != TK_IDENT || is_keyword(tok)) error_tok(tok, QMSG_0438);
+                reject_discard_name(tok);
                 if (equal(tok, "init")) error_tok(tok, QMSG_0229);
                 if (equal(tok, "this") || equal(tok, "addr") || equal(tok, "value") || equal(tok, "length"))
                     error_tok(tok, QMSG_0335);

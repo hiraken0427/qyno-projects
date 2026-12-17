@@ -1,6 +1,6 @@
 'use strict';
 
-const TYPES = new Set(['complex', 'complex_64', 'complex_128', 'int', 'int_8', 'int_16', 'int_32', 'int_64', 'int_128', 'uint', 'uint_8', 'uint_16', 'uint_32', 'uint_64', 'uint_128', 'half', 'quadruple', 'unsigned', 'float', 'double', 'bool', 'str', 'char', 'file', 'void', 'Void', 'auto']);
+const TYPES = new Set(['complex', 'complex_64', 'complex_128', 'int', 'int_8', 'int_16', 'int_32', 'int_64', 'int_128', 'uint', 'uint_8', 'uint_16', 'uint_32', 'uint_64', 'uint_128', 'half', 'quadruple', 'float', 'double', 'bool', 'str', 'char', 'file', 'void', 'auto']);
 const KEYWORDS = new Set(['auto', 'unsigned', 'async', 'await', 'with', 'func', 'const', 'ref', 'view', 'val', 'return', 'pass', 'if', 'elif', 'else', 'for', 'while', 'break', 'continue', 'and', 'or', 'xor', 'bnot', 'not', 'true', 'false', 'none', 'import', 'using', 'as', 'enum', 'match', 'case', 'try', 'finally', 'throw', 'model', 'interface', 'implements', 'public', 'private', 'readonly', 'extern']);
 const identifierStart = c => /[A-Za-z_]/.test(c || '');
 const identifierPart = c => /[A-Za-z0-9_]/.test(c || '');
@@ -206,20 +206,14 @@ function parameterQualifier(tokens,start=0) {
     let end=start;
     const view=tokens[end]?.value==='view',ref=view||tokens[end]?.value==='ref';
     if(view){end++;return{end,ref:true,readonly:true,view:true};}
-    if(['ref','val'].includes(tokens[end]?.value))end++;
-    const readonly=ref&&tokens[end]?.value==='readonly';if(readonly)end++;
-    return{end,ref,readonly,view:false};
+    if(ref)end++;
+    return{end,ref,readonly:false,view:false};
 }
 function readBaseType(tokens, start, level) {
     let end = start;
-    const unsigned = tokens[start]?.value === 'unsigned';
-    if (unsigned) {
-        if (!/^int(?:_(?:8|16|32|64|128))?$/.test(tokens[start + 1]?.value || '')) return null;
-        end++;
-    }
     if (tokens[end]?.kind !== 'id' || KEYWORDS.has(tokens[end].value) && !TYPES.has(tokens[end].value)) return null;
     while (tokens[end + 1]?.value === '.' && tokens[end + 2]?.kind === 'id') end += 2;
-    let name = tokens.slice(start, end + 1).map(t => t.value).join(unsigned ? ' ' : '');
+    let name = tokens.slice(start, end + 1).map(t => t.value).join('');
     if (tokens[start].libAlias && end === start + 2) name = 'lib.' + tokens[end].value;
     let collection, tagged;
     const map = name === 'lib.Map', set = name === 'lib.Set';
@@ -261,7 +255,7 @@ function readCallableType(tokens, start = 0, level = 0) {
     const close = closing(tokens, result.end);
     if (close < 0) return null;
     let parts = split(tokens.slice(result.end + 1, close));
-    if (parts.length === 1 && (!parts[0].length || parts[0].length === 1 && ['void', 'Void'].includes(parts[0][0].value))) parts = [];
+    if (parts.length === 1 && (!parts[0].length || parts[0].length === 1 && parts[0][0].value === 'void')) parts = [];
     const params = [];
     for (const part of parts) {
         const {end: at, ref, readonly, view} = parameterQualifier(part);
@@ -494,10 +488,10 @@ function analyze(text, uri = '') {
         let index = external ? 1 : 0;
         const visibility = ['public', 'private'].includes(ts[index]?.value) ? ts[index++].value : 'public';
         const constMethod = ['model', 'interface'].includes(scope.kind) && ts[index]?.value === 'const';
-        const readonly = constMethod || ts[index]?.value === 'readonly'; if (readonly) index++;
+        const readonly = constMethod; if (readonly) index++;
         const member = ['model', 'interface'].includes(scope.kind) ? { visibility, declaringModelId: scope.owner?.modelId } : scope.id===0 ? { visibility,moduleVisibility:visibilityOffset?visibility:undefined } : {};
         const constant = ts[index]?.value === 'const'; if (constant) index++;
-        const modifier = ['ref', 'val'].includes(ts[index]?.value) ? ts[index++].value : null;
+        const modifier = ts[index]?.value === 'ref' ? ts[index++].value : null;
         if (constant && !['model', 'interface'].includes(scope.kind) && ts[index]?.kind === 'id' &&
             !KEYWORDS.has(ts[index].value) && ts[index + 1]?.value === '=') {
             declareList(ts.slice(index), { ...member, kind: 'constant', type: 'auto', readonly: true, scopeId: scope.id }, scope);
@@ -519,7 +513,7 @@ function analyze(text, uri = '') {
                 const body = newScope(line, indent + 1, 'function', scope, true);
                 const params = [];
                 const parameterTokens = ts.slice(index + 3, end < 0 ? ts.length : end);
-                const voidMarker = parameterTokens.length === 1 && ['void', 'Void'].includes(parameterTokens[0].value);
+                const voidMarker = parameterTokens.length === 1 && parameterTokens[0].value === 'void';
                 for (const part of split(voidMarker ? [] : parameterTokens)) {
                     const q=parameterQualifier(part);let p=q.end;
                     const {ref,readonly,view}=q;
@@ -562,8 +556,8 @@ function analyze(text, uri = '') {
             if (element?.kind === 'id' && header[elementAt + 1]?.value === 'in') {
                 const body = newScope(line, indent + 1, 'for', scope);
                 const source = lines[line].slice(header[elementAt + 1].end, header.at(-1).end).trim();
-                if (index) declare(index, {kind:'variable', type:'int_64', loop:true, readonly:true, scopeId:body.id});
-                declare(element, {kind:'variable', type:'auto', loop:true, ref, readonly:!ref,
+                if (index && index.value !== "_") declare(index, {kind:'variable', type:'int_64', loop:true, readonly:true, scopeId:body.id});
+                if (element.value !== "_") declare(element, {kind:'variable', type:'auto', loop:true, ref, readonly:!ref,
                     scopeId:body.id, iterationSource:source});
                 stack.push(body);
                 continue;
@@ -578,7 +572,7 @@ function analyze(text, uri = '') {
             if(counter>=0){
                 const typed=TYPES.has(header[counter]?.value)?readType(header,counter):null;
                 const token=header[typed?typed.end:counter];
-                declare(token,{kind:'variable',type:typed?typed.name:'auto',loop:true,scopeId:body.id,visibleAfter:token?.end||0});
+                if (token?.value !== "_") declare(token,{kind:'variable',type:typed?typed.name:'auto',loop:true,scopeId:body.id,visibleAfter:token?.end||0});
             }
             stack.push(body);
         } else if(ts[0].value==='match'){
@@ -637,7 +631,7 @@ function indexLambdas(model) {
             const target=parent.kind==='lambda'?undefined:model.symbols.find(s=>s.line===line&&s.initializerStart===startCharacter);
             const expected=target&&callableOf(target),params=[];
             const parts=split(tokens.slice(i+2,close));
-            if(parts.length===1&&parts[0].length===1&&['void','Void'].includes(parts[0][0].value))parts.length=0;
+            if(parts.length===1&&parts[0].length===1&&parts[0][0].value === 'void')parts.length=0;
             let element;
             const before=model.lines[line].slice(0,startCharacter);
             const query=/\b(?:filter|count|any|all)\s*\(\s*([A-Za-z_]\w*)\s*,\s*$/.exec(before);
