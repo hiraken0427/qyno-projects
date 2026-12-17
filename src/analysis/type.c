@@ -2643,6 +2643,8 @@ static void check_stmt(Node *node)
         check_expected(node->lhs, node->var->ty);
         check_value_transfer(node->lhs);
         node->lhs = coerce(node->lhs, node->var->ty, node->lhs->tok, QMSG_0507);
+        if (type_is_array(node->var->ty) && type_is_task(array_base(node->var->ty)))
+            check_array_capacity(node->lhs,node->var->ty,node->var->dims);
         if (type_is_array(node->var->ty) && is_const_expr(node->lhs)) {
             validate_const_array(node, eval_const(node->lhs), node->var->dims);
         }

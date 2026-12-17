@@ -1,4 +1,4 @@
-# QYNO 0.37.2
+# QYNO 0.37.3
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -52,6 +52,8 @@ modulesはモジュールの登録と名前解決、i18nは英日表示、utils�
 
 ### 0.37シリーズ：言語仕様・構文統一アップデート
 
+0.37.3: 関数とタスクを格納する配列の型推論を改善した。タスクの件数を指定した場合は、各次元で初期値の件数を検査する。
+
 0.37.2: tryで発生したエラーを各caseのasで受け取る。複数の領域のエラーをまとめて処理する場合はlib.Errorとなる。変更を反映するかどうかはtryの括弧内で指定する。
 
 0.37.1: `using func int(int) as IntOp` のように型に別名を付けられる。配列や関数の型を括弧で囲むこともできる。
@@ -75,8 +77,8 @@ Visual Studio Code がある場合は .qy の関連付けと拡張機能の導�
 Linux x64では、安定版の.runを一般ユーザーで実行する。Python 3とOpenSSL 3が必要である。
 
 ```sh
-chmod u+x QYNO-0.37.2-linux-x64-setup.run
-./QYNO-0.37.2-linux-x64-setup.run --jp
+chmod u+x QYNO-0.37.3-linux-x64-setup.run
+./QYNO-0.37.3-linux-x64-setup.run --jp
 ```
 
 既定では `~/.local/share/qyc` にインストールし、`~/.local/bin` にqycへのリンクを作る。XDG_DATA_HOMEが設定されている場合はその下のqycを使用する。導入後はターミナルを開き直す。

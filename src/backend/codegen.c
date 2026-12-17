@@ -5740,7 +5740,7 @@ static void gen_expr_inner(Node *node)
         collection_context(node->tok);
         collection_shape(node->ty, node->dims, RDI);
         x64_mov_imm(RSI, node->kind == ND_ARRAY_NEW || node->val
-            ? (type_is_task(array_base(node->ty)) ? ARRAY_PAD_TASKS : ARRAY_PAD)
+            ? ARRAY_PAD
             : ARRAY_NO_PAD);
         x64_call(array_runtime_label(node->ty,AR_COPY));gen_copy_check(node->ty);
         return;

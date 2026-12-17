@@ -81,9 +81,13 @@ static FcErrors fc_operator_errors(Node *n, FcState *state)
             return FC_RUNTIME_CODE(ERROR_RUNTIME_FAILURE);
     } else if (n->kind == ND_INT_PARSE || n->kind == ND_ENUM_CONVERT) {
         return FC_RUNTIME_CODE(ERROR_RUNTIME_CONVERSION);
+    } else if ((n->kind==ND_ARRAY_COPY || n->kind==ND_ASSIGN || n->kind==ND_STORE) &&
+               n->lhs && type_is_task(array_base(n->lhs->ty))) {
+        return FC_RUNTIME_CODE(ERROR_SHAPE_MISMATCH);
     } else if (n->kind == ND_METHOD) {
         /* A borrowed array cannot be resized. Append also checks the limit. */
         FcErrors codes = FC_RUNTIME_CODE(ERROR_RUNTIME_FAILURE);
+        if (n->val == AM_APPEND && type_is_task(array_base(n->lhs->ty))) codes |= FC_RUNTIME_CODE(ERROR_SHAPE_MISMATCH);
         if (n->val == AM_REMOVE_AT) codes |= FC_RUNTIME_CODE(ERROR_RUNTIME_INDEX);
         return codes;
     }

@@ -28,7 +28,8 @@ static void collection_raise(const char *reason, int status)
     size_t length=strlen(reason);
     if(length && reason[length-1]=='\n')length--;
     x64_lea_data(RAX,prog_add_str(prog,reason,length));
-    x64_mov_imm(RDI,reason==QMSG_0762 || reason==QMSG_0676 ? ERROR_RUNTIME_INDEX : ERROR_RUNTIME_FAILURE);
+    x64_mov_imm(RDI,reason==QMSG_0762 || reason==QMSG_0676 ? ERROR_RUNTIME_INDEX :
+                reason==QMSG_0929 ? ERROR_SHAPE_MISMATCH : ERROR_RUNTIME_FAILURE);
     x64_mov_imm(RSI,status);
     x64_call(runtime_raise_label);
 }
@@ -77,7 +78,9 @@ static void collection_shape(Type type, ArrayDim *dims, Reg to)
     buf_init(&shape);
     for (; rank > 0; rank--) {
         buf_add_u64(&shape, (uint64_t)rank);
-        buf_add_u64(&shape, (uint64_t)base);
+        /* A task leaf is an opaque handle in the generic copy ABI. Mark
+         * it also on enclosing axes so an empty row is never synthesized. */
+        buf_add_u64(&shape, type_is_task(base) ? UINT64_MAX : (uint64_t)base);
         buf_add_u64(&shape, dims ? (uint64_t)dims->limit : UINT64_MAX);
         if (dims) dims = dims->next;
     }
@@ -136,7 +139,7 @@ static void gen_array_access_runtime(void)
     collection_raise(QMSG_0762,EX_SOFTWARE);x64_ret();
 }
 
-enum { ARRAY_NO_PAD, ARRAY_PAD, ARRAY_PAD_TASKS };
+enum { ARRAY_NO_PAD, ARRAY_PAD };
 
 /* rax=コピー元(0は初期配列)、rdi=代入先shape、rsi=補完方法。 */
 static void gen_array_copy_runtime(Type array_ty,int entry)
@@ -160,7 +163,7 @@ static void gen_array_copy_runtime(Type array_ty,int entry)
     x64_xor(RCX, RCX);
     x64_test(RAX, RAX);
     x64_jcc(CC_NZ, source);
-    /* Preserve the task padding rule when creating a missing nested row. */
+    /* Use default initialization for a missing ordinary row. */
     { int padding = rt_label("copy.pad.new");
       x64_test(RSI, RSI); x64_jcc(CC_NZ, padding);
       rt_set(8, ARRAY_PAD);
@@ -173,6 +176,18 @@ static void gen_array_copy_runtime(Type array_ty,int entry)
     x64_load(RDX, RDI, 16);
     x64_test(RDX, RDX);
     x64_jcc(CC_S, unbounded);
+    if (!array_ty || type_is_task(array_base(array_ty))) {
+        int ordinary=rt_label("copy.variable.length");
+        if (!array_ty) {
+            x64_load(RAX,RDI,8);
+            rt_cmp(RAX,-1);
+            x64_jcc(CC_NZ,ordinary);
+        }
+        x64_cmp(RCX,RDX);
+        x64_jcc(CC_Z,unbounded);
+        collection_runtime_fail(QMSG_0929);
+        x64_bind(ordinary);
+    }
     x64_cmp(RCX, RDX);
     x64_jcc(CC_BE, length_ok);
     collection_runtime_fail(QMSG_0766);
@@ -180,16 +195,6 @@ static void gen_array_copy_runtime(Type array_ty,int entry)
     rt_load(RSI, 8);
     x64_test(RSI, RSI);
     x64_jcc(CC_Z, unbounded);
-    if (!array_ty || type_is_task(element)) {
-        int can_pad = rt_label("copy.pad.allowed");
-        rt_cmp(RSI, ARRAY_PAD_TASKS); x64_jcc(CC_NZ, can_pad);
-        if (!array_ty) {
-            x64_load(RAX, RDI, 0); rt_cmp(RAX, 1); x64_jcc(CC_NZ, can_pad);
-        }
-        x64_cmp(RCX, RDX); x64_jcc(CC_Z, can_pad);
-        collection_runtime_fail(QMSG_0929);
-        x64_bind(can_pad);
-    }
     x64_mov(RCX, RDX);
     x64_bind(unbounded);
     rt_cmp(RCX, 0x0FFFFFFFFFFFFFF7LL);

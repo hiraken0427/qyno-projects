@@ -231,6 +231,7 @@ function arrayLiteralSymbol(env, text, tokens, includePrivate) {
     let element, hasNone = false;
     for (const part of split(tokens)) {
         if (!part.length) return undefined;
+        if (part.length===2 && part[0].value==='[' && part[1].value===']') continue;
         if (part.length === 1 && part[0].value === 'none') {
             hasNone = true;
             continue;
@@ -763,7 +764,7 @@ function complete(project, line, character) {
             if (allowed && !allowed(keyword)) continue;
             const type = TYPES.has(keyword);
             if (env.names.has(keyword) && !(type && typePosition)) continue;
-            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.37.2',
+            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.37.3',
                 insertText:type && typePosition && !/^(?:\s|\[)/.test(after) ? keyword+' ' : keyword,
                 ...(type && typePosition ? {sortText:'00'+keyword,preselect:keyword===word} : {})});
         }

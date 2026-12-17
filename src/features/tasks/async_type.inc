@@ -13,8 +13,8 @@ static void async_region_store(Node *place,Node *value,Var *variable,Token *tok)
 {
     int origin=async_origin(value);
     if(!variable){while(place&&(place->kind==ND_INDEX||place->kind==ND_FIELD))place=place->lhs;if(place&&place->kind==ND_VAR)variable=place->var;}
-    if(!variable)return;
-    if(origin>variable->task_scope)error_tok(tok,QMSG_0889);
+    if (!variable || origin>variable->task_scope)
+        error_tok(tok,"[D37-ESCAPE] %s",QMSG_0889);
     if(origin>variable->task_origin)variable->task_origin=origin;
 }
 static void async_regions(Node *n)

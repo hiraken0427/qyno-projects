@@ -20,6 +20,22 @@ static void check_dims(ArrayDim *dims)
     }
 }
 
+/* Gather evidence before specializing generic functions or lambdas. This
+ * pass only binds names. Runtime element evaluation stays in source order. */
+static int needs_element_type(Node *n)
+{
+    if (n->kind==ND_NONE) return 1;
+    if (n->kind==ND_VAR && !n->var && !n->ty) resolve_module_name(n);
+    if (n->kind==ND_FUNCTION_REF && n->func->is_generic) return 1;
+    if (n->kind==ND_LAMBDA)
+        for (Var *v=n->func->params; v; v=v->next) if (v->is_inferred) return 1;
+    if (n->kind==ND_ARRAY_LITERAL) {
+        for (Node *p=n->lhs; p; p=p->next) if (!needs_element_type(p)) return 0;
+        return 1;
+    }
+    return 0;
+}
+
 static void check_array_literal(Node *node, Type expected)
 {
     Node *item;
@@ -29,14 +45,10 @@ static void check_array_literal(Node *node, Type expected)
     Type element = type_is_array(expected) ? array_element(expected) : TY_NONE;
     if (element == TY_NONE) {
         for (item = node->lhs; item != NULL; item = item->next) {
+            if (needs_element_type(item)) continue;
             check_expr(item);
             if (element == TY_NONE) element = item->ty;
             else if (element != item->ty) {
-                if((type_is_function(element) || element == TY_HWND) && item->kind==ND_NONE){check_expected(item,element);continue;}
-                if((type_is_function(item->ty) || item->ty == TY_HWND) && element==TY_ADDR){
-                    Node *previous;for(previous=node->lhs;previous!=item;previous=previous->next)if(previous->kind!=ND_NONE)error_tok(item->tok,QMSG_0764);
-                    element=item->ty;continue;
-                }
                 if ((type_is_complex(element) || type_is_complex(item->ty)) && is_number(element) && is_number(item->ty)) element = complex_common(element, item->ty);
                 else if (is_numeric(element) && is_numeric(item->ty)) {
                     if(type_is_real(element)||type_is_real(item->ty))element=real_common(element,item->ty);
@@ -46,11 +58,11 @@ static void check_array_literal(Node *node, Type expected)
                         element = common;
                     }
                 } else if (type_is_text(element) && type_is_text(item->ty)) element = TY_STR;
-                else error_tok(item->tok, QMSG_0764);
+                else error_tok(item->tok, "[D37-INFER] %s", QMSG_0764);
             }
         }
         if (element == TY_NONE) {
-            error_tok(node->tok, QMSG_0721);
+            error_tok(node->tok, Q37("INFER","Cannot infer array elements. Specify the array type","配列の要素型を推論できません。配列型を指定してください"));
         }
     }
     for (item = node->lhs; item != NULL; item = next) {
@@ -218,7 +230,12 @@ static void check_method(Node *node)
         const_error(node, QMSG_0482);
     }
     if (node->val == AM_APPEND && node->nargs == 0) {
-        if(type_is_task(array_element(node->lhs->ty)))error_tok(node->tok,QMSG_0878);
+        if(type_is_task(array_base(node->lhs->ty))) {
+            ArrayDim *dims=expression_dims(node->lhs);
+            if (!type_is_array(array_element(node->lhs->ty)) ||
+                (dims && dims->next && dims->next->limit>=0))
+                error_tok(node->tok,QMSG_0878);
+        }
         expected = 0;
     }
     if (node->nargs != expected) {
@@ -229,6 +246,10 @@ static void check_method(Node *node)
         check_expected(node->rhs, to);
         if (node->val == AM_APPEND) check_value_transfer(node->rhs);
         node->rhs = node->val == AM_REMOVE_AT && type_is_integer(node->rhs->ty) ? new_cast(node->rhs, TY_I64) : coerce(node->rhs, to, node->rhs->tok, QMSG_0773);
+        if (node->val==AM_APPEND && type_is_array(to) && type_is_task(array_base(to))) {
+            ArrayDim *dims=expression_dims(node->lhs);
+            check_array_capacity(node->rhs,to,dims ? dims->next : NULL);
+        }
         if (node->val == AM_REMOVE_AT && is_const_expr(node->rhs) && eval_const(node->rhs).i < 0) {
             const_error(node, QMSG_0761);
         }
@@ -260,6 +281,8 @@ static void check_store(Node *node)
         check_expected(node->rhs, destination);
         check_value_transfer(node->rhs);
         node->rhs = coerce(node->rhs, destination, node->rhs->tok, QMSG_0737);
+        if (type_is_array(destination) && type_is_task(array_base(destination)))
+            check_array_capacity(node->rhs,destination,expression_dims(node->lhs));
         if (type_is_array(destination) && is_const_expr(node->rhs)) {
             validate_const_array(node, eval_const(node->rhs), expression_dims(node->lhs));
         }
