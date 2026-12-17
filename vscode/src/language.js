@@ -111,7 +111,8 @@ function environment(project, line, character, headerEnvironments = new Map()) {
         const io=domains.length&&domains.every(type=>type==='io.ErrorCode');
         const net=domains.length&&domains.every(type=>type==='net.ErrorCode');
         const task=domains.length&&domains.every(type=>type==='task.ErrorCode');
-        names.set(name,{...symbol,type:symbol.legacyErrorBinding?(domains.some(type=>type==='task.ErrorCode'||type==='net.ErrorCode'||type==='lib.ErrorCode')?'lib.Error':'io.Error'):io?'io.Error':net?'net.Error':task?'task.Error':'lib.Error'});
+        const sqlite=domains.length&&domains.every(type=>type==='io.sqlite.ErrorCode');
+        names.set(name,{...symbol,type:io?'io.Error':net?'net.Error':task?'task.Error':sqlite?'io.sqlite.Error':'lib.Error'});
     }
     const env={ names, resolve, members, modelType, canAccess };
     const headerEnvironment = (line) => {
@@ -762,7 +763,7 @@ function complete(project, line, character) {
             if (allowed && !allowed(keyword)) continue;
             const type = TYPES.has(keyword);
             if (env.names.has(keyword) && !(type && typePosition)) continue;
-            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.37.1',
+            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.37.2',
                 insertText:type && typePosition && !/^(?:\s|\[)/.test(after) ? keyword+' ' : keyword,
                 ...(type && typePosition ? {sortText:'00'+keyword,preselect:keyword===word} : {})});
         }

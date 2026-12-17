@@ -2086,6 +2086,8 @@ static Node *try_stmt(Token *start)
         arm->tok=tok;
         wrapped = header_wrapped(1);
         if (wrapped) expect("(");
+        if(!wrapped && equal(tok,"success") && equal(tok->next,";"))
+            error_tok(tok,Q37("CASE","Use case(success) for the success branch","成功節は case(success) と記述してください"));
         if(wrapped && equal(tok,"success") && equal(tok->next,")")){
             if(n->els)error_tok(tok,QMSG_0987);
             arm->try_success=1;tok=tok->next;

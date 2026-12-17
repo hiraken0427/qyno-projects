@@ -92,7 +92,7 @@ static FcErrors fc_operator_errors(Node *n, FcState *state)
 
 static FcErrors fc_arm_codes(Node *arm, FcErrors remaining)
 {
-    if (!arm->lhs) return remaining;
+    if (!arm->lhs) return remaining & ~FC_TASK_CODE(1); /* Cancellation needs an explicit case. */
     FcErrors codes = 0;
     for (Node *p = arm->lhs; p; p = p->next) {
         unsigned domain = p->val >> ERROR_CODE_SHIFT, code = p->val & ERROR_CODE_MASK;

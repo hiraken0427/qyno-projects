@@ -584,8 +584,7 @@ function analyze(text, uri = '') {
         } else if(ts[0].value==='match'){
             const body=newScope(line,indent+1,'match',scope);body.targetText=headerTokens(ts).map(t=>t.value).join('');stack.push(body);
         } else if(ts[0].value==='try'){
-            const as=ts.findIndex(t=>t.value==='as');
-            tryHeaders.set(`${scope.id}:${indent}`,{binding:as<0?null:ts[as+1],patterns:[]});
+            tryHeaders.set(`${scope.id}:${indent}`,true);
             if (ts.some(t => t.value === ';')) {
                 const body = newScope(line, indent + 1, 'try', scope);
                 const header = headerTokens(ts, true);
@@ -600,16 +599,9 @@ function analyze(text, uri = '') {
             const body=newScope(line,indent+1,'case',scope),header=tryHeaders.get(`${scope.id}:${indent}`);
             const patternTokens=headerTokens(ts,true);
             const success=header && patternTokens.length===1 && patternTokens[0].value==='success';
-            const errorPrefix=header && patternTokens[0]?.value==='error' &&
-                (patternTokens.length===1 || patternTokens.slice(1,4).map(t=>t.value).join('')==='.code==');
-            const content=errorPrefix?patternTokens.slice(4):patternTokens;
-            const patterns=success?[]:split(content).map(p=>ungroup(p).map(t=>t.value).join('')).filter(Boolean);
-            if(header && !success){
-                header.patterns.push(...patterns);
-                if(header.binding)declare(header.binding,{kind:'variable',type:'io.Error',errorPatterns:header.patterns,legacyErrorBinding:true,readonly:true,scopeId:body.id,visibleAfter:0});
-            }
+            const patterns=success?[]:split(patternTokens).map(p=>ungroup(p).map(t=>t.value).join('')).filter(Boolean);
             const as=ts.findIndex(t=>t.value==='as');
-            if(as>=0 || errorPrefix)declare(errorPrefix?patternTokens[0]:ts[as+1],{kind:'variable',type:'lib.Error',errorPatterns:patterns,readonly:true,scopeId:body.id,visibleAfter:0});
+            if(header && !success && as>=0)declare(ts[as+1],{kind:'variable',type:'lib.Error',errorPatterns:patterns,readonly:true,scopeId:body.id,visibleAfter:0});
             stack.push(body);
         } else if(ts[0].value==='finally'&&ts.some(t=>t.value===';')){
             tryHeaders.delete(`${scope.id}:${indent}`);stack.push(newScope(line,indent+1,'finally',scope));

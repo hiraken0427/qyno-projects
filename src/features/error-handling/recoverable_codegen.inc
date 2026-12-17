@@ -19,17 +19,25 @@ static void gen_io_finally(Node *n,IoScope *outer)
     IoScope cleanup={outer,n,failure,depth,loop_depth,0};
     io_scope=&cleanup;gen_stmts(n->rhs);io_scope=outer;x64_jmp(done);
     x64_bind(failure);
-    /* Keep the displaced error for unhandled-error diagnostics. */
-    x64_load(RAX,R14,IO_PENDING);x64_load(RDX,RBP,-n->ref_temp->offset);
+    /* Keep an unhandled body error first. Async results can be awaited
+     * repeatedly, so link through a copy. */
+    int skip=rt_label("io.error.single");
+    x64_load(RAX,RBP,-n->ref_temp->offset);
+    x64_load(RDI,R14,IO_PENDING);
+    x64_test(RAX,RAX);x64_jcc(CC_Z,skip);
+    x64_cmp(RAX,RDI);x64_jcc(CC_Z,skip);
     if(emitting_function->is_async){
-        int skip=rt_label("error.link.unchanged");x64_test(RDX,RDX);x64_jcc(CC_Z,skip);x64_cmp(RAX,RDX);x64_jcc(CC_Z,skip);
-        x64_mov(RDI,RDX);x64_call(async_link_label);x64_store(R14,IO_PENDING,RAX);x64_bind(skip);
-    }else
-    {int link=rt_label("io.error.link"),skip=rt_label("io.error.link.skip");
-     x64_test(RDX,RDX);x64_jcc(CC_Z,skip);x64_cmp(RAX,RDX);x64_jcc(CC_Z,skip);
-     x64_bind(link);x64_load(RCX,RAX,40);x64_test(RCX,RCX);
-     {int end=rt_label("io.error.link.end");x64_jcc(CC_Z,end);x64_mov(RAX,RCX);x64_jmp(link);x64_bind(end);}
-     x64_store(RAX,40,RDX);x64_bind(skip);}
+        x64_call(async_link_label);
+    }else{
+        int link=rt_label("io.error.link"),end=rt_label("io.error.link.end");
+        x64_mov(RDX,RAX);
+        x64_bind(link);x64_load(RCX,RDX,40);x64_test(RCX,RCX);x64_jcc(CC_Z,end);
+        x64_cmp(RCX,RDI);x64_jcc(CC_Z,end);
+        x64_mov(RDX,RCX);x64_jmp(link);
+        x64_bind(end);x64_store(RDX,40,RDI);
+    }
+    x64_store(R14,IO_PENDING,RAX);
+    x64_bind(skip);
     gen_io_check();x64_bind(done);
 }
 static void gen_try(Node *n)
@@ -52,8 +60,6 @@ static void gen_try(Node *n)
     x64_bind(caught);
     if(n->cond)gen_transaction_finish(n,0);
     x64_load(RAX,R14,IO_PENDING);x64_store(RBP,-n->ref_temp->offset,RAX);
-    if(error_common_model(n->var->ty))x64_call(error_wrap_label);
-    x64_store(RBP,-n->var->offset,RAX);
     x64_load(RAX,RBP,-n->ref_temp->offset);x64_load(RDX,RAX,24);x64_load(RDX,RDX,0);
     x64_load(RCX,RAX,ERROR_DOMAIN_SLOT);x64_shl_imm(RCX,ERROR_CODE_SHIFT);x64_or(RDX,RCX);
     for(arm=n->els;arm;arm=arm->next){

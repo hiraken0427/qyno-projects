@@ -5,7 +5,7 @@ static Type io_standard_type(const char *name)
 }
 static void check_try(Node *n)
 {
-    Node *arm,*p,*earlier,*previous;int fallback=0,common=0;
+    Node *arm,*p,*earlier,*previous;int fallback=0;
     Type io_code=io_standard_type("ErrorCode");
     /* Resolve patterns first, so every binding has its final nominal type
      * before its handler is checked. The body cannot see these bindings. */
@@ -30,25 +30,23 @@ static void check_try(Node *n)
                     if(previous->kind==ND_NUM&&previous->val==packed)error_tok(p->tok,QMSG_0107);
                 if(earlier==arm)break;
             }
-            if(domain==-1)domain=d;else if(domain!=d)domain=2;
-            if(d)common=1;
+            if(domain==-1) domain=d;
+            else if(domain!=d) domain=ERROR_DOMAIN_RUNTIME;
             p->kind=ND_NUM;p->ty=standard_type(cur_ast,"lib","ErrorCode");
             p->val=packed;p->lhs=p->rhs=NULL;p->next=next;
         }
         arm->val=domain;
-        if(arm->var)arm->var->ty=domain==0?io_standard_type("Error"):
+        if(arm->var)arm->var->ty=domain==ERROR_DOMAIN_IO?io_standard_type("Error"):
             domain==ERROR_DOMAIN_SQLITE?standard_type(cur_ast,"io.sqlite","Error"):
             domain==ERROR_DOMAIN_NET?standard_type(cur_ast,"net","Error"):
-            domain==1?standard_type(cur_ast,"task","Error"):standard_type(cur_ast,"lib","Error");
+            domain==ERROR_DOMAIN_TASK?standard_type(cur_ast,"task","Error"):standard_type(cur_ast,"lib","Error");
     }
-    n->var->ty=common?standard_type(cur_ast,"lib","Error"):io_standard_type("Error");
+
     if(n->lhs && n->try_journal){
         Node *value=n->lhs->lhs;
         int call=value->kind==ND_CALL || value->kind==ND_MODEL_METHOD || value->kind==ND_INVOKE;
         check_stmt(n->lhs);
-        int legacy_call=call && !(n->els && n->els->try_success) &&
-            (n->var->name_len || (value->kind==ND_BUILTIN && value->val==BI_FILE_TRY_OPEN));
-        if(value->ty==TY_BOOL && !legacy_call){
+        if(value->ty==TY_BOOL){
             n->cond=value;
             n->lhs=NULL;
             cur_func->has_transaction=1;

@@ -807,7 +807,7 @@ static FcFlow *fc_try(FcContext *ctx,FcState *s,Node *n)
         for(h=handled;h;h=h->next){
             FcFlow *cleanup=fc_run(ctx,h->state,n->rhs),*c;
             for(c=cleanup;c;c=c->next){
-                if(!c->kind){c->kind=h->kind;c->truth=h->truth;c->value=h->value;c->error_codes=h->error_codes;}
+                if(!c->kind || (c->kind==4 && h->kind==4)){c->kind=h->kind;c->truth=h->truth;c->value=h->value;c->error_codes=h->error_codes;}
                 out=fc_append(out,fc_copy_flow(c),n->tok);
             }
         }

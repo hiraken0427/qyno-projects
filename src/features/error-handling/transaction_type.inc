@@ -89,7 +89,7 @@ static void find_transactions(Node *list, Function *fn)
             TransactionCall call = {NULL, fn};
             Token *site = transaction_untracked(n->cond, &call, &remaining);
             if (!site) site = transaction_untracked(n->then, &call, &remaining);
-            if (site) error_tok(site, QMSG_0990);
+            if (site) error_tok(site, "[D37-ROLLBACK] %s", QMSG_0990);
         }
         find_transactions(n->then, fn);
         find_transactions(n->els, fn);
