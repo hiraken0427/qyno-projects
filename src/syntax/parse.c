@@ -2318,15 +2318,6 @@ static Node *stmt(void)
         expect_kind(TK_NEWLINE, QMSG_0668);
         return node;
     }
-    if (is_member(tok) && equal(tok->next->next, "value") && is_update_op(tok->next->next->next)) {
-        /* p.value = 値・p.value += 値 など：p = 値 と同じ */
-        Token *name = tok;
-        tok = tok->next->next->next;
-        node = update(name);
-        node->explicit_value = 1;
-        expect_kind(TK_NEWLINE, QMSG_0668);
-        return node;
-    }
     if (consume("using")) {
         /* 関数の中の using：書いた位置から、そのブロックの終わりまで有効 */
         if (alias_declaration(tok)) {
@@ -2454,8 +2445,8 @@ static Function *function_def(int is_readonly, int external)
         fatal(QMSG_0437);
     }
     fn->is_async = async_fn;
-    if (async_fn && (parsing_model || parsing_interface))
-        error_tok(tok, QMSG_0859);
+    if (async_fn && (parsing_interface || (parsing_model && !is_readonly)))
+        error_tok(tok, Q37("ASYNC-METHOD", "Only const model methods other than init and main can be async", "非同期メソッドは init と main 以外の const メソッドに限ります"));
     fn->is_readonly = is_readonly;
     fn->infer_return = omitted || equal(tok, "auto");
     Token *return_start=tok;
@@ -2483,6 +2474,8 @@ static Function *function_def(int is_readonly, int external)
         tok = last;
     }
     name = tok;
+    if (async_fn && parsing_model && (equal(name, "init") || equal(name, "main")))
+        error_tok(tok, Q37("ASYNC-METHOD", "Only const model methods other than init and main can be async", "非同期メソッドは init と main 以外の const メソッドに限ります"));
     fn->model = parsing_model;
     fn->contract = parsing_interface;
     if (parsing_interface && fn->infer_return)
@@ -2511,7 +2504,7 @@ static Function *function_def(int is_readonly, int external)
         Token *self = calloc(1, sizeof(*self));
         if (!self) fatal(QMSG_0334);
         *self = *name; self->loc = "this"; self->len = 4;
-        v = new_var(self, parsing_model ? parsing_model->ty : parsing_interface->ty); v->is_param = 1; v->is_ref = 1; v->is_readonly = is_readonly;
+        v = new_var(self, parsing_model ? parsing_model->ty : parsing_interface->ty); v->is_param = 1; v->is_ref = !async_fn; v->is_readonly = is_readonly;
         cur = cur->next = v; fn->param_count++;
     }
     if (equal(tok,"void")&&equal(tok->next,")")) tok=tok->next;
@@ -2711,6 +2704,12 @@ static Model *model_def(Function **tail)
         is_readonly = method_qualifier();
         if (equal(tok, "readonly") || equal(tok, "public") || equal(tok, "private"))
             error_tok(tok, QMSG_0532);
+        if (equal(tok, "async")) {
+            (*tail)->next = function_def(is_readonly, 0);
+            *tail = (*tail)->next;
+            (*tail)->is_private = is_private;
+            continue;
+        }
         ty = return_type(tok); name = tok;
         inferred = equal(tok, "auto") || (tok->kind == TK_IDENT && !is_keyword(tok) && equal(tok->next, "("));
         if (!inferred) {
@@ -2744,7 +2743,7 @@ static Model *model_def(Function **tail)
                 if (tok->kind != TK_IDENT || is_keyword(tok)) error_tok(tok, QMSG_0438);
                 reject_discard_name(tok);
                 if (equal(tok, "init")) error_tok(tok, QMSG_0229);
-                if (equal(tok, "this") || equal(tok, "addr") || equal(tok, "value") || equal(tok, "length"))
+                if (equal(tok, "this") || equal(tok, "addr") || equal(tok, "length"))
                     error_tok(tok, QMSG_0335);
                 f->model = m; f->is_private = is_private;
                 f->tok = tok; f->name = calloc((size_t)tok->len + 1, 1);

@@ -1180,7 +1180,8 @@ static void check_expr(Node *node)
             check_tagged_field(node);
             return;
         }
-        if (!strcmp(node->name, "value")) {
+        if (!strcmp(node->name, "value") &&
+            !(type_is_model(node->lhs->ty) && find_model_field(type_model(node->lhs->ty), "value"))) {
             Node *source = node->lhs;
             if (source->kind != ND_VAR || source->explicit_value) error_tok(node->tok, QMSG_0072);
             if (source->ty == TY_GROUP || type_is_task(source->ty)) error_tok(source->tok, QMSG_0870);

@@ -68,6 +68,57 @@ static void async_finalizers(Node *n)
         async_finalizers(n->then);async_finalizers(n->els);
     }
 }
+/* Breadth-first search keeps the shortest field path for diagnostic output. */
+typedef struct SnapshotType SnapshotType;
+struct SnapshotType {
+    Type ty;
+    char *path;
+    SnapshotType *next;
+};
+
+static void check_snapshot(Function *fn)
+{
+    SnapshotType root = {fn->model->ty, "this", NULL}, *tail = &root;
+    for (SnapshotType *cur = &root; cur; cur = cur->next) {
+        Type ty = cur->ty;
+        if (ty == TY_ADDR || ty == TY_FILE || (ty >= TY_GROUP && ty <= TY_FIGURE) ||
+            type_is_task(ty) || type_is_function(ty) || type_is_interface(ty))
+            error_tok(fn->tok, Q37("COPY", "Cannot copy %s (%s) into an async method",
+                "非同期メソッドに %s (%s) をコピーできません"), cur->path, type_name(ty));
+        if (!type_is_model(ty)) continue;
+        Model *model = type_model(ty);
+        Type payload[] = {model->map_key, model->map_value, model->tagged_value, model->result_error};
+        ModelField *field = model->fields;
+        for (int k = 0; k < 4 || field; k++) {
+            const char *name = NULL;
+            Type child;
+            if (k < 4) child = payload[k];
+            else {
+                name = field->name;
+                child = field->ty;
+                field = field->next;
+            }
+            if (!child) continue;
+            child = array_base(child);
+            SnapshotType *it = &root;
+            while (it && it->ty != child) it = it->next;
+            if (it) continue;
+            it = calloc(1, sizeof(*it));
+            size_t size = strlen(cur->path) + (name ? strlen(name) + 1 : 0) + 1;
+            if (!it || !(it->path = malloc(size))) fatal(QMSG_0334);
+            snprintf(it->path, size, "%s%s%s", cur->path, name ? "." : "", name ? name : "");
+            it->ty = child;
+            tail = tail->next = it;
+        }
+    }
+    while (root.next) {
+        SnapshotType *it = root.next;
+        root.next = it->next;
+        free(it->path);
+        free(it);
+    }
+}
+
 static void check_async_program(Ast *ast)
 {
     Function *fn;Var *v;Type path[MAX_PLACE_DEPTH];
@@ -77,6 +128,7 @@ static void check_async_program(Ast *ast)
         if(async_unsafe(fn->ret,path,0,1) && type_is_task(array_base(fn->ret)))
             error_tok(fn->tok,QMSG_0871);
         if(fn->is_async){
+            if (fn->model) check_snapshot(fn);
             if(async_unsafe(fn->ret,path,0,1))error_tok(fn->tok,QMSG_0872);
             for(v=fn->params;v;v=v->next)
                 if(v->is_ref || async_unsafe(v->ty,path,0,0))error_tok(v->tok,QMSG_0873);

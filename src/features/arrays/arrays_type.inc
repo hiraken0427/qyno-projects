@@ -270,6 +270,28 @@ static void check_store(Node *node)
 {
     Type destination;
     check_expr(node->lhs);
+    /* Resolve .value after inference: a declared field wins over the identity property. */
+    if (node->lhs->kind == ND_VAR && node->lhs->explicit_value) {
+        Node *read = node->lhs;
+        node->kind = ND_ASSIGN;
+        node->var = read->var;
+        node->explicit_value = 1;
+        if (node->val == UPDATE_SET) node->lhs = node->rhs;
+        else {
+            Node *op = calloc(1, sizeof(*op));
+            if (!op) fatal(QMSG_0334);
+            op->kind = node->val == UPDATE_ADD || node->val == UPDATE_INC ? ND_ADD :
+                       node->val == UPDATE_SUB || node->val == UPDATE_DEC ? ND_SUB :
+                       node->val == UPDATE_MUL ? ND_MUL : node->val == UPDATE_DIV ? ND_DIV : ND_MOD;
+            op->lhs = read;
+            op->rhs = node->rhs;
+            op->tok = node->tok;
+            node->lhs = op;
+        }
+        node->rhs = NULL;
+        check_stmt(node);
+        return;
+    }
     if (node->lhs->kind == ND_LENGTH) {
         error_tok(node->tok, QMSG_0281);
     }

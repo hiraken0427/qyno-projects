@@ -336,7 +336,7 @@ char qyno_message_0331[62] = "seek position is outside the range of start ~ EOF 
 char qyno_message_0332[41] = "seek is only for binary mode";
 char qyno_message_0333[113] = "The number of seconds for sleep should be greater than or equal to 0 and less than or equal to the int_64 limit.";
 char qyno_message_0334[30] = "Could not allocate this";
-char qyno_message_0335[81] = "this, addr, value, and length cannot be used as model field names";
+char qyno_message_0335[81] = "this, addr, and length cannot be used as model field names";
 char qyno_message_0336[41] = "Please enter a new line after throw;";
 char qyno_message_0337[47] = "throw; can only be used in the body of a case";
 char qyno_message_0338[51] = "internal functions of time cannot be used directly";
@@ -1463,7 +1463,7 @@ static const Message messages[] = {
     {qyno_message_0332, "seek is only for binary mode", "seekはバイナリモード専用です"},
     {qyno_message_0333, "The number of seconds for sleep should be greater than or equal to 0 and less than or equal to the int_64 limit.", "sleep の秒数は0以上int_64上限以下にしてください"},
     {qyno_message_0334, "Could not allocate this", "this を確保できません"},
-    {qyno_message_0335, "this, addr, value, and length cannot be used as model field names", "this・addr・value・length はモデルのフィールド名に使えません"},
+    {qyno_message_0335, "this, addr, and length cannot be used as model field names", "this・addr・length はモデルのフィールド名に使えません"},
     {qyno_message_0336, "Please enter a new line after throw;", "throw; の後は改行してください"},
     {qyno_message_0337, "throw; can only be used in the body of a case", "throw; は case の本体でだけ使えます"},
     {qyno_message_0338, "internal functions of time cannot be used directly", "time の内部関数は直接使用できません"},
