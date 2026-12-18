@@ -7,7 +7,7 @@
     X(opened) X(resized) X(close_requested) X(key_down) \
     X(key_up) X(text_input) X(mouse_move) X(mouse_down) \
     X(mouse_up) X(mouse_wheel) X(mouse_leave) X(mouse_cancelled) \
-    X(focus_gained) X(focus_lost) X(frame) X(files_dropped) X(clicked) X(changed) X(submitted)
+    X(focus_gained) X(focus_lost) X(frame) X(files_dropped) X(clicked) X(changed) X(submitted) X(command)
 
 #define GUI_SCALE_MODES(X) X(dynamic) X(fit) X(stretch) X(integer)
 

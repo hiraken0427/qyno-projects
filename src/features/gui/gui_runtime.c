@@ -76,6 +76,14 @@ static Word WIN window_proc(Word hwnd, Uint msg, Word wp, Word lp, Word id, GuiR
 {
     (void)id;
     GuiInput *in = &g->input;
+    if (msg==0x4e && lp) {
+        UiHeader *h=(UiHeader *)lp;
+        Ui *c=control_find(g,0,h->hwnd);
+        if (c && c->kind==UI_TABS && h->code==-551) {
+            switch_page(g,c,SEND(c,0x130b,0,0),1);
+            return 0;
+        }
+    }
     if (g->first && (msg==0x114 || msg==0x115) && !lp) {
         layout_scroll(g,msg==0x115,wp); return 0;
     }

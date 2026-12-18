@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.38.7. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.38.8. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -230,7 +230,7 @@ const CANVAS_MEMBERS = [
         '左上の座標を指定して文字を描く。文字の高さはピクセル単位である。')
 ];
 // Desktop controls
-const CONTROL_TYPES = ["Label", "Button", "TextBox", "NumberBox", "CheckBox", "Radio", "Dropdown", "List", "Slider", "Progress", "Panel"];
+const CONTROL_TYPES = ["Label", "Button", "TextBox", "NumberBox", "CheckBox", "Radio", "Dropdown", "List", "Slider", "Progress", "Panel", "Menu", "MenuItem", "Tabs", "Page", "StatusBar"];
 const CONTROL_API = [
     ["Container", "label", "gui.Label", "NEW", "Stext"],
     ["Container", "button", "gui.Button", "NEW", "Stext"],
@@ -279,9 +279,22 @@ const CONTROL_API = [
     ["Layout", "gap", "int", "RW", ""],
     ["Window", "dpi", "int", "GET", ""],
     ["Window", "ui_scale", "double", "GET", ""],
+    ["MenuRoot", "menu", "gui.Menu", "CALL", "Stext"],
+    ["Menu", "item", "gui.MenuItem", "CALL", "Stext sshortcut benabled bchecked"],
+    ["Menu", "separator", "void", "CALL", ""],
+    ["MenuItem", "shortcut", "str", "GET", ""],
+    ["Container", "tabs", "gui.Tabs", "NEW", ""],
+    ["Tabs", "page", "gui.Page", "CALL", "Stext"],
+    ["Page", "index", "int", "GET", ""],
+    ["Tabs", "selected", "int", "RW", ""],
+    ["Tabs", "count", "int", "GET", ""],
+    ["Window", "statusbar", "gui.StatusBar", "CALL", "stext"],
 ];
 function controlMembers(type) {
     const groups = [type];
+    if (['Window','Menu'].includes(type)) groups.push('MenuRoot');
+    if (['Menu','Page'].includes(type)) groups.push('Text');
+    if (type==='MenuItem') groups.push('Toggle');
     if (type!=='Window') groups.push('Control');
     if (['Window','Panel','Page'].includes(type)) groups.push('Container');
     if (['Label','Button','TextBox','NumberBox','CheckBox','Radio','StatusBar','MenuItem'].includes(type)) groups.push('Text');
@@ -330,7 +343,7 @@ const WINDOW_MEMBERS = [
 ];
 const STANDARD = [
     enumType('gui.EventKind', ['opened','resized','close_requested','key_down','key_up','text_input',
-        'mouse_move','mouse_down','mouse_up','mouse_wheel','mouse_leave','mouse_cancelled','focus_gained','focus_lost','frame','files_dropped','clicked','changed','submitted']),
+        'mouse_move','mouse_down','mouse_up','mouse_wheel','mouse_leave','mouse_cancelled','focus_gained','focus_lost','frame','files_dropped','clicked','changed','submitted','command']),
     enumType('gui.Key', ['unknown', ...'abcdefghijklmnopqrstuvwxyz',
         ...Array.from({length:10}, (_,i) => 'digit_'+i), ...Array.from({length:10}, (_,i) => 'numpad_'+i),
         'numpad_add','numpad_subtract','numpad_multiply','numpad_divide','numpad_decimal','numpad_enter',

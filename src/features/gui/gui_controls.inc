@@ -5,6 +5,9 @@ struct UiControl {
     int gap,pad,grow,row,col,rs,cs,rows,cols,*tracks;
     int nw,nh,mw,mh,ax,ay,weight;
     unsigned char *cells;
+    int index,hotkey,separator;
+    Word menu;
+    Wide *shortcut,*caption;
     Word hwnd,id,slot;
     int kind,depth,enabled,visible,mute;
     int x,y,w,h,left,top,width,height,absolute;
@@ -54,9 +57,15 @@ static void edit_event(GuiRuntime *g,Ui *c,int kind);
 #include "../text/grapheme_runtime.c"
 #include "gui_edit.inc"
 #include "gui_select.inc"
+#include "gui_menu.inc"
 static int control_command(GuiRuntime *g,Word wp,Word lp)
 {
-    if (!lp) return 0;
+    if (!lp) {
+        for (Ui *a=g->first;a;a=a->next) if (a->kind==UI_ITEM && 32000+a->id%30000==(wp&65535)) {
+            menu_activate(g,a); return 1;
+        }
+        return 0;
+    }
     Ui *c=control_find(g,0,lp);
     if (!c || c->mute) return 0;
     if (c->kind==UI_TEXTBOX || c->kind==UI_NUMBERBOX) {
@@ -69,8 +78,9 @@ static int control_command(GuiRuntime *g,Word wp,Word lp)
 }
 static int control_key(GuiRuntime *g,Message *m)
 {
-    if (!g->first || m->id!=WM_KEYDOWN) return 0;
+    if (!g->first || (m->id!=WM_KEYDOWN && m->id!=WM_SYSKEYDOWN)) return 0;
     Ui *c=control_find(g,0,m->window);
+    if ((!c || !c->ime) && menu_key(g,c,m->wparam)) return 1;
     if (c && (c->kind==UI_TEXTBOX || c->kind==UI_NUMBERBOX)) {
         if (c->ime) return 0;
         if (edit_key(g,c,m->wparam)) return 1;
@@ -89,6 +99,7 @@ static int control_key(GuiRuntime *g,Message *m)
 }
 static void control_free(GuiRuntime *g,Ui *c)
 {
+    gui_free(g,c->caption); gui_free(g,c->shortcut);
     gui_free(g,c->cells); gui_free(g,c->tracks);
     free_items(g,c->items,c->count); gui_free(g,c->group);
     gui_free(g,c->previous); gui_free(g,c->placeholder);
@@ -97,6 +108,7 @@ static void control_free(GuiRuntime *g,Ui *c)
 }
 static void destroy_controls(GuiRuntime *g)
 {
+    g->menu=0; g->status=NULL;
     g->started=g->control_count=g->handlers=0;
     while (g->last) {
         Ui *c=g->last;
@@ -125,10 +137,23 @@ static int control_new(GuiRuntime *g,const GuiRequest *q,Ui *parent)
     if (!control_place(g,c,q) || (q->mask&(1<<18) && !c->access) || !text ||
         c->left<0 || c->top<0 || (int)ARG(14,1)<=0 || (int)ARG(15,1)<=0 ||
         c->width>1000000 || c->height>1000000) goto bad;
+    if (q->id==UI_MENU || q->id==UI_ITEM || q->id==UI_PAGE) {
+        if (q->id==UI_PAGE ? !insert_tab(g,c,text,1) : !menu_create(g,c,q,text)) goto bad;
+        c->caption=text; text=NULL;
+        goto attach;
+    }
+    if (q->id==UI_STATUS && g->status) goto bad;
     if (panel) goto attach;
     Uint style=0x40000000 | (c->visible?0x10000000:0) | (c->enabled?0:0x08000000);
     const Wide *cls=W("STATIC");
     if (q->id==UI_BUTTON) { cls=W("BUTTON"); style|=0x10000; }
+    else if (q->id==UI_TABS || q->id==UI_STATUS) {
+        Uint icc[]={8,12};
+        API(LOOKUP(g->controls,InitCommonControlsEx),int,Uint*)(icc);
+        cls=q->id==UI_TABS?W("SysTabControl32"):W("msctls_statusbar32");
+        style|=q->id==UI_TABS?0x4010000:0;
+        c->selected=-1;
+    }
     else if (q->id==UI_CHECKBOX || q->id==UI_RADIO) {
         cls=W("BUTTON"); style|=0x10000 | (q->id==UI_RADIO?4:2);
     } else if (q->id==UI_LIST) {
@@ -155,6 +180,7 @@ static int control_new(GuiRuntime *g,const GuiRequest *q,Ui *parent)
     c->hwnd=USER(CreateWindowExW,Word,Uint,const Wide*,const Wide*,Uint,int,int,int,int,Word,Word,Word,Word)
         (0,cls,text,style,0,0,1,1,g->hwnd,1+(c->id%30000),g->instance,0);
     if (!c->hwnd) goto bad;
+    if (q->id==UI_STATUS) g->status=c;
     if ((q->id==UI_TEXTBOX || q->id==UI_NUMBERBOX) && !edit_init(g,c,q)) goto bad;
     if (q->id>=UI_CHECKBOX && q->id<=UI_PROGRESS && !selection_init(g,c,q)) goto bad;
     if (!g->gdi) g->gdi=load(g,W("gdi32.dll"));
@@ -201,9 +227,33 @@ static int control_request(GuiRuntime *g,const GuiRequest *q)
         }
         g->result=*ptr; return 0;
     }
+    if (q->id==UI_MENU || q->id==UI_ITEM || q->id==UI_STATUS || q->id==UI_TABS || q->id==UI_PAGE)
+        return control_new(g,q,c);
     if (q->id>=UI_ROW && q->id<=UI_GRID) return control_new(g,q,c);
     if ((q->id>=UI_CHECKBOX && q->id<=UI_PROGRESS) || q->id==UI_LABEL || q->id==UI_BUTTON || q->id==UI_TEXTBOX || q->id==UI_NUMBERBOX) return control_new(g,q,c);
     if (!c) return UI_FAIL();
+    if (q->id==UI_SEPARATOR) { if (g->started) return UI_FAIL(); c->separator=1; return 0; }
+    if (q->id==UI_TAB_INDEX) { g->result=c->index; return 0; }
+    if (q->id==UI_TAB_COUNT) { g->result=c->count; return 0; }
+    if (q->id==UI_TAB_SELECT) {
+        if (q->mask && !switch_page(g,c,q->args[0],0)) return UI_FAIL();
+        g->result=(int64_t)c->selected; return 0;
+    }
+    if (q->id==UI_SHORTCUT) return control_string(g,c->shortcut?c->shortcut:W(""));
+    if (c->caption && q->id==UI_TEXT) {
+        if (!q->mask) return control_string(g,c->caption);
+        Wide *s=gui_wide(g,q->args[0]);
+        if (!s || !(c->kind==UI_PAGE?insert_tab(g,c,s,0):menu_update(g,c,s,0))) {
+            gui_free(g,s); return UI_FAIL();
+        }
+        gui_free(g,c->caption); c->caption=s;
+        return 0;
+    }
+    if ((c->kind==UI_MENU || c->kind==UI_ITEM) && (q->id==UI_ENABLED || q->id==UI_CHECKED)) {
+        int *v=q->id==UI_ENABLED?&c->enabled:&c->checked;
+        if (q->mask) { int old=*v; *v=q->args[0]; if (!menu_update(g,c,c->caption,0)) { *v=old; return UI_FAIL(); } }
+        g->result=*v; return 0;
+    }
     if ((q->id>=UI_CHECKED && q->id<=UI_MARQUEE) || (q->id==UI_VALUE && c->kind!=UI_NUMBERBOX)) return selection_request(g,c,q);
     int set=q->mask!=0, v=ARG(0,0);
     switch (q->id) {

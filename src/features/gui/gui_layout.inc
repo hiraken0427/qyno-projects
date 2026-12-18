@@ -61,7 +61,7 @@ static void measure(GuiRuntime *g,Ui *p)
     p->weight=0;
     if (p->tracks) for (int i=0;i<p->rows+p->cols;i++) p->tracks[i]=0;
     for (Ui *c=p->child;c;c=c->sibling) {
-        if (!c->visible || c->absolute) continue;
+        if (c->kind==UI_MENU || c->kind==UI_STATUS || !c->visible || c->absolute) continue;
         if (p->kind==UI_GRID) {
             int *x=p->tracks+c->col,*y=p->tracks+p->cols+c->row;
             expand_tracks(x,c->cs,c->mw-sum_tracks(x,0,c->cs,p->gap));
@@ -89,6 +89,7 @@ static void measure(GuiRuntime *g,Ui *p)
             h=p->kind==UI_LABEL?24:32;
         }
     }
+    if (p->kind==UI_TABS) { w=320; h=240; }
     p->nw=w+2*p->pad; p->nh=h+2*p->pad;
     p->mw=p->width?p->width:p->nw; p->mh=p->height?p->height:p->nh;
 }
@@ -101,9 +102,13 @@ static void arrange(GuiRuntime *g,Ui *p,int visible,int enabled)
         expand_tracks(p->tracks+p->cols,p->rows,p->h-p->nh);
     }
     for (Ui *c=p->child;c;c=c->sibling) {
+        if (c->kind==UI_MENU || c->kind==UI_ITEM || c->kind==UI_STATUS) continue;
         int show=visible && c->visible,active=enabled && c->enabled;
         int w=c->mw,h=c->mh,x=p->pad,y=p->pad;
-        if (c->absolute) { x=c->left; y=c->top; }
+        if (c->kind==UI_PAGE) {
+            show=show && p->selected==c->index;
+            x=4; y=28; w=p->w-8; h=p->h-32;
+        } else if (c->absolute) { x=c->left; y=c->top; }
         else if (p->kind==UI_GRID) {
             int *a=p->tracks,*b=p->tracks+p->cols;
             x+=sum_tracks(a,0,c->col,p->gap)+(c->col?p->gap:0);
@@ -142,6 +147,7 @@ static void control_layout(GuiRuntime *g)
     measure(g,&root);
     for (int pass=0;pass<2;pass++) {
         int view[]={g->width*96/g->dpi,g->height*96/g->dpi};
+        if (g->status && g->status->visible) view[1]=ui_max(0,view[1]-24);
         int size[]={root.nw,root.nh};
         for (int i=0;i<2;i++) {
             int info[]={28,7,0,ui_max(size[i]-1,0),view[i],g->scroll[i],0};
@@ -151,6 +157,11 @@ static void control_layout(GuiRuntime *g)
     }
     root.ax=-g->scroll[0]; root.ay=-g->scroll[1];
     arrange(g,&root,1,1);
+    if (g->status) {
+        Word bar=g->status->hwnd;
+        USER(ShowWindow,int,Word,int)(bar,g->status->visible?8:0);
+        USER(MoveWindow,int,Word,int,int,int,int,int)(bar,0,g->height-ui_scale(g,24),g->width,ui_scale(g,24),1);
+    }
     g->layout_busy=0;
 }
 static void layout_scroll(GuiRuntime *g,int axis,Word wp)

@@ -2,19 +2,20 @@
 enum UiMode { GET, RW, CALL, NEW, HANDLER };
 static int ui_receiver(Type ty,const char *group)
 {
-    if (!strcmp(group,"Container")) return ty==TY_WINDOW || ty==TY_UI_Panel;
+    if (!strcmp(group,"Container")) return ty==TY_WINDOW || ty==TY_UI_Panel || ty==TY_UI_Page;
     if (!strcmp(group,"Layout")) return ty==TY_WINDOW || ty==TY_UI_Panel;
+    if (!strcmp(group,"MenuRoot")) return ty==TY_WINDOW || ty==TY_UI_Menu;
     if (!strcmp(group,"Window")) return ty==TY_WINDOW;
     if (!is_widget(ty)) return 0;
     if (!strcmp(group,"Control")) return 1;
-    if (!strcmp(group,"Click")) return ty==TY_UI_Button;
+    if (!strcmp(group,"Click")) return ty==TY_UI_Button || ty==TY_UI_MenuItem;
     if (!strcmp(group,"Choice")) return ty==TY_UI_Dropdown || ty==TY_UI_List;
-    if (!strcmp(group,"Toggle")) return ty==TY_UI_Radio || ty==TY_UI_CheckBox;
+    if (!strcmp(group,"Toggle")) return ty==TY_UI_MenuItem || ty==TY_UI_Radio || ty==TY_UI_CheckBox;
     if (!strcmp(group,"Bar")) return ty==TY_UI_Progress || ty==TY_UI_Slider;
-    if (!strcmp(group,"Change")) return ty>=TY_UI_TextBox && ty<=TY_UI_Slider;
+    if (!strcmp(group,"Change")) return ty==TY_UI_Tabs || (ty>=TY_UI_TextBox && ty<=TY_UI_Slider);
     if (!strcmp(group,"Edit")) return ty==TY_UI_TextBox || ty==TY_UI_NumberBox;
     if (!strcmp(group,"Numeric")) return ty==TY_UI_NumberBox || ty==TY_UI_Progress || ty==TY_UI_Slider;
-    if (!strcmp(group,"Text")) return ty==TY_UI_TextBox || ty==TY_UI_NumberBox || ty==TY_UI_CheckBox || ty==TY_UI_Radio || ty==TY_UI_Label || ty==TY_UI_Button;
+    if (!strcmp(group,"Text")) return ty==TY_UI_Menu || ty==TY_UI_MenuItem || ty==TY_UI_Page || ty==TY_UI_StatusBar || ty==TY_UI_TextBox || ty==TY_UI_NumberBox || ty==TY_UI_CheckBox || ty==TY_UI_Radio || ty==TY_UI_Label || ty==TY_UI_Button;
     return !strcmp(type_name(ty)+4,group);
 }
 
@@ -53,6 +54,8 @@ static int ui_member(Node *node, Node *store)
         store->kind=ND_EXPR_STMT; store->rhs=NULL;
         return 1;
     }
+    if ((v->ty==TY_UI_Menu || v->ty==TY_UI_MenuItem) && op>=UI_VISIBLE && op<=UI_HEIGHT)
+        error_tok(node->tok,Q38("PROPERTY","Not a layout control","メニューには使用できません"));
     int call=node->kind==ND_MODEL_METHOD;
     if (call!=(mode==CALL || mode==NEW) || (store && (mode!=RW || store->val!=UPDATE_SET)))
         error_tok(node->tok,Q38("PROPERTY","Invalid use of %s","%s の使い方が正しくありません"),node->name);
