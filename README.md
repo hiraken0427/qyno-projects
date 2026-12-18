@@ -1,4 +1,4 @@
-# QYNO 0.37.6
+# QYNO 0.37.7
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -52,6 +52,8 @@ modulesはモジュールの登録と名前解決、i18nは英日表示、utils�
 
 ### 0.37シリーズ：言語仕様・構文統一アップデート
 
+0.37.7: 整数のビット演算にband、bor、bxor、bnotを使用する。ビット演算は比較より先に評価する。
+
 0.37.6: complexの各成分をdoubleに変更し、complex_32とcomplex_256を追加した。虚数単位には `math.i` を使用する。
 
 0.37.5: 範囲内で範囲の中央には既存の変数と重ならない名前を付ける。添字を使わない場合は `_` と記述できる。刻み幅は `+=`、`-=` で指定する。math.clampとmath.remapでは値と境界を個別に渡す。
@@ -83,8 +85,8 @@ Visual Studio Code がある場合は .qy の関連付けと拡張機能の導�
 Linux x64では、安定版の.runを一般ユーザーで実行する。Python 3とOpenSSL 3が必要である。
 
 ```sh
-chmod u+x QYNO-0.37.6-linux-x64-setup.run
-./QYNO-0.37.6-linux-x64-setup.run --jp
+chmod u+x QYNO-0.37.7-linux-x64-setup.run
+./QYNO-0.37.7-linux-x64-setup.run --jp
 ```
 
 既定では `~/.local/share/qyc` にインストールし、`~/.local/bin` にqycへのリンクを作る。XDG_DATA_HOMEが設定されている場合はその下のqycを使用する。導入後はターミナルを開き直す。

@@ -1308,15 +1308,26 @@ static void check_expr(Node *node)
     case ND_XOR:
         check_expr(node->lhs); check_expr(node->rhs);
         if (check_set_operation(node)) return;
-        if (type_is_integer(node->lhs->ty) && type_is_integer(node->rhs->ty)) {
-            ty = binary_type(node->lhs, node->rhs);
-            node->lhs = coerce(node->lhs, ty, node->tok, QMSG_0409);
-            node->rhs = coerce(node->rhs, ty, node->tok, QMSG_0409);
+        if (type_is_integer(node->lhs->ty) || type_is_integer(node->rhs->ty)) {
+            const char *op = node->kind==ND_AND?"band":node->kind==ND_OR?"bor":"bxor";
+            error_tok(node->tok,Q37("BITS","Use %s with integers. Compare the result as (bits %s mask) == 0",
+                                   "整数には %s を使用してください。比較例 (bits %s mask) == 0"),op,op);
         }
-        if (node->lhs->ty != node->rhs->ty || (node->lhs->ty != TY_BOOL && !type_is_integer(node->lhs->ty)))
-            error_tok(node->tok, QMSG_0093);
-        node->ty = node->lhs->ty;
-        if (type_is_integer(node->ty)) node->kind = node->kind == ND_AND ? ND_BIT_AND : node->kind == ND_OR ? ND_BIT_OR : ND_BIT_XOR;
+        if (node->lhs->ty != TY_BOOL || node->rhs->ty != TY_BOOL) error_tok(node->tok,QMSG_0093);
+        node->ty = TY_BOOL;
+        return;
+    case ND_BIT_AND: case ND_BIT_OR: case ND_BIT_XOR:
+        check_expr(node->lhs); check_expr(node->rhs);
+        if (!type_is_integer(node->lhs->ty) || !type_is_integer(node->rhs->ty))
+            error_tok(node->tok, Q37("BITS", "Bitwise operators require two integers", "ビット演算には整数を2つ指定してください"));
+        if (!integer_common(node->lhs->ty,node->rhs->ty) &&
+            !(integer_literal(node->rhs) && integer_constant_fits(node->rhs,node->lhs->ty)) &&
+            !(integer_literal(node->lhs) && integer_constant_fits(node->lhs,node->rhs->ty)))
+            error_tok(node->tok, Q37("BITS-WIDTH", "No common integer width for these operands", "両方の整数を表せる共通の型がありません"));
+        ty = binary_type(node->lhs,node->rhs);
+        node->lhs = coerce(node->lhs,ty,node->tok,QMSG_0409);
+        node->rhs = coerce(node->rhs,ty,node->tok,QMSG_0409);
+        node->ty = ty;
         return;
     case ND_BIT_NOT:
         check_expr(node->lhs);
@@ -1337,7 +1348,7 @@ static void check_expr(Node *node)
         check_expr(node->lhs);
         if (node->tok->len == 3 && !memcmp(node->tok->loc,"not",3)) {
             if (type_is_integer(node->lhs->ty)) {
-                node->kind = ND_BIT_NOT; node->ty = node->lhs->ty; return;
+                error_tok(node->tok, Q37("BITS", "Use bnot to invert integer bits", "整数のビット反転には bnot を使用してください"));
             }
             if (node->lhs->ty != TY_BOOL) error_tok(node->tok,QMSG_0920);
         } else require_bool(node->lhs, QMSG_0305);
@@ -1963,7 +1974,7 @@ static Value eval_const_inner(Node *node)
         return eval_integer_conversion(node);
     case ND_BIT_NOT:
         if(type_is_wide(node->ty)) return wide_calculate(node,W_NOT,eval_const(node->lhs),(Value){0},node->ty,0);
-        v.i = integer_bits(~(uint64_t)eval_const(node->lhs).i); return v;
+        v.i = integer_normalize(integer_bits(~(uint64_t)eval_const(node->lhs).i),node->ty); return v;
     case ND_BIT_AND:
     case ND_BIT_OR:
     case ND_BIT_XOR:
@@ -1982,6 +1993,7 @@ static Value eval_const_inner(Node *node)
             else if (amount) { bits >>= amount; if (!integer_unsigned(l.ty) && l.i < 0) bits |= UINT64_MAX << (64 - amount); }
             v.i = integer_bits(bits);
         }
+        if(type_is_integer(v.ty)) v.i=integer_normalize(v.i,v.ty);
         return v;
     case ND_TAGGED_ACCESS: {
         l = eval_const(node->lhs);

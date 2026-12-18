@@ -756,12 +756,12 @@ function complete(project, line, character) {
             if (allowed && !allowed(keyword)) continue;
             const type = TYPES.has(keyword);
             if (env.names.has(keyword) && !(type && typePosition)) continue;
-            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.37.6',
+            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.37.7',
                 insertText:type && typePosition && !/^(?:\s|\[)/.test(after) ? keyword+' ' : keyword,
                 ...(type && typePosition ? {sortText:'00'+keyword,preselect:keyword===word} : {})});
         }
         if (context.start || !typePosition && !/^\s*$/.test(before) && !/^\s*(?:case|for)\b/.test(before)) {
-            items = items.filter(i=>i.kind!=='keyword' || ['true','false','none','not','bnot','await','ref','view','and','or','xor'].includes(i.label));
+            items = items.filter(i=>i.kind!=='keyword' || ['true','false','none','not','band','bxor','bor','bnot','await','ref','view','and','or','xor'].includes(i.label));
         }
         if (enumeration?.path?.startsWith('gui.')) {
             items = items.filter(item => item.kind === 'namespace' ||

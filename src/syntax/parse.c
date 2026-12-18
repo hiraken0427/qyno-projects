@@ -82,7 +82,7 @@ static Node *stmt(void);
 /* 変数名などに使えない予約語 */
 static const char *keywords[] = {
     "unsigned", "const", "auto", "true", "false", "return", "pass", "if", "elif", "else", "for", "while",
-    "break", "continue", "and", "or", "xor", "bnot", "not", "enum", "match", "case", "try", "finally", "throw", "import", "using",
+    "break", "continue", "and", "or", "xor", "band", "bxor", "bor", "bnot", "not", "enum", "match", "case", "try", "finally", "throw", "import", "using",
     "func", "async", "await", "with", "ref", "view", "val", "none", "as", "interface", "implements", "model", "public", "private", "readonly", "extern",
     NULL
 };
@@ -1140,6 +1140,39 @@ static Node *shift(void)
     return node;
 }
 
+static Node *bit_and(void)
+{
+    Node *node = shift();
+    while (equal(tok, "band")) {
+        Token *op = tok;
+        tok = tok->next;
+        node = new_binary(ND_BIT_AND, node, shift(), op);
+    }
+    return node;
+}
+
+static Node *bit_xor(void)
+{
+    Node *node = bit_and();
+    while (equal(tok, "bxor")) {
+        Token *op = tok;
+        tok = tok->next;
+        node = new_binary(ND_BIT_XOR, node, bit_and(), op);
+    }
+    return node;
+}
+
+static Node *bit_or(void)
+{
+    Node *node = bit_xor();
+    while (equal(tok, "bor")) {
+        Token *op = tok;
+        tok = tok->next;
+        node = new_binary(ND_BIT_OR, node, bit_xor(), op);
+    }
+    return node;
+}
+
 static int is_cmp_op(Token *t)
 {
     return equal(t, "==") || equal(t, "!=") || equal(t, "<") || equal(t, "<=") || equal(t, ">") || equal(t, ">=");
@@ -1237,7 +1270,7 @@ static Node *subscript(Node *source, Token *start)
     Node *node;
     if (!name) return new_binary(ND_INDEX, source, expr(), start);
     node = new_unary(ND_SLICE, source, start);
-    node->rhs = shift();
+    node->rhs = bit_or();
     begin = tok;
     if (!order_op(begin)) error_tok(begin, QMSG_0201);
     tok = tok->next;
@@ -1257,7 +1290,7 @@ static Node *subscript(Node *source, Token *start)
     node->for_open = equal(begin, "<") || equal(begin, ">");
     node->val = cmp_kind(end);
     tok = end->next;
-    node->cond = shift();
+    node->cond = bit_or();
     range_step(node, name, "]", ascending_op(begin));
     return node;
 }
@@ -1278,7 +1311,7 @@ static Node *compare(void)
     Node *cur;
     Token *op;
 
-    first = shift();
+    first = bit_or();
     if (!is_cmp_op(tok)) {
         return first;
     }
@@ -1290,7 +1323,7 @@ static Node *compare(void)
     while (is_cmp_op(tok)) {
         op = tok;
         tok = tok->next;
-        right = shift();
+        right = bit_or();
         cmp = new_node(ND_CMP, op);
         cmp->val = cmp_kind(op);
         cmp->lhs = left;
@@ -1943,7 +1976,7 @@ static Node *for_stmt(Token *start)
     if (wrapped) expect("(");
     if (foreach_header(tok)) return foreach_stmt(start, wrapped);
     node = new_node(ND_FOR, start);
-    start_value = shift();
+    start_value = bit_or();
 
     /* 開始側の比較 */
     op1 = tok;
@@ -1982,7 +2015,7 @@ static Node *for_stmt(Token *start)
     tok = tok->next;
 
     /* Only the body and the update target bind the counter. */
-    Node *limit = shift();
+    Node *limit = bit_or();
     step_op = range_step(node, name, wrapped ? ")" : ";", increasing);
     saved = visible;
     block_depth++;                      /* 繰り返しの変数は for 文の中だけで見えるので、1段内側とみなす */

@@ -227,7 +227,7 @@
       "name": "variable.language.this.qyno"
     },
     {
-      "match": "\\b((?!(?:and|or|xor|bnot|not)\\b)[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*)\\s+((?!(?:and|or|xor|bnot|not)\\b)[A-Za-z_]\\w*)",
+      "match": "\\b((?!(?:and|or|xor|band|bxor|bor|bnot|not)\\b)[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*)\\s+((?!(?:and|or|xor|band|bxor|bor|bnot|not)\\b)[A-Za-z_]\\w*)",
       "captures": {
         "1": {
           "name": "storage.type.qyno"
@@ -305,7 +305,7 @@
           "name": "support.function.qyno"
         },
         {
-          "match": "\\b(?!(?:and|or|xor|bnot|not)\\b)[A-Za-z_]\\w*(?=\\s*\\()",
+          "match": "\\b(?!(?:and|or|xor|band|bxor|bor|bnot|not)\\b)[A-Za-z_]\\w*(?=\\s*\\()",
           "name": "entity.name.function.qyno"
         }
       ]
@@ -313,7 +313,7 @@
     "operators": {
       "patterns": [
         {
-          "match": "\\b(?:and|or|xor|bnot|not)\\b|\\+\\+|--|[+*/%=!<>|&^~:-]+",
+          "match": "\\b(?:and|or|xor|band|bxor|bor|bnot|not)\\b|\\+\\+|--|[+*/%=!<>|&^~:-]+",
           "name": "keyword.operator.qyno"
         },
         {
