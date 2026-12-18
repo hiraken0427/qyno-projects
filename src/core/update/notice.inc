@@ -8,16 +8,10 @@ typedef struct {
 } Notice;
 static Notice cache;
 static int fetch_stable(Notice *out) {
-    for (int i = 0; i < 2; i++) {
-        size_t n;
-        if (download("latest/download", "manifest.json", candidate.proof.data, 65536, &candidate.n) ||
-            download("latest/download", "manifest.sig", candidate.proof.sig, 64, &n))
-            return 0;
-        if (n == 64 && validate(&candidate, 0, 1)) {
-            out->proof = candidate.proof;
-            out->len = candidate.n;
-            return 1;
-        }
+    if(!portable_fetch("latest/download",&candidate,NULL,1)){
+        out->proof=candidate.proof;
+        out->len=candidate.n;
+        return 1;
     }
     return 0;
 }

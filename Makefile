@@ -126,3 +126,7 @@ gui-blob:
 # NetRequest is shared by the network and async runtimes.
 net-blob: async-blob
 	python3 src/features/network/build.py
+
+.PHONY: plot-blob
+plot-blob:
+	python3 src/features/plot/build.py

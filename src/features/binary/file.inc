@@ -12,7 +12,7 @@ static Bytes *binary_file(NetRequest *q, Bytes *src, Word limit) {
     Word op = q->op;
     q->op = src ? NET_DOWNLOAD : NET_UPLOAD;
     q->arg[8] = (Word)path;
-    q->arg[9] = 1;
+    q->arg[9] = op==NET_PLOT_FILE ? q->arg[1] : 1;
     if (q->linux_call) {
         q->platform = 3;
         q->transfer = &t;

@@ -31,7 +31,7 @@ function environment(project, line, character, headerEnvironments = new Map()) {
         return symbols.filter(s => (dll || s.kind === 'function') && declarations.some(i => i.member === s.name));
     };
     const exported = (path) => {
-        if (['io', 'math', 'lib', 'lib.random', 'time', 'task', 'net', 'gui'].includes(path) ||
+        if (['io', 'math', 'lib', 'lib.random', 'time', 'task', 'net', 'plot', 'gui'].includes(path) ||
             (path.startsWith('io.') && ioSubmodules.includes(path.slice(3)))) return namespace(path);
         const randomPrefix = 'lib.random.';
         const builtinPath = path.startsWith(randomPrefix)
@@ -78,7 +78,7 @@ function environment(project, line, character, headerEnvironments = new Map()) {
         return [...result.values()];
     };
     for (const symbol of STANDARD) if (!symbol.path.includes('.')) names.set(symbol.name, symbol);
-    for (const root of ['io', 'math', 'lib', 'time', 'task', 'net', 'gui', ...imports.map(p => p.split('.')[0])]) names.set(root, exported(root) || namespace(root));
+    for (const root of ['io', 'math', 'lib', 'time', 'task', 'net', 'plot', 'gui', ...imports.map(p => p.split('.')[0])]) names.set(root, exported(root) || namespace(root));
     // Resolve module aliases first; fixed-point iteration handles global forward references.
     for (let pass = 0; pass <= usings.length; pass++) for (const u of usings) if (u.alias) {
         const target = resolve(u.path);
@@ -698,7 +698,7 @@ function complete(project, line, character) {
         const base = part.includes('.') ? part.slice(0, part.lastIndexOf('.')) : '';
         const importing = clause[1] === 'import';
         const previous = new Set(clause[2].split(',').slice(0,-1).map(s=>s.trim()));
-        const paths = new Set(['io','io.file','io.base64','io.json','io.sqlite','io.binary','io.gzip','net','net.url','net.tcp','net.udp','net.ws','net.http','math','lib','lib.random','time','task','gui']);
+        const paths = new Set(['io','io.file','io.base64','io.json','io.sqlite','io.binary','io.gzip','net','net.url','net.tcp','net.udp','net.ws','net.http','plot','math','lib','lib.random','time','task','gui']);
         if (importing) {
             for (const path of [...(project.moduleNames || []), ...Object.keys(DLL_SIGNATURES)]) paths.add(path);
         } else {
@@ -762,7 +762,7 @@ function complete(project, line, character) {
             if (allowed && !allowed(keyword)) continue;
             const type = TYPES.has(keyword);
             if (env.names.has(keyword) && !(type && typePosition)) continue;
-            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.35.6',
+            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.36.11',
                 insertText:type && typePosition && !/^(?:\s|\[)/.test(after) ? keyword+' ' : keyword,
                 ...(type && typePosition ? {sortText:'00'+keyword,preselect:keyword===word} : {})});
         }

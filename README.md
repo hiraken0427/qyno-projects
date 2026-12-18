@@ -1,4 +1,4 @@
-# QYNO 0.35.6
+# QYNO 0.36.11
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -36,7 +36,7 @@ Linux x64では、ソースコードを取得したディレクトリで次の�
 make
 ```
 
-生成されるコンパイラはbin/qycである。Windowsではbin/qyc.exeとなる。中間生成物はbuildに置く。タスク実行基盤や非同期ファイルのワーカーを変更した場合は、Linux x64でmake async-blobを実行してgenerated内の同梱ヘッダーを更新する。make async-file-blobでも同じヘッダーを更新できる。再生成にはGCC、binutils、Python 3を使用する。数値や文字の実行時処理を変更した場合は、make wide-blobで同梱ヘッダーを更新する。ウィンドウの実行時処理を変更した場合はmake gui-blobで更新する。ビルド時の生成物は次のコマンドで削除できる。
+生成されるコンパイラはbin/qycである。Windowsではbin/qyc.exeとなる。中間生成物はbuildに置く。タスク実行基盤や非同期ファイルのワーカーを変更した場合は、Linux x64でmake async-blobを実行してgenerated内の同梱ヘッダーを更新する。make async-file-blobでも同じヘッダーを更新できる。再生成にはGCC、binutils、Python 3を使用する。数値や文字の実行時処理を変更した場合は、make wide-blobで同梱ヘッダーを更新する。ウィンドウの実行時処理を変更した場合はmake gui-blobで更新する。グラフの描画処理を変更した場合はmake plot-blobで更新する。ビルド時の生成物は次のコマンドで削除できる。
 
 ```sh
 make clean
@@ -50,25 +50,35 @@ modulesはモジュールの登録と名前解決、i18nは英日表示、utils�
 
 ## 新機能
 
+### 0.36シリーズ：データ可視化アップデート
+
+0.36.11: グラフを拡大、移動して元のデータ点を選択できる。大規模な折れ線の描画点を削減した。
+
+0.36.10: canvas.plotでウィンドウ内に描画できる。replaceとappendで表示データを更新できる。
+
+0.36.9: 極座標、ベクトル場と対数軸を追加した。
+
+0.36.8: ヒートマップ、等高線、カラーバーに対応した。
+
+0.36.7: 表の列名や列番号を指定して描画できる。日時軸と欠損値の処理に対応した。
+
+0.36.6: plot.saveで図をPNGまたはSVGに保存できる。Linuxでも画面を必要としない。
+
+0.36.5: plot.figureで複数の図を管理し、selectで行と列を指定して描画先を切り替えられる。
+
+0.36.4: ヒストグラム、箱ひげ図、誤差棒、円グラフに対応した。
+
+0.36.3: 関数、匿名関数、クロージャと不等式を指定して折れ線と散布図を描ける。
+
+0.36.2: 散布図、棒グラフ、面グラフ、階段グラフを追加した。
+
+0.36.1: 線の色や太さ、凡例、目盛り、表示範囲を指定できる。更新時にポータブル版ZIP内の署名を検証する。
+
+0.36.0: plot.line で折れ線を描画できる。Linux用インストーラーを追加し、両OSのポータブル版をZIPに統一した。
+
 ### 0.35シリーズ：データ処理・永続化アップデート
 
-0.35.6: io.gzip でバイト列とファイルの圧縮、展開を行える。単一メンバーのgzipに対応し、展開後のサイズを指定できる。
-
-0.35.5: io.binary で数値、配列、model をバイナリに変換し、型を指定して復元できる。
-
-0.35.4: time.Duration を追加した。日時の加算、差の計算、固定オフセットの変更に対応した。
-
-0.35.3: insert_table で io.Table の全行を挿入し、to_table で検索結果を表に変換できる。
-
-0.35.2: with db.transaction() で処理をまとめ、commit() で確定する。未確定の変更はスコープ終了時に破棄する。
-
-0.35.1: SQLの ? に変数を渡せる。NULLを含む列は lib.Option で取得できる。
-
-0.35.0: io.sqlite を追加した。SQLiteのデータベースに接続し、SQLの実行と検索結果の取得を行える。
-
-### 0.34シリーズ：ネットワーク・通信アップデート
-
-0.34シリーズでは、HTTP、TCP、UDP、WebSocketと非同期通信に対応した。Windows向けのインストーラーを用意し、署名付きの配布版では安定版の確認、更新、復旧を行えるようにした。
+SQLiteへの接続とトランザクション、表データの変換、日時の演算、型付きバイナリとgzipによる保存に対応した。
 
 ## 使用方法
 
@@ -78,9 +88,22 @@ modulesはモジュールの登録と名前解決、i18nは英日表示、utils�
 
 Visual Studio Code がある場合は .qy の関連付けと拡張機能の導入も選択されている。既に別のアプリが設定されている場合はその設定を維持する。.qy を開いてもプログラムは実行されない。
 
+### Linux へのインストール
+
+Linux x64では、安定版の.runを一般ユーザーで実行する。Python 3とOpenSSL 3が必要である。
+
+```sh
+chmod u+x QYNO-0.36.11-linux-x64-setup.run
+./QYNO-0.36.11-linux-x64-setup.run --jp
+```
+
+既定では `~/.local/share/qyc` にインストールし、`~/.local/bin` にqycへのリンクを作る。XDG_DATA_HOMEが設定されている場合はその下のqycを使用する。導入後はターミナルを開き直す。
+
+自動更新は初期状態では無効である。インストール先の `qyc-setup auto-update on` でsystemdのユーザータイマーを有効にすると、毎日安定版を確認して更新する。停止には `auto-update off`、状態の確認には `status`、削除には `uninstall` を使用する。直前の版に戻すと自動更新は一時停止する。
+
 ### コンパイラの更新
 
-手動で導入する場合は GitHub Releases にある各 OS 用の圧縮ファイルを展開する。qyc と同じ場所に manifest.json と manifest.sig を置く。通常の make で生成した開発用ビルドは自己更新を行わない。
+ポータブル版はGitHub Releasesから使用するOSのZIPを取得し、専用のディレクトリに展開する。ZIPに含まれるmanifest.jsonとmanifest.sigはqycと同じ場所に置く。通常の make で生成した開発用ビルドは自己更新を行わない。
 
 ~~~sh
 qyc --check-update
@@ -254,6 +277,30 @@ int main();
 切り出しの両端は一度ずつ評価する。結果は可変長配列であり、多次元配列では外側の要素を選ぶ。選ばれる添字が範囲外なら `lib.ErrorCode.index_out_of_range` が発生する。
 
 ## 標準モジュール
+
+### グラフ
+
+標準モジュール `plot` は配列、関数、表の列を描画する。`plot.show` はWindows x64で使用する。`plot.save` はWindowsとLinuxで使用できる。LinuxでPNGを保存するにはPangoとCairoが必要である。
+
+```qyno
+int main();
+	double[] x = lib.linspace(0 <= t <= math.tau, 500)
+	plot.line(x, math.sin(x))
+	plot.save("sin.svg")
+	return 0
+```
+
+`plot.figure` で図を作り、`select` でパネルを指定する。`canvas.plot` で既存のウィンドウに表示できる。
+
+```qyno
+int main();
+	auto g = plot.figure(rows=1, cols=2)
+	g.line(func(x) = x^2, -2 <= x <= 2)
+	g.select(0, 1)
+	g.hist([1, 1, 2, 3, 4], bins=4)
+	g.save("result.png", width=960, height=400)
+	return 0
+```
 
 ### SQLite
 

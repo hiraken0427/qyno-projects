@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.35.6. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.36.11. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -48,7 +48,7 @@ function netModel(path, fields, methods = []) {
 const callable = (path, type, params, documentation) => ({
     kind: 'function', name: path.split('.').at(-1), path, type: type.replace(/(\[\])+$/, ''), rank: (type.match(/\[\]/g) || []).length,
     params: params.map(p => typeof p === 'string' ? { name: p, type: 'value', rank: 0 } : { rank: 0, ...p }),
-    namedOptions: NAMED_OPTION_CALLS.has(path) || (path.startsWith('net.') && path.endsWith('_async')),
+    namedOptions: NAMED_OPTION_CALLS.has(path) || path.startsWith('plot.') || (path.startsWith('net.') && path.endsWith('_async')),
     documentation, builtin: true
 });
 const INTEGER_TYPES = ['uint', 'uint_8', 'uint_16', 'uint_32', 'uint_64', 'uint_128', 'int_8', 'int_16', 'int_32', 'int_64', 'int_128', 'unsigned int', 'unsigned int_8', 'unsigned int_16', 'unsigned int_32', 'unsigned int_64', 'unsigned int_128'];
@@ -61,7 +61,7 @@ const TASK_ERROR_CODE=enumType('task.ErrorCode',['no_error','cancelled','timed_o
 const COMMON_ERROR_CODE=enumType('lib.ErrorCode',['no_error','index_out_of_range','runtime_failure',
     'division_by_zero','conversion_failed','invalid_input','end_of_input',
     'empty_collection','non_finite_value','arithmetic_overflow','key_not_found','empty_option','invalid_result_access','dll_load_failed','dll_symbol_not_found','dll_invalid_string','dll_encoding_failed',
-    'invalid_window_size','window_already_open','window_creation_failed','window_operation_failed','math_domain','shape_mismatch','singular_matrix','rank_deficient']);
+    'invalid_window_size','window_already_open','window_creation_failed','window_operation_failed','math_domain','shape_mismatch','singular_matrix','rank_deficient','invalid_plot_argument','plot_limit','plot_render_failed']);
 for (const member of COMMON_ERROR_CODE.members.slice(1)) member.enumValue += 131072;
 const COMMON_ERROR={name:'Error',path:'lib.Error',type:'lib.Error',kind:'model',builtin:true,
     members:[['code','lib.ErrorCode',0],['message','str',0],['source','str',0],['line','int',0],['column','int',0],['domain','str',0],['errors','lib.Error',1]].map(([name,type,rank])=>({name,type,rank,kind:'field',visibility:'public',readonly:true,builtin:true}))};
@@ -173,7 +173,48 @@ const IMAGE_MEMBERS = [
     callable('region','gui.Image',integerParams('x','y','width','height'),
         '元画像の一部を指定する。canvas.image の第3引数に直接記述する。')
 ];
+const PLOT_METHODS = [
+    ['line','void',['x','y',netOption('label','str'),netOption('color','int'),netOption('width','double'),netOption('style','str'),netOption('marker','str'),netOption('alpha','double'),netOption('samples','int'),netOption('x','value'),netOption('y','value'),netOption('missing','str'),netOption('x_type','str')],'折れ線を描く。'],
+    ['clear','void',[],'パネルの系列を消去する。'],
+    ['reset','void',[],'図全体を初期化する。'],
+    ['show','void',[netOption('width','int'),netOption('height','int')],'Windowsで図を表示する。'],
+    ['title','void',['text'],'表題を設定する。'],
+    ['xlabel','void',['text'],'横軸の名前を設定する。'],
+    ['ylabel','void',['text'],'縦軸の名前を設定する。'],
+    ['grid','void',[netOption('enabled','bool')],'補助線を設定する。'],
+    ['legend','void',[netOption('enabled','bool'),netOption('position','str')],'凡例を設定する。'],
+    ['xlim','void',['min','max'],'横軸の範囲を決める。'],
+    ['ylim','void',['min','max'],'縦軸の範囲を決める。'],
+    ['xticks','void',['values',netOption('labels','str[]')],'横軸の目盛りを指定する。'],
+    ['yticks','void',['values',netOption('labels','str[]')],'縦軸の目盛りを指定する。'],
+    ['scatter','void',['x','y',netOption('size','double'),netOption('marker','str'),netOption('label','str'),netOption('color','int'),netOption('alpha','double'),netOption('samples','int'),netOption('x','value'),netOption('y','value'),netOption('missing','str'),netOption('x_type','str')],'散布図を描く。'],
+    ['bar','void',['x','y',netOption('width','double'),netOption('base','double'),netOption('label','str'),netOption('color','int'),netOption('alpha','double'),netOption('x','value'),netOption('y','value'),netOption('missing','str'),netOption('x_type','str')],'棒グラフを描く。'],
+    ['area','void',['x','y',netOption('base','double'),netOption('label','str'),netOption('color','int'),netOption('alpha','double')],'面グラフを描く。'],
+    ['step','void',['x','y',netOption('where','str'),netOption('label','str'),netOption('color','int'),netOption('alpha','double'),netOption('width','double'),netOption('style','str')],'階段グラフを描く。'],
+    ['hist','void',['values',netOption('bins','value'),netOption('density','bool'),netOption('label','str'),netOption('color','int'),netOption('alpha','double'),netOption('column','value'),netOption('missing','str')],'ヒストグラムを描く。'],
+    ['box','void',['values',netOption('label','str'),netOption('whisker','double'),netOption('color','int'),netOption('alpha','double')],'箱ひげ図を描く。'],
+    ['errorbar','void',['x','y','error',netOption('cap','double'),netOption('label','str'),netOption('color','int'),netOption('width','double')],'誤差棒を描く。'],
+    ['pie','void',['values',netOption('labels','str[]'),netOption('colors','int[]'),netOption('percent','bool')],'円グラフを描く。'],
+    ['select','void',['row','col'],'描画先を選ぶ。'],
+    ['save','void',['path',netOption('width','int'),netOption('height','int'),netOption('overwrite','bool')],'PNGまたはSVGに保存する。'],
+    ['xtime','void',[netOption('format','str'),netOption('offset_minutes','int')],'日時軸の書式を設定する。'],
+    ['heatmap','void',['z',netOption('x','value'),netOption('y','value'),netOption('palette','str'),netOption('vmin','double'),netOption('vmax','double')],'ヒートマップを描く。'],
+    ['contour','void',['z',netOption('x','value'),netOption('y','value'),netOption('levels','value'),netOption('palette','str')],'等高線を描く。'],
+    ['colorbar','void',[netOption('enabled','bool'),netOption('label','str')],'色尺度を表示する。'],
+    ['polar','void',['theta','r',netOption('label','str'),netOption('color','int'),netOption('alpha','double'),netOption('width','double'),netOption('style','str'),netOption('marker','str')],'極座標で描く。'],
+    ['vector','void',['x','y','u','v',netOption('label','str'),netOption('color','int'),netOption('alpha','double'),netOption('width','double'),netOption('scale','double'),netOption('normalize','bool')],'ベクトル場を描く。'],
+    ['xscale','void',['mode',netOption('base','double')],'横軸の尺度を設定する。'],
+    ['yscale','void',['mode',netOption('base','double')],'縦軸の尺度を設定する。'],
+    ['replace','void',['index','x','y'],'系列を置き換える。'],
+    ['append','void',['index','x','y',netOption('limit','int')],'系列に点を追加する。'],
+    ['interactive','void',[netOption('enabled','bool')],'マウス操作を切り替える。'],
+    ['reset_view','void',[],'表示範囲を戻す。'],
+    ['update','void',['window','x','y','width','height'],'入力を反映する。'],
+    ['pick','lib.Option(plot.Point)',['px','py','width','height',netOption('radius','double')],'近くの点を取得する。'],
+];
+const FIGURE_ONLY = new Set(['select','replace','append','interactive','reset_view','update','pick']);
 const CANVAS_MEMBERS = [
+    drawingMethod('plot',[{name:'figure',type:'plot.Figure'},...integerParams('x','y','width','height')],'図全体を指定範囲に描く。'),
     drawingMethod('image',[...integerParams('x','y'), {name:'image',type:'gui.Image'},
         drawOption('width','自然幅'),drawOption('height','自然高'),
         imageOption('flip_x','false','bool'), imageOption('flip_y','false','bool'), imageOption('rotate','0')],
@@ -226,6 +267,10 @@ const STANDARD = [
           ['elapsed','double'],['index','int_64'],['fps','double']]) },
     { name:'Window', path:'gui.Window', kind:'type', builtin:true, documentation:'スコープで管理するウィンドウ。' },
     { name:'Image', path:'gui.Image', kind:'type', builtin:true, documentation:'読み込み済みのPNG画像。' },
+    ...PLOT_METHODS.filter(([name])=>!FIGURE_ONLY.has(name)).map(([name,ret,args,doc])=>callable('plot.'+name,ret,args,doc)),
+    callable('plot.figure','plot.Figure',[netOption('rows','int'),netOption('cols','int')],'独立した図を作る。'),
+    netModel('plot.Figure',{},PLOT_METHODS),
+    netModel('plot.Point',{row:'int',col:'int',series:'int',index:'int_64',x:'double',y:'double'}),
     callable('gui.open', 'gui.Window', [
         {name:'title',type:'str'}, {name:'width',type:'int',optional:true,defaultText:'800'},
         {name:'height',type:'int',optional:true,defaultText:'600'}, {name:'fps',type:'int',optional:true,defaultText:'0'},
