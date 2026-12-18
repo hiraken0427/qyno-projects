@@ -8,6 +8,7 @@ static int ui_receiver(Type ty,const char *group)
     if (!strcmp(group,"Window")) return ty==TY_WINDOW;
     if (!is_widget(ty)) return 0;
     if (!strcmp(group,"Control")) return 1;
+    if (!strcmp(group,"Handler")) return ui_receiver(ty,"Change") || ui_receiver(ty,"Click") || ty==TY_UI_TableView;
     if (!strcmp(group,"Click")) return ty==TY_UI_Button || ty==TY_UI_MenuItem;
     if (!strcmp(group,"Choice")) return ty==TY_UI_Dropdown || ty==TY_UI_List;
     if (!strcmp(group,"Toggle")) return ty==TY_UI_MenuItem || ty==TY_UI_Radio || ty==TY_UI_CheckBox;
@@ -42,11 +43,40 @@ static int ui_member(Node *node, Node *store)
         if (is_widget(v->ty)) error_tok(node->tok,Q38("PROPERTY","Unknown control member: %s","部品に %s はありません"),node->name);
         return 0;
     }
+    if (op==UI_SHOW_GRAPH || op==UI_LINE_GRAPH) {
+        if (store || node->kind!=ND_MODEL_METHOD || node->inside_canvas || !node->nargs ||
+            node->nargs>(op==UI_SHOW_GRAPH?1:2)) plot_bad(node);
+        node->kind=ND_GUI; node->ty=TY_VOID; node->val=op; node->gui_owner=v;
+        node->lhs=node->rhs; node->rhs=NULL;
+        reject_named_arguments(node->lhs);
+        if (op==UI_SHOW_GRAPH) {
+            Node *a=node->lhs;
+            if (cur_func->is_async || a->kind!=ND_VAR || !a->var || a->var->ty!=TY_FIGURE) plot_bad(node);
+            node->var=a->var; node->lhs=NULL; node->nargs=0;
+        } else {
+            int i=0;
+            for (Node *a=node->lhs;a;a=a->next) {
+                check_expected(a,array_type(TY_DOUBLE));
+                if (a->ty!=array_type(TY_DOUBLE)) plot_bad(a);
+                node->plot_slots[i]=i; i++;
+            }
+        }
+        cur_ast->plot_used=1;
+        return 1;
+    }
     if (mode==HANDLER) {
         if (!store || store->val!=UPDATE_SET)
             error_tok(node->tok,Q38("HANDLER","Assign a handler without calling it","関数を呼び出さずに登録してください"));
         Function sig={0};
         sig.ret=TY_VOID; sig.tok=node->tok;
+        Node *rhs=store->rhs;
+        if (rhs->kind==ND_VAR && !rhs->var) resolve_module_name(rhs);
+        if (rhs->kind==ND_FUNCTION_REF) sig.is_async=rhs->func->is_async;
+        if (rhs->kind==ND_VAR && rhs->var && type_is_function(rhs->var->ty))
+            sig.is_async=function_signature(rhs->var->ty)->is_async;
+        if (sig.is_async && (!cur_func->is_async || !cur_func->is_entry))
+            error_tok(rhs->tok,Q38("ASYNC","Register async handlers in async main","非同期ハンドラーはasync mainで登録してください"));
+        if (node->inside_canvas) error_tok(node->tok,QMSG_1072);
         Type expected=function_type(&sig);
         Node *arg=store->rhs;
         check_expected(arg,expected);

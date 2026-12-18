@@ -30,6 +30,8 @@ typedef struct PlotRequest {
     int (*gui)(GuiRuntime *, int, const void *, int, int, int);
     GuiRuntime *window;
     PlotFigure **root;
+    PlotWord view_id;
+    PlotFigure *local;
     PlotWord op, result, error, jp;
     PlotWord sampling, count, current, *xs, *ys;
     PlotString *message;

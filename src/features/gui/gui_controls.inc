@@ -5,7 +5,8 @@ struct UiControl {
     int gap,pad,grow,row,col,rs,cs,rows,cols,*tracks;
     int nw,nh,mw,mh,ax,ay,weight;
     unsigned char *cells;
-    int index,hotkey,separator;
+    int index,hotkey,separator,busy;
+    GuiRuntime *surface;
     struct UiTable *table;
     int sortable;
     Word menu;
@@ -44,10 +45,11 @@ static Wide *control_text(GuiRuntime *g,Ui *c)
     if (text && n) USER(GetWindowTextW,int,Word,Wide*,int)(c->hwnd,text,n+1);
     return text;
 }
+#include "gui_plot.inc"
 #include "gui_layout.inc"
 static GuiEvent *control_event(GuiRuntime *g,Ui *c,int kind)
 {
-    if (c->mute || !g->started || !c->enabled || !c->visible) return NULL;
+    if (c->busy || c->mute || !g->started || !c->enabled || !c->visible) return NULL;
     GuiEvent *e=enqueue(g,kind);
     if (e) {
         e->source_id=c->id;
@@ -102,6 +104,7 @@ static int control_key(GuiRuntime *g,Message *m)
 }
 static void control_free(GuiRuntime *g,Ui *c)
 {
+    if (c->surface) { release_drawing(c->surface); gui_free(g,c->surface); }
     gui_free(g,c->table);
     gui_free(g,c->caption); gui_free(g,c->shortcut);
     gui_free(g,c->cells); gui_free(g,c->tracks);
@@ -113,6 +116,7 @@ static void control_free(GuiRuntime *g,Ui *c)
 static void destroy_controls(GuiRuntime *g)
 {
     g->menu=0; g->status=NULL;
+    g->running=0;
     g->started=g->control_count=g->handlers=0;
     while (g->last) {
         Ui *c=g->last;
@@ -190,6 +194,7 @@ static int control_new(GuiRuntime *g,const GuiRequest *q,Ui *parent)
     c->hwnd=USER(CreateWindowExW,Word,Uint,const Wide*,const Wide*,Uint,int,int,int,int,Word,Word,Word,Word)
         (0,cls,text,style,0,0,1,1,g->hwnd,1+(c->id%30000),g->instance,0);
     if (!c->hwnd) goto bad;
+    if (q->id==UI_PLOT && !plot_init(g,c)) goto bad;
     if (q->id==UI_TABLE) {
         SEND(c,0x2005,1,0);
         SEND(c,0x1036,0,0x10021);
@@ -242,12 +247,20 @@ static int control_request(GuiRuntime *g,const GuiRequest *q)
         }
         g->result=*ptr; return 0;
     }
-    if (q->id==UI_TABLE) return control_new(g,q,c);
+    if (q->id==UI_TABLE || q->id==UI_PLOT) return control_new(g,q,c);
     if (q->id==UI_MENU || q->id==UI_ITEM || q->id==UI_STATUS || q->id==UI_TABS || q->id==UI_PAGE)
         return control_new(g,q,c);
     if (q->id>=UI_ROW && q->id<=UI_GRID) return control_new(g,q,c);
     if ((q->id>=UI_CHECKBOX && q->id<=UI_PROGRESS) || q->id==UI_LABEL || q->id==UI_BUTTON || q->id==UI_TEXTBOX || q->id==UI_NUMBERBOX) return control_new(g,q,c);
     if (!c) return UI_FAIL();
+    if (q->id==UI_PIXEL_WIDTH || q->id==UI_PIXEL_HEIGHT) {
+        g->result=q->id==UI_PIXEL_WIDTH?c->surface->width:c->surface->height; return 0;
+    }
+    if (q->id==UI_CLEAR_GRAPH) {
+        release_drawing(c->surface);
+        USER(InvalidateRect,int,Word,Word,int)(c->hwnd,0,1);
+        return 0;
+    }
     if (q->id>=UI_DATA && q->id<=UI_CLEAR) return table_request(g,c,q);
     if (q->id==UI_SEPARATOR) { if (g->started) return UI_FAIL(); c->separator=1; return 0; }
     if (q->id==UI_TAB_INDEX) { g->result=c->index; return 0; }
@@ -293,6 +306,8 @@ static int control_request(GuiRuntime *g,const GuiRequest *q)
         }
         g->result=c->limit; break;
     case UI_VALID: case UI_VALUE: case UI_COMMIT: return number_request(g,c,q);
+    case UI_BUSY: g->result=c->busy!=0; break;
+    case UI_CANCEL: g->result=c->busy; break;
     case UI_ID: g->result=c->id; break;
     case UI_ENABLED:
         if (set) { c->enabled=v; control_layout(g); }

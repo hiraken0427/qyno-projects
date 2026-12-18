@@ -69,6 +69,7 @@ static int gui_enabled, gui_offset, gui_engine_label, gui_bridge_label, gui_fail
 static int async_enabled,file_async_enabled;
 static int async_file_lines_label;
 static int async_net_label,async_file_label,async_shutdown_label,async_file_error_label,async_file_fatal_label;
+static int async_gui_label;
 static int async_engine_label,async_create_label,async_await_label,async_run_label;
 static int async_yield_label,async_delay_label,async_alloc_label,async_clock_label,async_sleep_label;
 static int async_group_enter_label,async_group_close_label,async_cancel_label,async_group_cancel_label;
@@ -6736,6 +6737,7 @@ static void codegen_pass(Ast *ast, Program *out_prog, FILE *out_text, Target out
         gui_failure_label = new_label("gui.failure");
     }
     async_engine_label=new_label("async.engine");async_create_label=new_label("async.create");
+    async_gui_label=new_label("async.gui");
     async_await_label=new_label("async.await");async_run_label=new_label("async.run");
     async_yield_label=new_label("async.yield");async_delay_label=new_label("async.delay");
     async_alloc_label=new_label("async.alloc");async_clock_label=new_label("async.clock");async_sleep_label=new_label("async.sleep");

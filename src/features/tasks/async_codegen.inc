@@ -174,9 +174,9 @@ static void gen_async_runtime(Ast *ast)
          if(i<2){rt_load(RAX,1);x64_store(RBP,ASQ+(int)offsetof(AsyncRequest,task),RAX);}
          async_engine();rt_leave();
      }}
-    {int ops[]={ASYNC_GROUP_ENTER,ASYNC_GROUP_CLOSE,ASYNC_CANCEL,ASYNC_GROUP_CANCEL,ASYNC_CHECK,ASYNC_ERROR_LINK};
-     int labels[]={async_group_enter_label,async_group_close_label,async_cancel_label,async_group_cancel_label,async_check_label,async_link_label};
-     for(i=0;i<6;i++){
+    {int ops[]={ASYNC_GROUP_ENTER,ASYNC_GROUP_CLOSE,ASYNC_CANCEL,ASYNC_GROUP_CANCEL,ASYNC_CHECK,ASYNC_ERROR_LINK,ASYNC_GUI};
+     int labels[]={async_group_enter_label,async_group_close_label,async_cancel_label,async_group_cancel_label,async_check_label,async_link_label,async_gui_label};
+     for(i=0;i<7;i++){
          rt_enter(labels[i],80);rt_save(1,RAX);rt_save(2,RDI);async_request(ops[i]);rt_load(RAX,1);
          x64_store(RBP,ASQ+(int)offsetof(AsyncRequest,task),RAX);x64_store(RBP,ASQ+(int)offsetof(AsyncRequest,group),RAX);
          rt_load(RAX,2);x64_store(RBP,ASQ+(int)offsetof(AsyncRequest,args),RAX);async_engine();

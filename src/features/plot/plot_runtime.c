@@ -700,7 +700,7 @@ static void show(Req *q, PlotFigure *f) {
     if (rc)
         fail(q, ERROR_PLOT_RENDER, "Cannot display plot", "グラフの表示に失敗しました");
 }
-void qyno_plot(Req *q) {
+static void plot_command(Req *q) {
     if (q->op == BI_PLOT_FIGURE) {
         int rows = q->tag[PA_ROWS] ? (int)q->a[PA_ROWS] : 1, cols = q->tag[PA_COLS] ? (int)q->a[PA_COLS] : 1;
         if (rows < 1 || rows > 8 || cols < 1 || cols > 8) {
@@ -897,4 +897,25 @@ void qyno_plot(Req *q) {
         return;
     }
     add_series(q, f, p);
+}
+
+void qyno_plot(Req *q) {
+    if (!q->view_id) { plot_command(q); return; }
+    if (q->op==BI_PLOT_LINE) plot_command(q);
+    if (q->error) return;
+    PlotFigure *f=*q->root;
+    if (!f || !f->series) { empty(q); return; }
+    GuiRuntime *target=NULL;
+    W bg=0xffffff;
+    if (q->gui(q->window,GUI_PLOT_TARGET,&target,q->view_id,0,0) || !target ||
+        target->width>16384 || target->height>16384 || target->width*target->height>16777216 ||
+        q->gui(target,GUI_DRAW,&bg,0,0,0)) {
+        fail(q,ERROR_PLOT_RENDER,"Cannot create plot surface","グラフの描画面を確保できません"); return;
+    }
+    q->window=target;
+    q->op=BI_PLOT_CANVAS;
+    paint(q,f,0,0,target->width,target->height);
+    if (!q->error && q->gui(target,GUI_PRESENT,NULL,0,0,0))
+        fail(q,ERROR_PLOT_RENDER,"Cannot update plot","グラフを表示できません");
+    target->drawing.active=0;
 }

@@ -330,7 +330,7 @@ static int dispatch_event(GuiRuntime *g)
 {
     if (!g->event.handler || !g->handlers) return 0;
     Ui *c=control_find(g,g->event.source_id,0);
-    if (!c || !c->visible || !c->enabled) return 0;
+    if (!c || c->busy || !c->visible || !c->enabled) return 0;
     g->dispatch_slot=g->event.handler;
     return 1;
 }
@@ -349,6 +349,28 @@ int qyno_gui(GuiRuntime *g, int op, const void *text, int width, int height, int
     if (op == GUI_REPORT && !g->log_length) return 0;
     if (!g->user) g->user = load(g,user);
     if (!g->user) return failure(g,ERROR_RUNTIME_DLL_LOAD,"LoadLibraryExW");
+    if (op==GUI_HANDLER_START || op==GUI_HANDLER_DONE) {
+        for (Ui *c=g->first;c;c=c->next) {
+            if (op==GUI_HANDLER_START && c->id==g->event.source_id) {
+                c->busy=g->dispatch_slot; g->running++;
+            } else if (op==GUI_HANDLER_DONE && c->busy==(width&0xffff)) {
+                c->busy=0; g->running--;
+                if (!(width&0x10000)) {
+                    GuiEvent *e=enqueue(g,GUI_EVENT_handler_completed);
+                    if (e) e->source_id=c->id;
+                }
+            } else continue;
+            if (c->hwnd) USER(EnableWindow,int,Word,int)(c->hwnd,c->enabled && !c->busy);
+            break;
+        }
+        return 0;
+    }
+    if (op==GUI_PLOT_TARGET) {
+        Ui *c=control_find(g,width,0);
+        if (!c || !c->surface || g->drawing.active) return ERROR_WINDOW_OPERATION;
+        *(GuiRuntime **)text=c->surface;
+        return 0;
+    }
     if (op == GUI_RELEASE_RESULT) { free_strings(g,g->strings); g->strings=NULL; return 0; }
     if (op == GUI_REQUEST) return desktop_request(g,text);
     if (op == GUI_REPORT) {

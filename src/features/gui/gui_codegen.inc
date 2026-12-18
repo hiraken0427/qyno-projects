@@ -166,19 +166,43 @@ static void gen_gui_result(Node *node)
     }
 }
 
-static void gen_register_handler(void)
+enum { GUI_METHODS=8193, GUI_JOBS=GUI_METHODS*16 };
+static void gen_register_handler(Node *node)
 {
     /* Native code only returns a dense index. The closure stays GC-rooted. */
     int ready=rt_label("gui.handlers");
     x64_load(RAX,R14,GUI_SLOT(handlers));
     x64_test(RAX,RAX); x64_jcc(CC_NZ,ready);
-    x64_mov_imm(RDI,8193*8); x64_call(alloc_label);
+    x64_mov_imm(RDI,GUI_METHODS*24); x64_call(alloc_label);
     x64_store(R14,GUI_SLOT(handlers),RAX);
     x64_bind(ready);
     x64_load(RCX,R14,GUI_SLOT(result));
     x64_lea_index(RAX,RAX,RCX,3);
     x64_load(RCX,RSP,offsetof(GuiRequest,args));
     x64_store(RAX,0,RCX);
+    x64_store_imm(RAX,GUI_METHODS*8,function_signature(node->lhs->ty)->is_async);
+}
+
+static void gen_gui_poll(int closing)
+{
+    if (!async_enabled) return;
+    int end=rt_label("gui.tasks.idle");
+    x64_load(RAX,R14,GUI_SLOT(running));
+    x64_test(RAX,RAX); x64_jcc(CC_Z,end);
+    x64_load(RDI,R14,GUI_SLOT(control_count));
+    x64_shl_imm(RDI,1);
+    if (closing) x64_add_imm(RDI,65536);
+    x64_load(RAX,R14,GUI_SLOT(handlers));
+    x64_add_imm(RAX,GUI_JOBS);
+    x64_call(async_gui_label);
+    if (!closing) {
+        x64_test(RAX,RAX); x64_jcc(CC_Z,end);
+        x64_mov(RCX,RAX);
+        x64_mov_imm(RSI,GUI_HANDLER_DONE);
+        x64_call(gui_bridge_label);
+        gen_pending_check();
+    }
+    x64_bind(end);
 }
 
 static void gen_control_handler(Node *node,int retry)
@@ -188,12 +212,31 @@ static void gen_control_handler(Node *node,int retry)
     x64_test(RCX,RCX); x64_jcc(CC_Z,end);
     x64_load(RAX,R14,GUI_SLOT(handlers));
     x64_lea_index(RAX,RAX,RCX,3);
+    x64_load(RDX,RAX,GUI_METHODS*8);
     x64_load(RAX,RAX,0); x64_test(RAX,RAX); x64_jcc(CC_Z,skip);
     x64_store_imm(R14,GUI_SLOT(dispatching),1);
     push();
     Function signature={0};
     Node invoke={0};
     invoke.kind=ND_INVOKE; invoke.tok=node->tok; invoke.func=&signature;
+    if (async_enabled) {
+        int sync=rt_label("gui.sync"),called=rt_label("gui.called");
+        x64_test(RDX,RDX); x64_jcc(CC_Z,sync);
+        signature.is_async=1;
+        gen_invoke(&invoke);
+        x64_test(RAX,RAX); x64_jcc(CC_Z,called);
+        x64_load(RCX,R14,GUI_SLOT(dispatch_slot));
+        x64_load(RDX,R14,GUI_SLOT(handlers));
+        x64_lea_index(RDX,RDX,RCX,3);
+        x64_store(RDX,GUI_JOBS,RAX);
+        x64_mov_imm(RSI,GUI_HANDLER_START);
+        x64_call(gui_bridge_label);
+        x64_jmp(called);
+        x64_bind(sync);
+        signature.is_async=0;
+        gen_invoke(&invoke);
+        x64_bind(called);
+    } else
     gen_invoke(&invoke);
     pop(RCX);
     x64_store_imm(R14,GUI_SLOT(dispatching),0);
@@ -231,7 +274,7 @@ static void gen_desktop(Node *node)
     if (node->val==UI_CLICK || node->val==UI_CHANGE || node->val==UI_SUBMIT || node->val==UI_SELECT || node->val==UI_ACTIVATE) {
         int failed=rt_label("gui.registration.failed");
         x64_test(RAX,RAX); x64_jcc(CC_NZ,failed);
-        gen_register_handler();
+        gen_register_handler(node);
         x64_xor(RAX,RAX);
         x64_bind(failed);
     }
@@ -250,12 +293,22 @@ static void gen_desktop(Node *node)
     gen_pending_check();
     x64_bind(ok);
     x64_load(RAX,R14,GUI_SLOT(result));
+    if (node->val==UI_CANCEL && async_enabled) {
+        int idle=rt_label("gui.task.idle");
+        x64_test(RAX,RAX); x64_jcc(CC_Z,idle);
+        x64_load(RDX,R14,GUI_SLOT(handlers));
+        x64_lea_index(RDX,RDX,RAX,3);
+        x64_load(RAX,RDX,GUI_JOBS);
+        x64_call(async_cancel_label);
+        x64_bind(idle);
+    }
     gen_gui_result(node);
 }
 
 static void gen_gui(Node *node)
 {
     int op = (int)node->val;
+    if (op==UI_SHOW_GRAPH || op==UI_LINE_GRAPH) { gen_plot(node); return; }
     if (op>=1024 || (op > BI_GUI_OPEN && op < BI_FILE_OPEN)) { gen_desktop(node); return; }
     int done;
     if (op >= GUI_HANDLE && op <= GUI_CLIENT_HEIGHT) {
@@ -373,6 +426,7 @@ static void gen_gui(Node *node)
         x64_test(RAX, RAX);
         x64_jcc(CC_Z, done);
         x64_store_imm(RBP, -node->var->offset, 0);
+        gen_gui_poll(1);
         gen_os_context(node->tok, "gui", "close");
     } else if (op == GUI_OPEN || op == GUI_TITLE) {
         Node *title = node->lhs;
@@ -442,6 +496,7 @@ static void gen_gui(Node *node)
         x64_test(RAX,RAX);x64_jcc(CC_Z,synchronous);
         x64_bind(again);
         x64_call(async_yield_label);x64_call(async_await_label);gen_pending_check();
+        gen_gui_poll(0);
         x64_mov_imm(RSI,op | GUI_COOPERATIVE);
         x64_call(gui_bridge_label);
         rt_cmp(RAX,GUI_COOPERATIVE);x64_jcc(CC_Z,again);

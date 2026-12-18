@@ -89,6 +89,7 @@ static void measure(GuiRuntime *g,Ui *p)
             h=p->kind==UI_LABEL?24:32;
         }
     }
+    if (p->kind==UI_PLOT) { w=480; h=300; }
     if (p->kind==UI_TABLE) { w=400; h=240; }
     if (p->kind==UI_TABS) { w=320; h=240; }
     p->nw=w+2*p->pad; p->nh=h+2*p->pad;
@@ -104,7 +105,7 @@ static void arrange(GuiRuntime *g,Ui *p,int visible,int enabled)
     }
     for (Ui *c=p->child;c;c=c->sibling) {
         if (c->kind==UI_MENU || c->kind==UI_ITEM || c->kind==UI_STATUS) continue;
-        int show=visible && c->visible,active=enabled && c->enabled;
+        int show=visible && c->visible,active=enabled && c->enabled && !c->busy;
         int w=c->mw,h=c->mh,x=p->pad,y=p->pad;
         if (c->kind==UI_PAGE) {
             show=show && p->selected==c->index;
@@ -130,6 +131,7 @@ static void arrange(GuiRuntime *g,Ui *p,int visible,int enabled)
         if (c->hwnd) {
             int l=ui_scale(g,c->ax),t=ui_scale(g,c->ay);
             int width=ui_scale(g,c->ax+c->w)-l,height=ui_scale(g,c->ay+c->h)-t;
+            if (c->surface) plot_resize(g,c,width,height);
             USER(MoveWindow,int,Word,int,int,int,int,int)(c->hwnd,l,t,width,height+(c->kind==UI_DROPDOWN?180:0),1);
             USER(ShowWindow,int,Word,int)(c->hwnd,show?8:0);
             USER(EnableWindow,int,Word,int)(c->hwnd,active);

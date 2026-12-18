@@ -42,10 +42,16 @@ static void gen_plot(Node *n) {
         x64_store_imm(RSP, PS(tag[j]), plot_tag(p->ty));
         x64_store_imm(RSP, PS(rank[j]), array_rank(p->ty));
     }
-    x64_store_imm(RSP, PS(op), n->val);
+    int view=n->kind==ND_GUI;
+    if (view) {
+        x64_load(RAX,RBP,-n->gui_owner->offset);
+        x64_store(RSP,PS(view_id),RAX);
+    }
+    x64_store_imm(RSP, PS(op), view?(n->var?BI_PLOT_CANVAS:BI_PLOT_LINE):n->val);
     x64_store_imm(RSP, PS(jp), diagnostic_japanese);
     if (n->var)
         x64_lea(RAX, RBP, -n->var->offset);
+    else if (view) x64_lea(RAX,RSP,PS(local));
     else
         x64_lea(RAX, R14, gui_offset + (gui_enabled ? sizeof(GuiRuntime) : 0));
     x64_store(RSP, PS(root), RAX);
@@ -122,7 +128,7 @@ static void gen_plot(Node *n) {
     x64_load(RAX, RSP, PS(result));
     x64_test(RDI, RDI);
     x64_jcc(CC_Z, done);
-    gen_os_context(n->tok, "plot", builtin_name(n->val));
+    gen_os_context(n->tok, "plot", view?n->name:builtin_name(n->val));
     x64_load(RAX, RSP, PS(message));
     x64_mov_imm(RSI, EX_SOFTWARE);
     x64_call(runtime_raise_label);

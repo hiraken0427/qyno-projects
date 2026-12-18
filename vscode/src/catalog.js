@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.38.9. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.38.10. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -230,7 +230,7 @@ const CANVAS_MEMBERS = [
         '左上の座標を指定して文字を描く。文字の高さはピクセル単位である。')
 ];
 // Desktop controls
-const CONTROL_TYPES = ["Label", "Button", "TextBox", "NumberBox", "CheckBox", "Radio", "Dropdown", "List", "Slider", "Progress", "Panel", "Menu", "MenuItem", "Tabs", "Page", "StatusBar", "TableView"];
+const CONTROL_TYPES = ["Label", "Button", "TextBox", "NumberBox", "CheckBox", "Radio", "Dropdown", "List", "Slider", "Progress", "Panel", "Menu", "MenuItem", "Tabs", "Page", "StatusBar", "TableView", "PlotView"];
 const CONTROL_API = [
     ["Container", "label", "gui.Label", "NEW", "Stext"],
     ["Container", "button", "gui.Button", "NEW", "Stext"],
@@ -301,6 +301,14 @@ const CONTROL_API = [
     ["TableView", "clear", "void", "CALL", ""],
     ["TableView", "on_select", "func void()", "HANDLER", ""],
     ["TableView", "on_activate", "func void()", "HANDLER", ""],
+    ["Container", "plot", "gui.PlotView", "NEW", ""],
+    ["PlotView", "show", "void", "CALL", "Pgraph"],
+    ["PlotView", "line", "void", "CALL", "Vx vy"],
+    ["PlotView", "clear", "void", "CALL", ""],
+    ["PlotView", "pixel_width", "int", "GET", ""],
+    ["PlotView", "pixel_height", "int", "GET", ""],
+    ["Handler", "busy", "bool", "GET", ""],
+    ["Handler", "cancel", "bool", "CALL", ""],
 ];
 function controlMembers(type) {
     const groups = [type];
@@ -317,6 +325,7 @@ function controlMembers(type) {
     if (['CheckBox','Radio'].includes(type)) groups.push('Toggle');
     if (['Slider','Progress'].includes(type)) groups.push('Bar');
     if (['Slider','Progress','NumberBox'].includes(type)) groups.push('Numeric');
+    if (groups.includes('Click') || groups.includes('Change') || type==='TableView') groups.push('Handler');
     if (['Window','Panel'].includes(type)) groups.push('Layout');
     return CONTROL_API.filter(([receiver])=>groups.includes(receiver)).map(([,name,result,mode,spec])=>{
         if (!['NEW','CALL'].includes(mode)) return {...guiFields([[name,result]])[0],readonly:mode==='GET'};
@@ -355,7 +364,7 @@ const WINDOW_MEMBERS = [
 ];
 const STANDARD = [
     enumType('gui.EventKind', ['opened','resized','close_requested','key_down','key_up','text_input',
-        'mouse_move','mouse_down','mouse_up','mouse_wheel','mouse_leave','mouse_cancelled','focus_gained','focus_lost','frame','files_dropped','clicked','changed','submitted','command','activated','sorted']),
+        'mouse_move','mouse_down','mouse_up','mouse_wheel','mouse_leave','mouse_cancelled','focus_gained','focus_lost','frame','files_dropped','clicked','changed','submitted','command','activated','sorted','plot_resized','handler_completed']),
     enumType('gui.Key', ['unknown', ...'abcdefghijklmnopqrstuvwxyz',
         ...Array.from({length:10}, (_,i) => 'digit_'+i), ...Array.from({length:10}, (_,i) => 'numpad_'+i),
         'numpad_add','numpad_subtract','numpad_multiply','numpad_divide','numpad_decimal','numpad_enter',

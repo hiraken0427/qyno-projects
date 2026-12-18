@@ -570,6 +570,36 @@ __attribute__((visibility("hidden"))) uint64_t qyno_async(AsyncRequest *q)
             return 0;
         }
         return (uint64_t)create(q);
+    case ASYNC_GUI: {
+        /* Only consume the GUI's own jobs. Preserve the primary exception
+         * while child finally blocks run during owner cleanup. */
+        uint64_t *jobs=(uint64_t *)q->task;
+        unsigned count=(uint64_t)q->args&0xffff;
+        int closing=(uint64_t)q->args&0x10000;
+        uint64_t original=*pending(r);
+        if (closing) {
+            self->cleanup_mask++;
+            for (unsigned i=1;i<=count;i++) {
+                AsyncTask *t=(AsyncTask *)jobs[i];
+                if (t && !done(t) && !t->cancel_error) request_cancel(t,cancellation(r,0,1));
+            }
+        }
+        for (unsigned i=1;i<=count;i++) {
+            AsyncTask *t=(AsyncTask *)jobs[i];
+            if (!t) continue;
+            if (closing) { *pending(r)=0; wait_for(r,t); }
+            if (!done(t)) continue;
+            observed(t); jobs[i]=0;
+            if (t->state==5 && !original) original=t->error;
+            if (!closing) {
+                *pending(r)=original;
+                return i | (t->state==4?0:0x10000);
+            }
+        }
+        *pending(r)=original;
+        if (closing) self->cleanup_mask--;
+        return 0;
+    }
     case ASYNC_SHUTDOWN:file_async_stop(r->io_pool);r->io_pool=0;return 0;
     case ASYNC_CHECK:checkpoint(r);return 0;
     case ASYNC_CANCEL:
