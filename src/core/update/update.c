@@ -103,7 +103,7 @@ void update_notice_after_success(void)
 {
 #ifdef QYC_SIGNED_UPDATES
     const char *ci=getenv("CI"), *off=getenv("QYNO_NO_UPDATE_CHECK");
-    if(diagnostic_quiet||diagnostic_plain||(ci&&*ci&&strcmp(ci,"0")&&strcmp(ci,"false"))||
+    if(diagnostic_quiet||diagnostic_plain||diagnostic_json||(ci&&*ci&&strcmp(ci,"0")&&strcmp(ci,"false"))||
        (off&&!strcmp(off,"1"))||!interactive()||sodium_init()<0||!init_root(0))return;
     if(exists(".qyc-update")&&(!local_file(".qyc-update",1)||exists(JOURNAL)))return;
     if(exists(META)||exists("manifest.json")||exists("manifest.sig")){

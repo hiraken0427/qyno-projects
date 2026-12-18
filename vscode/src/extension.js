@@ -75,6 +75,15 @@ const kinds = { snippet: vscode.CompletionItemKind.Snippet, enum: vscode.Complet
 function markdown(symbol) {
     const result = new vscode.MarkdownString();
     result.appendCodeblock(['model', 'interface', 'enum'].includes(symbol.kind) ? `${symbol.moduleVisibility?symbol.moduleVisibility+' ':''}${symbol.kind} ${symbol.name}` : symbol.kind === 'function' ? functionLabel(symbol, symbol.path || symbol.name) : symbol.type ? typeLabel(symbol) : symbol.path || symbol.name, 'qyno');
+    const type = symbol.type?.replace(/^async /,'');
+    const part = ({complex:'double',complex_32:'half',complex_64:'float',complex_128:'double',complex_256:'quadruple'})[type];
+    if (typeof part === 'string') result.appendText('\n実部と虚部の型は '+part+'。');
+    if (symbol.type?.startsWith('async ')) {
+        const shape = symbol.taskArray ? symbol.counts?.map(n=>'['+n+']').join('') || '[]'.repeat(symbol.taskArray) : '1';
+        const rank = symbol.resultRank ?? (symbol.taskArray ? 0 : symbol.rank || 0);
+        result.appendText('\nタスク '+shape+'　完了型 '+type+'[]'.repeat(rank));
+    }
+    if (symbol.alias?.name) result.appendText('\n展開型 '+symbol.alias.name+'[]'.repeat(symbol.alias.rank || 0));
     if (symbol.documentation) result.appendText('\n' + symbol.documentation);
     return result;
 }

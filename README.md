@@ -1,4 +1,4 @@
-# QYNO 0.37.13
+# QYNO 0.37.14
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -52,6 +52,8 @@ modulesはモジュールの登録と名前解決、i18nは英日表示、utils�
 
 ### 0.37シリーズ：言語仕様・構文統一アップデート
 
+0.37.14: qycの診断をJSON形式で取得できる。VS Codeでインポート先の診断と構文の修正候補を表示する。
+
 0.37.13: 非同期関数から同期処理を呼び出して待機する箇所に警告を表示する。接続を使用する非同期処理では、直接awaitする箇所を案内する。
 
 0.37.12: const async メソッドは呼び出し時のインスタンスをコピーして使用する。
@@ -97,8 +99,8 @@ Visual Studio Code がある場合は .qy の関連付けと拡張機能の導�
 Linux x64では、安定版の.runを一般ユーザーで実行する。Python 3とOpenSSL 3が必要である。
 
 ```sh
-chmod u+x QYNO-0.37.13-linux-x64-setup.run
-./QYNO-0.37.13-linux-x64-setup.run --jp
+chmod u+x QYNO-0.37.14-linux-x64-setup.run
+./QYNO-0.37.14-linux-x64-setup.run --jp
 ```
 
 既定では `~/.local/share/qyc` にインストールし、`~/.local/bin` にqycへのリンクを作る。XDG_DATA_HOMEが設定されている場合はその下のqycを使用する。導入後はターミナルを開き直す。

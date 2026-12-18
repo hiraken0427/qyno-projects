@@ -45,6 +45,85 @@ function parseDiagnostics(stderr, files) {
     return result;
 }
 
+const compilers = new Map();
+
+async function supportsJSON(command) {
+    const exts = process.platform === 'win32' && !path.extname(command) ? ['.exe', ''] : [''];
+    const folders = path.isAbsolute(command) ? [''] : (process.env.PATH || '').split(path.delimiter);
+    for (const folder of folders) for (const ext of exts) {
+        if (!folder && !path.isAbsolute(command)) continue;
+        const file = path.resolve(folder, command + ext);
+        const stat = await fs.stat(file).catch(() => null);
+        if (!stat?.isFile() || (process.platform !== 'win32' && !(stat.mode & 0o111))) continue;
+        const id = [stat.ino, stat.mtimeMs, stat.size].join('/');
+        if (compilers.get(file)?.id === id) return compilers.get(file).json;
+        const version = await new Promise(resolve => execFile(file, ['--version'],
+            {windowsHide:true, timeout:3000, env:{...process.env,QYNO_NO_UPDATE_CHECK:'1'}},
+            (err, out) => resolve(err ? null : /(\d+)\.(\d+)\.(\d+)/.exec(out))));
+        if (!version) throw new Error('qyc のバージョンを確認できません');
+        const json = +version[1] > 0 || +version[2] > 37 || (+version[2] === 37 && +version[3] >= 14);
+        compilers.set(file, {id, json});
+        return json;
+    }
+    return false;
+}
+
+function bytePosition(source, offset) {
+    if (!source.bytes) {
+        source.bytes = Buffer.from(source.text);
+        source.starts = [0];
+        for (let i=0; i<source.bytes.length; i++) if (source.bytes[i] === 10) source.starts.push(i+1);
+    }
+    const {bytes, starts} = source;
+    if (!Number.isSafeInteger(offset) || offset < 0 || offset > bytes.length ||
+        (bytes[offset] & 192) === 128) throw new Error('Invalid UTF-8 byte offset');
+    let lo = 0, hi = starts.length;
+    while (lo+1 < hi) {
+        const mid = (lo+hi)>>>1;
+        if (starts[mid] <= offset) lo = mid; else hi = mid;
+    }
+    return {line:lo, column:bytes.toString('utf8',starts[lo],offset).length};
+}
+
+function parseJSONDiagnostics(stderr, files) {
+    function location(file, range) {
+        const source = typeof file === 'string' && path.isAbsolute(file) && files.get(key(file));
+        if (!source || !range || range.end < range.start) throw new Error('Invalid diagnostic location');
+        const a = bytePosition(source, range.start), b = bytePosition(source, range.end);
+        return {uri:source.uri, line:a.line, start:a.column, endLine:b.line, end:b.column};
+    }
+    const result = [];
+    for (const line of stderr.split(/\r?\n/)) {
+        if (!line.trim()) continue;
+        const d = JSON.parse(line);
+        if (d.schema !== 1 || typeof d.code !== 'string' || typeof d.message !== 'string' ||
+            !['error','warning'].includes(d.severity) || !Array.isArray(d.related) ||
+            !Array.isArray(d.fixes)) throw new Error('Invalid qyc diagnostic schema');
+        if (d.path === null && d.range === null) throw new Error(d.message);
+        const item = {...location(d.path, d.range), code:d.code, message:d.message, severity:d.severity};
+        const source = files.get(key(d.path));
+        item.related = d.related.map(note => ({...location(note.path,note.range),message:note.message}));
+        item.fixes = d.fixes.map(fix => {
+            if (!Array.isArray(fix.edits) || !fix.edits.length || typeof fix.title !== 'string')
+                throw new Error('Invalid fix');
+            let end = -1;
+            const edits = fix.edits.map(edit => {
+                const pos = location(d.path, edit);
+                const old = source.bytes.toString('utf8',edit.start,edit.end);
+                const safe = (d.code === 'D37-VOID' && old === 'Void' && edit.text === 'void') ||
+                    (d.code === 'D37-BASE' && /^:0[bodx]$/.test(old) && edit.text === ':#'+old[2]);
+                if (!safe || edit.start < end || edit.start < d.range.start || edit.end > d.range.end)
+                    throw new Error('Unsafe diagnostic edit');
+                end = edit.end;
+                return {...pos,old,text:edit.text};
+            });
+            return {title:fix.title,edits,source:source.text};
+        });
+        result.push(item);
+    }
+    return result;
+}
+
 /** Snapshot only the import graph, never rewrite source files or create project outputs. */
 async function checkProject(command, project, signal) {
     const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'qyno-check-'));
@@ -77,17 +156,19 @@ async function checkProject(command, project, signal) {
         const windows = [project.model, ...project.modules.values()].some(source =>
             source.imports?.some(item => item.dll) || source.scopes?.some(s => s.kind === 'window') ||
             source.usings?.some(u => u.path === 'gui' || u.path.startsWith('gui.')));
+        const json = await supportsJSON(command);
+        if (signal?.aborted) return {cancelled:true};
         const execution = await new Promise(resolve => {
-            execFile(command, [entry, '--check', ...(windows ? ['--target', 'windows'] : []), ...rootArgs],
-                { env: { ...process.env, QYNO_DIAGNOSTICS: 'plain', QYNO_QUIET: '1', NO_COLOR: '1' }, cwd: directory, encoding: 'utf8', windowsHide: true, timeout: 10000, maxBuffer: 1024 * 1024, signal },
+            execFile(command, [entry, '--check', ...(json ? ['--diagnostics=json','--quiet'] : []), ...(windows ? ['--target', 'windows'] : []), ...rootArgs],
+                { env: { ...process.env, QYNO_NO_UPDATE_CHECK:'1', QYNO_DIAGNOSTICS: json ? 'json' : 'plain', QYNO_QUIET: '1', NO_COLOR: '1' }, cwd: directory, encoding: 'utf8', windowsHide: true, timeout: 10000, maxBuffer: 1024 * 1024, signal },
                 (error, stdout, stderr) => resolve({ error, stderr }));
         });
         if (signal?.aborted) return { cancelled: true };
-        const diagnostics = parseDiagnostics(execution.stderr, files);
+        const diagnostics = (json ? parseJSONDiagnostics : parseDiagnostics)(execution.stderr, files);
         let issue;
         if (execution.error && !diagnostics.some(d => d.severity === 'error')) {
             issue = execution.error.code === 'ENOENT'
-                ? 'qyc が見つかりません。QYNO 0.37.13 のコンパイラをインストールし、qyno.compilerPath に実行ファイルを指定してください。'
+                ? 'qyc が見つかりません。QYNO 0.37.14 のコンパイラをインストールし、qyno.compilerPath に実行ファイルを指定してください。'
                 : `qyc の検査を完了できません: ${execution.stderr.trim() || execution.error.message}`;
         }
         return { diagnostics, issue };
@@ -100,7 +181,10 @@ function registerDiagnostics(vscode, context, index) {
     const collection = vscode.languages.createDiagnosticCollection('qyno');
     let timer, controller, revision = 0, disposed = false;
     const eligible = document => document?.languageId === 'qyno' && ['file', 'untitled'].includes(document.uri.scheme);
-    const cancel = () => { clearTimeout(timer); controller?.abort(); revision++; };
+    const output = vscode.window.createOutputChannel('QYNO');
+    const fixes = new WeakMap(), pending = new Map();
+    let sequence = 0;
+    const cancel = () => { pending.clear(); clearTimeout(timer); controller?.abort(); revision++; };
     const validate = async document => {
         cancel();
         const generation = revision;
@@ -127,18 +211,21 @@ function registerDiagnostics(vscode, context, index) {
             if (disposed || revision !== generation || result.cancelled) return;
             const grouped = new Map();
             for (const item of result.diagnostics) {
-                const diagnostic = new vscode.Diagnostic(new vscode.Range(item.line, item.start, item.line, item.end), item.message,
+                const diagnostic = new vscode.Diagnostic(new vscode.Range(item.line, item.start, item.endLine ?? item.line, item.end), item.message,
                     item.severity === 'error' ? vscode.DiagnosticSeverity.Error : vscode.DiagnosticSeverity.Warning);
                 diagnostic.source = 'QYNO';
+                if (item.code) diagnostic.code = item.code;
+                if (item.fixes?.length) fixes.set(diagnostic, {generation, items:item.fixes});
                 if (item.related) diagnostic.relatedInformation = item.related.map(note =>
                     new vscode.DiagnosticRelatedInformation(new vscode.Location(vscode.Uri.parse(note.uri),
-                        new vscode.Range(note.line, note.start, note.line, note.end)), note.message));
+                        new vscode.Range(note.line, note.start, note.endLine ?? note.line, note.end)), note.message));
                 if (!grouped.has(item.uri)) grouped.set(item.uri, []);
                 grouped.get(item.uri).push(diagnostic);
             }
             for (const [uri, diagnostics] of grouped) collection.set(vscode.Uri.parse(uri), diagnostics);
             if (result.issue) publishIssue(result.issue);
         } catch (error) {
+            if (!signal.aborted) output.appendLine(String(error.message));
             if (!disposed && revision === generation && !signal.aborted) publishIssue(`QYNO の検査を開始できません: ${error.message}`);
         }
     };
@@ -148,7 +235,37 @@ function registerDiagnostics(vscode, context, index) {
         const delay = vscode.workspace.getConfiguration('qyno', document.uri).get('diagnostics.delay', 500);
         timer = setTimeout(() => validate(document), delay);
     };
-    context.subscriptions.push(collection,
+    const rangeOf = e => new vscode.Range(e.line,e.start,e.endLine,e.end);
+    context.subscriptions.push(collection, output,
+        vscode.languages.registerCodeActionsProvider({language:'qyno'}, {
+            provideCodeActions(document, range) {
+                const result = [];
+                for (const diagnostic of collection.get(document.uri) || []) {
+                    const entry = fixes.get(diagnostic);
+                    if (entry?.generation !== revision || !diagnostic.range.intersection(range)) continue;
+                    for (const fix of entry.items) {
+                        if (fix.source !== document.getText().replace(/\r\n/g,'\n')) continue;
+                        const action = new vscode.CodeAction(fix.title, vscode.CodeActionKind.QuickFix);
+                        action.diagnostics = [diagnostic];
+                        const id = ++sequence;
+                        pending.set(id,{document,version:document.version,fix});
+                        action.command = {title:fix.title,command:'qyno.applyDiagnosticFix',arguments:[id]};
+                        result.push(action);
+                    }
+                }
+                return result;
+            }
+        }),
+        vscode.commands.registerCommand('qyno.applyDiagnosticFix', async id => {
+            const entry = pending.get(id);
+            if (!entry || !vscode.workspace.isTrusted) return;
+            const {document,version,fix} = entry;
+            if (document.isClosed || document.version !== version ||
+                fix.edits.some(e=>document.getText(rangeOf(e)) !== e.old)) return;
+            const change = new vscode.WorkspaceEdit();
+            for (const edit of fix.edits) change.replace(document.uri,rangeOf(edit),edit.text);
+            if (await vscode.workspace.applyEdit(change)) schedule(document);
+        }),
         { dispose() { disposed = true; cancel(); } },
         vscode.workspace.onDidOpenTextDocument(document => { if (eligible(document)) schedule(document); }),
         vscode.workspace.onDidChangeTextDocument(event => { if (eligible(event.document)) schedule(event.document); }),
@@ -165,4 +282,4 @@ function registerDiagnostics(vscode, context, index) {
     return { schedule };
 }
 
-module.exports = { utf16Column, parseDiagnostics, checkProject, registerDiagnostics };
+module.exports = { parseJSONDiagnostics, bytePosition, utf16Column, parseDiagnostics, checkProject, registerDiagnostics };

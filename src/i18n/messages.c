@@ -2182,6 +2182,10 @@ static const Message messages[] = {
     {qyno_message_1051, "Selective import is available for source modules and DLLs", "of による選択インポートはソースモジュールと DLL に使用できます"},
     {qyno_message_1052, "Expected utf8 or utf16 for a DLL string parameter", "DLL の文字列引数には utf8 または utf16 を指定してください"},
     {qyno_message_1053, "DLL string argument contains an embedded NUL", "DLL の文字列引数に NUL が含まれています"},
+    {qyno_message_1054, "Could not encode DLL string argument", "DLL の文字列引数を変換できませんでした"},
+    {qyno_message_1055, "DLL declarations must be synchronous. Remove async after extern", "DLL 関数は同期関数として宣言してください。extern の後の async を削除してください"},
+    {qyno_message_1056, "Cannot access the address of an HWND", "HWND のアドレスは取得できません"},
+    {qyno_message_1057, "Cannot declare %s.%s as a function. The name is a DLL type or constant", "%s.%s は DLL の型名または定数のため、関数として宣言できません"},
     {qyno_message_1058, "GUI requires the Windows target. Use --target windows", "GUI は Windows 向けに --target windows を指定してください"},
     {qyno_message_1059, "Use auto window = gui.open(title, ...) or with gui.open(title, ...) as window;", "auto window = gui.open(タイトル, ...) または with gui.open(...) as window; と記述してください"},
     {qyno_message_1060, "Use a window only within its scope for event iteration or member access", "ウィンドウは有効範囲内のイベント走査とメンバー参照にのみ使用できます"},
@@ -2245,15 +2249,11 @@ static const Message messages[] = {
     {qyno_message_1118, "Missing argument '%s' for %s.%s", "引数 '%s' が %s.%s に必要です"},
     {qyno_message_1119, "Unknown text encoding or invalid BOM option", "文字コードまたは BOM 指定が不正です"},
     {qyno_message_1120, "Function %s is not in scope. Use 'using %s.%s' or 'using %s.%s'", "関数 %s を使うには using %s.%s または using %s.%s を宣言してください"},
+    {qyno_message_1121, "Cannot convert %s to or from JSON at %s", "%s は JSON 変換に対応していません（%s）"},
     {qyno_message_1122, "Bind a network resource to a local variable and use it only in its scope", "通信資源はローカル変数に束縛し、作成したブロック内で使用してください"},
     {qyno_message_1123, "This network resource has already been closed", "この通信資源はすでに閉じられています"},
     {qyno_message_1124, "Await this operation directly", "この操作はその場で await してください"},
     {qyno_message_1125, "Await this socket operation directly", "ソケットの非同期操作には直接 await を付けてください"},
-    {qyno_message_1121, "Cannot convert %s to or from JSON at %s", "%s は JSON 変換に対応していません（%s）"},
-    {qyno_message_1057, "Cannot declare %s.%s as a function. The name is a DLL type or constant", "%s.%s は DLL の型名または定数のため、関数として宣言できません"},
-    {qyno_message_1056, "Cannot access the address of an HWND", "HWND のアドレスは取得できません"},
-    {qyno_message_1055, "DLL declarations must be synchronous. Remove async after extern", "DLL 関数は同期関数として宣言してください。extern の後の async を削除してください"},
-    {qyno_message_1054, "Could not encode DLL string argument", "DLL の文字列引数を変換できませんでした"},
 };
 void messages_select(int japanese)
 {
@@ -2262,4 +2262,12 @@ void messages_select(int japanese)
         const char *s=japanese?messages[i].ja:messages[i].en;
         memcpy(messages[i].text,s,strlen(s)+1);
     }
+}
+
+/* Keep the catalog in QMSG order, independent of the selected language. */
+int diagnostic_message_id(const char *fmt)
+{
+    for (size_t i = 0; i < sizeof(messages)/sizeof(*messages); i++)
+        if (fmt == messages[i].text) return (int)i;
+    return -1;
 }

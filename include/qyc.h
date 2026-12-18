@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.37.13"
+#define QYC_VERSION "0.37.14"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -1027,7 +1027,8 @@ void diagnostic_leave_call(DiagnosticCall *context);
 QYC_NORETURN void error_tok_with_note(Token *tok, Token *related, const char *note, const char *fmt, ...);
 
 #define Q37(key,en,ja) (diagnostic_japanese ? "[D37-" key "] " ja : "[D37-" key "] " en)
-extern int diagnostic_japanese,diagnostic_plain,diagnostic_quiet;
+extern int diagnostic_japanese,diagnostic_plain,diagnostic_quiet,diagnostic_json;
+int diagnostic_message_id(const char *fmt);
 void messages_select(int japanese);
 void diagnostic_phase(int phase);
 void diagnostic_color(int mode);

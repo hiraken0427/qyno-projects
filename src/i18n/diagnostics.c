@@ -16,6 +16,7 @@
 #endif
 
 int diagnostic_japanese;
+int diagnostic_json;
 int diagnostic_plain;
 int diagnostic_quiet;
 static int color_mode; /* 0=auto, 1=always, 2=never */
@@ -197,11 +198,18 @@ static const char *heading(int warning,const char *fmt)
     if(p==2)return diagnostic_japanese?"型エラー":"Type error";
     return diagnostic_japanese?"コンパイルエラー":"Compile error";
 }
+#include "json.inc"
+
 static void report(SourceFile *source,int line,int col,int span,int warning,const char *fmt,va_list ap)
 {
     Buffer b;va_list copy;int n;char *message;const char *level=warning?(diagnostic_japanese?"警告":"warning"):(diagnostic_japanese?"エラー":"error");
     va_copy(copy,ap);n=vsnprintf(NULL,0,fmt,copy);va_end(copy);if(n<0)n=0;
     message=malloc((size_t)n+1);if(!message){fputs(diagnostic_japanese?"qyc: メモリを確保できません\n":"qyc: out of memory\n",stderr);exit(1);}vsnprintf(message,(size_t)n+1,fmt,ap);
+    if (diagnostic_json) {
+        json_report(source, line, col, span, warning, fmt, message);
+        free(message);
+        return;
+    }
     buf_init(&b);
     if(diagnostic_plain){
         if(source){const char *s;size_t len,i;line_text(source,line,&s,&len);append(&b,"%s:%d:%d: %s: %s\n%.*s\n",source->filename,line,col,level,message,(int)len,s);for(i=0;i<(size_t)(col>0?col-1:0)&&i<len;i++)append(&b,s[i]=='\t'?"\t":" ");for(i=0;i<(size_t)(span>0?span:1)&&i<128;i++)append(&b,"^");append(&b,"\n");}
@@ -219,6 +227,10 @@ static void report(SourceFile *source,int line,int col,int span,int warning,cons
 }
 static void note_at(Token *tok, const char *message)
 {
+    if (diagnostic_json) {
+        json_note(tok, message);
+        return;
+    }
     const char *path = diagnostic_path(tok->source);
     const char *label = diagnostic_japanese ? "補足" : "note";
     if (diagnostic_plain)
@@ -272,16 +284,16 @@ void error_tok_with_note(Token *tok, Token *related, const char *note, const cha
     report(tok->source, tok->line, tok->col, tok->len, 0, fmt, ap);
     va_end(ap);
     note_at(related, note);
-    report_specializations();
+    report_specializations();json_finish();
     exit(1);
 }
 
 void fatal(const char *fmt,...)
-{va_list ap;va_start(ap,fmt);report(NULL,0,0,1,0,fmt,ap);va_end(ap);exit(1);}
+{va_list ap;va_start(ap,fmt);report(NULL,0,0,1,0,fmt,ap);va_end(ap);json_finish();exit(1);}
 void error_at(int line,int col,const char *fmt,...)
-{va_list ap;va_start(ap,fmt);report(current_file,line,col,1,0,fmt,ap);va_end(ap);report_specializations();exit(1);}
+{va_list ap;va_start(ap,fmt);report(current_file,line,col,1,0,fmt,ap);va_end(ap);report_specializations();json_finish();exit(1);}
 void error_tok(Token *tok,const char *fmt,...)
-{va_list ap;va_start(ap,fmt);report(tok->source,tok->line,tok->col,tok->len,0,fmt,ap);va_end(ap);report_specializations();exit(1);}
+{va_list ap;va_start(ap,fmt);report(tok->source,tok->line,tok->col,tok->len,0,fmt,ap);va_end(ap);report_specializations();json_finish();exit(1);}
 void warning_with_note(Token *tok, Token *related, const char *note, const char *fmt, ...)
 {
     va_list ap;
@@ -289,9 +301,10 @@ void warning_with_note(Token *tok, Token *related, const char *note, const char 
     report(tok->source, tok->line, tok->col, tok->len, 1, fmt, ap);
     va_end(ap);
     if (related) note_at(related, note);
+    json_finish();
 }
 void warning_tok(Token *tok,const char *fmt,...)
-{va_list ap;va_start(ap,fmt);report(tok->source,tok->line,tok->col,tok->len,1,fmt,ap);va_end(ap);}
+{va_list ap;va_start(ap,fmt);report(tok->source,tok->line,tok->col,tok->len,1,fmt,ap);va_end(ap);json_finish();}
 void diagnostic_success(void)
 {
     int color;if(diagnostic_quiet)return;color=colored(stdout);
