@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.37.15. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.38.0. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -271,6 +271,10 @@ const STANDARD = [
     callable('plot.figure','plot.Figure',[netOption('rows','int'),netOption('cols','int')],'独立した図を作る。'),
     netModel('plot.Figure',{},PLOT_METHODS),
     netModel('plot.Point',{row:'int',col:'int',series:'int',index:'int_64',x:'double',y:'double'}),
+    callable('gui.message', 'void', [{name:'text',type:'str',optional:false},{name:'title',type:'str',optional:true}], 'メッセージを表示する。'),
+    callable('gui.warning', 'void', [{name:'text',type:'str',optional:false},{name:'title',type:'str',optional:true}], '警告を表示する。'),
+    callable('gui.error', 'void', [{name:'text',type:'str',optional:false},{name:'title',type:'str',optional:true}], 'エラーを表示する。'),
+    callable('gui.confirm', 'bool', [{name:'text',type:'str',optional:false},{name:'title',type:'str',optional:true},{name:'default_yes',type:'bool',optional:true}], 'はいを選択するとtrueを返す。'),
     callable('gui.open', 'gui.Window', [
         {name:'title',type:'str'}, {name:'width',type:'int',optional:true,defaultText:'800'},
         {name:'height',type:'int',optional:true,defaultText:'600'}, {name:'fps',type:'int',optional:true,defaultText:'0'},

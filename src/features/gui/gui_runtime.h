@@ -4,7 +4,7 @@
 #include "gui_api.h"
 #define GUI_COOPERATIVE 4096
 #include "gui_png.h"
-enum { GUI_LOG = GUI_CANVAS_HEIGHT + 1, GUI_REPORT };
+enum { GUI_LOG = GUI_CANVAS_HEIGHT + 1, GUI_REPORT, GUI_REQUEST };
 #define EVENT_ID(name) GUI_EVENT_##name,
 #define SCALE_ID(name) GUI_SCALE_##name,
 #define BUTTON_ID(name) GUI_BUTTON_##name,
@@ -18,6 +18,9 @@ enum { GUI_SCALE_MODES(SCALE_ID) GUI_SCALE_COUNT };
 #undef BUTTON_ID
 #undef KEY_ID
 
+typedef struct {
+    uint64_t id, owner, mask, args[32];
+} GuiRequest;
 /* Eight-byte ABI slots. Store wheel deltas as integers and text as a
  * byte count plus one inline UTF-8 scalar until delivery to QYNO. */
 typedef struct {
@@ -125,6 +128,7 @@ typedef struct {
     uint64_t log_length;
     char log[4096];
     uint16_t report[4097];
+    uint64_t result, modal;
 } GuiRuntime;
 
 #endif

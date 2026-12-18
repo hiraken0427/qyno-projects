@@ -688,6 +688,7 @@ static void check_clamp(Node *node)
 
 #include "../features/plot/plot_runtime.h"
 #include "../features/plot/plot_type.inc"
+static void check_desktop(Node *node);
 static void check_builtin(Node *node)
 {
     Builtin b;
@@ -700,6 +701,7 @@ static void check_builtin(Node *node)
     b = (Builtin)node->val;
     if (b != BI_MATH_ARANGE) reject_range_update(node);
     if(b>=BI_PLOT_LINE&&b<BI_GUI_OPEN){check_plot(node);return;}
+    if (b > BI_GUI_OPEN && b < BI_FILE_OPEN) { check_desktop(node); return; }
     if (b == BI_GUI_OPEN) error_tok(node->tok, QMSG_1059);
     if (b == BI_IO_PRINT) {
         allow_void = 0;

@@ -154,7 +154,7 @@ async function checkProject(command, project, signal) {
         const rootArgs = roots.flatMap(root => ['-I', snapshotPath(root)]);
         // Check Windows-only bindings even when the editor runs on Linux.
         const windows = [project.model, ...project.modules.values()].some(source =>
-            source.imports?.some(item => item.dll) || source.scopes?.some(s => s.kind === 'window') ||
+            /\b(?:gui|io\.clipboard)\s*\./.test(source.text || "") || source.imports?.some(item => item.dll) || source.scopes?.some(s => s.kind === 'window') ||
             source.usings?.some(u => u.path === 'gui' || u.path.startsWith('gui.')));
         const json = await supportsJSON(command);
         if (signal?.aborted) return {cancelled:true};
@@ -168,7 +168,7 @@ async function checkProject(command, project, signal) {
         let issue;
         if (execution.error && !diagnostics.some(d => d.severity === 'error')) {
             issue = execution.error.code === 'ENOENT'
-                ? 'qyc が見つかりません。QYNO 0.37.15 のコンパイラをインストールし、qyno.compilerPath に実行ファイルを指定してください。'
+                ? 'qyc が見つかりません。QYNO 0.38.0 のコンパイラをインストールし、qyno.compilerPath に実行ファイルを指定してください。'
                 : `qyc の検査を完了できません: ${execution.stderr.trim() || execution.error.message}`;
         }
         return { diagnostics, issue };

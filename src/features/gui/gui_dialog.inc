@@ -1,0 +1,46 @@
+/* QYNO strings start with the byte count. Windows strings never borrow
+ * managed memory across the modal message loop. */
+static void *gui_alloc(GuiRuntime *g,Word bytes)
+{
+    return API(g->allocate_pages,void *,Word,Word,Uint,Uint)(0,bytes,0x3000,4);
+}
+static void gui_free(GuiRuntime *g,void *p)
+{
+    if (p) API(g->release_pages,int,void *,Word,Uint)(p,0,0x8000);
+}
+static Wide *gui_wide(GuiRuntime *g,Word value)
+{
+    const Word *s=(const Word *)value;
+    if (!s || *s>INT32_MAX) return NULL;
+    const char *bytes=(const char *)(s+1);
+    for (Word i=0;i<*s;i++) if (!bytes[i]) return NULL;
+    Wide *out=gui_alloc(g,2*(*s+1));
+    if (out && *s && !API(g->decode,int,Uint,Uint,const char *,int,Wide *,int)
+        (65001,8,bytes,*s,out,*s)) {
+        gui_free(g,out);
+        return NULL;
+    }
+    return out;
+}
+#define ARG(n,def) ((q->mask & (1ULL<<(n))) ? q->args[n] : (Word)(def))
+static int desktop_request(GuiRuntime *g,const GuiRequest *q)
+{
+    g->result=0;
+    if (g->modal || g->drawing.active) return failure(g,ERROR_WINDOW_OPERATION,0);
+    Wide *body=gui_wide(g,q->args[0]), *title=gui_wide(g,ARG(1,0));
+    Word fn=LOOKUP(g->user,MessageBoxW);
+    int answer=0;
+    if (body && (title || !(q->mask&2)) && fn) {
+        Uint flags=q->id==BI_GUI_CONFIRM ? 0x24 | (ARG(2,0)?0:256) :
+            q->id==BI_GUI_WARNING ? 48 : q->id==BI_GUI_ERROR ? 16 : 64;
+        g->modal++;
+        answer=API(fn,int,Word,Wide*,const Wide*,Uint)(g->hwnd,body,title?title:(const Wide *)L"QYNO",flags);
+        g->modal--;
+    }
+    int valid=q->id==BI_GUI_CONFIRM ? answer==6 || answer==7 || answer==2 : answer==1;
+    int result=valid?0:failure(g,ERROR_WINDOW_OPERATION,"MessageBoxW");
+    gui_free(g,body);
+    gui_free(g,title);
+    g->result=answer==6;
+    return result;
+}

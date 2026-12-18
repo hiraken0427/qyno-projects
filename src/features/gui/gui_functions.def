@@ -1,0 +1,5 @@
+/* Uppercase arguments are required. Lowercase arguments are optional. */
+DESKTOP(MESSAGE,"gui",message,TY_VOID,"Stext stitle")
+DESKTOP(WARNING,"gui",warning,TY_VOID,"Stext stitle")
+DESKTOP(ERROR,"gui",error,TY_VOID,"Stext stitle")
+DESKTOP(CONFIRM,"gui",confirm,TY_BOOL,"Stext stitle bdefault_yes")

@@ -95,9 +95,41 @@ static void gen_wheel_units(int reg)
     x64_movq_from_xmm(reg, 0);
 }
 
+static void gen_desktop(Node *node)
+{
+    const int bytes = sizeof(GuiRequest);
+    x64_sub_imm(RSP,bytes);
+    depth += bytes/8;
+    unsigned mask = 0;
+    int i = 0;
+    for (Node *arg=node->lhs; arg; arg=arg->next) {
+        int slot=node->gui_slots[i++];
+        mask |= 1u << slot;
+        gen_expr(arg);
+        x64_store(RSP,offsetof(GuiRequest,args)+8*slot,RAX);
+    }
+    x64_store_imm(RSP,offsetof(GuiRequest,id),node->val);
+    x64_store_imm(RSP,offsetof(GuiRequest,mask),mask);
+    x64_store_imm(RSP,offsetof(GuiRequest,owner),0);
+    gen_os_context(node->tok,"gui",builtin_name(node->val));
+    x64_mov(RDX,RSP);
+    x64_mov_imm(RSI,GUI_REQUEST);
+    x64_call(gui_bridge_label);
+    x64_add_imm(RSP,bytes);
+    depth -= bytes/8;
+    int ok = new_label("desktop.ok");
+    x64_test(RAX,RAX);
+    x64_jcc(CC_Z,ok);
+    x64_call(gui_failure_label);
+    gen_pending_check();
+    x64_bind(ok);
+    x64_load(RAX,R14,GUI_SLOT(result));
+}
+
 static void gen_gui(Node *node)
 {
     int op = (int)node->val;
+    if (op > BI_GUI_OPEN && op < BI_FILE_OPEN) { gen_desktop(node); return; }
     int done;
     if (op >= GUI_HANDLE && op <= GUI_CLIENT_HEIGHT) {
         const int offsets[] = {GUI_SLOT(hwnd), GUI_SLOT(view.width), GUI_SLOT(view.height),

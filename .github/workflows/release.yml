@@ -104,12 +104,12 @@ jobs:
           fi
           bin/qyc sample.qy
           ./sample | grep -Fx 127.0.0.1
-          if [[ "$BASE_VERSION" == 0.37.* ]] && printf '%s\n' 0.37.6 "$BASE_VERSION" | sort -V -C; then
+          if [[ "$BASE_VERSION" == 0.37.* || "$BASE_VERSION" == 0.38.* ]] && printf '%s\n' 0.37.6 "$BASE_VERSION" | sort -V -C; then
             printf 'int main();\n\tio.print(lib.size(3.0 + i4.0))\n\treturn 0\n' > complex.qy
             bin/qyc complex.qy
             ./complex | grep -Fx 128
           fi
-          if [[ "$BASE_VERSION" == 0.36.* || "$BASE_VERSION" == 0.37.* ]]; then
+          if [[ "$BASE_VERSION" == 0.36.* || "$BASE_VERSION" == 0.37.* || "$BASE_VERSION" == 0.38.* ]]; then
             printf 'int main();\n\tplot.line([1,2,3])\n\tplot.save("chart.svg")\n\tplot.save("chart.png")\n\tplot.save("chart2.png")\n\treturn 0\n' > chart.qy
             bin/qyc chart.qy
             ./chart
@@ -308,6 +308,7 @@ jobs:
           options=()
           if [[ "$CHANNEL" == dev ]]; then options+=(--prerelease); fi
           case "$BASE_VERSION" in
+            0.38.*) title="Desktop Application Development Update" ;;
             0.37.*) title="Language and Syntax Standardization Update" ;;
             0.36.*) title="Data visualization update" ;;
             0.35.*) title="Data processing and persistence update" ;;
@@ -319,9 +320,11 @@ jobs:
             gh api "repos/$GITHUB_REPOSITORY/releases/latest" > previous.json
             python3 -I src/core/update/check_bridge.py previous.json
           fi
-          if [[ "$BASE_VERSION" == 0.36.* || "$BASE_VERSION" == 0.37.* ]]; then
+          if [[ "$BASE_VERSION" == 0.36.* || "$BASE_VERSION" == 0.37.* || "$BASE_VERSION" == 0.38.* ]]; then
             {
-              if [[ "$BASE_VERSION" == 0.37.* ]]; then
+              if [[ "$BASE_VERSION" == 0.38.* ]]; then
+                echo "QYNO ${TAG#v} expands the Windows desktop APIs with native dialogs. See the README for features available in this build."
+              elif [[ "$BASE_VERSION" == 0.37.* ]]; then
                 echo "QYNO ${TAG#v} uses type-first array declarations and consistent integer formats for input and output."
                 echo
                 if [[ "$PACKAGE_MODE" == compact ]]; then

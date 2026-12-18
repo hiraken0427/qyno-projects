@@ -65,6 +65,8 @@ static int failure(GuiRuntime *g, int code, const char *api)
 #include "gui_frame.inc"
 #include "gui_draw.inc"
 
+#include "gui_dialog.inc"
+
 /* Never call into QYNO from a Windows callback. Modal dialogs and interactive
  * resizing may dispatch messages reentrantly while our outer pump is asleep. */
 static Word WIN window_proc(Word hwnd, Uint msg, Word wp, Word lp, Word id, GuiRuntime *g)
@@ -299,6 +301,7 @@ int qyno_gui(GuiRuntime *g, int op, const void *text, int width, int height, int
     if (op == GUI_REPORT && !g->log_length) return 0;
     if (!g->user) g->user = load(g,user);
     if (!g->user) return failure(g,ERROR_RUNTIME_DLL_LOAD,"LoadLibraryExW");
+    if (op == GUI_REQUEST) return desktop_request(g,text);
     if (op == GUI_REPORT) {
         static const Wide caption[] = {'Q','Y','N','O',0};
         int n = API(g->decode,int,Uint,Uint,const void *,int,Wide *,int)

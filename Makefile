@@ -113,7 +113,7 @@ wide-blob:
 # Freestanding Win64 window procedure and message pump, built on Linux x64.
 gui-blob:
 	@set -eu; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
-	$(CC) -Iinclude -std=c99 -O2 -fPIC -fvisibility=hidden -ffreestanding -fno-builtin -fno-stack-protector -fno-asynchronous-unwind-tables -fno-jump-tables -mno-red-zone -maccumulate-outgoing-args -mgeneral-regs-only -Wall -Wextra -c src/features/gui/gui_runtime.c -o "$$tmp/gui.o"; \
+	$(CC) -Iinclude -std=c99 -O2 -fPIC -fvisibility=hidden -ffreestanding -fno-builtin -fno-stack-protector -fno-asynchronous-unwind-tables -fno-jump-tables -mno-red-zone -maccumulate-outgoing-args -mgeneral-regs-only -fshort-wchar -Wall -Wextra -c src/features/gui/gui_runtime.c -o "$$tmp/gui.o"; \
 	printf '%s\n' 'ENTRY(qyno_gui)' 'SECTIONS { . = 0; .text : { *(.text .text.*) *(.rodata .rodata.*) } /DISCARD/ : { *(.eh_frame*) *(.comment) *(.note*) } }' > "$$tmp/gui.ld"; \
 	ld -T "$$tmp/gui.ld" --gc-sections -o "$$tmp/gui.elf" "$$tmp/gui.o"; \
 	test -z "$$(nm -u "$$tmp/gui.elf")"; \

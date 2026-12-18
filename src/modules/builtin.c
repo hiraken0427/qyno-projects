@@ -63,6 +63,9 @@ static const BuiltinInfo builtins[BI_COUNT] = {
 #include "../features/plot/plot_api.def"
 #undef PLOT_API
     { "gui", "open" },
+#define DESKTOP(id,ns,name,ty,spec) {ns,#name},
+#include "../features/gui/gui_functions.def"
+#undef DESKTOP
     { "io.file", "open" },
     { "io.file", "close" },
     { "io.file", "is_open" },

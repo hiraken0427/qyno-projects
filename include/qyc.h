@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.37.15"
+#define QYC_VERSION "0.38.0"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -242,6 +242,9 @@ typedef enum {
 #include "../src/features/plot/plot_api.def"
 #undef PLOT_API
     BI_GUI_OPEN,
+#define DESKTOP(id,ns,name,ty,spec) BI_GUI_##id,
+#include "../src/features/gui/gui_functions.def"
+#undef DESKTOP
     BI_FILE_OPEN,
     BI_FILE_CLOSE,
     BI_FILE_IS_OPEN,
@@ -532,7 +535,7 @@ struct Node {
     unsigned char clamp_slots[3]; /* value, low, high -> source positions */
     int inside_canvas;
     unsigned char plot_slots[32];
-    unsigned char gui_slots[IMG_SLOTS]; /* destination slots in evaluation order */
+    unsigned char gui_slots[32]; /* destination slots in evaluation order */
     EmbeddedPng *embedded;
     int reversed_options; /* the last two arguments are in source order, reversed for the ABI */
     int nargs;          /* ND_CALL の引数の数 */
@@ -1027,6 +1030,7 @@ void diagnostic_enter_call(DiagnosticCall *context, Function *function, Token *s
 void diagnostic_leave_call(DiagnosticCall *context);
 QYC_NORETURN void error_tok_with_note(Token *tok, Token *related, const char *note, const char *fmt, ...);
 
+#define Q38(key,en,ja) (diagnostic_japanese ? "[D38-" key "] " ja : "[D38-" key "] " en)
 #define Q37(key,en,ja) (diagnostic_japanese ? "[D37-" key "] " ja : "[D37-" key "] " en)
 extern int diagnostic_japanese,diagnostic_plain,diagnostic_quiet,diagnostic_json;
 int diagnostic_message_id(const char *fmt);

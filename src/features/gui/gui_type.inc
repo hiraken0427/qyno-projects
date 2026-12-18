@@ -13,6 +13,8 @@ static void check_gui_text(Node *arg, const char *method)
     }
 }
 
+#include "desktop_type.inc"
+
 static void check_image_load(Node *node, Node *call)
 {
     Node *path = call->rhs;
