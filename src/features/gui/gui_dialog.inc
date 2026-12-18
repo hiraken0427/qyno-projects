@@ -26,6 +26,11 @@ static Wide *gui_wide(GuiRuntime *g,Word value)
 static int desktop_request(GuiRuntime *g,const GuiRequest *q)
 {
     g->result=0;
+    if (!g->kernel) g->kernel=load(g,(const Wide *)L"kernel32.dll");
+    if (!g->kernel) return failure(g,ERROR_RUNTIME_DLL_LOAD,"kernel32");
+    if (!g->allocate_pages) g->allocate_pages=LOOKUP(g->kernel,VirtualAlloc);
+    if (!g->release_pages) g->release_pages=LOOKUP(g->kernel,VirtualFree);
+    if (!g->allocate_pages || !g->release_pages) return failure(g,ERROR_RUNTIME_DLL_SYMBOL,"VirtualAlloc");
     if (g->modal || g->drawing.active) return failure(g,ERROR_WINDOW_OPERATION,0);
     Wide *body=gui_wide(g,q->args[0]), *title=gui_wide(g,ARG(1,0));
     Word fn=LOOKUP(g->user,MessageBoxW);
