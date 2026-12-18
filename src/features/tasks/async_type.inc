@@ -4,7 +4,7 @@ static int async_origin(Node *n)
     if(!n)return 0;
     if(n->kind==ND_AWAIT)return 0;
     if(n->kind==ND_VAR&&n->var)return n->var->task_origin;
-    if((n->kind==ND_CALL&&n->func->is_async)||(n->kind==ND_BUILTIN&&type_is_task(n->ty)))origin=n->async_scope;
+    if(((n->kind==ND_CALL||n->kind==ND_INVOKE)&&n->func->is_async)||(n->kind==ND_BUILTIN&&type_is_task(n->ty)))origin=n->async_scope;
     for(a=n->lhs;a;a=a->next){value=async_origin(a);if(value>origin)origin=value;}
     for(a=n->rhs;a;a=a->next){value=async_origin(a);if(value>origin)origin=value;}
     return origin;
@@ -50,7 +50,7 @@ static int async_suspends(Node *n)
 {
     InputField *f;
     for(;n;n=n->next){
-        if(n->net_async || n->kind==ND_GROUP || n->kind==ND_AWAIT || (n->kind==ND_CALL && n->func->is_async) ||
+        if(n->net_async || n->kind==ND_GROUP || n->kind==ND_AWAIT || ((n->kind==ND_CALL||n->kind==ND_INVOKE) && n->func->is_async) ||
            (n->kind==ND_BUILTIN && (n->val==BI_TASK_YIELD || n->val==BI_TIME_SLEEP_ASYNC || n->val==BI_TASK_ALL || n->val==BI_TASK_FIRST || n->val==BI_TASK_TIMEOUT || builtin_is_file_async((int)n->val))))return 1;
         if(async_suspends(n->lhs)||async_suspends(n->rhs)||async_suspends(n->cond)||
            async_suspends(n->then)||async_suspends(n->els)||async_suspends(n->init)||
@@ -90,7 +90,9 @@ static void check_async_program(Ast *ast)
             }
             async_finalizers(fn->body);
         }else{
-            for(v=fn->params;v;v=v->next)if(type_is_task(array_base(v->ty)))error_tok(v->tok,QMSG_0875);
+            for(v=fn->params;v;v=v->next)
+                if(type_is_task(array_base(v->ty)) && (v->is_ref||fn->is_lambda||fn->dll||fn->contract))
+                    error_tok(v->tok,QMSG_0860);
         }
     }
 }

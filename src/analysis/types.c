@@ -255,7 +255,7 @@ static void describe_type(Buffer *out, Type ty, const ArrayDim *dims, int *compl
         add_nominal_type(out, entry->contract->tok, entry->contract->name);
     } else if (entry->signature) {
         const Function *sig = entry->signature;
-        add_type_text(out, "func ");
+        add_type_text(out, sig->is_async?"func async ":"func ");
         describe_type(out, sig->ret, sig->return_dims, complete);
         buf_add_u8(out, '(');
         for (const Var *p = sig->params; p; p = p->next) {

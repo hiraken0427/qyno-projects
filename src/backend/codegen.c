@@ -5548,16 +5548,21 @@ static void gen_invoke(Node *node)
     Node *saved_catch;
     int saved_return, i;
     if(node->kind==ND_INVOKE){
-        int valid=rt_label("function.set");
         if (emitting_ast->dll_slots) gen_os_context(node->tok, "dll", NULL);
-        x64_load(R10,RSP,node->nargs*8+(int)node->val);x64_test(R10,R10);x64_jcc(CC_NZ,valid);
-        gen_fail(node->tok,QMSG_0900,EX_SOFTWARE);x64_bind(valid);
+        if (node->func->is_async) gen_os_context(node->tok,"task","function");
+        x64_load(R10,RSP,node->nargs*8+(int)node->val);
         {int plain=rt_label("function.static"),decoded=rt_label("function.decoded");
          x64_load(RAX,R10,0);x64_shr_imm(RAX,32);x64_test(RAX,RAX);x64_jcc(CC_Z,plain);
          x64_mov(R11,R10);x64_load(R10,R10,8);x64_jmp(decoded);
          x64_bind(plain);x64_load(R11,R10,8);x64_bind(decoded);}
         x64_load(RAX,R10,0);x64_shl_imm(RAX,32);x64_mov_imm(RCX,32);x64_sar_cl(RAX);
-        x64_lea(R10,R10,4);x64_add(R10,RAX);x64_call_register(R10);return;
+        x64_lea(R10,R10,4);x64_add(R10,RAX);
+        if(node->func->is_async){
+            /* Async descriptors point to the task entry adapter, not to a stack frame. */
+            x64_mov(RAX,R10);x64_mov_imm(RDI,node->nargs);x64_mov(RSI,RSP);
+            x64_call(async_create_label);
+        } else x64_call_register(R10);
+        return;
     }
     if(node->func->is_async){gen_async_call(node->func,node->nargs);return;}
     if (node->func->dll) gen_os_context(node->tok, "dll", node->func->name);
@@ -5602,7 +5607,12 @@ static void gen_call(Node *node)
     int i;
     IoScope *outer=io_scope,argument_scope;
     int failed=0,finished=0,baseline=depth;
-    if(node->kind==ND_INVOKE){gen_expr(node->rhs);push();node->val=0;}
+    if(node->kind==ND_INVOKE){
+        int valid=rt_label("function.set");
+        gen_expr(node->rhs);x64_test(RAX,RAX);x64_jcc(CC_NZ,valid);
+        gen_fail(node->tok,QMSG_0900,EX_SOFTWARE);x64_bind(valid);
+        push();node->val=0;
+    }
     for (arg = node->lhs; arg != NULL; arg = arg->next)
         if (arg->kind == ND_REFARG)
             for (part = arg->lhs; part->kind == ND_INDEX; part = part->lhs) owners++;
@@ -6955,7 +6965,7 @@ static void codegen_pass(Ast *ast, Program *out_prog, FILE *out_text, Target out
 
     for(fn=ast->funcs;fn;fn=fn->next)if(!fn->is_template&&fn->value_taken){
         static const unsigned char padding[12]={0};
-        x64_provide(fn->value_label);x64_bind(fn->value_label);x64_relative_word(fn->label);x64_blob(padding,sizeof(padding));
+        x64_provide(fn->value_label);x64_bind(fn->value_label);x64_relative_word(fn->is_async?fn->async_label:fn->label);x64_blob(padding,sizeof(padding));
     }
     gen_enum_runtime();
     gen_typed_arrays();

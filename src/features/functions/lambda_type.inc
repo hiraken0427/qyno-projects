@@ -4,6 +4,7 @@ static void check_lambda(Node *node,Type expected)
     GenericCopy *map=NULL;Var *old,*v,**end,*parameter=signature?signature->params:NULL;
     Capture *capture,**capture_tail;Node *value;Type path[MAX_PLACE_DEPTH];
     if(node->ty!=TY_NONE){if(signature&&node->ty!=expected)error_tok(node->tok,QMSG_0902,type_name(expected));return;}
+    if(signature&&signature->is_async)error_tok(node->tok,QMSG_0898);
     if(signature&&origin->param_count!=signature->param_count)error_tok(node->tok,QMSG_0902,type_name(expected));
     fn=generic_alloc(sizeof(*fn));*fn=*origin;fn->next=NULL;fn->is_template=fn->is_generic=0;
     fn->check_state=0;fn->value_taken=1;fn->label=fn->value_label=0;fn->captures=NULL;

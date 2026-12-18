@@ -7,11 +7,14 @@ static Type parse_function_type(Token *at,Token **end)
     Token *saved=tok;Function f={0};Var **tail=&f.params;Type result;FunctionTypeParse *cached;
     for(cached=function_type_parses;cached;cached=cached->next)if(cached->start==at){if(end)*end=cached->end;return cached->type;}
     if(++parsing_signature>32)error_tok(at,QMSG_0905);
-    tok=at->next;f.tok=at;f.ret=type_keyword(tok);
+    tok=at->next;f.tok=at;
+    f.is_async=consume("async");
+    Token *result_start=tok;
+    f.ret=type_keyword(tok);
     ArrayDim *return_shape;
     if(f.ret==TY_NONE)error_tok(tok,QMSG_0897);
     skip_type();
-    return_shape = declarator_shape(at->next);
+    return_shape = declarator_shape(result_start);
     expect("(");
     if(equal(tok,"void")&&equal(tok->next,")"))tok=tok->next;
     while(!equal(tok,")")){

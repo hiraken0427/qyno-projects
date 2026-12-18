@@ -14,12 +14,13 @@ static int function_dims_equal(ArrayDim *a,ArrayDim *b)
 Type function_type(Function *signature)
 {
     DynamicType e={0};Var *p,*q,**tail;Function *f;int i;
-    for(i=0;i<count;i++)if((f=types[i].signature)!=NULL&&f->ret==signature->ret&&f->param_count==signature->param_count&&function_dims_equal(f->return_dims,signature->return_dims)){
+    for(i=0;i<count;i++)if((f=types[i].signature)!=NULL&&f->is_async==signature->is_async&&f->ret==signature->ret&&f->param_count==signature->param_count&&function_dims_equal(f->return_dims,signature->return_dims)){
         for(p=f->params,q=signature->params;p&&q;p=p->next,q=q->next)
             if(p->ty!=q->ty||p->is_ref!=q->is_ref||p->is_readonly!=q->is_readonly||!function_dims_equal(p->dims,q->dims))break;
         if(!p&&!q)return (Type)(TY_ARRAY+i);
     }
     f=calloc(1,sizeof(*f));if(!f)fatal(QMSG_0589);
+    f->is_async=signature->is_async;
     f->ret=signature->ret;f->return_dims=signature->return_dims;f->param_count=signature->param_count;f->tok=signature->tok;tail=&f->params;
     for(p=signature->params;p;p=p->next){q=calloc(1,sizeof(*q));if(!q)fatal(QMSG_0589);*q=*p;q->next=NULL;*tail=q;tail=&q->next;}
     e.signature=f;return add_type(e);

@@ -869,7 +869,7 @@ char qyno_message_0864[49] = "await requires a task";
 char qyno_message_0865[89] = "Tasks only expose the readonly state and done properties";
 char qyno_message_0866[43] = "A task has no address property";
 char qyno_message_0867[46] = "A task variable must be initialized";
-char qyno_message_0868[94] = "Task handles must be non-ref local variables in an async function";
+char qyno_message_0868[94] = "Task handles require a local value binding or a value parameter";
 char qyno_message_0869[65] = "Keep the task in a variable or await it instead of discarding it";
 char qyno_message_0870[75] = "A task has no value property; use await";
 char qyno_message_0871[67] = "A function cannot return task handles";
@@ -1996,7 +1996,7 @@ static const Message messages[] = {
     {qyno_message_0865, "Tasks only expose the readonly state and done properties", "タスクで使用できるプロパティは読み取り専用の state と done です"},
     {qyno_message_0866, "A task has no address property", "タスクの addr は取得できません"},
     {qyno_message_0867, "A task variable must be initialized", "タスク変数には初期値が必要です"},
-    {qyno_message_0868, "Task handles must be non-ref local variables in an async function", "タスクは async 関数内の ref ではないローカル変数で保持してください"},
+    {qyno_message_0868, "Task handles require a local value binding or a value parameter", "タスクはローカル変数または値引数で保持してください"},
     {qyno_message_0869, "Keep the task in a variable or await it instead of discarding it", "タスクは変数で保持するか await してください"},
     {qyno_message_0870, "A task has no value property; use await", "タスクの結果は value ではなく await で取得してください"},
     {qyno_message_0871, "A function cannot return task handles", "タスクを関数の戻り値に含めることはできません"},

@@ -250,7 +250,8 @@ function readCallableType(tokens, start = 0, level = 0) {
             bounds:[...shape.bounds,...(inner.bounds || [])]};
     }
     if (tokens[start]?.value !== 'func') return readBaseType(tokens, start, level);
-    const result = readCallableType(tokens, start + 1, level + 1);
+    const async = tokens[start+1]?.value === 'async';
+    const result = readCallableType(tokens, start + 1 + Number(async), level + 1);
     if (!result || tokens[result.end]?.value !== '(') return null;
     const close = closing(tokens, result.end);
     if (close < 0) return null;
@@ -267,10 +268,10 @@ function readCallableType(tokens, start = 0, level = 0) {
             ref, readonly, view, callable: value.callable});
     }
     const shape = arrayDimensions(tokens, close + 1);
-    const callable = {type: result.name, params, ...arrayShape(result, []),
+    const callable = {async, type: result.name, params, ...arrayShape(result, []),
         kind: 'function', name: '', callable: result.callable};
     const {type, suffix} = displayedArrayType(callable);
-    return {name: 'func ' + type + '(' + params.map(typeLabel).join(', ') + ')' + suffix, end: shape.end, callable, typeRank:shape.rank, bounds:shape.bounds};
+    return {name: (async ? 'func async ' : 'func ') + type + '(' + params.map(typeLabel).join(', ') + ')' + suffix, end: shape.end, callable, typeRank:shape.rank, bounds:shape.bounds};
 }
 function callableOf(symbol){if(!symbol)return undefined;if(symbol.kind==='function')return symbol;if(symbol.rank)return undefined;return symbol.callable||(/^(?:func)\b/.test(symbol.type||'')?readCallableType(lexLine(symbol.type))?.callable:undefined);}
 

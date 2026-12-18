@@ -1283,7 +1283,7 @@ static void check_expr(Node *node)
     case ND_ADDR:
         check_expr(node->lhs);
         if (node->lhs->ty == TY_HWND) error_tok(node->tok, QMSG_1056);
-        if(type_is_task(node->lhs->ty))error_tok(node->tok,QMSG_0866);
+        if(type_is_task(array_base(node->lhs->ty)))error_tok(node->tok,QMSG_0866);
         if (node->lhs->var->is_iteration_ref) error_tok(node->tok, QMSG_0939);
         if (node->lhs->var->is_readonly)
             error_tok(node->tok, QMSG_0319);
@@ -2568,7 +2568,7 @@ static void check_stmt(Node *node)
             node->var->ty = node->lhs->ty;
         }
         if (type_is_task(array_base(node->var->ty))) {
-            if(node->var->is_const || node->var->is_global || node->var->is_ref || !cur_func || !cur_func->is_async)
+            if(node->var->is_const || node->var->is_global || node->var->is_ref || !cur_func || (!cur_func->is_async && !node->lhs))
                 error_tok(node->tok,QMSG_0868);
         }
         if (node->var->is_ref) {
