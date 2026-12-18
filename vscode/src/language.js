@@ -287,6 +287,11 @@ function hashCollectionMembers(symbol) {
         {name:'contains',type:'bool',rank:0,params:[parameter],documentation:'登録済みか調べる。'},
         {...key,name:value ? 'keys' : 'values',rank:1,typeRank:1,params:[],documentation:'登録順の配列を返す。'},
     ];
+    if (!value) {
+        const set = {type:symbol.type,collection:shape,rank:0};
+        for (const [name,kind] of Object.entries({union:'和集合',intersection:'積集合',difference:'差集合',symmetric_difference:'対称差'}))
+            methods.push({...set,name,params:[{...set,name:'other'}],documentation:kind+'を新しいSetとして返す。'});
+    }
     if (value)
         methods.unshift({...optionSymbol(value),name:'get',params:[parameter],
             mapFallback:{...value,name:'get',kind:'function',builtin:true,params:[parameter,{...value,name:'fallback'}]},
@@ -320,47 +325,9 @@ function taggedMembers(symbol) {
     return members;
 }
 
-const setOperators = new Set(['or', 'and', 'xor', '-']);
-
-// All operands must have the same Set type, so splitting at the top-level
-// operators suffices to infer the result type regardless of their precedence.
-function setOperationSymbol(env, text, tokens, includePrivate) {
-    const starts = [0];
-    let depth = 0;
-    for (let i = 0; i < tokens.length; i++) {
-        const {kind, value} = tokens[i];
-        if (kind === 'punct' && ['(', '[', '{'].includes(value)) depth++;
-        else if (kind === 'punct' && [')', ']', '}'].includes(value)) depth--;
-        else if (depth === 0 && kind !== 'string' && kind !== 'comment' && setOperators.has(value)) {
-            if (starts.at(-1) === i) return undefined;
-            starts.push(i + 1);
-        }
-    }
-    if (starts.length === 1 || starts.at(-1) === tokens.length) return undefined;
-
-    let result, element;
-    for (let i = 0; i < starts.length; i++) {
-        const start = tokens[starts[i]].start;
-        const end = i + 1 < starts.length ? tokens[starts[i + 1] - 1].start : text.length;
-        const operand = receiverSymbol(env, text.slice(start, end), includePrivate, true);
-        const shape = hashCollectionShape(operand);
-        if (!shape || shape.value) return undefined;
-        const integer = integerShape(shape.key.type);
-        const type = integer ? `${integer.unsigned ? 'uint' : 'int'}_${integer.width}` : shape.key.type;
-        if (result && element !== type) return undefined;
-        if (!result) {
-            result = operand;
-            element = type;
-        }
-    }
-    return {...result,kind:'variable',ref:false,view:false,readonly:false,temporary:true,expression:text};
-}
-
 function receiverSymbol(env, text, includePrivate = false, requireStart = false) {
     text=text.trim().replace(/\.\s*$/, '');
     const tokens=lexLine(text);
-    const algebra = setOperationSymbol(env, text, tokens, includePrivate);
-    if (algebra) return algebra;
     if(text.startsWith('await ')) {
         const value=receiverSymbol(env,text.slice(6),includePrivate,requireStart);
         if (!value?.type?.startsWith('async ') || value.taskArray) return undefined;
@@ -756,7 +723,7 @@ function complete(project, line, character) {
             if (allowed && !allowed(keyword)) continue;
             const type = TYPES.has(keyword);
             if (env.names.has(keyword) && !(type && typePosition)) continue;
-            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.37.7',
+            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.37.8',
                 insertText:type && typePosition && !/^(?:\s|\[)/.test(after) ? keyword+' ' : keyword,
                 ...(type && typePosition ? {sortText:'00'+keyword,preselect:keyword===word} : {})});
         }

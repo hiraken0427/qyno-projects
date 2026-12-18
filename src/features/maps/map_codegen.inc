@@ -119,13 +119,7 @@ static void gen_map_copy_runtime(Model *model)
 static void gen_set_operation(Node *node)
 {
     Model *model = type_model(node->ty);
-    int operation;
-    switch ((NodeKind)node->val) {
-    case ND_OR: operation = MAP_SET_UNION; break;
-    case ND_AND: operation = MAP_SET_INTERSECTION; break;
-    case ND_SUB: operation = MAP_SET_DIFFERENCE; break;
-    default: operation = MAP_SET_XOR; break;
-    }
+    int operation = (int)node->val;
 
     /* Keep the left operand as it was before the right expression runs. */
     gen_expr(node->lhs);

@@ -1,3 +1,4 @@
+#include "map_runtime.h"
 /* Map and Set specializations are nominal values with hidden runtime storage. */
 static int map_value_type(Type ty, const Model **path, int depth)
 {
@@ -31,10 +32,9 @@ static int check_set_operation(Node *node)
 {
     Type lhs = node->lhs->ty, rhs = node->rhs->ty;
     if (!type_is_set(lhs) && !type_is_set(rhs)) return 0;
-    if (lhs != rhs) error_tok(node->tok, QMSG_1025, type_name(lhs), type_name(rhs));
-    node->val = node->kind;
-    node->kind = ND_SET_OP;
-    node->ty = lhs;
+    const char *method = node->kind == ND_OR ? "union" : node->kind == ND_AND ? "intersection" :
+                         node->kind == ND_SUB ? "difference" : "symmetric_difference";
+    error_tok(node->tok,Q37("SET","Use a.%s(b) for sets","集合には a.%s(b) を使用してください"),method);
     return 1;
 }
 
@@ -60,6 +60,25 @@ static void check_hash_collection_method(Node *node)
     Model *map = type_model(node->lhs->ty);
     int set = map->map_value == TY_NONE;
     int operation;
+    if (set) {
+        static const struct { const char *name; int operation; } methods[] = {
+            {"union", MAP_SET_UNION}, {"intersection", MAP_SET_INTERSECTION},
+            {"difference", MAP_SET_DIFFERENCE}, {"symmetric_difference", MAP_SET_XOR}
+        };
+        for (size_t i=0; i<sizeof(methods)/sizeof(*methods); i++) {
+            if (strcmp(node->name,methods[i].name)) continue;
+            if (node->nargs!=1) error_tok(node->tok,QMSG_1023,node->name,1);
+            reject_named_arguments(node->rhs);
+            if (node->rhs->kind==ND_REFARG) error_tok(node->rhs->tok,QMSG_0283);
+            check_expected(node->rhs,node->lhs->ty);
+            if (node->rhs->ty!=node->lhs->ty)
+                error_tok(node->tok,QMSG_1025,type_name(node->lhs->ty),type_name(node->rhs->ty));
+            node->kind=ND_SET_OP;
+            node->ty=node->lhs->ty;
+            node->val=methods[i].operation;
+            return;
+        }
+    }
     if (!set && !strcmp(node->name, "get")) operation = node->nargs == 1 ? MAP_GET_OPTION : MAP_GET;
     else if (!strcmp(node->name, "contains")) operation = MAP_CONTAINS;
     else if (!strcmp(node->name, "remove")) operation = MAP_DELETE;
