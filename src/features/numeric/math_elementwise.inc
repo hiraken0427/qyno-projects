@@ -5,7 +5,11 @@ typedef struct {
 } Pair;
 static Pair nm_get_pair(Word raw, int tag)
 {
-    if (tag < NM_C64)
+    if (tag == NM_C256) {
+        WideBits *z = (WideBits *)raw;
+        return z ? (Pair){real(z[0],W_QUAD),real(z[1],W_QUAD)} : (Pair){0};
+    }
+    if (!complex_number(tag))
         return (Pair){nm_read(raw, tag), 0};
     WideBits a = raw ? *(WideBits *)raw : parts(0);
     return (Pair){real(parts(a.lo), W_DOUBLE), real(parts(a.hi), W_DOUBLE)};
@@ -13,12 +17,11 @@ static Pair nm_get_pair(Word raw, int tag)
 static Pair nm_mul_pair(Pair a, Pair b) { return (Pair){a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x}; }
 static Pair nm_div_pair(MathRequest *r, Pair a, Pair b)
 {
-    Q norm = b.x * b.x + b.y * b.y;
-    if (!norm) {
-        r->status = NM_ZERO;
-        return (Pair){0, 0};
-    }
-    return (Pair){(a.x * b.x + a.y * b.y) / norm, (a.y * b.x - a.x * b.y) / norm};
+    Q scale = nm_abs(b.x) > nm_abs(b.y) ? nm_abs(b.x) : nm_abs(b.y);
+    if (!scale) { r->status = NM_ZERO; return (Pair){0}; }
+    Q c = b.x / scale, d = b.y / scale, den = c*c + d*d;
+    Q x = a.x / scale, y = a.y / scale;
+    return (Pair){(x*c+y*d)/den, (y*c-x*d)/den};
 }
 static void nm_pair_operation(MathRequest *r)
 {
@@ -30,9 +33,11 @@ static void nm_pair_operation(MathRequest *r)
         r->result = real_bits(nm_hypot(a.x, a.y), r->to);
         return;
     case NM_ESQRT: {
-        Q h = nm_hypot(a.x, a.y), s = square_root((h + nm_abs(a.x)) / 2);
-        if (s)
-            z = a.x < 0 ? (Pair){nm_abs(a.y) / (2 * s), nm_sign(a.y) ? -s : s} : (Pair){s, a.y / (2 * s)};
+        Q scale = nm_abs(a.x) > nm_abs(a.y) ? nm_abs(a.x) : nm_abs(a.y);
+        if (!scale) { z.y = a.y; break; }
+        Q x = nm_abs(a.x)/scale, y = a.y/scale;
+        Q s = square_root((nm_hypot(x,y) + x)/2) * square_root(scale);
+        z = a.x < 0 ? (Pair){(nm_abs(a.y)/s)/2, nm_sign(a.y) ? -s : s} : (Pair){s, (a.y/s)/2};
         break;
     }
     case NM_ENEG:
@@ -71,7 +76,7 @@ static void nm_pair_operation(MathRequest *r)
 static void nm_element(MathRequest *r)
 {
     int op = r->op, t = r->to;
-    if (t >= NM_C64 || r->tag[0] >= NM_C64) {
+    if (complex_number(t) || complex_number(r->tag[0])) {
         nm_pair_operation(r);
         return;
     }
@@ -166,6 +171,7 @@ static Word nm_walk(MathRequest *r, Word a, Word b, int rank, int all)
         r->status = leaf.status;
         if (r->status)
             return 0;
+        r->imaginary = leaf.imaginary;
         return nm_box(r, leaf.result, r->to);
     }
     Samples *x = r->rank[0] ? (Samples *)a : 0, *y = r->rank[1] ? (Samples *)b : 0;

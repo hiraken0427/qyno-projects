@@ -48,7 +48,9 @@ const char *type_name(Type ty)
     case TY_U16: return "uint_16";
     case TY_U32: return "uint";
     case TY_U64: return "uint_64";
-    case TY_C64: return "complex";
+    case TY_C32: return "complex_32";
+    case TY_C64: return "complex_64";
+    case TY_C256: return "complex_256";
     case TY_C128: return "complex_128";
     case TY_FLOAT:
         return "float";
@@ -113,7 +115,7 @@ typedef struct {
     Function *function;
     WideBits wide;
     long long i;        /* all integer types and bool; unsigned uses the same bits */
-    double imag;
+    WideBits pair[2];
     double d;           /* float・double（float は float に丸めた値） */
     char *s;            /* str */
     int len;
@@ -241,6 +243,16 @@ static Node *new_cast(Node *expr, Type ty)
     return node;
 }
 
+static int untyped_number(Node *n)
+{
+    switch(n->kind) {
+    case ND_FNUM: case ND_WIDE: case ND_NUM: case ND_COMPLEX: return 1;
+    case ND_NEG: return untyped_number(n->lhs);
+    case ND_ADD: case ND_SUB: case ND_MUL: case ND_DIV: case ND_POW:
+        return untyped_number(n->lhs) && untyped_number(n->rhs);
+    default: return 0;
+    }
+}
 #include "../features/numeric/wide_type.inc"
 static Value convert_value(Node *node,Value v,Type to);
 #include "../features/enums/enums_type.inc"
@@ -289,9 +301,9 @@ static Node *convert(Node *expr, Type to)
         return new_cast(expr,to);
     }
     if (type_is_complex(to) && is_number(from)) {
-        if (from == TY_QUAD) return NULL;
-        if ((from != TY_C128 && from != TY_DOUBLE) || to == TY_C128 || is_float_literal(expr)) return new_cast(expr, to);
-        return NULL;
+        if (complex_common(from,to)==to || untyped_number(expr))
+            return new_cast(expr,to);
+        error_tok(expr->tok, Q37("NARROW", "Use an explicit complex conversion to reduce precision", "精度を下げる場合は複素数型を明示して変換してください"));
     }
     if (type_is_text(from) && type_is_text(to)) {
         Node *cast = new_cast(expr, to);
@@ -356,9 +368,10 @@ static Type binary_type(Node *lhs, Node *rhs)
         return l;
     }
     if (type_is_complex(l) || type_is_complex(r)) {
-        if(l==TY_QUAD||r==TY_QUAD)error_tok(lhs->tok,QMSG_0310);
-        if (l == TY_C64 && is_float_literal(rhs)) return TY_C64;
-        if (r == TY_C64 && is_float_literal(lhs)) return TY_C64;
+        if (!untyped_number(lhs) && untyped_number(rhs) && !type_is_integer(l))
+            return type_is_complex(l)?l:complex_type(l);
+        if (!untyped_number(rhs) && untyped_number(lhs) && !type_is_integer(r))
+            return type_is_complex(r)?r:complex_type(r);
         return complex_common(l, r);
     }
     if (type_is_integer(l) && type_is_integer(r)) {
@@ -1106,13 +1119,17 @@ static void check_expr(Node *node)
         }
         node->ty=task_result(node->lhs->ty); return;
     case ND_ENUM_CONVERT:check_enum_conversion(node);return;
+    case ND_COMPLEX:
+        if (node->ty==TY_NONE) wide_literal_context(node,TY_C128);
+        return;
     case ND_UNIT: node->ty=TY_VOID;return;
     case ND_WIDE: return;
     case ND_NUM:
         node->ty = node->val >= INT32_MIN && node->val <= INT32_MAX ? TY_INT : TY_I64;
         return;
     case ND_FNUM:
-        node->ty = TY_DOUBLE;
+        node->ty = node->numeric_hint==TY_FLOAT ? TY_FLOAT : TY_DOUBLE;
+        if(node->ty==TY_FLOAT) node->fval=(float)node->fval;
         return;
     case ND_BOOL:
         node->ty = TY_BOOL;
@@ -1400,7 +1417,7 @@ static void check_expr(Node *node)
         node->ty = ty;
         if (node->kind == ND_DIV && type_is_complex(ty) && is_const_expr(node->rhs)) {
             Value divisor = eval_const(node->rhs);
-            if (divisor.d == 0 && divisor.imag == 0) error_tok(node->tok, QMSG_0077);
+            if (pair_const(node,PAIR_EQUAL,divisor,(Value){.ty=divisor.ty},TY_BOOL).i) error_tok(node->tok, QMSG_0077);
         }
         return;
     default:
@@ -1438,8 +1455,7 @@ static Value convert_value(Node *node, Value v, Type to)
     if ((type_is_wide(v.ty)||type_is_wide(to)) && is_numeric(v.ty) && is_numeric(to)) return wide_calculate(node,W_CONVERT,v,(Value){0},to,0);
     if(v.ty==TY_VOID&&to==TY_STR){v.ty=TY_STR;v.s="()";v.len=2;return v;}
     if (type_is_complex(to)) {
-        if (!type_is_complex(v.ty)) { v = convert_value(node, v, complex_component(to)); v.imag = 0; }
-        v.ty = to; return complex_rounded(v);
+        return pair_const(node,PAIR_CAST,v,(Value){0},to);
     }
     if (type_is_text(v.ty) && type_is_text(to)) {
         if (to == TY_CHAR && string_info(node, v, -1, &offset, &length) != 1) {
@@ -1475,7 +1491,7 @@ static int compare_values(Value l, Value r, CmpKind kind)
     if(type_is_function(l.ty))return kind==CMP_EQ?l.function==r.function:l.function!=r.function;
     if(l.ty==TY_VOID)return kind==CMP_EQ;
     if (type_is_complex(l.ty)) {
-        eq = l.d == r.d && l.imag == r.imag;
+        eq = pair_const(NULL,PAIR_EQUAL,l,r,TY_BOOL).i;
         return kind == CMP_EQ ? eq : !eq;
     }
     if (type_is_array(l.ty) || type_is_model(l.ty)) {
@@ -1535,7 +1551,7 @@ static void validate_pow(Node *node, Value base, long long exponent)
         return;
     }
     if (type_is_complex(base.ty)) {
-        if (base.d == 0 && base.imag == 0) const_error(node, QMSG_0079);
+        if (pair_const(node,PAIR_EQUAL,base,(Value){.ty=base.ty},TY_BOOL).i) const_error(node, QMSG_0079);
         return;
     }
     if ((type_is_integer(base.ty) && base.i == 0) ||
@@ -1582,14 +1598,7 @@ static Value eval_pow(Node *node, Value base, long long e)
     validate_pow(node, base, e);
     n = e < 0 ? 0ULL - (unsigned long long)e : (unsigned long long)e;
     if (type_is_complex(base.ty)) {
-        Value result = {0}; result.ty = base.ty; result.d = 1;
-        if (e < 0) base = complex_calculate(node, result, base, ND_DIV);
-        while (n) {
-            if (n & 1) result = complex_calculate(node, result, base, ND_MUL);
-            n >>= 1;
-            if (n) base = complex_calculate(node, base, base, ND_MUL);
-        }
-        return result;
+        return pair_const(node,NM_EPOW,base,(Value){.ty=TY_I64,.i=e},base.ty);
     }
     if (type_is_integer(base.ty)) {
         if (e < 0) {
@@ -1649,7 +1658,7 @@ static Value eval_binary(Node *node, Value l, Value r)
     if(type_is_wide(node->ty)) return wide_calculate(node,wide_operation(node->kind),l,r,node->ty,0);
     v = l;
     v.ty = node->ty;
-    if (type_is_complex(node->ty)) return complex_calculate(node, l, r, node->kind);
+    if (type_is_complex(node->ty)) return pair_const(node,node->kind==ND_ADD?NM_EADD:node->kind==ND_SUB?NM_ESUB:node->kind==ND_MUL?NM_EMUL:NM_EDIV,l,r,node->ty);
     if (node->ty == TY_STR) {
         v.len = l.len + r.len;
         v.s = malloc((size_t)v.len + 1);
@@ -1874,11 +1883,11 @@ static Value eval_builtin(Node *node)
     if(b>=BI_LIB_SIZE&&b<BI_FILE_OPEN)return eval_library_builtin(node);
     if (b >= BI_FILE_OPEN) const_error(node, QMSG_0419);
     if (b == BI_COMPLEX) {
-        Node *arg; Value result = {0}; result.ty = node->ty;
-        for (arg = node->lhs; arg; arg = arg->next) {
-            Value component = convert_value(node, eval_const(arg), complex_component(node->ty));
-            if (arg->option_index) result.imag = component.d; else result.d = component.d;
-        }
+        Type component=complex_component(node->ty);
+        Value parts[2]={{.ty=component},{.ty=component}};
+        for (Node *arg=node->lhs;arg;arg=arg->next)
+            parts[arg->option_index]=convert_value(node,eval_const(arg),component);
+        Value result=pair_const(node,PAIR_MAKE,parts[0],parts[1],node->ty);
         return result;
     }
     x = eval_const(node->lhs);
@@ -1889,11 +1898,11 @@ static Value eval_builtin(Node *node)
     digits = node->lhs->next != NULL ? eval_const(node->lhs->next).i : 0;
     switch (b) {
     case BI_SQRT:
-        if (type_is_complex(x.ty)) return complex_square_root(x);
+        if (type_is_complex(x.ty)) return pair_const(node,NM_ESQRT,x,(Value){0},node->ty);
         v.d = x.ty == TY_FLOAT ? (double)(float)sqrt(x.d) : sqrt(x.d);
         return v;
     case BI_ABS:
-        if (type_is_complex(x.ty)) { v.d = complex_magnitude(x.d, x.imag); v.imag = 0; if (node->ty == TY_FLOAT) v.d = (float)v.d; return v; }
+        if (type_is_complex(x.ty)) return pair_const(node,NM_EABS,x,(Value){0},node->ty);
         if (type_is_integer(x.ty)) {
             v.i = !integer_unsigned(x.ty) && x.i < 0 ? (long long)(0ULL - (unsigned long long)x.i) : x.i;
         } else {
@@ -1946,9 +1955,9 @@ static Value eval_const_inner(Node *node)
     case ND_NONE:return v;
     case ND_UNIT: return v;
     case ND_WIDE: v.wide=node->wide;return v;
-    case ND_COMPLEX: v.d = node->fval; v.imag = node->imag; return v;
+    case ND_COMPLEX: memcpy(v.pair,node->pair,sizeof v.pair); return v;
     case ND_CREAL: case ND_CIMAG:
-        l = eval_const(node->lhs); v.d = node->kind == ND_CREAL ? l.d : l.imag; return v;
+        l = eval_const(node->lhs); return pair_const(node,node->kind==ND_CREAL?PAIR_REAL:PAIR_IMAG,l,(Value){0},node->ty);
     case ND_INT_PARSE:
     case ND_INT_FORMAT:
         return eval_integer_conversion(node);
@@ -2064,7 +2073,8 @@ static Value eval_const_inner(Node *node)
         if (type_is_integer(v.ty)) {
             v.i = (long long)(0ULL - (unsigned long long)v.i);
         } else {
-            v.d = -v.d; if (type_is_complex(v.ty)) v.imag = -v.imag;
+            if (type_is_complex(v.ty)) return pair_const(node,NM_ENEG,v,(Value){0},v.ty);
+            v.d = -v.d;
         }
         return v;
     case ND_ADD:
@@ -2090,7 +2100,7 @@ static Value eval_const_inner(Node *node)
     case ND_ABS:
         l = eval_const(node->lhs);
         if(type_is_wide(l.ty))return wide_calculate(node,W_ABS,l,(Value){0},l.ty,0);
-        if (type_is_complex(l.ty)) { v.d = complex_magnitude(l.d, l.imag); if (v.ty == TY_FLOAT) v.d = (float)v.d; return v; }
+        if (type_is_complex(l.ty)) return pair_const(node,NM_EABS,l,(Value){0},node->ty);
         if (type_is_integer(l.ty)) {
             l.i = !integer_unsigned(l.ty) && l.i < 0 ? (long long)(0ULL - (unsigned long long)l.i) : l.i;
         } else if (l.d < 0 || (l.d == 0 && 1.0 / l.d < 0)) {
@@ -2240,7 +2250,7 @@ static Node *value_node(Value v, Token *tok)
         return node;
     }
     if(type_is_wide(v.ty)){node->kind=ND_WIDE;node->wide=v.wide;return node;}
-    if (type_is_complex(v.ty)) { node->kind = ND_COMPLEX; node->fval = v.d; node->imag = v.imag; return node; }
+    if (type_is_complex(v.ty)) { node->kind = ND_COMPLEX; memcpy(node->pair,v.pair,sizeof v.pair); return node; }
     if (type_is_enum(v.ty) || type_is_integer(v.ty)) { node->kind = ND_NUM; node->val = v.i; return node; }
     switch (v.ty) {
     case TY_INT:

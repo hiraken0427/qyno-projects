@@ -131,7 +131,7 @@
       "name": "keyword.control.qyno"
     },
     {
-      "match": "^\\s*(?:(public|private)\\s+)?(?:(const)\\s+)?((?!(?:match|try|case|finally|throw|if|elif|while|for|return|pass|(?:int|uint)(?:_(?:8|16|32|64|128))?|half|float|double|quadruple|bool|str|char|file|void|auto|complex(?:_(?:64|128))?)\\b)[A-Za-z_]\\w*)(?=\\s*\\([^\\n]*\\)\\s*(?:;|=))",
+      "match": "^\\s*(?:(public|private)\\s+)?(?:(const)\\s+)?((?!(?:match|try|case|finally|throw|if|elif|while|for|return|pass|(?:int|uint)(?:_(?:8|16|32|64|128))?|half|float|double|quadruple|bool|str|char|file|void|auto|complex(?:_(?:32|64|128|256))?)\\b)[A-Za-z_]\\w*)(?=\\s*\\([^\\n]*\\)\\s*(?:;|=))",
       "captures": {
         "1": {
           "name": "storage.modifier.qyno"
@@ -187,7 +187,7 @@
       }
     },
     {
-      "match": "(\\b(?:(?:int|uint)(?:_(?:8|16|32|64|128))?|half|float|double|quadruple|bool|str|char|file|void|auto|complex(?:_(?:64|128))?)\\b(?:\\s*\\[[^\\[\\]\\r\\n]*\\])*)\\s+([A-Za-z_]\\w*)",
+      "match": "(\\b(?:(?:int|uint)(?:_(?:8|16|32|64|128))?|half|float|double|quadruple|bool|str|char|file|void|auto|complex(?:_(?:32|64|128|256))?)\\b(?:\\s*\\[[^\\[\\]\\r\\n]*\\])*)\\s+([A-Za-z_]\\w*)",
       "captures": {
         "1": {
           "name": "storage.type.qyno"
@@ -281,7 +281,7 @@
     "types": {
       "patterns": [
         {
-          "match": "\\b(?:(?:int|uint)(?:_(?:8|16|32|64|128))?|half|float|double|quadruple|bool|str|char|file|void|auto|func|complex(?:_(?:64|128))?)\\b",
+          "match": "\\b(?:(?:int|uint)(?:_(?:8|16|32|64|128))?|half|float|double|quadruple|bool|str|char|file|void|auto|func|complex(?:_(?:32|64|128|256))?)\\b",
           "name": "storage.type.qyno"
         }
       ]

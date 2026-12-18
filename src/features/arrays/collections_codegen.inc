@@ -504,7 +504,7 @@ static void gen_array_equal_runtime(Type array_ty,int entry)
         if(type_is_array(element)){x64_call(array_runtime_label(element,AR_EQUAL));x64_test(RAX,RAX);x64_jcc(CC_Z,no);}
         else if(type_is_model(element)){x64_call(type_model(element)->equal_label);x64_test(RAX,RAX);x64_jcc(CC_Z,no);}
         else if(type_is_text(element)){x64_call(str_eq_label);x64_test(RAX,RAX);x64_jcc(CC_Z,no);}
-        else if(type_is_complex(element)){x64_call(complex_equal_label);x64_test(RAX,RAX);x64_jcc(CC_Z,no);}
+        else if(type_is_complex(element)){gen_pair(PAIR_EQUAL,element,TY_BOOL,NULL);x64_test(RAX,RAX);x64_jcc(CC_Z,no);}
         else if(type_is_wide(element)){gen_wide(W_CMP,element,element,CMP_EQ,NULL);x64_test(RAX,RAX);x64_jcc(CC_Z,no);}
         else if(element==TY_FLOAT||element==TY_DOUBLE){
             if(element==TY_FLOAT){x64_movd_to_xmm(0,RAX);x64_cvtss2sd(0,0);x64_movd_to_xmm(1,RDI);x64_cvtss2sd(1,1);}
@@ -527,9 +527,10 @@ static void gen_array_equal_runtime(Type array_ty,int entry)
           x64_bind(next_model);
       }
     }
-    { int scalar_value = rt_label("equal.not.complex"), complex_value = rt_label("equal.complex");
-      rt_cmp(RCX, TY_C64); x64_jcc(CC_Z, complex_value); rt_cmp(RCX, TY_C128); x64_jcc(CC_NZ, scalar_value);
-      x64_bind(complex_value); x64_call(complex_equal_label); x64_test(RAX, RAX); x64_jcc(CC_Z, no); x64_jmp(next);
+    for(int j=TY_C32;j<=TY_C256;j++){
+      int scalar_value=rt_label("equal.not.complex");
+      rt_cmp(RCX,j); x64_jcc(CC_NZ,scalar_value);
+      gen_pair(PAIR_EQUAL,j,TY_BOOL,NULL); x64_test(RAX,RAX); x64_jcc(CC_Z,no); x64_jmp(next);
       x64_bind(scalar_value);
     }
     { int ty;for(ty=TY_I64;ty<TY_BOOL;ty++)if(type_is_wide((Type)ty)){
@@ -699,7 +700,7 @@ static void gen_array_print_runtime(Type array_ty,int entry)
         else if(element==TY_HWND)gen_print_hwnd();
         else if(element==TY_VOID)gen_write_const("()");
         else if(type_is_text(element))x64_call(quoted_string_label);
-        else if(type_is_complex(element))x64_call(complex_print_labels[element==TY_C128]);
+        else if(type_is_complex(element))x64_call(complex_print_labels[element-TY_C32]);
         else if(type_is_wide(element)){x64_mov_imm(RDI,10);x64_xor(RSI,RSI);gen_wide(W_FORMAT,element,element,0,NULL);x64_call(print_str_label);}
         else if(element==TY_FLOAT){x64_movd_to_xmm(0,RAX);x64_cvtss2sd(0,0);x64_movq_from_xmm(RAX,0);x64_call(print_float_label);}
         else if(element==TY_DOUBLE)x64_call(print_double_label);
@@ -737,7 +738,7 @@ static void gen_array_print_runtime(Type array_ty,int entry)
         x64_bind(primitive[i]);
         if(type_is_wide((Type)i)){x64_mov_imm(RDI,10);x64_xor(RSI,RSI);gen_wide(W_FORMAT,(Type)i,(Type)i,0,NULL);x64_call(print_str_label);x64_jmp(next);}
         if (i == TY_FLOAT) { x64_movd_to_xmm(0, RAX); x64_cvtss2sd(0, 0); x64_movq_from_xmm(RAX, 0); }
-        x64_call(type_is_complex((Type)i) ? complex_print_labels[i == TY_C128] : type_is_integer((Type)i) ? (integer_unsigned((Type)i) ? print_uint_label : print_int_label) : i == TY_BOOL ? print_bool_label :
+        x64_call(type_is_complex((Type)i) ? complex_print_labels[i-TY_C32] : type_is_integer((Type)i) ? (integer_unsigned((Type)i) ? print_uint_label : print_int_label) : i == TY_BOOL ? print_bool_label :
                  i == TY_FLOAT ? print_float_label : i == TY_DOUBLE ? print_double_label : quoted_string_label);
         x64_jmp(next);
     }

@@ -27,7 +27,7 @@ static void json_schema(Buffer *out, Type ty, ArrayDim *dims, int read, Token *t
         finish_model_builder(m);
     }
     if(read==2){
-        if(type_is_complex(ty))tag=ty==TY_C64?NM_C64:NM_C128;
+        if(type_is_complex(ty))tag=complex_tag(ty);
         if(tag==JS_VALUE||tag==JS_MAP||(m&&m->field_count>1024)||
            (tag==JS_ENUM&&type_enum(ty)->count>1024))tag=0;
     }

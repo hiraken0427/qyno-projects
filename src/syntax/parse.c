@@ -215,8 +215,10 @@ static Token *after_dimensions(Token *t)
 }
 static Type standard_type_name(Token *t)
 {
-    if (equal(t, "complex") || equal(t, "complex_64")) return TY_C64;
-    if (equal(t, "complex_128")) return TY_C128;
+    if (equal(t, "complex_32")) return TY_C32;
+    if (equal(t, "complex_64")) return TY_C64;
+    if (equal(t, "complex") || equal(t, "complex_128")) return TY_C128;
+    if (equal(t, "complex_256")) return TY_C256;
     if (equal(t, "unsigned")) error_tok(t, Q37("TYPE", "Use uint or uint_N", "uint または uint_N を使用してください"));
     if (equal(t,"Void")) error_tok(t, Q37("VOID", "Use void instead of Void", "Void は void と記述してください"));
     if (equal(t, "uint_8")) return TY_U8;
@@ -888,7 +890,7 @@ static Node *primary(void)
     }
     if(equal(tok,"func")&&equal(tok->next,"("))return lambda_expr();
     if (tok->kind == TK_IMAG) {
-        node = new_node(ND_COMPLEX, tok); node->imag = tok->fval; node->ty = TY_C128;
+        node = new_node(ND_COMPLEX, tok); node->raw_numeric = 1; node->wide = tok->wide;
         tok = tok->next; return node;
     }
     if (tok->kind == TK_NUM) {

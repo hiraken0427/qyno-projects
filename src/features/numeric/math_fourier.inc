@@ -127,7 +127,7 @@ static void nm_fourier(MathRequest *r)
     for (int j = 0; j < length; j++) {
         Pair z = nm_get_pair(input[j], t);
         if (op == NM_IRFFT && (!j || (!(n & 1) && j == n / 2))) {
-            if (nm_abs(z.y) > power2(-47) * (nm_abs(z.x) > 1 ? nm_abs(z.x) : 1)) {
+            if (z.y != 0) {
                 r->status = NM_DOMAIN;
                 nm_index(r, j);
                 return;
@@ -148,8 +148,8 @@ static void nm_fourier(MathRequest *r)
     for (int j = 0; j < count; j++) {
         if (op == NM_RFFT && (!j || (!(n & 1) && j == n / 2)))
             a[j].y = 0;
-        out->data[j] = op == NM_IRFFT ? nm_pack(r, a[j].x, W_DOUBLE)
-                                      : nm_box(r, nm_pair(r, a[j].x, a[j].y, NM_C128), NM_C128);
+        out->data[j] = op == NM_IRFFT ? nm_pack(r, a[j].x, r->to)
+                                      : nm_box(r, nm_pair(r, a[j].x, a[j].y, r->to), r->to);
         if (r->status) {
             nm_index(r, j);
             return;

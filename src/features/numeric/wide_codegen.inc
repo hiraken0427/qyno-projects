@@ -45,7 +45,7 @@ static void gen_wide_runtime(void)
     x64_load(R8,RBP,-208);
     { int ops[]={W_ADD,W_SUB,W_MUL,W_DIV,W_MOD,W_AND,W_OR,W_XOR,W_CMP,W_NEXT};
       for(i=0;i<(int)(sizeof(ops)/sizeof(*ops));i++){rt_cmp(R8,ops[i]);x64_jcc(CC_Z,binary);} }
-    rt_cmp(R8,W_FORMAT);x64_jcc(CC_Z,format);rt_cmp(R8,W_READ);x64_jcc(CC_Z,read);rt_cmp(R8,W_TEXT);x64_jcc(CC_Z,read);rt_cmp(R8,W_CURSOR);x64_jcc(CC_Z,read);x64_jmp(invoke);
+    rt_cmp(R8,W_FORMAT);x64_jcc(CC_Z,format);rt_cmp(R8,W_PAIR_READ);x64_jcc(CC_Z,read);rt_cmp(R8,W_READ);x64_jcc(CC_Z,read);rt_cmp(R8,W_TEXT);x64_jcc(CC_Z,read);rt_cmp(R8,W_CURSOR);x64_jcc(CC_Z,read);x64_jmp(invoke);
     x64_bind(binary);x64_load(R9,RBP,-200);wide_unpack(RDI,R9,-240);x64_jmp(invoke);
     x64_bind(format);rt_load(RSI,1);x64_store(RBP,-184,RSI);x64_jmp(invoke);
     x64_bind(read);rt_load(RSI,1);rt_load(RDX,2);x64_sub(RDX,RSI);x64_store(RBP,-168,RDX);
@@ -57,15 +57,21 @@ static void gen_wide_runtime(void)
     x64_load(R8,RBP,-176);x64_test(R8,R8);x64_jcc(CC_NZ,out);
     x64_load(R8,RBP,-208);rt_cmp(R8,W_FORMAT);x64_jcc(CC_Z,plain);
     rt_cmp(R8,W_CMP);x64_jcc(CC_Z,scalar);
-    x64_load(R9,RBP,-200);rt_cmp(R9,-128);x64_jcc(CC_Z,boxed);rt_cmp(R9,128);x64_jcc(CC_Z,boxed);rt_cmp(R9,W_QUAD);x64_jcc(CC_NZ,scalar);
+    x64_load(R9,RBP,-200);rt_cmp(R9,-128);x64_jcc(CC_Z,boxed);rt_cmp(R9,128);x64_jcc(CC_Z,boxed);rt_cmp(R9,W_QUAD);x64_jcc(CC_Z,boxed);
+    rt_cmp(R9,NM_C32);x64_jcc(CC_L,scalar);
+    rt_cmp(R9,NM_C256);x64_jcc(CC_NZ,boxed);
+    x64_mov_imm(RDI,32);x64_call(alloc_label);
+    x64_load(RCX,RBP,-512);x64_store(RAX,16,RCX);x64_load(RCX,RBP,-504);x64_store(RAX,24,RCX);
+    int store_pair=new_label("wide.store");x64_jmp(store_pair);
     x64_bind(boxed);x64_mov_imm(RDI,16);x64_call(alloc_label);
+    x64_bind(store_pair);
     x64_load(RCX,RBP,-224);x64_store(RAX,0,RCX);x64_load(RCX,RBP,-216);x64_store(RAX,8,RCX);x64_jmp(restore);
     x64_bind(scalar);x64_load(RAX,RBP,-224);x64_jmp(restore);
     x64_bind(plain);x64_load(RDI,RBP,-224);x64_add_imm(RDI,8);x64_call(alloc_label);rt_save(5,RAX);
     x64_load(RCX,RBP,-224);x64_store(RAX,0,RCX);x64_lea(RDI,RAX,8);x64_lea(RSI,RBP,-512);x64_rep_movsb();rt_load(RAX,5);x64_jmp(restore);
     x64_bind(out);x64_xor(RAX,RAX);
-    x64_bind(restore);rt_load(RSI,1);rt_load(RDX,2);x64_load(R8,RBP,-208);rt_cmp(R8,W_READ);x64_jcc(CC_NZ,scalar=new_label("wide.no.read"));
-    x64_load(RCX,RBP,-160);x64_add(RSI,RCX);x64_bind(scalar);
+    x64_bind(restore);rt_load(RSI,1);rt_load(RDX,2);x64_load(R8,RBP,-208);int advance=new_label("wide.advance");rt_cmp(R8,W_PAIR_READ);x64_jcc(CC_Z,advance);rt_cmp(R8,W_READ);x64_jcc(CC_NZ,scalar=new_label("wide.no.read"));
+    x64_bind(advance);x64_load(RCX,RBP,-160);x64_add(RSI,RCX);x64_bind(scalar);
     x64_load(R8,RBP,-176);x64_mov(RCX,R8);x64_load(R9,RBP,-216);x64_load(R10,RBP,-160);rt_leave();
     x64_provide(wide_engine_label);
     while(x64_output_enabled()&&prog->text.len%16){unsigned char nop=0x90;x64_blob(&nop,1);}

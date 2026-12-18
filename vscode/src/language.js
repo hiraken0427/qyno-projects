@@ -143,7 +143,7 @@ function environment(project, line, character, headerEnvironments = new Map()) {
 }
 
 function snippetCall(symbol, name = symbol.name) {
-    if (symbol.builtin && /^complex(?:_(?:64|128))?$/.test(symbol.path)) return `${name}(real=\${1:0.0}, imag=\${2:0.0})`;
+    if (symbol.builtin && /^complex(?:_(?:32|64|128|256))?$/.test(symbol.path)) return `${name}(real=\${1:0.0}, imag=\${2:0.0})`;
     const params=symbol.builtin ? symbol.params.filter(p=>!p.optional) : symbol.params;
     if (!params.length && symbol.params.length) return `${name}($0)`;
     return `${name}(${params.map((p, i) => `${p.named ? p.name+'=' : p.ref ? p.view ? 'view ' : 'ref ' : ''}\${${i + 1}:${p.placeholder || p.default || p.name}}`).join(', ')})`;
@@ -202,12 +202,12 @@ function commonElementType(left, right) {
     if (left === right) return left;
     if (['str', 'char'].includes(left) && ['str', 'char'].includes(right)) return 'str';
     const reals = ['half', 'float', 'double', 'quadruple'];
-    const complex = ['complex', 'complex_64', 'complex_128'];
+    const complex = ['complex', 'complex_32', 'complex_64', 'complex_128', 'complex_256'];
     const a = integerShape(left), b = integerShape(right);
     if ((!a && !reals.includes(left) && !complex.includes(left)) ||
         (!b && !reals.includes(right) && !complex.includes(right))) return undefined;
     if (complex.includes(left) || complex.includes(right))
-        return [left, right].some(t => t === 'complex_128' || t === 'double') ? 'complex_128' : 'complex';
+        return ['complex_32','complex_64','complex_128','complex_256'][Math.max(...[left,right].map(t=>t==='complex'?2:Math.max(reals.indexOf(t),complex.indexOf(t)-1)))];
     if (!a || !b) return reals[Math.max(reals.indexOf(left), reals.indexOf(right))];
     let width = Math.max(a.width, b.width);
     if (a.unsigned !== b.unsigned && (a.unsigned ? a.width >= b.width : b.width >= a.width)) width *= 2;
@@ -388,8 +388,8 @@ function receiverSymbol(env, text, includePrivate = false, requireStart = false)
         if(symbol.rank){
             if(name==='length')return properties.length;
         }
-        if(!symbol.rank && /^complex(?:_(?:64|128))?$/.test(symbol.type) && ['real','imag'].includes(name))
-            return {...properties[name],type:symbol.type==='complex_128'?'double':'float'};
+        if(!symbol.rank && /^complex(?:_(?:32|64|128|256))?$/.test(symbol.type) && ['real','imag'].includes(name))
+            return {...properties[name],type:({complex_32:'half',complex_64:'float',complex_256:'quadruple'}[symbol.type]||'double')};
         const model = env.modelType(symbol);
         const member = model?.members.find(m => m.name === name);
         if (model?.path === 'io.sqlite.Connection' || model?.path === 'io.sqlite.Transaction') return member;
@@ -535,8 +535,8 @@ function receiverMembers(project, env, text) {
     if (model?.path === 'io.sqlite.Connection' || model?.path === 'io.sqlite.Transaction')
         return model.members.filter(m => !symbol.headerInitializer || m.name !== 'close');
     if (model && model.kind!=='enum') result.push(...model.members.filter(m => !m.initializer && env.canAccess(m) && (!symbol.readonly || m.kind !== 'function' || m.readonly)).map(m => m.kind === 'field' && symbol.readonly ? { ...m, readonly: true } : m));
-    if (!rank && /^complex(?:_(?:64|128))?$/.test(symbol.type)) {
-        const type=symbol.type==='complex_128'?'double':'float';
+    if (!rank && /^complex(?:_(?:32|64|128|256))?$/.test(symbol.type)) {
+        const type=({complex_32:'half',complex_64:'float',complex_256:'quadruple'}[symbol.type]||'double');
         result.push({...properties.real,type},{...properties.imag,type});
     }
     if (rank || ['str', 'char'].includes(symbol.type)) result.push(properties.length);
@@ -756,7 +756,7 @@ function complete(project, line, character) {
             if (allowed && !allowed(keyword)) continue;
             const type = TYPES.has(keyword);
             if (env.names.has(keyword) && !(type && typePosition)) continue;
-            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.37.5',
+            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.37.6',
                 insertText:type && typePosition && !/^(?:\s|\[)/.test(after) ? keyword+' ' : keyword,
                 ...(type && typePosition ? {sortText:'00'+keyword,preselect:keyword===word} : {})});
         }
@@ -938,7 +938,7 @@ function signature(project, line, character, call = callAt(project.model, line, 
         return {...signatures[activeSignature], signatures, activeSignature, activeParameter:0};
     }
     const named = symbol?.namedOptions || symbol?.builtin &&
-        /^(?:u?int(?:_(?:8|16|32|64|128))?|str|complex(?:_(?:64|128))?)$/.test(symbol.path);
+        /^(?:u?int(?:_(?:8|16|32|64|128))?|str|complex(?:_(?:32|64|128|256))?)$/.test(symbol.path);
     const index = named && call.argName ? symbol.params.findIndex(p => p.name === call.argName) : call.argument;
     return symbol?.kind === 'function' ? { symbol, label: functionLabel(symbol, symbol.expression || call.path), activeParameter: Math.min(Math.max(0,index), Math.max(0, symbol.params.length - 1)) } : undefined;
 }

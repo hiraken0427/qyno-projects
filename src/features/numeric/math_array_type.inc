@@ -188,7 +188,8 @@ static void check_matrix(Node *node, int op)
     Type a = nm_input(p[0], first, 1), b = p[1] ? nm_input(p[1], second, 1) : a;
     if (type_is_complex(a) != type_is_complex(b))
         math_bad(node);
-    Type base = type_is_complex(a) ? (op == NM_NORM ? TY_DOUBLE : TY_C128) : analysis_real(a, b);
+    Type precision = a == TY_C256 || b == TY_C256 ? TY_C256 : TY_C128;
+    Type base = type_is_complex(a) ? (op == NM_NORM ? complex_component(precision) : precision) : analysis_real(a, b);
     node->ty = op == NM_TRANSPOSE ? p[0]->ty : op == NM_MATMUL ? nm_rank_type(base, second) : base;
 }
 static void check_solver(Node *node, int op)
@@ -228,7 +229,7 @@ static void check_fourier(Node *node, int op)
         Type t = nm_input(p[0], 1, 1);
         int complex = type_is_complex(t);
         if ((op == NM_RFFT && complex) || ((op == NM_IFFT || op == NM_IRFFT) && !complex) ||
-            t == TY_QUAD || (type_is_integer(t) && integer_width(t) > 32))
+            (type_is_integer(t) && integer_width(t) > 32))
             math_bad(node);
         if (p[1]) {
             if (p[1]->ty != TY_INT)
@@ -237,5 +238,8 @@ static void check_fourier(Node *node, int op)
                 error_tok(p[1]->tok, QMSG_1106);
         }
     }
-    node->ty = array_type(freq || op == NM_IRFFT ? TY_DOUBLE : TY_C128);
+    Type input = array_base(p[0]->ty);
+    int quad = input == TY_C256 || input == TY_QUAD;
+    node->ty = array_type(freq || op == NM_IRFFT ? (quad ? TY_QUAD : TY_DOUBLE)
+                                                : (quad ? TY_C256 : TY_C128));
 }

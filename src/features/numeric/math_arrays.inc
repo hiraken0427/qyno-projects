@@ -25,6 +25,12 @@ static Samples *nm_new(MathRequest *r, int n)
 }
 static Word nm_box(MathRequest *r, WideBits v, int t)
 {
+    if (t == NM_C256) {
+        WideBits *box = nm_alloc(r, 32);
+        box[0] = v;
+        box[1] = r->imaginary;
+        return (Word)box;
+    }
     if (width(t) == 128 || t >= W_QUAD) {
         /* Box immutable results in pages. The collector marks interior
          * pointers, so a retained single element also keeps its page alive. */

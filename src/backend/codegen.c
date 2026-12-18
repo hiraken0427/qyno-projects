@@ -162,9 +162,7 @@ static void gen_arguments_runtime(void);
 static int write_label;
 static int print_int_label;
 static int presentation_label;
-static int complex_make_labels[2], complex_op_labels[2][4], complex_pow_labels[2], complex_print_labels[2];
-static int complex_sqrt_labels[2];
-static int complex_equal_label, complex_abs_label, complex_parse_labels[2], complex_real_label;
+static int complex_print_labels[4], complex_parse_labels[4];
 static int parse_real_label, skip_ws_label, word_follows_label;
 static int print_uint_label;
 static int parse_int_label;
@@ -1415,12 +1413,20 @@ static void gen_parse_integer(Type ty)
     if(type_is_wide(ty)){gen_wide_parse(ty);return;}
     x64_mov_imm(R11, ty); x64_call(parse_int_label);
 }
-static void gen_complex_unpack(Reg pointer, int re, int im)
+static void gen_pair(int op, Type from, Type to, Token *tok)
 {
-    int zero = new_label("complex.unpack.zero"), done = new_label("complex.unpack.done");
-    x64_test(pointer, pointer); x64_jcc(CC_Z, zero);
-    x64_load(R10, pointer, 0); x64_movq_to_xmm(re, R10); x64_load(R10, pointer, 8); x64_movq_to_xmm(im, R10); x64_jmp(done);
-    x64_bind(zero); x64_xor(R10, R10); x64_movq_to_xmm(re, R10); x64_movq_to_xmm(im, R10); x64_bind(done);
+    x64_mov_imm(R8,W_PAIR);
+    x64_mov_imm(R9,type_is_complex(to)?complex_tag(to):to==TY_BOOL?1:wide_tag(to));
+    x64_mov_imm(R10,type_is_complex(from)?complex_tag(from):wide_tag(from));
+    x64_mov_imm(R11,op); x64_call(wide_call_label);
+    if (tok) {
+        int ok=new_label("complex.ok"), range=new_label("complex.range");
+        x64_test(R8,R8); x64_jcc(CC_Z,ok);
+        rt_cmp(R8,3); x64_jcc(CC_NZ,range);
+        gen_runtime_raise(tok,QMSG_0078,ERROR_RUNTIME_DIVISION_BY_ZERO,EX_SOFTWARE);
+        x64_bind(range); gen_runtime_raise(tok,QMSG_0649,ERROR_RUNTIME_CONVERSION,EX_SOFTWARE);
+        x64_bind(ok);
+    }
 }
 /* rax の値を from 型から to 型に変換する */
 static void gen_convert(Type from, Type to)
@@ -1428,15 +1434,7 @@ static void gen_convert(Type from, Type to)
     if (from == to) {
         return;
     }
-    if (type_is_complex(to)) {
-        if (type_is_complex(from)) {
-            if (to == TY_C128) return;
-            gen_complex_unpack(RAX, 0, 1); x64_movq_from_xmm(RAX, 0); x64_movq_from_xmm(RDI, 1);
-        } else {
-            gen_convert(from, complex_component(to)); gen_convert(complex_component(to), TY_DOUBLE); x64_xor(RDI, RDI);
-        }
-        x64_call(complex_make_labels[to == TY_C128]); return;
-    }
+    if (type_is_complex(to)) { gen_pair(PAIR_CAST,from,to,NULL); return; }
     if((type_is_wide(from)||type_is_wide(to)) && !type_is_complex(from) && !type_is_text(from) && !type_is_text(to)){gen_wide(W_CONVERT,to,from,0,NULL);wide_check(NULL);return;}
     if (type_is_text(from) && type_is_text(to)) {
         return;  /* 表現は共通。char の制約検査は gen_cast で行う。 */
@@ -1519,6 +1517,7 @@ static void gen_print_hwnd(void)
 
 static void gen_cast(Node *node)
 {
+    if(type_is_complex(node->ty)){gen_expr(node->lhs);gen_pair(PAIR_CAST,node->lhs->ty,node->ty,node->tok);return;}
     if((type_is_wide(node->lhs->ty)||type_is_wide(node->ty)) && !type_is_complex(node->ty)){gen_expr(node->lhs);gen_wide(W_CONVERT,node->ty,node->lhs->ty,0,node->tok);return;}
     /* 小数リテラルを float にする場合は、コンパイル時に変換する */
     if (node->lhs->kind == ND_FNUM && node->ty == TY_FLOAT) {
@@ -1601,8 +1600,7 @@ static void gen_neg(Node *node)
     gen_expr(node->lhs);
     if(type_is_wide(node->ty)){gen_wide(W_NEG,node->ty,node->ty,0,node->tok);return;}
     if (type_is_complex(node->ty)) {
-        gen_complex_unpack(RAX, 0, 1); x64_movq_from_xmm(RAX, 0); x64_movq_from_xmm(RDI, 1);
-        x64_btc(RAX, 63); x64_btc(RDI, 63); x64_call(complex_make_labels[node->ty == TY_C128]); return;
+        gen_pair(NM_ENEG,node->ty,node->ty,node->tok); return;
     }
     if (type_is_integer(node->ty)) { x64_neg(RAX); return; }
     switch (node->ty) {
@@ -1702,8 +1700,8 @@ static void gen_binary(Node *node)
 
     if(type_is_wide(node->ty)){gen_wide(wide_codegen_op(node->kind),node->ty,node->ty,0,node->tok);return;}
     if (type_is_complex(node->ty)) {
-        int op = node->kind == ND_ADD ? 0 : node->kind == ND_SUB ? 1 : node->kind == ND_MUL ? 2 : 3;
-        collection_context(node->tok); x64_call(complex_op_labels[node->ty == TY_C128][op]); return;
+        int op = node->kind == ND_ADD ? NM_EADD : node->kind == ND_SUB ? NM_ESUB : node->kind == ND_MUL ? NM_EMUL : NM_EDIV;
+        gen_pair(op,node->ty,node->ty,node->tok); return;
     }
     if (type_is_integer(node->ty)) {
         switch (node->kind) {
@@ -1795,7 +1793,7 @@ static void gen_compare(Node *cmp)
     if (type_is_complex(ty)) {
         push(); x64_mov(RAX, RDI); gen_convert(cmp->lhs->ty, ty); push();
         x64_load(RAX, RSP, 8); gen_convert(cmp->rhs->ty, ty); pop(RDI); x64_add_imm(RSP, 8); depth--;
-        x64_call(complex_equal_label); if (kind == CMP_NE) x64_xor_imm(RAX, 1); return;
+        gen_pair(PAIR_EQUAL,ty,TY_BOOL,NULL); if (kind == CMP_NE) x64_xor_imm(RAX, 1); return;
     }
     if(type_is_wide(ty)||type_is_wide(cmp->lhs->ty)||type_is_wide(cmp->rhs->ty)){
         push();x64_mov(RAX,RDI);gen_convert(cmp->lhs->ty,ty);push();x64_load(RAX,RSP,8);gen_convert(cmp->rhs->ty,ty);x64_mov(RDI,RAX);pop(RAX);x64_add_imm(RSP,8);depth--;gen_wide(W_CMP,ty,ty,kind,NULL);return;
@@ -2017,7 +2015,7 @@ static void gen_builtin(Node *node)
         x64_test(RCX,RCX);x64_jcc(CC_NZ,bad);push();x64_call(skip_ws_label);x64_cmp(RSI,RDX);pop(RAX);x64_jcc(CC_Z,done);
         x64_bind(bad);gen_runtime_raise(node->tok,QMSG_0681,ERROR_RUNTIME_CONVERSION,EX_DATAERR);x64_bind(done);return;
     }
-    if(type_is_wide(ty)||type_is_wide(node->ty)){
+    if(!type_is_complex(ty)&&(type_is_wide(ty)||type_is_wide(node->ty))){
         if(b==BI_INT||b==BI_FLOAT||b==BI_DOUBLE||b==BI_HALF||b==BI_QUAD){gen_expr(x);gen_wide(W_CONVERT,node->ty,ty,0,node->tok);return;}
         if(b==BI_ABS||b==BI_SQRT||b==BI_ROUND||b==BI_CEIL||b==BI_FLOOR){
             gen_expr(x);push();if(digits)gen_expr(digits);else x64_xor(RAX,RAX);x64_mov(RDI,RAX);pop(RAX);
@@ -2037,7 +2035,7 @@ static void gen_builtin(Node *node)
         return;
     case BI_SQRT:
         gen_expr(x);
-        if (type_is_complex(ty)) { x64_call(complex_sqrt_labels[ty == TY_C128]); return; }
+        if (type_is_complex(ty)) { gen_pair(NM_ESQRT,ty,ty,node->tok); return; }
         if (ty == TY_FLOAT) {
             x64_movd_to_xmm(0, RAX);
             x64_sqrtss(0, 0);
@@ -2050,7 +2048,7 @@ static void gen_builtin(Node *node)
         return;
     case BI_ABS:
         gen_expr(x);
-        if (type_is_complex(ty)) { x64_call(complex_abs_label); gen_convert(TY_DOUBLE, node->ty); return; }
+        if (type_is_complex(ty)) { gen_pair(NM_EABS,node->lhs->ty,node->ty,node->tok); return; }
         gen_abs_rax(ty);
         return;
     case BI_ROUND:
@@ -5076,7 +5074,7 @@ static void gen_input_value(Node *node)
     if(type_is_enum(ty))x64_call(type_enum(ty)->parse_label);
     else if (type_is_wide(ty)||ty==TY_VOID) gen_wide_parse(ty);
     else if (type_is_integer(ty)) gen_parse_integer(ty);
-    else if (type_is_complex(ty)) x64_call(complex_parse_labels[ty == TY_C128]);
+    else if (type_is_complex(ty)) x64_call(complex_parse_labels[ty-TY_C32]);
     else x64_call(ty == TY_BOOL ? parse_bool_label : parse_real_label);
     x64_mov_imm(R8, 1);
     x64_cmp(RCX, R8);
@@ -5288,7 +5286,7 @@ static void gen_input_pattern(Node *node)
         if(type_is_enum(ty))x64_call(type_enum(ty)->parse_label);
     else if (type_is_wide(ty)||ty==TY_VOID) gen_wide_parse(ty);
     else if (type_is_integer(ty)) gen_parse_integer(ty);
-        else if (type_is_complex(ty)) x64_call(complex_parse_labels[ty == TY_C128]);
+        else if (type_is_complex(ty)) x64_call(complex_parse_labels[ty-TY_C32]);
         else x64_call(ty == TY_BOOL ? parse_bool_label : parse_real_label);
         x64_mov_imm(R8, 1);
         x64_cmp(RCX, R8);
@@ -5702,11 +5700,10 @@ static void gen_expr_inner(Node *node)
     switch (node->kind) {
     case ND_GUI: gen_gui(node); return;
     case ND_COMPLEX:
-        x64_mov_imm(RAX, double_bits(node->fval)); x64_mov_imm(RDI, double_bits(node->imag));
-        x64_call(complex_make_labels[node->ty == TY_C128]); return;
+        x64_lea_data(RAX,prog_add_data(prog,(const char*)node->pair,node->ty==TY_C256?32:16)); return;
     case ND_CREAL: case ND_CIMAG:
-        gen_expr(node->lhs); gen_complex_unpack(RAX, 0, 1);
-        x64_movq_from_xmm(RAX, node->kind == ND_CREAL ? 0 : 1); gen_convert(TY_DOUBLE, node->ty); return;
+        gen_expr(node->lhs);
+        gen_pair(node->kind==ND_CREAL?PAIR_REAL:PAIR_IMAG,node->lhs->ty,node->ty,NULL); return;
     case ND_CONSTRUCT:
         gen_construction(node); return;
     case ND_MODEL_SEED:
@@ -5813,8 +5810,8 @@ static void gen_expr_inner(Node *node)
         return;
     case ND_ABS:
         gen_expr(node->lhs);
-        if(type_is_wide(node->ty)){gen_wide(W_ABS,node->ty,node->ty,0,node->tok);return;}
-        if (type_is_complex(node->lhs->ty)) { x64_call(complex_abs_label); gen_convert(TY_DOUBLE, node->ty); return; }
+        if(!type_is_complex(node->lhs->ty)&&type_is_wide(node->ty)){gen_wide(W_ABS,node->ty,node->ty,0,node->tok);return;}
+        if (type_is_complex(node->lhs->ty)) { gen_pair(NM_EABS,node->lhs->ty,node->ty,node->tok); return; }
         gen_abs_rax(node->ty);
         return;
     case ND_INPUT:
@@ -5905,7 +5902,7 @@ static void gen_expr_inner(Node *node)
         x64_mov(RDI, RAX);
         pop(RAX);
         if(type_is_wide(node->ty)){gen_wide(W_POW,node->ty,node->ty,0,node->tok);return;}
-        if (type_is_complex(node->ty)) { collection_context(node->tok); x64_call(complex_pow_labels[node->ty == TY_C128]); return; }
+        if (type_is_complex(node->ty)) { gen_pair(NM_EPOW,node->ty,node->ty,node->tok); return; }
         gen_pow_check(node);
         if (type_is_integer(node->ty)) {
             x64_call(pow_int_label);
@@ -5939,7 +5936,7 @@ static void gen_print_value(Node *expr)
     }
     if(type_is_wide(expr->ty)){x64_mov_imm(RDI,10);x64_xor(RSI,RSI);gen_wide(W_FORMAT,expr->ty,expr->ty,0,NULL);x64_call(print_str_label);return;}
     if(type_is_enum(expr->ty)){x64_call(type_enum(expr->ty)->name_label);x64_call(print_str_label);return;}
-    if (type_is_complex(expr->ty)) { x64_call(complex_print_labels[expr->ty == TY_C128]); return; }
+    if (type_is_complex(expr->ty)) { x64_call(complex_print_labels[expr->ty-TY_C32]); return; }
     if (type_is_array(expr->ty)) { x64_call(array_runtime_label(expr->ty,AR_PRINT)); return; }
     if (type_is_model(expr->ty)) { x64_call(type_model(expr->ty)->print_label); return; }
     if (type_is_integer(expr->ty)) { x64_call(integer_unsigned(expr->ty) ? print_uint_label : print_int_label); return; }
@@ -6772,14 +6769,9 @@ static void codegen_pass(Ast *ast, Program *out_prog, FILE *out_text, Target out
             main_label = fn->label;main_function=fn;
         }
     }
-    { int mode, op;
-      for (mode = 0; mode < 2; mode++) {
-          complex_make_labels[mode] = new_label("complex.make"); complex_pow_labels[mode] = new_label("complex.pow");
-          complex_sqrt_labels[mode] = new_label("complex.sqrt");
-          complex_print_labels[mode] = new_label("complex.print"); complex_parse_labels[mode] = new_label("complex.parse");
-          for (op = 0; op < 4; op++) complex_op_labels[mode][op] = new_label("complex.binary");
-      }
-      complex_equal_label = new_label("complex.equal"); complex_abs_label = new_label("complex.abs"); complex_real_label = new_label("complex.real.parse");
+    for (int mode=0;mode<4;mode++) {
+        complex_print_labels[mode] = new_label("complex.print");
+        complex_parse_labels[mode] = new_label("complex.parse");
     }
     map_call_label=new_label("map.call"); map_engine_label=new_label("map.engine");
     wide_call_label=new_label("wide.call");wide_engine_label=new_label("wide.engine");

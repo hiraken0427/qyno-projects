@@ -685,7 +685,7 @@ static void resolve_using(Using *u)
     if (target.kind == SYM_NONE) error_tok(u->path_tok, QMSG_0364, u->path);
     if (u->alias != NULL && target.kind != SYM_MODULE &&
         target.kind != SYM_MODEL && target.kind != SYM_INTERFACE && target.kind != SYM_ENUM &&
-        !(target.kind == SYM_BUILTIN && (target.builtin == BI_IO_PRINT || target.builtin == BI_IO_INPUT)))
+        !(target.kind == SYM_BUILTIN && (target.builtin == BI_MATH_I_UNIT || target.builtin == BI_IO_PRINT || target.builtin == BI_IO_INPUT)))
         error_tok(u->alias, QMSG_0095, u->path);
     u->target_hwnd = target.kind == SYM_HWND;
     u->target_enum = target.enumeration;
@@ -785,6 +785,7 @@ static void validate_using(Using *u)
             if (ns == NULL || strcmp(ns, target->name) != 0) continue;
             symbol.kind = SYM_BUILTIN;
             symbol.builtin = b;
+            if (b==BI_MATH_I_UNIT) continue;
             introduced_name(u, builtin_name((Builtin)b), symbol);
         }
     } else {
@@ -844,9 +845,9 @@ void check_range_binding(Token *site, Var *local, Using *scope)
         if (symbol.kind == SYM_CONSTANT) previous = symbol.constant->tok;
     }
     for (Using *u = scope; !previous && u; u = u->vnext)
-        if (using_symbol(u, name).kind != SYM_NONE) previous = u->tok;
+        if (using_symbol(u, name).kind != SYM_NONE && !(u->target_module && using_symbol(u,name).builtin==BI_MATH_I_UNIT)) previous = u->tok;
     for (Using *u = owner->ast->usings; !previous && u; u = u->next)
-        if (using_symbol(u, name).kind != SYM_NONE) previous = u->tok;
+        if (using_symbol(u, name).kind != SYM_NONE && !(u->target_module && using_symbol(u,name).builtin==BI_MATH_I_UNIT)) previous = u->tok;
     if (previous)
         error_tok(site, Q37("SHADOW", "Range name %s hides the declaration on line %d. Choose another name or _",
                            "範囲名 %s は %d 行目の宣言と重なります。別の名前か _ を指定してください"),
@@ -861,10 +862,18 @@ static void validate_declaration(Token *site, Using *scope)
     Using *u;
     if (import_root(owner, name)) error_tok(site, QMSG_0585, name);
     for (u = scope; u != NULL; u = u->vnext) {
+        if (using_symbol(u,name).kind==SYM_BUILTIN && using_symbol(u,name).builtin==BI_MATH_I_UNIT) {
+            if (u->target_module) continue;
+            error_tok(site,Q37("I-CONFLICT","Name conflicts with math.i on line %d. Use an alias","%d 行目の math.i と衝突します。別名を使用してください"),u->tok->line);
+        }
         if (using_symbol(u, name).kind != SYM_NONE) error_tok(site, QMSG_0586, name, u->path);
     }
     for (u = owner->ast->usings; u != NULL; u = u->next) {
         Symbol symbol = using_symbol(u, name);
+        if (using_symbol(u,name).kind==SYM_BUILTIN && using_symbol(u,name).builtin==BI_MATH_I_UNIT) {
+            if (u->target_module) continue;
+            error_tok(site,Q37("I-CONFLICT","Name conflicts with math.i on line %d. Use an alias","%d 行目の math.i と衝突します。別名を使用してください"),u->tok->line);
+        }
         /* 同じ宣言を自身の using として数えない。通常は導入時にも診断する。 */
         if (symbol.kind != SYM_NONE &&
             !(symbol.kind == SYM_FUNCTION && symbol.function->tok == site) &&
@@ -1026,6 +1035,13 @@ void resolve_module_name(Node *node)
         error_tok(node->tok, QMSG_0783, name);
     }
     if(symbol.kind==SYM_FUNCTION){node->kind=ND_FUNCTION_REF;node->func=symbol.function;return;}
+    if(symbol.kind==SYM_BUILTIN && symbol.builtin==BI_MATH_I_UNIT) {
+        node->kind=ND_COMPLEX; node->raw_numeric=2;
+        node->ty=type_is_complex(node->numeric_hint)?node->numeric_hint:TY_C128;
+        if(node->ty==TY_C256) node->pair[1].hi=0x3fff000000000000ULL;
+        else node->pair[0].hi=0x3ff0000000000000ULL;
+        return;
+    }
     if(symbol.kind==SYM_BUILTIN && symbol.builtin>=BI_MATH_PI && symbol.builtin<=BI_MATH_LN10) {
         node->kind=ND_BUILTIN; node->val=symbol.builtin; return;
     }

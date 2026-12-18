@@ -60,6 +60,8 @@ static int qyb_tag(int tag) {
         return 0x22;
     case W_QUAD:
         return 0x23;
+    case NM_C32: return 0x26;
+    case NM_C256: return 0x27;
     case NM_C64:
         return 0x24;
     case NM_C128:
@@ -238,13 +240,36 @@ static Word walk_value(Binary *b, const Schema *t, Word x) {
         b->pos += n;
         return materialize ? (Word)bytes(q, p, n) : 0;
     }
-    if (large_number(tag) || tag == NM_C64 || tag == NM_C128) {
+    if (tag == NM_C256) {
+        if (!charge(b,0,32)) return 0;
+        WideBits pair[2] = {0};
+        if (!b->decode && x) {
+            pair[0]=((WideBits*)x)[0];
+            pair[1]=((WideBits*)x)[1];
+        }
+        span(b,pair,32);
+        if (!materialize) return 0;
+        WideBits *p=alloc(q,32);
+        p[0]=pair[0]; p[1]=pair[1];
+        return (Word)p;
+    }
+    if (large_number(tag) || complex_number(tag)) {
         if (!charge(b, 0, 16))
             return 0;
         WideBits bits = {0};
         if (!b->decode && x)
             bits = *(WideBits *)x;
-        if (tag == NM_C64) {
+        if (tag == NM_C32) {
+            for (int i=0;i<2;i++) {
+                WideRequest w={.op=W_CONVERT,.from=W_DOUBLE,.ty=W_HALF};
+                w.a.lo=i?bits.hi:bits.lo;
+                q->wide(&w);
+                span(b,&w.out.lo,2);
+                w.a=w.out; w.from=W_HALF; w.ty=W_DOUBLE;
+                q->wide(&w);
+                if(i) bits.hi=w.out.lo; else bits.lo=w.out.lo;
+            }
+        } else if (tag == NM_C64) {
             union {
                 double d;
                 Word u;

@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.37.5"
+#define QYC_VERSION "0.37.6"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -159,7 +159,7 @@ typedef enum {
     TY_HALF, TY_QUAD,
     TY_FLOAT,   /* 32ビット浮動小数点数（C の float） */
     TY_DOUBLE,  /* 64ビット浮動小数点数（C の double） */
-    TY_C64, TY_C128, /* immutable complex values, float/double components */
+    TY_C32, TY_C64, TY_C128, TY_C256, /* ordered by component precision */
     TY_BOOL,    /* 真偽値（0 または 1） */
     TY_STR,     /* 文字列（[長さ 8バイト][本体] の先頭を指すポインタ） */
     TY_CHAR,    /* Unicode スカラー値をちょうど1つ含む文字列。表現は str と同じ */
@@ -474,7 +474,7 @@ struct Node {
     WideBits wide;
     int raw_numeric;
     int random_flags;
-    double imag;       /* ND_COMPLEX imaginary component */
+    WideBits pair[2]; /* constant complex box, up to two binary128 components */
     double fval;        /* ND_FNUM の値 */
     char *str;          /* ND_STR・ND_STRLIT の内容（エスケープ処理済み） */
     int str_len;
@@ -777,6 +777,8 @@ int integer_prefix(int c);
 int integer_base_valid(long long base, int automatic);
 int type_is_complex(Type ty);
 Type complex_component(Type ty);
+Type complex_type(Type component);
+int complex_tag(Type ty);
 Type complex_common(Type a, Type b);
 int type_is_integer(Type ty);
 int type_is_real(Type ty);

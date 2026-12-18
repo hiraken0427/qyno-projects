@@ -91,16 +91,23 @@ static Q nm_gamma(MathRequest *r, Q x)
 }
 static WideBits nm_pair(MathRequest *r, Q x, Q y, int tag)
 {
-    int t = tag == NM_C64 ? W_FLOAT : W_DOUBLE;
+    if (tag == NM_C256) {
+        r->imaginary = real_bits(y, W_QUAD);
+        return real_bits(x, W_QUAD);
+    }
+    int t = component_tag(tag);
     Q u = real(real_bits(x, t), t), v = real(real_bits(y, t), t);
-    if (!finite_q(u) || !finite_q(v))
+    if ((finite_q(x) && !finite_q(u)) || (finite_q(y) && !finite_q(v)))
         r->status = NM_OVERFLOW;
     return (WideBits){real_bits(u, W_DOUBLE).lo, real_bits(v, W_DOUBLE).lo};
 }
 static void nm_complex(MathRequest *r)
 {
     WideBits a = r->arg[0] ? *(WideBits *)(uintptr_t)r->arg[0] : parts(0);
-    Q x = real(parts(a.lo), W_DOUBLE), y = real(parts(a.hi), W_DOUBLE), s, c, u = x, v = -y;
+    int quad = r->tag[0] == NM_C256;
+    Q x = quad ? real(a, W_QUAD) : real(parts(a.lo), W_DOUBLE);
+    Q y = quad ? (r->arg[0] ? real(((WideBits *)r->arg[0])[1], W_QUAD) : 0) : real(parts(a.hi), W_DOUBLE);
+    Q s, c, u = x, v = -y;
     if (!finite_q(x) || !finite_q(y)) {
         r->status = NM_FINITE;
         return;

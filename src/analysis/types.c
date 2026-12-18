@@ -415,10 +415,22 @@ Type integer_common(Type a, Type b)
     return integer_type(bits, 0);
 }
 
-int type_is_complex(Type ty) { return ty == TY_C64 || ty == TY_C128; }
-Type complex_component(Type ty) { return ty == TY_C64 ? TY_FLOAT : TY_DOUBLE; }
+static const Type components[] = {TY_HALF, TY_FLOAT, TY_DOUBLE, TY_QUAD};
+static const int complex_tags[] = {NM_C32, NM_C64, NM_C128, NM_C256};
+int type_is_complex(Type ty) { return ty >= TY_C32 && ty <= TY_C256; }
+Type complex_component(Type ty) { return components[ty - TY_C32]; }
+int complex_tag(Type ty) { return complex_tags[ty - TY_C32]; }
+Type complex_type(Type component)
+{
+    for (int i=0; i<4; i++) if (component == components[i]) return TY_C32 + i;
+    return TY_NONE;
+}
 Type complex_common(Type a, Type b)
-{ return a == TY_C128 || b == TY_C128 || a == TY_DOUBLE || b == TY_DOUBLE ? TY_C128 : TY_C64; }
+{
+    if (!type_is_complex(a)) a = complex_type(a);
+    if (!type_is_complex(b)) b = complex_type(b);
+    return a > b ? a : b;
+}
 
 int type_is_real(Type ty) { return ty == TY_HALF || ty == TY_FLOAT || ty == TY_DOUBLE || ty == TY_QUAD; }
 int type_is_boxed(Type ty) { return ty == TY_I128 || ty == TY_U128 || ty == TY_QUAD; }
@@ -445,7 +457,7 @@ int value_bit_width(Type ty)
     if(ty==TY_FLOAT)return 32;
     if(ty==TY_DOUBLE)return 64;
     if(ty==TY_QUAD)return 128;
-    if(type_is_complex(ty))return ty==TY_C128?128:64;
+    if(type_is_complex(ty))return complex_tag(ty)-2000;
     if(ty==TY_BOOL)return 1;
     if(ty==TY_VOID)return 0;
     return -1;

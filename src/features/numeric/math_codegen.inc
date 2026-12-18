@@ -5,7 +5,7 @@ static int numeric_label, numeric_alloc;
 static int numeric_tag(Type ty)
 {
     ty = array_base(ty);
-    return ty == TY_C64 ? NM_C64 : ty == TY_C128 ? NM_C128 : ty == TY_BOOL ? 1 : wide_tag(ty);
+    return type_is_complex(ty) ? complex_tag(ty) : ty == TY_BOOL ? 1 : wide_tag(ty);
 }
 /* Switch from the SysV kernel's saved registers to the caller's GC state. */
 static const Reg heap_regs[] = {R12, R13, R14, R15};
@@ -66,13 +66,18 @@ static void gen_numeric(Node *node)
     x64_load(R8, RSP, MATH_SLOT(status));
     x64_load(RAX, RSP, MATH_SLOT(result));
     if (type_is_complex(node->ty) || (type_is_wide(node->ty) && node->ty != TY_HALF)) {
-        x64_mov_imm(RDI, 16);
+        x64_mov_imm(RDI, node->ty == TY_C256 ? 32 : 16);
         x64_call(alloc_label);
         x64_load(RCX, RSP, MATH_SLOT(result));
         x64_store(RAX, 0, RCX);
         x64_load(RCX, RSP, MATH_SLOT(result) + 8);
         x64_store(RAX, 8, RCX);
+        if (node->ty == TY_C256) {
+            x64_load(RCX, RSP, MATH_SLOT(imaginary)); x64_store(RAX, 16, RCX);
+            x64_load(RCX, RSP, MATH_SLOT(imaginary)+8); x64_store(RAX, 24, RCX);
+        }
     }
+    x64_load(R8, RSP, MATH_SLOT(status));
     x64_load(R9, RSP, MATH_SLOT(detail));
     x64_add_imm(RSP, frame + 8 * k);
     depth -= frame / 8 + k;
