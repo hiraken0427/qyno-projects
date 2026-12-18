@@ -170,7 +170,8 @@ static void gen_desktop(Node *node)
     x64_store_imm(RSP,offsetof(GuiRequest,id),node->val);
     x64_store_imm(RSP,offsetof(GuiRequest,mask),mask);
     x64_store_imm(RSP,offsetof(GuiRequest,owner),0);
-    gen_os_context(node->tok,"gui",builtin_name(node->val));
+    int clip=node->val>=BI_GUI_CLIP_READ && node->val<=BI_GUI_CLIP_CLEAR;
+    gen_os_context(node->tok,clip?"io.clipboard":"gui",node->val>=1024?"accept_files":builtin_name(node->val));
     x64_mov(RDX,RSP);
     x64_mov_imm(RSI,GUI_REQUEST);
     x64_call(gui_bridge_label);
@@ -179,7 +180,13 @@ static void gen_desktop(Node *node)
     int ok = new_label("desktop.ok");
     x64_test(RAX,RAX);
     x64_jcc(CC_Z,ok);
-    x64_call(gui_failure_label);
+    if (clip) {
+        x64_load(RCX,R14,GUI_SLOT(clipboard_error));
+        x64_store(R14,FILE_OS_ERROR,RCX);
+        x64_mov(RDI,RAX);
+        x64_lea_data(RAX,prog_add_str(prog,"io.clipboard",12));
+        x64_call(io_raise_label);
+    } else x64_call(gui_failure_label);
     gen_pending_check();
     x64_bind(ok);
     x64_load(RAX,R14,GUI_SLOT(result));
@@ -189,7 +196,7 @@ static void gen_desktop(Node *node)
 static void gen_gui(Node *node)
 {
     int op = (int)node->val;
-    if (op > BI_GUI_OPEN && op < BI_FILE_OPEN) { gen_desktop(node); return; }
+    if (op>=1024 || (op > BI_GUI_OPEN && op < BI_FILE_OPEN)) { gen_desktop(node); return; }
     int done;
     if (op >= GUI_HANDLE && op <= GUI_CLIENT_HEIGHT) {
         const int offsets[] = {GUI_SLOT(hwnd), GUI_SLOT(view.width), GUI_SLOT(view.height),
@@ -443,6 +450,18 @@ static void gen_gui(Node *node)
         int slots[] = {GUI_FIELDS(GUI_OFFSET)};
 #undef GUI_OFFSET
         for (unsigned i=0; i<sizeof(slots)/sizeof(*slots); i++) {
+            if (slots[i] == GUI_SLOT(event.paths)) {
+                int copy=rt_label("gui.paths");
+                x64_load(RAX,R14,slots[i]);
+                x64_test(RAX,RAX); x64_jcc(CC_NZ,copy);
+                x64_lea_data(RAX,empty_str_offset);
+                x64_bind(copy);
+                gen_gui_copy(array_type(TY_STR),node->tok);
+                x64_load(RDX,RBP,-node->var->offset);
+                x64_load(RDX,RDX,24);
+                x64_store(RDX,i*8,RAX);
+                continue;
+            }
             if (slots[i] == GUI_SLOT(event.text)) x64_mov(RCX, RAX);
             else x64_load(RCX, R14, slots[i]);
             if (slots[i] == GUI_SLOT(event.delta) || slots[i] == GUI_SLOT(event.elapsed) ||

@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.38.1. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.38.2. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -230,6 +230,7 @@ const CANVAS_MEMBERS = [
         '左上の座標を指定して文字を描く。文字の高さはピクセル単位である。')
 ];
 const WINDOW_MEMBERS = [
+    {...guiFields([['accept_files','bool']])[0],readonly:false},
     ...guiFields([['handle','HWND'],['width','int'],['height','int'],['focused','bool'],['fps','int'],
         ['client_width','int'],['client_height','int'],['scale_x','double'],['scale_y','double'],
         ['mouse_x','int'],['mouse_y','int'],['mouse_inside','bool'],['wheel_x','double'],['wheel_y','double']]),
@@ -250,7 +251,7 @@ const WINDOW_MEMBERS = [
 ];
 const STANDARD = [
     enumType('gui.EventKind', ['opened','resized','close_requested','key_down','key_up','text_input',
-        'mouse_move','mouse_down','mouse_up','mouse_wheel','mouse_leave','mouse_cancelled','focus_gained','focus_lost','frame']),
+        'mouse_move','mouse_down','mouse_up','mouse_wheel','mouse_leave','mouse_cancelled','focus_gained','focus_lost','frame','files_dropped']),
     enumType('gui.Key', ['unknown', ...'abcdefghijklmnopqrstuvwxyz',
         ...Array.from({length:10}, (_,i) => 'digit_'+i), ...Array.from({length:10}, (_,i) => 'numpad_'+i),
         'numpad_add','numpad_subtract','numpad_multiply','numpad_divide','numpad_decimal','numpad_enter',
@@ -261,7 +262,7 @@ const STANDARD = [
     enumType('gui.ScaleMode', ['dynamic','fit','stretch','integer']),
     enumType('gui.MouseButton', ['unknown','left','right','middle','x1','x2']),
     { name:'Event', path:'gui.Event', type:'gui.Event', kind:'model', builtin:true,
-      members:guiFields([['kind','gui.EventKind'],['width','int'],['height','int'],
+      members:guiFields([['paths','str[]'],['kind','gui.EventKind'],['width','int'],['height','int'],
           ['client_width','int'],['client_height','int'],['key','gui.Key'],['repeat','bool'],['text','str'],['ctrl','bool'],['shift','bool'],['alt','bool'],
           ['button','gui.MouseButton'],['x','int'],['y','int'],['wheel_x','double'],['wheel_y','double'],['delta','double'],
           ['elapsed','double'],['index','int_64'],['fps','double']]) },
@@ -279,6 +280,9 @@ const STANDARD = [
     callable('gui.open_files', 'lib.Option(str[])', [{name:'filter',type:'str',optional:true},{name:'title',type:'str',optional:true},{name:'initial',type:'str',optional:true}], 'パスを選択する。取消時は空のOptionを返す。'),
     callable('gui.open_folder', 'lib.Option(str)', [{name:'title',type:'str',optional:true},{name:'initial',type:'str',optional:true}], 'パスを選択する。取消時は空のOptionを返す。'),
     callable('gui.save_file', 'lib.Option(str)', [{name:'filter',type:'str',optional:true},{name:'title',type:'str',optional:true},{name:'initial',type:'str',optional:true},{name:'name',type:'str',optional:true},{name:'extension',type:'str',optional:true}], 'パスを選択する。取消時は空のOptionを返す。'),
+    callable('io.clipboard.read', 'lib.Option(str)', [], 'クリップボードの文字列を取得する。'),
+    callable('io.clipboard.write', 'void', [{name:'text',type:'str',optional:false}], '文字列をコピーする。'),
+    callable('io.clipboard.clear', 'void', [], 'クリップボードを空にする。'),
     callable('gui.open', 'gui.Window', [
         {name:'title',type:'str'}, {name:'width',type:'int',optional:true,defaultText:'800'},
         {name:'height',type:'int',optional:true,defaultText:'600'}, {name:'fps',type:'int',optional:true,defaultText:'0'},

@@ -7,3 +7,6 @@ DESKTOP(OPEN_FILE,"gui",open_file,checked_option_type(node->tok,TY_STR),"sfilter
 DESKTOP(OPEN_FILES,"gui",open_files,checked_option_type(node->tok,array_type(TY_STR)),"sfilter stitle sinitial")
 DESKTOP(OPEN_FOLDER,"gui",open_folder,checked_option_type(node->tok,TY_STR),"stitle sinitial")
 DESKTOP(SAVE_FILE,"gui",save_file,checked_option_type(node->tok,TY_STR),"sfilter stitle sinitial sname sextension")
+DESKTOP(CLIP_READ,"io.clipboard",read,checked_option_type(node->tok,TY_STR),"")
+DESKTOP(CLIP_WRITE,"io.clipboard",write,TY_VOID,"Stext")
+DESKTOP(CLIP_CLEAR,"io.clipboard",clear,TY_VOID,"")

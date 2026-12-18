@@ -4,6 +4,7 @@ static FcErrors fc_gui_errors(Node *n)
 {
     FcErrors text = FC_RUNTIME_CODE(ERROR_RUNTIME_DLL_INVALID_STRING) |
                     FC_RUNTIME_CODE(ERROR_RUNTIME_DLL_ENCODING);
+    if (n->val>=1024 || (n->val>BI_GUI_OPEN && n->val<BI_FILE_OPEN)) return FC_ALL_ERRORS;
     if (n->val == GUI_LOAD_IMAGE)
         return (n->embedded ? FC_IO_INVALID_DATA | (FC_BIT(ERROR_IO_OUT_OF_RANGE)) : FC_IO_ERROR_CODES) |
                FC_RUNTIME_CODE(ERROR_WINDOW_OPERATION) |

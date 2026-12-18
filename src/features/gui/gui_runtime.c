@@ -73,6 +73,7 @@ static Word WIN window_proc(Word hwnd, Uint msg, Word wp, Word lp, Word id, GuiR
 {
     (void)id;
     GuiInput *in = &g->input;
+    if (msg==0x233 && g->shell) { drop_files(g,wp); return 0; }
     if (msg == WM_CLOSE) {
         if (!in->confirming && !in->pending_close) {
             in->pending_close = 1;
@@ -97,6 +98,9 @@ static Word WIN window_proc(Word hwnd, Uint msg, Word wp, Word lp, Word id, GuiR
     } else if (msg == WM_NCDESTROY) {
         g->hwnd = 0;
         wake_iterator(g);
+        release_event(g,&g->event);
+        for (Uint i=0;i<in->count;i++) release_event(g,&in->queue[(in->head+i)%in->capacity]);
+        g->accept_files=0;
         free_queue(g);
         release_drawing(g);
         *in = (GuiInput){0};
@@ -222,6 +226,7 @@ static int next_event(GuiRuntime *g, int cooperative)
 {
     GuiInput *in = &g->input;
     GuiClock *clock = &g->clock;
+    release_event(g,&g->event);
     if (in->confirming && clock->fps) reset_frames(g);
     in->confirming = 0;
     while (g->hwnd) {

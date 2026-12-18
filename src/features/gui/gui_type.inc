@@ -304,6 +304,14 @@ static void check_gui(Node *node)
 static int check_fullscreen_store(Node *node)
 {
     Node *field = node->lhs;
+    if (field->kind==ND_FIELD && field->lhs->kind==ND_VAR && field->lhs->var &&
+        field->lhs->var->ty==TY_WINDOW && !strcmp(field->name,"accept_files")) {
+        if (node->val!=UPDATE_SET) error_tok(node->tok,QMSG_1105);
+        field->lhs=node->rhs; field->val=GUI_SET_FILES; field->ty=TY_VOID;
+        desktop_args(field,"Baccept_files");
+        node->kind=ND_EXPR_STMT; node->rhs=NULL;
+        return 1;
+    }
     if (field->kind != ND_FIELD || strcmp(field->name, "fullscreen")) return 0;
     Node *owner = field->lhs;
     if (owner->kind != ND_VAR || !owner->var || owner->var->ty != TY_WINDOW) return 0;
@@ -369,6 +377,10 @@ static int check_window_member(Node *node)
         return 1;
     }
     if (owner->var->ty != TY_WINDOW) return 0;
+    if (node->kind==ND_FIELD && !strcmp(node->name,"accept_files")) {
+        node->kind=ND_GUI; node->lhs=NULL; node->val=GUI_ACCEPT_FILES; node->ty=TY_BOOL;
+        return 1;
+    }
     int query = input_query(node->name);
     if (!strcmp(node->name, "load_image")) error_tok(node->tok, QMSG_1079);
     if (!strcmp(node->name, "frames")) error_tok(node->tok, QMSG_1080);

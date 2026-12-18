@@ -24,6 +24,7 @@ static Wide *gui_wide(GuiRuntime *g,Word value)
 }
 #define ARG(n,def) ((q->mask & (1ULL<<(n))) ? q->args[n] : (Word)(def))
 #include "gui_file_dialog.inc"
+#include "gui_transfer.inc"
 static int desktop_request(GuiRuntime *g,const GuiRequest *q)
 {
     g->result=0;
@@ -33,6 +34,15 @@ static int desktop_request(GuiRuntime *g,const GuiRequest *q)
     if (!g->release_pages) g->release_pages=LOOKUP(g->kernel,VirtualFree);
     if (!g->allocate_pages || !g->release_pages) return failure(g,ERROR_RUNTIME_DLL_SYMBOL,"VirtualAlloc");
     if (g->modal || g->drawing.active) return failure(g,ERROR_WINDOW_OPERATION,0);
+    if (q->id==GUI_ACCEPT_FILES) { g->result=g->accept_files; return 0; }
+    if (q->id==GUI_SET_FILES) {
+        if (!g->shell) g->shell=load(g,W("shell32.dll"));
+        if (!g->shell) return failure(g,ERROR_WINDOW_OPERATION,"shell32");
+        g->accept_files=q->args[0];
+        API(LOOKUP(g->shell,DragAcceptFiles),void,Word,int)(g->hwnd,g->accept_files);
+        return 0;
+    }
+    if (q->id>=BI_GUI_CLIP_READ && q->id<=BI_GUI_CLIP_CLEAR) return clipboard(g,q);
     if (q->id>=BI_GUI_OPEN_FILE && q->id<=BI_GUI_SAVE_FILE) return file_dialog(g,q);
     Wide *body=gui_wide(g,q->args[0]), *title=gui_wide(g,ARG(1,0));
     Word fn=LOOKUP(g->user,MessageBoxW);
