@@ -49,6 +49,6 @@
     X(MouseButton, button) X(int, x) X(int, y) \
     X(double, wheel_x) X(double, wheel_y) X(double, delta) \
     X(double, elapsed) X(int_64, index) X(double, fps) \
-    X(int, client_width) X(int, client_height) X(str[], paths) X(int, source_id) X(double, number)
+    X(int, client_width) X(int, client_height) X(str[], paths) X(int, source_id) X(double, number) X(int, selected_index) X(bool, checked)
 
 #endif

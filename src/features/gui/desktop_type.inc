@@ -29,8 +29,11 @@ static void desktop_args(Node *node,const char *spec)
         used |= 1u<<slot;
         arg->next=NULL;
         char kind=names[slot][0] | 32;
-        check_expr(arg);
-        if (kind=='d') *p=coerce(arg,TY_DOUBLE,arg->tok,"double");
+        if (kind=='a') check_expected(arg,array_type(TY_STR));
+        else check_expr(arg);
+        if (kind=='a') {
+            if (arg->ty!=array_type(TY_STR)) error_tok(arg->tok,Q38("ARG","Expected str[]","str[] が必要です"));
+        } else if (kind=='d') *p=coerce(arg,TY_DOUBLE,arg->tok,"double");
         else if (kind=='i' && type_is_integer(arg->ty)) {
             *p=coerce(arg,TY_INT,arg->tok,"int");
         } else if (kind=='i') error_tok(arg->tok,Q38("ARG","Integer required","整数が必要です"));

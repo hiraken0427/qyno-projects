@@ -1,4 +1,4 @@
-# QYNO 0.38.5
+# QYNO 0.38.6
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -52,6 +52,8 @@ modulesはモジュールの登録と名前解決、i18nは英日表示、utils�
 
 ### 0.38シリーズ：デスクトップアプリケーション開発アップデート
 
+0.38.6: チェックボックス、ラジオボタン、リスト、ドロップダウン、スライダー、進捗表示を追加した。
+
 0.38.5: textboxとnumberboxを追加した。編集中の文字列と確定した値を区別する。
 
 0.38.4: on_clickに名前付き関数や匿名関数を登録できる。window.runでもクリックを処理する。
@@ -81,8 +83,8 @@ Visual Studio Code がある場合は .qy の関連付けと拡張機能の導�
 Linux x64では、安定版の.runを一般ユーザーで実行する。Python 3とOpenSSL 3が必要である。
 
 ```sh
-chmod u+x QYNO-0.38.5-linux-x64-setup.run
-./QYNO-0.38.5-linux-x64-setup.run --jp
+chmod u+x QYNO-0.38.6-linux-x64-setup.run
+./QYNO-0.38.6-linux-x64-setup.run --jp
 ```
 
 既定では `~/.local/share/qyc` にインストールし、`~/.local/bin` にqycへのリンクを作る。XDG_DATA_HOMEが設定されている場合はその下のqycを使用する。導入後はターミナルを開き直す。

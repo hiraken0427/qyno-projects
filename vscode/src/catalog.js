@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.38.5. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.38.6. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -230,7 +230,7 @@ const CANVAS_MEMBERS = [
         '左上の座標を指定して文字を描く。文字の高さはピクセル単位である。')
 ];
 // Desktop controls
-const CONTROL_TYPES = ["Label", "Button", "TextBox", "NumberBox"];
+const CONTROL_TYPES = ["Label", "Button", "TextBox", "NumberBox", "CheckBox", "Radio", "Dropdown", "List", "Slider", "Progress"];
 const CONTROL_API = [
     ["Container", "label", "gui.Label", "NEW", "Stext"],
     ["Container", "button", "gui.Button", "NEW", "Stext"],
@@ -257,6 +257,21 @@ const CONTROL_API = [
     ["Edit", "select_all", "void", "CALL", ""],
     ["Change", "on_change", "func void()", "HANDLER", ""],
     ["Edit", "on_submit", "func void()", "HANDLER", ""],
+    ["Container", "checkbox", "gui.CheckBox", "NEW", "Stext bchecked"],
+    ["Container", "radio", "gui.Radio", "NEW", "Stext Sgroup bchecked"],
+    ["Container", "dropdown", "gui.Dropdown", "NEW", "Aitems iselected"],
+    ["Container", "list", "gui.List", "NEW", "Aitems iselected"],
+    ["Container", "slider", "gui.Slider", "NEW", "Dmin Dmax dvalue dstep"],
+    ["Container", "progress", "gui.Progress", "NEW", "dvalue dmax bindeterminate"],
+    ["Toggle", "checked", "bool", "RW", ""],
+    ["Radio", "group", "str", "GET", ""],
+    ["Choice", "items", "str[]", "RW", ""],
+    ["Choice", "selected", "int", "RW", ""],
+    ["Choice", "selected_text", "lib.Option(str)", "GET", ""],
+    ["Slider", "min", "double", "GET", ""],
+    ["Slider", "step", "double", "GET", ""],
+    ["Bar", "max", "double", "GET", ""],
+    ["Progress", "indeterminate", "bool", "RW", ""],
 ];
 function controlMembers(type) {
     const groups = [type];
@@ -268,6 +283,7 @@ function controlMembers(type) {
     if (['Button','MenuItem'].includes(type)) groups.push('Click');
     if (['CheckBox','Radio','Dropdown','List','Slider','TextBox','NumberBox','Tabs'].includes(type)) groups.push('Change');
     if (['CheckBox','Radio'].includes(type)) groups.push('Toggle');
+    if (['Slider','Progress'].includes(type)) groups.push('Bar');
     if (['Slider','Progress','NumberBox'].includes(type)) groups.push('Numeric');
     if (['Window','Panel'].includes(type)) groups.push('Layout');
     return CONTROL_API.filter(([receiver])=>groups.includes(receiver)).map(([,name,result,mode,spec])=>{
@@ -318,7 +334,7 @@ const STANDARD = [
     enumType('gui.ScaleMode', ['dynamic','fit','stretch','integer']),
     enumType('gui.MouseButton', ['unknown','left','right','middle','x1','x2']),
     { name:'Event', path:'gui.Event', type:'gui.Event', kind:'model', builtin:true,
-      members:guiFields([['number','double'],['source_id','int'],['paths','str[]'],['kind','gui.EventKind'],['width','int'],['height','int'],
+      members:guiFields([['checked','bool'],['selected_index','int'],['number','double'],['source_id','int'],['paths','str[]'],['kind','gui.EventKind'],['width','int'],['height','int'],
           ['client_width','int'],['client_height','int'],['key','gui.Key'],['repeat','bool'],['text','str'],['ctrl','bool'],['shift','bool'],['alt','bool'],
           ['button','gui.MouseButton'],['x','int'],['y','int'],['wheel_x','double'],['wheel_y','double'],['delta','double'],
           ['elapsed','double'],['index','int_64'],['fps','double']]) },

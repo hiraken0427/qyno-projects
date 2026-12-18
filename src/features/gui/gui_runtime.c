@@ -76,6 +76,10 @@ static Word WIN window_proc(Word hwnd, Uint msg, Word wp, Word lp, Word id, GuiR
 {
     (void)id;
     GuiInput *in = &g->input;
+    if (msg==0x114 && lp) {
+        Ui *c=control_find(g,0,lp);
+        if (c && c->kind==UI_SLIDER) { slider_changed(g,c); return 0; }
+    }
     if (msg==0x111 && control_command(g,wp,lp)) return 0;
     if (msg==0x233 && g->shell) { drop_files(g,wp); return 0; }
     if (msg == WM_CLOSE) {

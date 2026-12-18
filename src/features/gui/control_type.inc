@@ -7,9 +7,13 @@ static int ui_receiver(Type ty,const char *group)
     if (!is_widget(ty)) return 0;
     if (!strcmp(group,"Control")) return 1;
     if (!strcmp(group,"Click")) return ty==TY_UI_Button;
-    if (!strcmp(group,"Edit") || !strcmp(group,"Change")) return ty==TY_UI_TextBox || ty==TY_UI_NumberBox;
-    if (!strcmp(group,"Numeric")) return ty==TY_UI_NumberBox;
-    if (!strcmp(group,"Text")) return ty==TY_UI_TextBox || ty==TY_UI_NumberBox || ty==TY_UI_Label || ty==TY_UI_Button;
+    if (!strcmp(group,"Choice")) return ty==TY_UI_Dropdown || ty==TY_UI_List;
+    if (!strcmp(group,"Toggle")) return ty==TY_UI_Radio || ty==TY_UI_CheckBox;
+    if (!strcmp(group,"Bar")) return ty==TY_UI_Progress || ty==TY_UI_Slider;
+    if (!strcmp(group,"Change")) return ty>=TY_UI_TextBox && ty<=TY_UI_Slider;
+    if (!strcmp(group,"Edit")) return ty==TY_UI_TextBox || ty==TY_UI_NumberBox;
+    if (!strcmp(group,"Numeric")) return ty==TY_UI_NumberBox || ty==TY_UI_Progress || ty==TY_UI_Slider;
+    if (!strcmp(group,"Text")) return ty==TY_UI_TextBox || ty==TY_UI_NumberBox || ty==TY_UI_CheckBox || ty==TY_UI_Radio || ty==TY_UI_Label || ty==TY_UI_Button;
     return !strcmp(type_name(ty)+4,group);
 }
 
@@ -23,6 +27,8 @@ static int ui_member(Node *node, Node *store)
     int op=0,mode=0;
     Type ty=TY_NONE;
     const char *args="";
+#define STRINGS array_type(TY_STR)
+#define MAYBE_TEXT checked_option_type(node->tok,TY_STR)
 #define G(id,group,member,result,access,spec) \
     if (!strcmp(node->name,#member) && ui_receiver(v->ty,#group)) { \
         op=UI_##id; mode=access; ty=result; args=spec; }
@@ -55,7 +61,7 @@ static int ui_member(Node *node, Node *store)
     node->ty=store?TY_VOID:ty;
     node->val=op;
     if (store) {
-        args=ty==TY_STR?"Stext":ty==TY_BOOL?"Benabled":ty==TY_DOUBLE?"Dvalue":"Ivalue";
+        args=ty==STRINGS?"Aitems":ty==TY_STR?"Stext":ty==TY_BOOL?"Benabled":ty==TY_DOUBLE?"Dvalue":"Ivalue";
         store->kind=ND_EXPR_STMT;
         store->rhs=NULL;
     }

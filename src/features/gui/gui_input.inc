@@ -36,7 +36,7 @@ static GuiEvent event_snapshot(GuiRuntime *g, Uint kind)
 {
     GuiInput *in = &g->input;
     return (GuiEvent){
-        .kind = kind, .width = g->view.width, .height = g->view.height,
+        .selected_index=UINT64_MAX, .kind = kind, .width = g->view.width, .height = g->view.height,
         .client_width = g->width, .client_height = g->height,
         .ctrl = in->held[GUI_KEY_left_ctrl] || in->held[GUI_KEY_right_ctrl],
         .shift = in->held[GUI_KEY_left_shift] || in->held[GUI_KEY_right_shift],

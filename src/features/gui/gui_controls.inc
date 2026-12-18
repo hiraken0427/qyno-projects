@@ -5,6 +5,8 @@ struct UiControl {
     Word hwnd,id,slot;
     int kind,depth,enabled,visible,mute;
     int x,y,w,h,left,top,width,height,absolute;
+    int checked,selected,count,ticks,marquee;
+    Wide *group,**items;
     Wide *access,*placeholder,*previous;
     int limit,readonly,multiline,password,dirty,decimals,ime,sel_start,sel_end;
     double value,min,max,step;
@@ -43,7 +45,7 @@ static void control_layout(GuiRuntime *g)
         c->y=c->absolute?c->top:y;
         c->w=c->width?c->width:g->width>24?(int)g->width-24:1;
         c->h=c->height?c->height:c->kind==UI_LABEL?24:32;
-        USER(MoveWindow,int,Word,int,int,int,int,int)(c->hwnd,c->x,c->y,c->w,c->h,1);
+        USER(MoveWindow,int,Word,int,int,int,int,int)(c->hwnd,c->x,c->y,c->w,c->h+(c->kind==UI_DROPDOWN?180:0),1);
         if (!c->absolute) y+=c->h+8;
     }
 }
@@ -60,6 +62,7 @@ static GuiEvent *control_event(GuiRuntime *g,Ui *c,int kind)
 static void edit_event(GuiRuntime *g,Ui *c,int kind);
 #include "../text/grapheme_runtime.c"
 #include "gui_edit.inc"
+#include "gui_select.inc"
 static int control_command(GuiRuntime *g,Word wp,Word lp)
 {
     if (!lp) return 0;
@@ -69,6 +72,7 @@ static int control_command(GuiRuntime *g,Word wp,Word lp)
         if ((wp>>16)==0x300 && !c->ime) edit_changed(g,c);
         if ((wp>>16)==0x200 && c->kind==UI_NUMBERBOX) number_commit(g,c,0,1);
     }
+    selection_changed(g,c,wp>>16);
     if (c->kind==UI_BUTTON && !(wp>>16)) control_event(g,c,GUI_EVENT_clicked);
     return 1;
 }
@@ -94,6 +98,7 @@ static int control_key(GuiRuntime *g,Message *m)
 }
 static void control_free(GuiRuntime *g,Ui *c)
 {
+    free_items(g,c->items,c->count); gui_free(g,c->group);
     gui_free(g,c->previous); gui_free(g,c->placeholder);
     gui_free(g,c->access);
     gui_free(g,c);
@@ -122,7 +127,7 @@ static int control_new(GuiRuntime *g,const GuiRequest *q,Ui *parent)
     c->left=ARG(12,0); c->top=ARG(13,0);
     c->width=ARG(14,0); c->height=ARG(15,0);
     c->enabled=ARG(16,1); c->visible=ARG(17,1);
-    Wide *text=q->id==UI_NUMBERBOX || !(q->mask&1) ? gui_alloc(g,2) : gui_wide(g,q->args[0]);
+    Wide *text=(q->id>=UI_DROPDOWN && q->id<=UI_PROGRESS) || q->id==UI_NUMBERBOX || !(q->mask&1) ? gui_alloc(g,2) : gui_wide(g,q->args[0]);
     c->access=gui_wide(g,ARG(18,0));
     if ((q->mask&(1<<18) && !c->access) || !text ||
         c->left<0 || c->top<0 || (int)ARG(14,1)<=0 || (int)ARG(15,1)<=0 ||
@@ -130,6 +135,20 @@ static int control_new(GuiRuntime *g,const GuiRequest *q,Ui *parent)
     Uint style=0x40000000 | (c->visible?0x10000000:0) | (c->enabled?0:0x08000000);
     const Wide *cls=W("STATIC");
     if (q->id==UI_BUTTON) { cls=W("BUTTON"); style|=0x10000; }
+    else if (q->id==UI_CHECKBOX || q->id==UI_RADIO) {
+        cls=W("BUTTON"); style|=0x10000 | (q->id==UI_RADIO?4:2);
+    } else if (q->id==UI_LIST) {
+        cls=W("LISTBOX"); style|=0xa10101;
+        if (!c->height) c->height=144;
+    } else if (q->id==UI_DROPDOWN) {
+        cls=W("COMBOBOX"); style|=0x210003;
+    } else if (q->id==UI_SLIDER || q->id==UI_PROGRESS) {
+        Uint icc[]={8,4};
+        API(LOOKUP(g->controls,InitCommonControlsEx),int,Uint*)(icc);
+        cls=q->id==UI_SLIDER?W("msctls_trackbar32"):W("msctls_progress32");
+        style|=q->id==UI_SLIDER?0x10010:(ARG(2,0)?8:0);
+        if (!c->height) c->height=q->id==UI_SLIDER?36:20;
+    }
     else if (q->id==UI_TEXTBOX || q->id==UI_NUMBERBOX) {
         cls=W("EDIT");
         c->multiline=q->id==UI_TEXTBOX && ARG(2,0);
@@ -143,6 +162,7 @@ static int control_new(GuiRuntime *g,const GuiRequest *q,Ui *parent)
         (0,cls,text,style,0,0,1,1,g->hwnd,1+(c->id%30000),g->instance,0);
     if (!c->hwnd) goto bad;
     if ((q->id==UI_TEXTBOX || q->id==UI_NUMBERBOX) && !edit_init(g,c,q)) goto bad;
+    if (q->id>=UI_CHECKBOX && q->id<=UI_PROGRESS && !selection_init(g,c,q)) goto bad;
     if (!g->gdi) g->gdi=load(g,W("gdi32.dll"));
     if (g->gdi) SEND(c,0x30,API(LOOKUP(g->gdi,GetStockObject),Word,int)(17),1);
     c->slot=1+2*g->control_count++;
@@ -163,8 +183,9 @@ static int control_request(GuiRuntime *g,const GuiRequest *q)
 {
     Ui *c=q->owner?control_find(g,q->owner,0):NULL;
     if (q->owner && !c) return UI_FAIL();
-    if (q->id==UI_LABEL || q->id==UI_BUTTON || q->id==UI_TEXTBOX || q->id==UI_NUMBERBOX) return control_new(g,q,c);
+    if ((q->id>=UI_CHECKBOX && q->id<=UI_PROGRESS) || q->id==UI_LABEL || q->id==UI_BUTTON || q->id==UI_TEXTBOX || q->id==UI_NUMBERBOX) return control_new(g,q,c);
     if (!c) return UI_FAIL();
+    if ((q->id>=UI_CHECKED && q->id<=UI_MARQUEE) || (q->id==UI_VALUE && c->kind!=UI_NUMBERBOX)) return selection_request(g,c,q);
     int set=q->mask!=0, v=ARG(0,0);
     switch (q->id) {
     case UI_CHANGE: case UI_CLICK: g->result=c->slot; break;
