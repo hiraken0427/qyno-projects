@@ -2,7 +2,7 @@
 typedef struct UiControl Ui;
 struct UiControl {
     Ui *next,*prev,*parent;
-    Word hwnd,id;
+    Word hwnd,id,slot;
     int kind,depth,enabled,visible,mute;
     int x,y,w,h,left,top,width,height,absolute;
     Wide *access;
@@ -49,7 +49,10 @@ static GuiEvent *control_event(GuiRuntime *g,Ui *c,int kind)
 {
     if (c->mute || !g->started || !c->enabled || !c->visible) return NULL;
     GuiEvent *e=enqueue(g,kind);
-    if (e) e->source_id=c->id;
+    if (e) {
+        e->source_id=c->id;
+        e->handler=c->slot;
+    }
     return e;
 }
 static int control_command(GuiRuntime *g,Word wp,Word lp)
@@ -83,7 +86,7 @@ static void control_free(GuiRuntime *g,Ui *c)
 }
 static void destroy_controls(GuiRuntime *g)
 {
-    g->started=0;
+    g->started=g->control_count=g->handlers=0;
     while (g->last) {
         Ui *c=g->last;
         g->last=c->prev;
@@ -119,6 +122,7 @@ static int control_new(GuiRuntime *g,const GuiRequest *q,Ui *parent)
     if (!c->hwnd) goto bad;
     if (!g->gdi) g->gdi=load(g,W("gdi32.dll"));
     if (g->gdi) SEND(c,0x30,API(LOOKUP(g->gdi,GetStockObject),Word,int)(17),1);
+    c->slot=1+2*g->control_count++;
     if (!g->first) g->first=c;
     else g->last->next=c;
     c->prev=g->last; g->last=c;
@@ -139,6 +143,7 @@ static int control_request(GuiRuntime *g,const GuiRequest *q)
     if (!c) return UI_FAIL();
     int set=q->mask!=0, v=ARG(0,0);
     switch (q->id) {
+    case UI_CLICK: g->result=c->slot; break;
     case UI_ID: g->result=c->id; break;
     case UI_ENABLED:
         if (set) { c->enabled=v; USER(EnableWindow,int,Word,int)(c->hwnd,v); }

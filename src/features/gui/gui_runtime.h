@@ -27,7 +27,7 @@ typedef struct {
 #define EVENT_SLOT(type, name) uint64_t name;
     GUI_FIELDS(EVENT_SLOT)
 #undef EVENT_SLOT
-    uint64_t utf8, bytes;
+    uint64_t utf8, bytes, handler;
     int raw_x, raw_y;
 } GuiEvent;
 
@@ -130,7 +130,7 @@ typedef struct {
     uint16_t report[4097];
     uint64_t result, modal, shell;
     struct UiControl *first,*last;
-    uint64_t next_id, started;
+    uint64_t next_id, started, dispatching, dispatch_slot, handlers, control_count;
     uint64_t *strings;
     uint64_t clipboard_error, accept_files, queued_bytes;
 } GuiRuntime;

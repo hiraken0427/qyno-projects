@@ -6,6 +6,7 @@ static int ui_receiver(Type ty,const char *group)
     if (!strcmp(group,"Window")) return ty==TY_WINDOW;
     if (!is_widget(ty)) return 0;
     if (!strcmp(group,"Control")) return 1;
+    if (!strcmp(group,"Click")) return ty==TY_UI_Button;
     if (!strcmp(group,"Text")) return ty==TY_UI_Label || ty==TY_UI_Button;
     return !strcmp(type_name(ty)+4,group);
 }
@@ -28,6 +29,20 @@ static int ui_member(Node *node, Node *store)
     if (!op) {
         if (is_widget(v->ty)) error_tok(node->tok,Q38("PROPERTY","Unknown control member: %s","部品に %s はありません"),node->name);
         return 0;
+    }
+    if (mode==HANDLER) {
+        if (!store || store->val!=UPDATE_SET)
+            error_tok(node->tok,Q38("HANDLER","Assign a handler without calling it","関数を呼び出さずに登録してください"));
+        Function sig={0};
+        sig.ret=TY_VOID; sig.tok=node->tok;
+        Type expected=function_type(&sig);
+        Node *arg=store->rhs;
+        check_expected(arg,expected);
+        if (arg->ty!=expected) error_tok(arg->tok,Q38("HANDLER","Expected a function with no arguments","引数のないvoid関数が必要です"));
+        node->kind=ND_GUI; node->ty=TY_VOID; node->val=op; node->var=v;
+        node->lhs=arg; node->rhs=NULL; node->nargs=1;
+        store->kind=ND_EXPR_STMT; store->rhs=NULL;
+        return 1;
     }
     int call=node->kind==ND_MODEL_METHOD;
     if (call!=(mode==CALL || mode==NEW) || (store && (mode!=RW || store->val!=UPDATE_SET)))

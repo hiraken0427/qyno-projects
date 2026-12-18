@@ -233,6 +233,8 @@ static int next_event(GuiRuntime *g, int cooperative)
 {
     GuiInput *in = &g->input;
     GuiClock *clock = &g->clock;
+    if (g->dispatching) return failure(g,ERROR_WINDOW_OPERATION,"event loop");
+    g->dispatch_slot=0;
     g->started=1;
     release_event(g,&g->event);
     if (in->confirming && clock->fps) reset_frames(g);
@@ -301,6 +303,15 @@ static int next_event(GuiRuntime *g, int cooperative)
     return 0;
 }
 
+static int dispatch_event(GuiRuntime *g)
+{
+    if (!g->event.handler || !g->handlers) return 0;
+    Ui *c=control_find(g,g->event.source_id,0);
+    if (!c || !c->visible || !c->enabled) return 0;
+    g->dispatch_slot=g->event.handler;
+    return 1;
+}
+
 int qyno_gui(GuiRuntime *g, int op, const void *text, int width, int height, int fps)
 {
     static const Wide user[] = {'u','s','e','r','3','2','.','d','l','l',0};
@@ -335,6 +346,7 @@ int qyno_gui(GuiRuntime *g, int op, const void *text, int width, int height, int
         for (;;) {
             int error = next_event(g,cooperative);
             if (error || g->event.kind == UINT64_MAX) return error;
+            if (dispatch_event(g)) return 0;
             if (g->event.kind == GUI_EVENT_close_requested) {
                 g->event.kind = UINT64_MAX;
                 return 0;
@@ -342,7 +354,11 @@ int qyno_gui(GuiRuntime *g, int op, const void *text, int width, int height, int
             if (op == GUI_FRAMES && g->event.kind == GUI_EVENT_frame) return 0;
         }
     }
-    else if (op == GUI_NEXT) return next_event(g,cooperative);
+    else if (op == GUI_NEXT) {
+        int err=next_event(g,cooperative);
+        if (!err) dispatch_event(g);
+        return err;
+    }
     else if (op == GUI_TITLE) {
         if (!g->hwnd) return failure(g,ERROR_WINDOW_OPERATION,0);
         if (!USER(SetWindowTextW,int,Word,const Wide *)(g->hwnd,text))

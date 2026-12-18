@@ -147,6 +147,10 @@ static void gen_gc_collect(void)
     x64_load(RDX, RDX, 0);
     x64_jmp(reset);
     x64_bind(roots);
+    if (gui_enabled) {
+        x64_load(RAX,R14,gui_offset+offsetof(GuiRuntime,handlers));
+        x64_call(gc_mark_label);
+    }
     x64_bind(root_loop);
     rt_load(RDX, 1);
     x64_cmp(RDX, R15);
