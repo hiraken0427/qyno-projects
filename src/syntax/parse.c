@@ -757,7 +757,7 @@ static void call_args(Node *node)
     Node head;
     Node *cur;
     const char *member = node->name ? strrchr(node->name, '.') : NULL;
-    int type_option = (node->kind == ND_MODEL_METHOD && (equal(node->tok, "column") || equal(node->tok, "sort_by"))) ||
+    int type_option = (node->kind == ND_MODEL_METHOD && (equal(node->tok, "column") || equal(node->tok, "sort") || equal(node->tok, "sort_by"))) ||
         (node->kind == ND_CALL && member && (!strcmp(member + 1, "column") || !strcmp(member + 1, "sort_by")));
 
     memset(&head, 0, sizeof(head));

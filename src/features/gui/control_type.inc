@@ -29,6 +29,8 @@ static int ui_member(Node *node, Node *store)
     int op=0,mode=0;
     Type ty=TY_NONE;
     const char *args="";
+#define TABLE_TYPE standard_type(cur_ast,"io","Table")
+#define MAYBE_ROW checked_option_type(node->tok,array_type(TY_STR))
 #define STRINGS array_type(TY_STR)
 #define MAYBE_TEXT checked_option_type(node->tok,TY_STR)
 #define G(id,group,member,result,access,spec) \
@@ -65,7 +67,7 @@ static int ui_member(Node *node, Node *store)
     node->ty=store?TY_VOID:ty;
     node->val=op;
     if (store) {
-        args=ty==STRINGS?"Aitems":ty==TY_STR?"Stext":ty==TY_BOOL?"Benabled":ty==TY_DOUBLE?"Dvalue":"Ivalue";
+        args=op==UI_DATA?"Tdata":ty==STRINGS?"Aitems":ty==TY_STR?"Stext":ty==TY_BOOL?"Benabled":ty==TY_DOUBLE?"Dvalue":"Ivalue";
         store->kind=ND_EXPR_STMT;
         store->rhs=NULL;
     }
@@ -93,6 +95,14 @@ static int ui_member(Node *node, Node *store)
         if (!!(mask&(1<<20))!=!!(mask&(1<<21)) || ((mask&0xc00000) && !(mask&(1<<20))) ||
             ((mask&(1<<12)) && (mask&0xf80000)))
             error_tok(node->tok,Q38("LAYOUT","Invalid cell or absolute position","セルと絶対位置の指定を確認してください"));
+    }
+    if (op==UI_SORT) {
+        int i=0;
+        for (Node *a=node->lhs;a;a=a->next,i++) if (node->gui_slots[i]==1) {
+            int k=a->val;
+            if (a->kind!=ND_NUM || (k!=TY_INT && k!=TY_I64 && k!=TY_I128 && k!=TY_STR && k!=TY_BOOL && k!=TY_DOUBLE && k!=TY_QUAD))
+                error_tok(a->tok,Q38("ARG","Invalid sort type","並べ替えの型が不正です"));
+        }
     }
     if (op==UI_TEXTBOX) {
         unsigned flags=0; int i=0;

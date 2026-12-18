@@ -6,6 +6,8 @@ struct UiControl {
     int nw,nh,mw,mh,ax,ay,weight;
     unsigned char *cells;
     int index,hotkey,separator;
+    struct UiTable *table;
+    int sortable;
     Word menu;
     Wide *shortcut,*caption;
     Word hwnd,id,slot;
@@ -58,6 +60,7 @@ static void edit_event(GuiRuntime *g,Ui *c,int kind);
 #include "gui_edit.inc"
 #include "gui_select.inc"
 #include "gui_menu.inc"
+#include "gui_table.inc"
 static int control_command(GuiRuntime *g,Word wp,Word lp)
 {
     if (!lp) {
@@ -99,6 +102,7 @@ static int control_key(GuiRuntime *g,Message *m)
 }
 static void control_free(GuiRuntime *g,Ui *c)
 {
+    gui_free(g,c->table);
     gui_free(g,c->caption); gui_free(g,c->shortcut);
     gui_free(g,c->cells); gui_free(g,c->tracks);
     free_items(g,c->items,c->count); gui_free(g,c->group);
@@ -132,7 +136,7 @@ static int control_new(GuiRuntime *g,const GuiRequest *q,Ui *parent)
     c->width=ARG(14,0); c->height=ARG(15,0);
     c->enabled=ARG(16,1); c->visible=ARG(17,1);
     int panel=q->id>=UI_ROW && q->id<=UI_GRID;
-    Wide *text=panel || (q->id>=UI_DROPDOWN && q->id<=UI_PROGRESS) || q->id==UI_NUMBERBOX || !(q->mask&1) ? gui_alloc(g,2) : gui_wide(g,q->args[0]);
+    Wide *text=panel || q->id==UI_TABLE || (q->id>=UI_DROPDOWN && q->id<=UI_PROGRESS) || q->id==UI_NUMBERBOX || !(q->mask&1) ? gui_alloc(g,2) : gui_wide(g,q->args[0]);
     c->access=gui_wide(g,ARG(18,0));
     if (!control_place(g,c,q) || (q->mask&(1<<18) && !c->access) || !text ||
         c->left<0 || c->top<0 || (int)ARG(14,1)<=0 || (int)ARG(15,1)<=0 ||
@@ -147,6 +151,12 @@ static int control_new(GuiRuntime *g,const GuiRequest *q,Ui *parent)
     Uint style=0x40000000 | (c->visible?0x10000000:0) | (c->enabled?0:0x08000000);
     const Wide *cls=W("STATIC");
     if (q->id==UI_BUTTON) { cls=W("BUTTON"); style|=0x10000; }
+    else if (q->id==UI_TABLE) {
+        Uint icc[]={8,1};
+        API(LOOKUP(g->controls,InitCommonControlsEx),int,Uint*)(icc);
+        cls=W("SysListView32"); style|=0x81000d|0x1000;
+        c->sortable=ARG(1,1);
+    }
     else if (q->id==UI_TABS || q->id==UI_STATUS) {
         Uint icc[]={8,12};
         API(LOOKUP(g->controls,InitCommonControlsEx),int,Uint*)(icc);
@@ -180,6 +190,11 @@ static int control_new(GuiRuntime *g,const GuiRequest *q,Ui *parent)
     c->hwnd=USER(CreateWindowExW,Word,Uint,const Wide*,const Wide*,Uint,int,int,int,int,Word,Word,Word,Word)
         (0,cls,text,style,0,0,1,1,g->hwnd,1+(c->id%30000),g->instance,0);
     if (!c->hwnd) goto bad;
+    if (q->id==UI_TABLE) {
+        SEND(c,0x2005,1,0);
+        SEND(c,0x1036,0,0x10021);
+        if (table_replace(g,c,(Word*)ARG(0,0))) goto bad;
+    }
     if (q->id==UI_STATUS) g->status=c;
     if ((q->id==UI_TEXTBOX || q->id==UI_NUMBERBOX) && !edit_init(g,c,q)) goto bad;
     if (q->id>=UI_CHECKBOX && q->id<=UI_PROGRESS && !selection_init(g,c,q)) goto bad;
@@ -227,11 +242,13 @@ static int control_request(GuiRuntime *g,const GuiRequest *q)
         }
         g->result=*ptr; return 0;
     }
+    if (q->id==UI_TABLE) return control_new(g,q,c);
     if (q->id==UI_MENU || q->id==UI_ITEM || q->id==UI_STATUS || q->id==UI_TABS || q->id==UI_PAGE)
         return control_new(g,q,c);
     if (q->id>=UI_ROW && q->id<=UI_GRID) return control_new(g,q,c);
     if ((q->id>=UI_CHECKBOX && q->id<=UI_PROGRESS) || q->id==UI_LABEL || q->id==UI_BUTTON || q->id==UI_TEXTBOX || q->id==UI_NUMBERBOX) return control_new(g,q,c);
     if (!c) return UI_FAIL();
+    if (q->id>=UI_DATA && q->id<=UI_CLEAR) return table_request(g,c,q);
     if (q->id==UI_SEPARATOR) { if (g->started) return UI_FAIL(); c->separator=1; return 0; }
     if (q->id==UI_TAB_INDEX) { g->result=c->index; return 0; }
     if (q->id==UI_TAB_COUNT) { g->result=c->count; return 0; }
@@ -257,8 +274,8 @@ static int control_request(GuiRuntime *g,const GuiRequest *q)
     if ((q->id>=UI_CHECKED && q->id<=UI_MARQUEE) || (q->id==UI_VALUE && c->kind!=UI_NUMBERBOX)) return selection_request(g,c,q);
     int set=q->mask!=0, v=ARG(0,0);
     switch (q->id) {
-    case UI_CHANGE: case UI_CLICK: g->result=c->slot; break;
-    case UI_SUBMIT: g->result=c->slot+1; break;
+    case UI_SELECT: case UI_CHANGE: case UI_CLICK: g->result=c->slot; break;
+    case UI_ACTIVATE: case UI_SUBMIT: g->result=c->slot+1; break;
     case UI_SELECT_ALL: SEND(c,0xb1,0,-1); break;
     case UI_READ_ONLY:
         if (set) { SEND(c,0xcf,v,0); c->readonly=v; }

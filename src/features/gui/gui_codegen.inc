@@ -136,6 +136,18 @@ static void gen_gui_copy(Type ty, Token *site)
 
 static void gen_gui_result(Node *node)
 {
+    if (node->ty!=TY_VOID && (node->val==UI_DATA || node->val==UI_DISPLAY_DATA)) {
+        gen_gui_copy(array_type(TY_STR),node->tok);
+        push();
+        x64_load(RAX,R14,GUI_SLOT(rows_result));
+        gen_gui_copy(array_type(array_type(TY_STR)),node->tok);
+        push();
+        gen_model_allocate(type_model(node->ty));
+        x64_load(RDX,RAX,24);
+        pop(RCX); x64_store(RDX,8,RCX);
+        pop(RCX); x64_store(RDX,0,RCX);
+        return;
+    }
     Type opt=tagged_value_type(node->ty);
     Type ty=opt?opt:node->ty;
     if (ty!=TY_STR && !type_is_array(ty)) return;
@@ -200,6 +212,7 @@ static void gen_desktop(Node *node)
     int i = 0;
     for (Node *arg=node->lhs; arg; arg=arg->next) {
         int slot=node->gui_slots[i++];
+        if (node->val==UI_SORT && !slot && type_is_text(arg->ty)) mask|=8;
         mask |= 1u << slot;
         gen_expr(arg);
         x64_store(RSP,offsetof(GuiRequest,args)+8*slot,RAX);
@@ -215,7 +228,7 @@ static void gen_desktop(Node *node)
     x64_mov(RDX,RSP);
     x64_mov_imm(RSI,GUI_REQUEST);
     x64_call(gui_bridge_label);
-    if (node->val==UI_CLICK || node->val==UI_CHANGE || node->val==UI_SUBMIT) {
+    if (node->val==UI_CLICK || node->val==UI_CHANGE || node->val==UI_SUBMIT || node->val==UI_SELECT || node->val==UI_ACTIVATE) {
         int failed=rt_label("gui.registration.failed");
         x64_test(RAX,RAX); x64_jcc(CC_NZ,failed);
         gen_register_handler();

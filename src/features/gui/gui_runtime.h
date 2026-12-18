@@ -128,7 +128,7 @@ typedef struct {
     uint64_t log_length;
     char log[4096];
     uint16_t report[4097];
-    uint64_t result, modal, shell, crt, menu;
+    uint64_t result, modal, shell, crt, menu, rows_result;
     struct UiControl *status;
     struct UiControl *first,*last,*root_last;
     int dpi,pad,gap,scroll[2],layout_busy;

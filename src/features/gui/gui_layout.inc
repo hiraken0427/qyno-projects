@@ -89,6 +89,7 @@ static void measure(GuiRuntime *g,Ui *p)
             h=p->kind==UI_LABEL?24:32;
         }
     }
+    if (p->kind==UI_TABLE) { w=400; h=240; }
     if (p->kind==UI_TABS) { w=320; h=240; }
     p->nw=w+2*p->pad; p->nh=h+2*p->pad;
     p->mw=p->width?p->width:p->nw; p->mh=p->height?p->height:p->nh;

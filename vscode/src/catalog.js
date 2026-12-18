@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.38.8. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.38.9. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -230,7 +230,7 @@ const CANVAS_MEMBERS = [
         '左上の座標を指定して文字を描く。文字の高さはピクセル単位である。')
 ];
 // Desktop controls
-const CONTROL_TYPES = ["Label", "Button", "TextBox", "NumberBox", "CheckBox", "Radio", "Dropdown", "List", "Slider", "Progress", "Panel", "Menu", "MenuItem", "Tabs", "Page", "StatusBar"];
+const CONTROL_TYPES = ["Label", "Button", "TextBox", "NumberBox", "CheckBox", "Radio", "Dropdown", "List", "Slider", "Progress", "Panel", "Menu", "MenuItem", "Tabs", "Page", "StatusBar", "TableView"];
 const CONTROL_API = [
     ["Container", "label", "gui.Label", "NEW", "Stext"],
     ["Container", "button", "gui.Button", "NEW", "Stext"],
@@ -289,6 +289,18 @@ const CONTROL_API = [
     ["Tabs", "selected", "int", "RW", ""],
     ["Tabs", "count", "int", "GET", ""],
     ["Window", "statusbar", "gui.StatusBar", "CALL", "stext"],
+    ["Container", "table", "gui.TableView", "NEW", "tdata bsortable"],
+    ["TableView", "data", "io.Table", "RW", ""],
+    ["TableView", "display_data", "io.Table", "CALL", ""],
+    ["TableView", "row_count", "int", "GET", ""],
+    ["TableView", "column_count", "int", "GET", ""],
+    ["TableView", "selected", "int", "RW", ""],
+    ["TableView", "selected_row", "lib.Option(str[])", "GET", ""],
+    ["TableView", "sort", "void", "CALL", "Kcolumn itype bdescending"],
+    ["TableView", "reset_sort", "void", "CALL", ""],
+    ["TableView", "clear", "void", "CALL", ""],
+    ["TableView", "on_select", "func void()", "HANDLER", ""],
+    ["TableView", "on_activate", "func void()", "HANDLER", ""],
 ];
 function controlMembers(type) {
     const groups = [type];
@@ -343,7 +355,7 @@ const WINDOW_MEMBERS = [
 ];
 const STANDARD = [
     enumType('gui.EventKind', ['opened','resized','close_requested','key_down','key_up','text_input',
-        'mouse_move','mouse_down','mouse_up','mouse_wheel','mouse_leave','mouse_cancelled','focus_gained','focus_lost','frame','files_dropped','clicked','changed','submitted','command']),
+        'mouse_move','mouse_down','mouse_up','mouse_wheel','mouse_leave','mouse_cancelled','focus_gained','focus_lost','frame','files_dropped','clicked','changed','submitted','command','activated','sorted']),
     enumType('gui.Key', ['unknown', ...'abcdefghijklmnopqrstuvwxyz',
         ...Array.from({length:10}, (_,i) => 'digit_'+i), ...Array.from({length:10}, (_,i) => 'numpad_'+i),
         'numpad_add','numpad_subtract','numpad_multiply','numpad_divide','numpad_decimal','numpad_enter',
@@ -354,7 +366,7 @@ const STANDARD = [
     enumType('gui.ScaleMode', ['dynamic','fit','stretch','integer']),
     enumType('gui.MouseButton', ['unknown','left','right','middle','x1','x2']),
     { name:'Event', path:'gui.Event', type:'gui.Event', kind:'model', builtin:true,
-      members:guiFields([['checked','bool'],['selected_index','int'],['number','double'],['source_id','int'],['paths','str[]'],['kind','gui.EventKind'],['width','int'],['height','int'],
+      members:guiFields([['row','int'],['column','int'],['checked','bool'],['selected_index','int'],['number','double'],['source_id','int'],['paths','str[]'],['kind','gui.EventKind'],['width','int'],['height','int'],
           ['client_width','int'],['client_height','int'],['key','gui.Key'],['repeat','bool'],['text','str'],['ctrl','bool'],['shift','bool'],['alt','bool'],
           ['button','gui.MouseButton'],['x','int'],['y','int'],['wheel_x','double'],['wheel_y','double'],['delta','double'],
           ['elapsed','double'],['index','int_64'],['fps','double']]) },

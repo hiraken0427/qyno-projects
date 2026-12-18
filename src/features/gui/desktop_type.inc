@@ -32,7 +32,12 @@ static void desktop_args(Node *node,const char *spec)
         char kind=names[slot][0] | 32;
         if (kind=='a') check_expected(arg,array_type(TY_STR));
         else check_expr(arg);
-        if (kind=='a') {
+        if (kind=='t') {
+            if (arg->ty!=standard_type(cur_ast,"io","Table")) error_tok(arg->tok,Q38("ARG","Expected io.Table","io.Table が必要です"));
+        } else if (kind=='k') {
+            if (type_is_integer(arg->ty)) *p=coerce(arg,TY_INT,arg->tok,"int");
+            else if (!type_is_text(arg->ty)) error_tok(arg->tok,Q38("ARG","Expected column name or index","列名か列番号が必要です"));
+        } else if (kind=='a') {
             if (arg->ty!=array_type(TY_STR)) error_tok(arg->tok,Q38("ARG","Expected str[]","str[] が必要です"));
         } else if (kind=='d') *p=coerce(arg,TY_DOUBLE,arg->tok,"double");
         else if (kind=='i' && type_is_integer(arg->ty)) {

@@ -79,6 +79,7 @@ static Word WIN window_proc(Word hwnd, Uint msg, Word wp, Word lp, Word id, GuiR
     if (msg==0x4e && lp) {
         UiHeader *h=(UiHeader *)lp;
         Ui *c=control_find(g,0,h->hwnd);
+        if (c && c->kind==UI_TABLE) table_notify(g,c,h);
         if (c && c->kind==UI_TABS && h->code==-551) {
             switch_page(g,c,SEND(c,0x130b,0,0),1);
             return 0;
