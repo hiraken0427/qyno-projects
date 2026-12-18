@@ -1,0 +1,51 @@
+name: QYC dev channel
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/dev-channel.yml
+      - src/core/update/dev_channel.py
+
+permissions: {}
+
+jobs:
+  # A release event runs on a tag. The protected publishing environment only
+  # accepts main, so dispatch the trusted workflow without passing tag inputs.
+  notify:
+    if: >-
+      github.repository == 'hiraken0427/qyno-projects' &&
+      github.event_name == 'release' && github.event.release.prerelease &&
+      startsWith(github.event.release.tag_name, 'v') &&
+      contains(github.event.release.tag_name, '-dev.')
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+    steps:
+      - name: Request a dev channel sync on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run dev-channel.yml --repo "$GITHUB_REPOSITORY" --ref main
+
+  sync:
+    if: >-
+      github.repository == 'hiraken0427/qyno-projects' &&
+      github.event_name != 'release' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: qyc-publish
+    concurrency:
+      group: qyc-dev-channel
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify the latest published dev build and sync its signed manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEV_PUBLIC_KEY: ${{ vars.DEV_PUBLIC_KEY }}
+        run: /usr/bin/python3 -I src/core/update/dev_channel.py
