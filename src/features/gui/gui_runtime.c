@@ -76,6 +76,16 @@ static Word WIN window_proc(Word hwnd, Uint msg, Word wp, Word lp, Word id, GuiR
 {
     (void)id;
     GuiInput *in = &g->input;
+    if (g->first && (msg==0x114 || msg==0x115) && !lp) {
+        layout_scroll(g,msg==0x115,wp); return 0;
+    }
+    if (msg==0x2e0 && lp && g->first) {
+        g->dpi=wp&65535;
+        Rect *r=(Rect*)lp;
+        if (!g->fullscreen) USER(MoveWindow,int,Word,int,int,int,int,int)(hwnd,r->left,r->top,r->right-r->left,r->bottom-r->top,1);
+        control_layout(g);
+        return 0;
+    }
     if (msg==0x114 && lp) {
         Ui *c=control_find(g,0,lp);
         if (c && c->kind==UI_SLIDER) { slider_changed(g,c); return 0; }
@@ -201,6 +211,7 @@ static int open_window(GuiRuntime *g, const Wide *title, int width, int height, 
                    Word,Word,Word,Word)(0,name,title,style,INT32_MIN,INT32_MIN,
                    r.right-r.left,r.bottom-r.top,0,0,g->instance,0);
     if (!g->hwnd) return failure(g,ERROR_WINDOW_CREATE,"CreateWindowExW");
+    g->dpi=0; g->gap=8; g->pad=12; g->scroll[0]=g->scroll[1]=0;
     g->input = (GuiInput){.initializing = 1};
     if (!API(LOOKUP(g->controls,SetWindowSubclass),int,Word,Word,Word,GuiRuntime *)
             (g->hwnd,(Word)window_proc,1,g)) {
@@ -224,7 +235,6 @@ static int open_window(GuiRuntime *g, const Wide *title, int width, int height, 
         return err;
     }
     resize_client(g,r.right,r.bottom);
-            if (g->first) control_layout(g);
     if (!g->width || !g->height) g->clock.paused = 1;
     g->input.initializing = 0;
     g->input.has_focus = g->input.focused = USER(GetFocus,Word,void)() == g->hwnd;

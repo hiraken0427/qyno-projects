@@ -1,7 +1,10 @@
 /* A stable native record belongs to its HWND tree, never to a QYNO stack slot. */
 typedef struct UiControl Ui;
 struct UiControl {
-    Ui *next,*prev,*parent;
+    Ui *next,*prev,*parent,*child,*tail,*sibling;
+    int gap,pad,grow,row,col,rs,cs,rows,cols,*tracks;
+    int nw,nh,mw,mh,ax,ay,weight;
+    unsigned char *cells;
     Word hwnd,id,slot;
     int kind,depth,enabled,visible,mute;
     int x,y,w,h,left,top,width,height,absolute;
@@ -36,19 +39,7 @@ static Wide *control_text(GuiRuntime *g,Ui *c)
     if (text && n) USER(GetWindowTextW,int,Word,Wide*,int)(c->hwnd,text,n+1);
     return text;
 }
-static void control_layout(GuiRuntime *g)
-{
-    int y=12;
-    for (Ui *c=g->first;c;c=c->next) {
-        if (!c->visible) continue;
-        c->x=c->absolute?c->left:12;
-        c->y=c->absolute?c->top:y;
-        c->w=c->width?c->width:g->width>24?(int)g->width-24:1;
-        c->h=c->height?c->height:c->kind==UI_LABEL?24:32;
-        USER(MoveWindow,int,Word,int,int,int,int,int)(c->hwnd,c->x,c->y,c->w,c->h+(c->kind==UI_DROPDOWN?180:0),1);
-        if (!c->absolute) y+=c->h+8;
-    }
-}
+#include "gui_layout.inc"
 static GuiEvent *control_event(GuiRuntime *g,Ui *c,int kind)
 {
     if (c->mute || !g->started || !c->enabled || !c->visible) return NULL;
@@ -98,6 +89,7 @@ static int control_key(GuiRuntime *g,Message *m)
 }
 static void control_free(GuiRuntime *g,Ui *c)
 {
+    gui_free(g,c->cells); gui_free(g,c->tracks);
     free_items(g,c->items,c->count); gui_free(g,c->group);
     gui_free(g,c->previous); gui_free(g,c->placeholder);
     gui_free(g,c->access);
@@ -111,7 +103,7 @@ static void destroy_controls(GuiRuntime *g)
         g->last=c->prev;
         control_free(g,c);
     }
-    g->first=NULL;
+    g->first=g->root_last=NULL;
 }
 static int control_new(GuiRuntime *g,const GuiRequest *q,Ui *parent)
 {
@@ -127,11 +119,13 @@ static int control_new(GuiRuntime *g,const GuiRequest *q,Ui *parent)
     c->left=ARG(12,0); c->top=ARG(13,0);
     c->width=ARG(14,0); c->height=ARG(15,0);
     c->enabled=ARG(16,1); c->visible=ARG(17,1);
-    Wide *text=(q->id>=UI_DROPDOWN && q->id<=UI_PROGRESS) || q->id==UI_NUMBERBOX || !(q->mask&1) ? gui_alloc(g,2) : gui_wide(g,q->args[0]);
+    int panel=q->id>=UI_ROW && q->id<=UI_GRID;
+    Wide *text=panel || (q->id>=UI_DROPDOWN && q->id<=UI_PROGRESS) || q->id==UI_NUMBERBOX || !(q->mask&1) ? gui_alloc(g,2) : gui_wide(g,q->args[0]);
     c->access=gui_wide(g,ARG(18,0));
-    if ((q->mask&(1<<18) && !c->access) || !text ||
+    if (!control_place(g,c,q) || (q->mask&(1<<18) && !c->access) || !text ||
         c->left<0 || c->top<0 || (int)ARG(14,1)<=0 || (int)ARG(15,1)<=0 ||
         c->width>1000000 || c->height>1000000) goto bad;
+    if (panel) goto attach;
     Uint style=0x40000000 | (c->visible?0x10000000:0) | (c->enabled?0:0x08000000);
     const Wide *cls=W("STATIC");
     if (q->id==UI_BUTTON) { cls=W("BUTTON"); style|=0x10000; }
@@ -165,6 +159,18 @@ static int control_new(GuiRuntime *g,const GuiRequest *q,Ui *parent)
     if (q->id>=UI_CHECKBOX && q->id<=UI_PROGRESS && !selection_init(g,c,q)) goto bad;
     if (!g->gdi) g->gdi=load(g,W("gdi32.dll"));
     if (g->gdi) SEND(c,0x30,API(LOOKUP(g->gdi,GetStockObject),Word,int)(17),1);
+attach:
+    if (parent) {
+        if (parent->tail) parent->tail->sibling=c;
+        else parent->child=c;
+        parent->tail=c;
+        if (parent->cells && !c->absolute)
+            for (int i=0;i<c->rs;i++) for (int j=0;j<c->cs;j++)
+                parent->cells[(c->row+i)*parent->cols+c->col+j]=1;
+    } else {
+        if (g->root_last) g->root_last->sibling=c;
+        g->root_last=c;
+    }
     c->slot=1+2*g->control_count++;
     if (!g->first) g->first=c;
     else g->last->next=c;
@@ -182,7 +188,20 @@ bad:
 static int control_request(GuiRuntime *g,const GuiRequest *q)
 {
     Ui *c=q->owner?control_find(g,q->owner,0):NULL;
+    if (q->id==UI_DPI || q->id==UI_UI_SCALE) {
+        g->result=q->id==UI_DPI?(Word)ui_dpi(g):scale_bits(ui_dpi(g));
+        return 0;
+    }
     if (q->owner && !c) return UI_FAIL();
+    if (q->id==UI_PADDING || q->id==UI_GAP) {
+        int *ptr=q->id==UI_GAP?(c?&c->gap:&g->gap):(c?&c->pad:&g->pad);
+        if (q->mask) {
+            if (q->args[0]>65535) return UI_FAIL();
+            *ptr=q->args[0]; control_layout(g);
+        }
+        g->result=*ptr; return 0;
+    }
+    if (q->id>=UI_ROW && q->id<=UI_GRID) return control_new(g,q,c);
     if ((q->id>=UI_CHECKBOX && q->id<=UI_PROGRESS) || q->id==UI_LABEL || q->id==UI_BUTTON || q->id==UI_TEXTBOX || q->id==UI_NUMBERBOX) return control_new(g,q,c);
     if (!c) return UI_FAIL();
     if ((q->id>=UI_CHECKED && q->id<=UI_MARQUEE) || (q->id==UI_VALUE && c->kind!=UI_NUMBERBOX)) return selection_request(g,c,q);
@@ -209,13 +228,13 @@ static int control_request(GuiRuntime *g,const GuiRequest *q)
     case UI_VALID: case UI_VALUE: case UI_COMMIT: return number_request(g,c,q);
     case UI_ID: g->result=c->id; break;
     case UI_ENABLED:
-        if (set) { c->enabled=v; USER(EnableWindow,int,Word,int)(c->hwnd,v); }
+        if (set) { c->enabled=v; control_layout(g); }
         g->result=c->enabled; break;
     case UI_VISIBLE:
-        if (set) { c->visible=v; USER(ShowWindow,int,Word,int)(c->hwnd,v?5:0); control_layout(g); }
+        if (set) { c->visible=v; control_layout(g); }
         g->result=c->visible; break;
     case UI_FOCUS:
-        if (!c->enabled || !c->visible || c->kind==UI_LABEL) return 0;
+        if (!c->hwnd || !c->enabled || !c->visible || c->kind==UI_LABEL) return 0;
         USER(SetFocus,Word,Word)(c->hwnd);
         g->result=USER(GetFocus,Word,void)()==c->hwnd; break;
     case UI_FOCUSED: g->result=USER(GetFocus,Word,void)()==c->hwnd; break;

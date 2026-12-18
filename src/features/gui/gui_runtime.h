@@ -129,7 +129,8 @@ typedef struct {
     char log[4096];
     uint16_t report[4097];
     uint64_t result, modal, shell, crt;
-    struct UiControl *first,*last;
+    struct UiControl *first,*last,*root_last;
+    int dpi,pad,gap,scroll[2],layout_busy;
     uint64_t next_id, started, dispatching, dispatch_slot, handlers, control_count;
     uint64_t *strings;
     uint64_t clipboard_error, accept_files, queued_bytes;

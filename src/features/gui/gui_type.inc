@@ -445,6 +445,7 @@ static int check_window_member(Node *node)
 static Token *calls_gui(Node *n)
 {
     for (; n; n = n->next) {
+        if (n->inside_canvas && n->func && n->func->gui_effect) error_tok(n->tok,QMSG_1072);
         if (n->kind == ND_GUI || (n->func && n->func->gui_effect)) return n->tok;
         if (n->kind == ND_MODEL_NEW && type_model(n->ty)->default_builder &&
             type_model(n->ty)->default_builder->gui_effect) return n->tok;
@@ -475,4 +476,5 @@ static void check_gui_calls(Ast *ast)
             f->gui_effect = changed = 1;
         }
     } while (changed);
+    for (Function *f=ast->funcs; f; f=f->next) if (!f->is_template) (void)calls_gui(f->body);
 }

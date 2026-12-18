@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.38.6. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.38.7. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -230,7 +230,7 @@ const CANVAS_MEMBERS = [
         '左上の座標を指定して文字を描く。文字の高さはピクセル単位である。')
 ];
 // Desktop controls
-const CONTROL_TYPES = ["Label", "Button", "TextBox", "NumberBox", "CheckBox", "Radio", "Dropdown", "List", "Slider", "Progress"];
+const CONTROL_TYPES = ["Label", "Button", "TextBox", "NumberBox", "CheckBox", "Radio", "Dropdown", "List", "Slider", "Progress", "Panel"];
 const CONTROL_API = [
     ["Container", "label", "gui.Label", "NEW", "Stext"],
     ["Container", "button", "gui.Button", "NEW", "Stext"],
@@ -272,6 +272,13 @@ const CONTROL_API = [
     ["Slider", "step", "double", "GET", ""],
     ["Bar", "max", "double", "GET", ""],
     ["Progress", "indeterminate", "bool", "RW", ""],
+    ["Container", "row", "gui.Panel", "NEW", ""],
+    ["Container", "column", "gui.Panel", "NEW", ""],
+    ["Container", "grid", "gui.Panel", "NEW", "Irows Icols"],
+    ["Layout", "padding", "int", "RW", ""],
+    ["Layout", "gap", "int", "RW", ""],
+    ["Window", "dpi", "int", "GET", ""],
+    ["Window", "ui_scale", "double", "GET", ""],
 ];
 function controlMembers(type) {
     const groups = [type];
@@ -288,7 +295,7 @@ function controlMembers(type) {
     if (['Window','Panel'].includes(type)) groups.push('Layout');
     return CONTROL_API.filter(([receiver])=>groups.includes(receiver)).map(([,name,result,mode,spec])=>{
         if (!['NEW','CALL'].includes(mode)) return {...guiFields([[name,result]])[0],readonly:mode==='GET'};
-        if(mode==='NEW') spec+=' |ix iy iwidth iheight benabled bvisible saccessible_name';
+        if(mode==='NEW') spec+=' |ix iy iwidth iheight benabled bvisible saccessible_name igrow irow icol irow_span icol_span'+(result==='gui.Panel'?' ipadding igap':'');
         let named=false;
         const params=spec.split(' ').filter(Boolean).map(key=>{
             if(key.startsWith('|')) { named=true; key=key.slice(1); }

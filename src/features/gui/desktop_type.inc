@@ -1,5 +1,6 @@
 static void desktop_args(Node *node,const char *spec)
 {
+    if (node->inside_canvas) error_tok(node->tok,Q38("PHASE","Finish drawing before using the desktop API","描画を終了してからGUIを操作してください"));
     const char *names[32];
     int common=32,lengths[32],count=0,named=0,i=0;
     unsigned required=0,used=0;

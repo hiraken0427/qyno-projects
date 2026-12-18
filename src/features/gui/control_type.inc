@@ -2,7 +2,8 @@
 enum UiMode { GET, RW, CALL, NEW, HANDLER };
 static int ui_receiver(Type ty,const char *group)
 {
-    if (!strcmp(group,"Container")) return ty==TY_WINDOW;
+    if (!strcmp(group,"Container")) return ty==TY_WINDOW || ty==TY_UI_Panel;
+    if (!strcmp(group,"Layout")) return ty==TY_WINDOW || ty==TY_UI_Panel;
     if (!strcmp(group,"Window")) return ty==TY_WINDOW;
     if (!is_widget(ty)) return 0;
     if (!strcmp(group,"Control")) return 1;
@@ -69,10 +70,27 @@ static int ui_member(Node *node, Node *store)
     if (mode==NEW) {
         if (v->ui_root && v->ui_root->ui_started)
             error_tok(node->tok,Q38("PHASE","Create controls before the event loop","イベントループの前に部品を作成してください"));
-        snprintf(spec,sizeof(spec),"%s |ix iy iwidth iheight benabled bvisible saccessible_name",args);
+        snprintf(spec,sizeof(spec),"%s |ix iy iwidth iheight benabled bvisible saccessible_name igrow irow icol irow_span icol_span%s",args,ty==TY_UI_Panel?" ipadding igap":"");
         args=spec;
     }
     desktop_args(node,args);
+    if (mode==NEW) {
+        unsigned mask=0; int i=0;
+        for (Node *a=node->lhs;a;a=a->next,i++) {
+            int slot=node->gui_slots[i];
+            mask|=1u<<slot;
+            if ((slot>=12 && slot<=15) || (slot>=19 && slot<=25) || (op==UI_GRID && slot<=1)) {
+                if (!is_const_expr(a)) continue;
+                long long x=eval_const(a).i;
+                int positive=slot==14 || slot==15 || slot==22 || slot==23 || slot<2;
+                if (x<positive || (slot==19 && x>1000))
+                    error_tok(a->tok,Q38("LAYOUT","Invalid layout dimension","配置の寸法が不正です"));
+            }
+        }
+        if (!!(mask&(1<<20))!=!!(mask&(1<<21)) || ((mask&0xc00000) && !(mask&(1<<20))) ||
+            ((mask&(1<<12)) && (mask&0xf80000)))
+            error_tok(node->tok,Q38("LAYOUT","Invalid cell or absolute position","セルと絶対位置の指定を確認してください"));
+    }
     if (op==UI_TEXTBOX) {
         unsigned flags=0; int i=0;
         for (Node *arg=node->lhs;arg;arg=arg->next,i++) if (node->gui_slots[i]==2 || node->gui_slots[i]==3)
