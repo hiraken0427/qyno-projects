@@ -187,7 +187,7 @@ static int is_float_literal(Node *node)
     case ND_INT_PARSE:
     case ND_INT_FORMAT:
     case ND_BUILTIN:
-        if(node->kind==ND_BUILTIN&&(builtin_network(node->val)||type_is_array(node->ty)||(node->val>=BI_MATH_ARANGE&&node->val<BI_INT)||node->val==BI_TASK_YIELD||node->val==BI_TIME_SLEEP_ASYNC||node->val==BI_TASK_GROUP||node->val==BI_TASK_ALL||node->val==BI_TASK_TIMEOUT||builtin_is_file_async((int)node->val)||node->val>=BI_FILE_OPEN||builtin_is_aggregate((int)node->val)||builtin_is_random((int)node->val)||builtin_is_directory((int)node->val)||(builtin_is_time((int)node->val)&&!time_pure_builtin((int)node->val))))return 0;
+        if(node->kind==ND_BUILTIN&&(builtin_network(node->val)||type_is_array(node->ty)||(node->val>=BI_MATH_ARANGE&&node->val<BI_INT)||node->val==BI_TASK_YIELD||node->val==BI_TIME_SLEEP_ASYNC||node->val==BI_TASK_GROUP||node->val==BI_TASK_ALL||node->val==BI_TASK_FIRST||node->val==BI_TASK_TIMEOUT||builtin_is_file_async((int)node->val)||node->val>=BI_FILE_OPEN||builtin_is_aggregate((int)node->val)||builtin_is_random((int)node->val)||builtin_is_directory((int)node->val)||(builtin_is_time((int)node->val)&&!time_pure_builtin((int)node->val))))return 0;
         for (arg = node->lhs; arg != NULL; arg = arg->next) {
             if (!is_float_literal(arg)) {
                 return 0;
@@ -202,6 +202,8 @@ static int is_float_literal(Node *node)
 static void ensure_const(Var *v);
 static void check_stmt(Node *node);
 static int allow_group_factory;
+/* Bare i imported by 'using math' can be shadowed before its first use. */
+static Token *implicit_unit_use;
 static int checking_explicit_group;
 static void check_builtin(Node *node);
 static void check_input(Node *node);
@@ -729,27 +731,34 @@ static void check_builtin(Node *node)
             error_tok(node->tok,QMSG_0882);
         node->ty=TY_GROUP;return;
     }
-    if(b==BI_TASK_ALL || b==BI_TASK_TIMEOUT){
+    if(b==BI_TASK_ALL || b==BI_TASK_FIRST || b==BI_TASK_TIMEOUT){
         Node *a=node->lhs;Type result;int count=0;
         if(!cur_func || !cur_func->is_async)error_tok(node->tok,QMSG_0861);
-        if(!a || (b==BI_TASK_TIMEOUT && node->nargs!=2))error_tok(node->tok,QMSG_0883);
+        if(b==BI_TASK_TIMEOUT && node->nargs!=2)error_tok(node->tok,QMSG_0883);
+        if(!a || (a->kind==ND_ARRAY_LITERAL && !a->nargs))
+            error_tok(node->tok,Q37("TASK-ARGS", "Pass one or more tasks with the same result type, or one 1D task array", "同じ完了型のタスクを1件以上、または1次元のタスク配列を1つ指定してください"));
         check_expr(a);
         if(b==BI_TASK_TIMEOUT){
             Node probe=*node;Node *seconds=a->next;Node *next=seconds->next;
             if(!type_is_task(a->ty))error_tok(a->tok,QMSG_0884);
             probe.val=BI_TIME_SLEEP;probe.lhs=seconds;probe.nargs=1;seconds->next=NULL;
             check_time_builtin(&probe);probe.lhs->next=next;a->next=probe.lhs;
+            if(is_const_expr(probe.lhs)){
+                WideBits seconds=value_bits(eval_const(probe.lhs));
+                if(!(seconds.lo || (seconds.hi<<1)) || (seconds.hi>>48)==0x7fff)
+                    error_tok(probe.lhs->tok, Q37("TASK-ARGS", "Timeout must be finite and positive", "制限時間は正の有限値で指定してください"));
+            }
             node->ty=a->ty;return;
         }
         if(node->nargs==1 && type_is_array(a->ty) && type_is_task(array_element(a->ty))){
             node->random_flags=1;result=task_result(array_element(a->ty));
         }else{
             result=TY_NONE;
-            for(;a;a=a->next){check_expr(a);if(!type_is_task(a->ty))error_tok(a->tok,QMSG_0885);
-                if(count && task_result(a->ty)!=result)error_tok(a->tok,QMSG_0885);
+            for(;a;a=a->next){check_expr(a);if(!type_is_task(a->ty))error_tok(a->tok,Q37("TASK-ARGS", "Pass one or more tasks with the same result type, or one 1D task array", "同じ完了型のタスクを1件以上、または1次元のタスク配列を1つ指定してください"));
+                if(count && task_result(a->ty)!=result)error_tok(a->tok,Q37("TASK-ARGS", "Pass one or more tasks with the same result type, or one 1D task array", "同じ完了型のタスクを1件以上、または1次元のタスク配列を1つ指定してください"));
                 result=task_result(a->ty);count++;}
         }
-        node->ty=task_type(array_type(result));return;
+        node->ty=task_type(b==BI_TASK_FIRST?result:array_type(result));return;
     }
     if (b==BI_TASK_YIELD || b==BI_TIME_SLEEP_ASYNC) {
         if (!cur_func || !cur_func->is_async) error_tok(node->tok,QMSG_0861);
@@ -777,7 +786,11 @@ static void check_builtin(Node *node)
     if(builtin_is_time(b)){check_time_builtin(node);return;}
     if (b>=BI_LIB_SIZE && b<BI_FILE_OPEN) { check_library_builtin(node); return; }
     if (b >= BI_FILE_OPEN) { check_file_builtin(node); restore_builtin_option_order(node); return; }
-    if (b == BI_COMPLEX) { check_complex_constructor(node); return; }
+    if (b == BI_COMPLEX) {
+        check_complex_constructor(node);
+        if (is_const_expr(node)) (void)eval_const(node);
+        return;
+    }
     if ((b==BI_HALF || b==BI_QUAD) && node->lhs) check_expected(node->lhs,b==BI_HALF?TY_HALF:TY_QUAD);
     if (b == BI_INT && node->lhs && integer_unsigned(node->cmp_ty)) check_expected(node->lhs, node->cmp_ty);
     if ((b == BI_INT || b == BI_STR) && check_integer_conversion(node)) return;
@@ -1105,7 +1118,11 @@ static void check_expr(Node *node)
     }
 
     if(node->kind==ND_VAR&&!node->var&&enum_initial_owner)enum_context_name(node,enum_initial_owner->ty);
-    if (node->kind == ND_VAR && node->var == NULL) resolve_module_name(node);
+    if (node->kind == ND_VAR && node->var == NULL) {
+        resolve_module_name(node);
+        if (node->kind==ND_COMPLEX && node->tok->len==1 && *node->tok->loc=='i' && !implicit_unit_use)
+            implicit_unit_use=node->tok;
+    }
     switch (node->kind) {
     case ND_GUI: check_gui(node); return;
     case ND_AWAIT:
@@ -1128,8 +1145,7 @@ static void check_expr(Node *node)
         node->ty = node->val >= INT32_MIN && node->val <= INT32_MAX ? TY_INT : TY_I64;
         return;
     case ND_FNUM:
-        node->ty = node->numeric_hint==TY_FLOAT ? TY_FLOAT : TY_DOUBLE;
-        if(node->ty==TY_FLOAT) node->fval=(float)node->fval;
+        node->ty = TY_DOUBLE;
         return;
     case ND_BOOL:
         node->ty = TY_BOOL;
@@ -1894,7 +1910,7 @@ static Value eval_builtin(Node *node)
     if(b>=BI_LIB_SIZE&&b<BI_FILE_OPEN)return eval_library_builtin(node);
     if (b >= BI_FILE_OPEN) const_error(node, QMSG_0419);
     if (b == BI_COMPLEX) {
-        Type component=complex_component(node->ty);
+        Type component=TY_QUAD;
         Value parts[2]={{.ty=component},{.ty=component}};
         for (Node *arg=node->lhs;arg;arg=arg->next)
             parts[arg->option_index]=convert_value(node,eval_const(arg),component);
@@ -2201,7 +2217,7 @@ static int is_const_expr(Node *node)
     case ND_INT_PARSE:
     case ND_INT_FORMAT:
     case ND_BUILTIN:
-        if(node->kind==ND_BUILTIN&&(builtin_network(node->val)||type_is_array(node->ty)||(node->val>=BI_MATH_ARANGE&&node->val<BI_INT)||node->val==BI_TASK_YIELD||node->val==BI_TIME_SLEEP_ASYNC||node->val==BI_TASK_GROUP||node->val==BI_TASK_ALL||node->val==BI_TASK_TIMEOUT||builtin_is_file_async((int)node->val)||node->val>=BI_FILE_OPEN||builtin_is_aggregate((int)node->val)||builtin_is_random((int)node->val)||builtin_is_directory((int)node->val)||(builtin_is_time((int)node->val)&&!time_pure_builtin((int)node->val))))return 0;
+        if(node->kind==ND_BUILTIN&&(builtin_network(node->val)||type_is_array(node->ty)||(node->val>=BI_MATH_ARANGE&&node->val<BI_INT)||node->val==BI_TASK_YIELD||node->val==BI_TIME_SLEEP_ASYNC||node->val==BI_TASK_GROUP||node->val==BI_TASK_ALL||node->val==BI_TASK_FIRST||node->val==BI_TASK_TIMEOUT||builtin_is_file_async((int)node->val)||node->val>=BI_FILE_OPEN||builtin_is_aggregate((int)node->val)||builtin_is_random((int)node->val)||builtin_is_directory((int)node->val)||(builtin_is_time((int)node->val)&&!time_pure_builtin((int)node->val))))return 0;
         for (cmp = node->lhs; cmp != NULL; cmp = cmp->next) {
             if (!is_const_expr(cmp)) {
                 return 0;
@@ -2708,9 +2724,15 @@ static void check_stmts(Node *list)
 {
     Node *node;
 
+    Token *outer_unit_use=implicit_unit_use;
+    implicit_unit_use=NULL;
     for (node = list; node != NULL; node = node->next) {
         if(node->kind==ND_DECL && node->lhs && cur_func && !node->var->is_const && !node->var->is_global && !node->var->is_ref)
             node->lhs->net_bind=node->net_bind==2?2:1;
+        if (node->kind==ND_DECL && implicit_unit_use && node->var->name_len==1 && *node->var->name=='i')
+            error_tok(node->var->tok,Q37("I-CONFLICT","i already denotes math.i on line %d. Qualify it or use an alias",
+                                         "%d 行目で i を虚数単位として使用しています。math.i または別名を使用してください"),
+                      implicit_unit_use->line);
         check_stmt(node);
         if(node->kind==ND_DECL&&node->var->ty==TY_FIGURE)node->var->is_readonly=1;
         else if(node->kind==ND_DECL && net_owned(node->var->ty)){
@@ -2726,6 +2748,7 @@ static void check_stmts(Node *list)
         if(node->kind==ND_EXPR_STMT && node->lhs && node->lhs->net_method==SO_CLOSE && !node->lhs->net_cleanup)
             socket_after_close(node->next,node->lhs->lhs->var);
     }
+    implicit_unit_use=outer_unit_use;
 }
 
 #include "../features/functions/generic_functions.inc"

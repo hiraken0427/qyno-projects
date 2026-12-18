@@ -55,7 +55,7 @@ static FcErrors fc_builtin_errors(Node *n)
         return codes;
     } else if (builtin_node_may_raise(n)) {
         FcErrors codes = FC_IO_SYSTEM_ERRORS;
-        if (n->val >= BI_CSV_READ) {
+        if (n->val >= BI_CSV_READ && n->val <= BI_TABLE_JOIN) {
             int table = builtin_table_operation((int)n->val);
             if (table == TABLE_BUILTIN_PARSE || table == TABLE_BUILTIN_FORMAT)
                 codes = FC_BIT(ERROR_IO_OUT_OF_RANGE);

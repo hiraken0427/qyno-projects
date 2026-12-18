@@ -6,11 +6,12 @@ static void gen_complex_constructor(Node *node)
     x64_sub_imm(RSP, 16); depth += 2; base = emitting_function->stack_size + depth * 8;
     x64_store_imm(RBP, -base, 0); x64_store_imm(RBP, -base + 8, 0);
     for (arg = node->lhs; arg; arg = arg->next) {
-        gen_expr(arg); gen_convert(arg->ty, complex_component(node->ty));
+        /* Keep a finite source finite until nm_pair checks narrowing. */
+        gen_expr(arg); gen_convert(arg->ty, TY_QUAD);
         x64_store(RBP, -base + arg->option_index * 8, RAX);
     }
     x64_load(RAX, RBP, -base); x64_load(RDI, RBP, -base + 8);
-    gen_pair(PAIR_MAKE,complex_component(node->ty),node->ty,node->tok);
+    gen_pair(PAIR_MAKE,TY_QUAD,node->ty,node->tok);
     x64_add_imm(RSP, 16); depth -= 2;
 }
 static void print_component(Type ty, int op)

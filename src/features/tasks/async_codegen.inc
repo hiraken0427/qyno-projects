@@ -106,13 +106,15 @@ static void gen_async_builtin(Node *node)
         x64_mov(RAX,RSP);x64_mov_imm(RDI,node->val-BI_FILE_READ_TEXT_ASYNC);x64_mov_imm(RSI,node->nargs);x64_call(async_file_label);
         x64_add_imm(RSP,node->nargs*8);depth-=node->nargs;gen_io_check();return;
     }
-    if(node->val==BI_TASK_ALL){
+    if(node->val==BI_TASK_ALL||node->val==BI_TASK_FIRST){
+        int first=node->val==BI_TASK_FIRST;
         Node *a;
         for(a=node->lhs;a;a=a->next){gen_expr(a);push();}
-        gen_os_context(node->tok,"task","all");
-        collection_shape(task_result(node->ty),NULL,RSI);
+        gen_os_context(node->tok,"task",first?"first":"all");
+        if(first)x64_xor(RSI,RSI);
+        else collection_shape(task_result(node->ty),NULL,RSI);
         if(node->random_flags)x64_load(RAX,RSP,0);else x64_mov(RAX,RSP);
-        x64_mov_imm(RDI,node->nargs);x64_mov_imm(RDX,node->random_flags);x64_call(async_all_label);
+        x64_mov_imm(RDI,node->nargs);x64_mov_imm(RDX,node->random_flags);x64_call(first?async_first_label:async_all_label);
         x64_add_imm(RSP,node->nargs*8);depth-=node->nargs;gen_io_check();return;
     }
     if(node->val==BI_TASK_TIMEOUT){
@@ -194,16 +196,26 @@ static void gen_async_runtime(Ast *ast)
     {int done=rt_label("async.shutdown.done");rt_enter(async_shutdown_label,80);rt_save(1,RAX);
      x64_load(RCX,R14,ASYNC_STATE_RUNTIME);x64_test(RCX,RCX);x64_jcc(CC_Z,done);
      async_request(ASYNC_SHUTDOWN);async_engine();x64_bind(done);rt_load(RAX,1);rt_leave();}
-    rt_enter(async_all_label,80);rt_save(1,RAX);rt_save(2,RDI);rt_save(3,RSI);rt_save(4,RDX);
-    async_request(ASYNC_ALL);rt_load(RAX,1);x64_store(RBP,ASQ+(int)offsetof(AsyncRequest,args),RAX);
-    rt_load(RAX,2);x64_store(RBP,ASQ+(int)offsetof(AsyncRequest,nargs),RAX);
-    rt_load(RAX,3);x64_store(RBP,ASQ+(int)offsetof(AsyncRequest,shape),RAX);
-    rt_load(RAX,4);x64_store(RBP,ASQ+(int)offsetof(AsyncRequest,flags),RAX);async_engine();rt_leave();
+    for(int first=0;first<2;first++){
+        rt_enter(first?async_first_label:async_all_label,80);rt_save(1,RAX);rt_save(2,RDI);rt_save(3,RSI);rt_save(4,RDX);
+        async_request(first?ASYNC_FIRST:ASYNC_ALL);rt_load(RAX,1);x64_store(RBP,ASQ+(int)offsetof(AsyncRequest,args),RAX);
+        rt_load(RAX,2);x64_store(RBP,ASQ+(int)offsetof(AsyncRequest,nargs),RAX);
+        rt_load(RAX,3);x64_store(RBP,ASQ+(int)offsetof(AsyncRequest,shape),RAX);
+        rt_load(RAX,4);x64_store(RBP,ASQ+(int)offsetof(AsyncRequest,flags),RAX);async_engine();rt_leave();
+    }
     /* Validate in binary128 and round only the OS wait interval up to ns. */
     {int mode;
     for(mode=0;mode<2;mode++){
     rt_enter(mode?async_timeout_label:async_delay_label,80);rt_save(1,RAX);rt_save(2,RDI);
     if(mode)x64_mov(RAX,RDI);
+    if(mode){
+        int invalid=rt_label("timeout.invalid"),valid=rt_label("timeout.valid");
+        x64_load(RCX,RAX,8);x64_shr_imm(RCX,48);
+        rt_cmp(RCX,0x7fff);x64_jcc(CC_AE,invalid);
+        x64_load(RCX,RAX,8);x64_load(RDX,RAX,0);x64_or(RCX,RDX);x64_test(RCX,RCX);x64_jcc(CC_NZ,valid);
+        x64_bind(invalid);file_fail(EX_SOFTWARE,Q37("TASK-ARGS","Timeout must be finite and positive","制限時間は正の有限値で指定してください"));
+        x64_bind(valid);
+    }
     time_request_init(T_SLEEP);
     x64_load(RCX,RAX,0);x64_store(RBP,TQ+(int)offsetof(TimeRequest,args),RCX);
     x64_load(RCX,RAX,8);x64_store(RBP,TQ+(int)offsetof(TimeRequest,args)+8,RCX);time_engine_call();

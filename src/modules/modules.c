@@ -955,7 +955,11 @@ void resolve_module_name(Node *node)
             char *prefix = copy_name(name, (size_t)(dot - name));
             Symbol base_symbol = scoped_symbol(owner, prefix, node->usings, NULL, node->tok);
             free(prefix);
-            if (base_symbol.kind == SYM_CONSTANT) { has_constant = 1; break; }
+            if (base_symbol.kind == SYM_CONSTANT ||
+                (base_symbol.kind == SYM_BUILTIN && base_symbol.builtin == BI_MATH_I_UNIT)) {
+                has_constant = 1;
+                break;
+            }
         }
         if (has_constant && last && (node->kind == ND_CALL ||
             (strcmp(last + 1, "length") && strcmp(last + 1, "addr")))) {

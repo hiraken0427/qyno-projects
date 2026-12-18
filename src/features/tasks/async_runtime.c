@@ -109,6 +109,7 @@ static void finish(AsyncTask *t)
 {
     AsyncRuntime *r=t->runtime;AsyncWaiter *w;
     if(done(t))return;
+    t->finished_epoch=r->epoch;
     t->state=t->error?(cancelled(t->error)?6:5):4;detach(r,t);
     for(w=t->waiters;w;w=w->next)if(w->active){w->active=0;enqueue(r,w->waiter);}
     t->waiters=0;
@@ -143,7 +144,7 @@ static int request_cancel(AsyncTask *t,uint64_t error)
         head=current->cancel_next;if(!head)tail=0;current->cancel_next=0;
         for(child=current->children;child;child=child->sibling)cancel_add(&head,&tail,child,error);
         if(current->root_group)current->root_group->cancel_error=error;
-        for(i=0;i<current->input_count;i++)cancel_add(&head,&tail,current->inputs[i],error);
+        for(i=0;i<current->unique_count;i++)cancel_add(&head,&tail,current->unique_inputs[i],error);
         if(!current->invoke&&(current->kind==ASYNC_DELAY||current->kind==ASYNC_YIELD)){current->error=error;finish(current);}
         else if(current->kind==ASYNC_NET){((NetRequest*)current->args)->cancel=1;}
         else {if(current->kind==ASYNC_FILE&&current->io_job)file_async_cancel(current->io_job);enqueue(current->runtime,current);}
@@ -285,15 +286,13 @@ __attribute__((used,noinline,visibility("hidden"))) void qyno_async_start(AsyncT
 static void inputs_observed(AsyncTask *t)
 {
     uint64_t i;
-    for(i=0;i<t->input_count;i++){
-        AsyncTask *input=t->inputs[i];AsyncLink **p=&input->representatives;
+    for(i=0;i<t->unique_count;i++){
+        AsyncTask *input=t->unique_inputs[i];AsyncLink **p=&input->representatives;
         observed(input);
         while(*p){AsyncLink *link=*p;if(link->wrapper==t){*p=link->next;link->next=0;link->wrapper=0;}else p=&link->next;}
     }
-    t->inputs=0;t->input_count=0;
+    t->inputs=t->unique_inputs=0;t->input_count=t->unique_count=0;
 }
-static int first_input(AsyncTask *t,uint64_t i)
-{uint64_t j;for(j=0;j<i;j++)if(t->inputs[j]==t->inputs[i])return 0;return 1;}
 static int before(AsyncInstant now,AsyncDeadline deadline)
 {return (uint64_t)now.seconds<deadline.seconds || ((uint64_t)now.seconds==deadline.seconds&&(uint64_t)now.nanoseconds<deadline.nanoseconds);}
 static void deadline_set(AsyncTask *t,AsyncInstant now,AsyncInstant delay)
@@ -308,7 +307,7 @@ static void poll_composite(AsyncTask *t,AsyncInstant *now)
     if(done(t))return;
     if(t->kind==ASYNC_TIMEOUT){
         AsyncTask *target=t->inputs[0];
-        if(!t->timeout_reason && done(target)){
+        if(!t->timeout_reason && done(target) && !t->cancel_error){
             t->result=target->result;t->error=target->error;inputs_observed(t);finish(t);return;
         }
         if(!t->timeout_reason && (t->cancel_error||target->cancel_error)){t->timeout_reason=2;if(!t->cancel_error)t->cancel_error=target->cancel_error;}
@@ -321,36 +320,59 @@ static void poll_composite(AsyncTask *t,AsyncInstant *now)
         if(t->timeout_reason && !done(target))return;
         if(done(target)){
             t->result=target->result;
-            t->error=t->timeout_reason==1||t->timeout_reason==3?t->primary:t->cancel_error;
+            t->error=t->cancel_error?t->cancel_error:t->primary;
             if(!t->error)t->error=target->error;
             if(has_failure(target->error)&&t->error!=target->error)t->error=with_related(r,t->error,&target->error,1);
             inputs_observed(t);finish(t);
         }
         return;
     }
-    for(i=0;i<t->input_count;i++){
-        AsyncTask *target=t->inputs[i];if(!done(target))active=1;
-        else if(target->error&&first_input(t,i)){if(has_failure(target->error))count++;else cancels++;}
+    /* A poll observes one batch of completions. Scan in argument order and
+       freeze the winner before cancelling any losers (even for void tasks). */
+    int first=t->kind==ASYNC_FIRST;
+    if(first && !t->winner && !t->cancel_error){
+        for(i=0;i<t->input_count;i++){
+            AsyncTask *input=t->inputs[i];
+            if(done(input) && !input->error){
+                t->winner=i+1;
+                t->winner_epoch=r->epoch;
+                break;
+            }
+        }
     }
-    if(count && !t->primary){
-        for(i=0;i<t->input_count;i++)if(has_failure(t->inputs[i]->error)){t->primary=t->inputs[i]->error;break;}
+    for(i=0;i<t->unique_count;i++){
+        AsyncTask *input=t->unique_inputs[i];
+        if(!done(input))active=1;
+        else if(has_failure(input->error))count++;
+        else if(input->error)cancels++;
+    }
+    if(!first && count && !t->primary){
+        for(i=0;i<t->unique_count;i++)if(has_failure(t->unique_inputs[i]->error)){
+            t->primary=t->unique_inputs[i]->error;
+            break;
+        }
         if(t->group&&t->group->owner->waiting_group&&within(t->group,t->group->owner->waiting_group))enqueue(r,t->group->owner);
     }
-    if(count && active){
+    if(active && !t->stopping && (t->winner || (!first && (count || cancels)))){
         uint64_t cause=cancellation(r,t->site,2);
-        for(i=0;i<t->input_count;i++)request_cancel(t->inputs[i],cause);
-        active=0;for(i=0;i<t->input_count;i++)if(!done(t->inputs[i]))active=1;
-    }
-    if(active)return;
-    raw=r->allocate(r,(t->input_count+1)*8);count=0;cancels=0;
-    for(i=0;i<t->input_count;i++)if(first_input(t,i)&&t->inputs[i]->error){
-        if(has_failure(t->inputs[i]->error))raw[count++]=t->inputs[i]->error;else cancels++;
-    }
-    if(count){t->error=error_record(r,3,r->group_message,t->site);t->error=with_related(r,t->error,raw,count);}
-    else if(t->cancel_error)t->error=t->cancel_error;
-    else if(cancels){
-        for(i=0;i<t->input_count;i++)if(first_input(t,i)&&t->inputs[i]->error&&!has_failure(t->inputs[i]->error))raw[count++]=t->inputs[i]->error;
-        t->error=error_record(r,1,r->cancel_message,t->site);t->error=with_related(r,t->error,raw,count);
+        t->stopping=1;
+        for(i=0;i<t->unique_count;i++)request_cancel(t->unique_inputs[i],cause);
+        /* Some primitive operations finish synchronously on cancellation. */
+        for(i=0;i<t->unique_count;i++)if(!done(t->unique_inputs[i]))return;
+    }else if(active)return;
+
+    if(t->cancel_error)t->error=t->cancel_error;
+    else if(t->winner)t->result=t->inputs[t->winner-1]->result;
+    else if(first && !t->input_count)t->error=error_record(r,4,r->invalid_message,t->site);
+    else if(count || cancels){
+        uint64_t n=0;
+        raw=r->allocate(r,t->unique_count*sizeof(*raw));
+        for(i=0;i<t->unique_count;i++){
+            uint64_t error=t->unique_inputs[i]->error;
+            if(error && (!count || has_failure(error)))raw[n++]=error;
+        }
+        t->error=count?error_record(r,3,r->group_message,t->site):error_record(r,1,r->cancel_message,t->site);
+        t->error=with_related(r,t->error,raw,n);
     }else{
         a=array_new(r,t->input_count,t->shape);t->result=(uint64_t)a;
         for(i=0;i<t->input_count;i++)((uint64_t *)a[3])[i]=t->inputs[i]->result;
@@ -443,15 +465,32 @@ static AsyncTask *create(AsyncRequest *q)
         if(q->nargs){t->args=r->allocate(r,q->nargs*8);for(i=0;i<q->nargs;i++)t->args[i]=q->args[q->nargs-1-i];}
         t->stack=r->allocate(r,ASYNC_STACK_BYTES);t->stack_top=((uint64_t)t->stack+ASYNC_STACK_BYTES)&~UINT64_C(15);
         t->context.rsp=t->stack_top-8;t->context.rbx=(uint64_t)t;t->context.rip=(uint64_t)qyno_async_boot;run(r,t);
-    }else if(q->op==ASYNC_ALL||q->op==ASYNC_TIMEOUT){
+    }else if(q->op==ASYNC_ALL||q->op==ASYNC_FIRST||q->op==ASYNC_TIMEOUT){
         uint64_t *source=q->args;
         t->input_count=q->op==ASYNC_TIMEOUT?1:q->nargs;t->shape=q->shape;t->state=2;
-        if(q->op==ASYNC_ALL && q->flags){t->input_count=source[0];source=(uint64_t *)source[3];}
-        if(t->input_count)t->inputs=r->allocate(r,t->input_count*sizeof(*t->inputs));
+        if(q->op!=ASYNC_TIMEOUT && q->flags){t->input_count=source[0];source=(uint64_t *)source[3];}
+        if(t->input_count>UINT64_MAX/sizeof(*t->inputs)){
+            t->error=error_record(r,4,r->invalid_message,t->site);finish(t);return t;
+        }
+        if(t->input_count){
+            t->inputs=r->allocate(r,t->input_count*sizeof(*t->inputs));
+            t->unique_inputs=r->allocate(r,t->input_count*sizeof(*t->unique_inputs));
+        }
+        /* Validate the complete snapshot before publishing any ownership links. */
         for(i=0;i<t->input_count;i++){
-            AsyncLink *link;
-            t->inputs[i]=q->op==ASYNC_TIMEOUT?q->task:(AsyncTask *)source[q->flags?i:t->input_count-1-i];
-            link=r->allocate(r,sizeof(*link));link->wrapper=t;link->next=t->inputs[i]->representatives;t->inputs[i]->representatives=link;
+            AsyncTask *input=q->op==ASYNC_TIMEOUT?q->task:(AsyncTask *)source[q->flags?i:t->input_count-1-i];
+            if(!input || input->runtime!=r){
+                t->inputs=t->unique_inputs=0;t->input_count=0;
+                t->error=error_record(r,4,r->invalid_message,t->site);finish(t);return t;
+            }
+            t->inputs[i]=input;
+        }
+        for(i=0;i<t->input_count;i++){
+            AsyncTask *input=t->inputs[i];
+            if(input->representatives && input->representatives->wrapper==t)continue;
+            t->unique_inputs[t->unique_count++]=input;
+            AsyncLink *link=r->allocate(r,sizeof(*link));
+            link->wrapper=t;link->next=input->representatives;input->representatives=link;
         }
         if(t->cancel_error)for(i=0;i<t->input_count;i++)request_cancel(t->inputs[i],t->cancel_error);
         if(q->op==ASYNC_TIMEOUT){
@@ -492,7 +531,7 @@ static void pump(AsyncRuntime *r)
     }
     *pending(r)=0;
     /* Inputs are older tasks, so a forward pass resolves nested composites. */
-    for(t=r->pending;t;t=next){next=t->pending_next;if(t->kind==ASYNC_ALL||t->kind==ASYNC_TIMEOUT)poll_composite(t,timers?&now:0);}
+    for(t=r->pending;t;t=next){next=t->pending_next;if(t->kind==ASYNC_ALL||t->kind==ASYNC_FIRST||t->kind==ASYNC_TIMEOUT)poll_composite(t,timers?&now:0);}
     for(t=r->pending;t;t=t->pending_next){
 
         if(t->kind==ASYNC_DELAY||(t->kind==ASYNC_TIMEOUT&&!t->timeout_reason)){
@@ -525,7 +564,7 @@ __attribute__((visibility("hidden"))) uint64_t qyno_async(AsyncRequest *q)
 {
     AsyncRuntime *r=q->runtime;AsyncTask *self=r->current;
     switch(q->op){
-    case ASYNC_CREATE:case ASYNC_DELAY:case ASYNC_YIELD:case ASYNC_ALL:case ASYNC_TIMEOUT:case ASYNC_NET:case ASYNC_FILE:
+    case ASYNC_CREATE:case ASYNC_DELAY:case ASYNC_YIELD:case ASYNC_ALL:case ASYNC_FIRST:case ASYNC_TIMEOUT:case ASYNC_NET:case ASYNC_FILE:
         if(self && (self->current_group->cancel_error || self->current_group->closing)){
             *pending(r)=self->cancel_error?self->cancel_error:error_record(r,4,r->invalid_message,0);
             return 0;

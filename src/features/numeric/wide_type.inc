@@ -58,7 +58,14 @@ static void wide_literal_context(Node *n,Type ty)
         }
         ty=complex_component(ty);
     }
-    if (ty==TY_FLOAT && n->kind==ND_FNUM && n->raw_numeric) n->numeric_hint=ty;
+    if (ty==TY_FLOAT && n->kind==ND_FNUM && n->raw_numeric) {
+        WideRequest w={.op=W_READ,.ty=W_FLOAT,.input=n->tok->loc,.length=n->tok->len};
+        wide_execute(&w);
+        if(w.status)error_tok(n->tok,QMSG_0625,type_name(ty));
+        n->ty=TY_FLOAT;
+        n->fval=bits_value(w.out,TY_FLOAT).d;
+        return;
+    }
     if(type_is_real(ty) && n->kind==ND_VAR && !n->var) n->numeric_hint=ty;
     if(ty!=TY_HALF&&ty!=TY_QUAD)return;
     if((n->kind==ND_FNUM||n->kind==ND_WIDE)&&n->raw_numeric&&n->tok->kind==TK_FNUM){

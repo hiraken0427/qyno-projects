@@ -1,4 +1,4 @@
-# QYNO 0.37.9
+# QYNO 0.37.10
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -52,6 +52,8 @@ modulesはモジュールの登録と名前解決、i18nは英日表示、utils�
 
 ### 0.37シリーズ：言語仕様・構文統一アップデート
 
+0.37.10: task.firstで最初に成功したタスクの結果を取得できる。残りのタスクの終了を待ってから値を返す。
+
 0.37.9: タスクグループの終了時に子タスクを回収する。キャンセルと未処理のエラーを区別する。
 
 0.37.8: Setの和集合、積集合、差集合、対称差をunion、intersection、difference、symmetric_differenceで求める。
@@ -60,7 +62,7 @@ modulesはモジュールの登録と名前解決、i18nは英日表示、utils�
 
 0.37.6: complexの各成分をdoubleに変更し、complex_32とcomplex_256を追加した。虚数単位には `math.i` を使用する。
 
-0.37.5: 範囲内で範囲の中央には既存の変数と重ならない名前を付ける。添字を使わない場合は `_` と記述できる。刻み幅は `+=`、`-=` で指定する。math.clampとmath.remapでは値と境界を個別に渡す。
+0.37.5: 範囲の中央には既存の変数と重ならない名前を付ける。添字を使わない場合は `_` と記述できる。刻み幅は `+=`、`-=` で指定する。math.clampとmath.remapでは値と境界を個別に渡す。
 
 0.37.4: 範囲指定と連鎖比較を区別した。連鎖比較の中央の変数と名前付き引数の名前が一致する場合も、通常の比較として扱える。
 
@@ -89,8 +91,8 @@ Visual Studio Code がある場合は .qy の関連付けと拡張機能の導�
 Linux x64では、安定版の.runを一般ユーザーで実行する。Python 3とOpenSSL 3が必要である。
 
 ```sh
-chmod u+x QYNO-0.37.9-linux-x64-setup.run
-./QYNO-0.37.9-linux-x64-setup.run --jp
+chmod u+x QYNO-0.37.10-linux-x64-setup.run
+./QYNO-0.37.10-linux-x64-setup.run --jp
 ```
 
 既定では `~/.local/share/qyc` にインストールし、`~/.local/bin` にqycへのリンクを作る。XDG_DATA_HOMEが設定されている場合はその下のqycを使用する。導入後はターミナルを開き直す。
@@ -168,7 +170,7 @@ int main(void);
 	return 0
 ```
 
-整数は8bitから128bitまでを扱い、intは32bitである。符号なし整数にはuint、uint_8、uint_16、uint_64、uint_128を使用する。小数はhalf、float、double、quadrupleに対応する。複素数はcomplex、complex_64、complex_128で扱う。
+整数は8bitから128bitまでを扱い、intは32bitである。符号なし整数にはuint、uint_8、uint_16、uint_64、uint_128を使用する。小数はhalf、float、double、quadrupleに対応する。複素数はcomplex_32、complex_64、complex_128、complex_256の4種類である。complexはcomplex_128と同じ型である。虚数単位には `math.i` を使う。
 
 charはUnicodeの1書記素、strは書記素の列である。boolは真偽値、voidは()だけを値に持つ型である。これらの型は配列でも使用できる。
 
@@ -213,7 +215,7 @@ int main(void);
 		none,
 		"保存しますか？",
 		"確認",
-		MB_YESNO or MB_ICONINFORMATION
+		MB_YESNO bor MB_ICONINFORMATION
 	)
 	if(result == IDYES);
 		io.print("はい")
@@ -251,7 +253,7 @@ int main(void);
 
 文字列中にNULがあれば `lib.ErrorCode.dll_invalid_string`、変換に失敗すれば `lib.ErrorCode.dll_encoding_failed` が発生する。
 
-and、or、xorは、boolでは論理演算、整数ではビット演算として動作する。シフトには<<と>>を使用する。整数は2進数、8進数、10進数、16進数で記述でき、接頭辞は0b、0o、0d、0xである。接頭辞を省略した場合は10進数となる。
+boolの論理演算にはand、or、xor、notを使用する。整数のビット演算にはband、bor、bxor、bnotを使用する。ビット演算は比較より先に行う。シフトには<<と>>を使用する。整数は2進数、8進数、10進数、16進数で記述でき、接頭辞は0b、0o、0d、0xである。接頭辞を省略した場合は10進数となる。
 
 配列の一要素を指定する添字には負の数も使用できる。`values[-1]` は末尾を指す。
 
@@ -366,7 +368,22 @@ io、math、lib、time、task、netはimportなしで使用できる。名前を
 
 UDP は `net.udp.bind()` で開く。`send_to` で送信し、`receive` で送信元とバイト列を取得する。WebSocket は `net.ws.connect(url)` で接続する。端末内で HTTP の要求を受けるには `net.http.listen()` を使用する。
 
-非同期処理には `net.http.get_async` や `net.resolve_async` を使う。ソケットの操作は `await stream.read_line_async()` のように直接待機する。`async main` では通信を待ちながらウィンドウを更新できる。
+非同期関数は呼び出した時点で実行を開始する。`await` で完了を待ち、結果を受け取る。`with task.group();` の範囲を抜けるときは子タスクの終了を待つ。子の失敗を受け取らなかった場合は `task.ErrorCode.group_failed` となる。
+
+`task.all` は結果を指定順に並べる。`task.first` は最初に成功した結果を選び、残りのタスクにキャンセルを要求する。どちらも全件の終了処理が済んでから結果を返す。
+
+```text
+async int work(int n);
+	await task.yield()
+	return n * 2
+
+async int main(void);
+	int result = await task.first(work(3), work(4))
+	io.print(result)
+	return 0
+```
+
+通信の非同期処理には `net.http.get_async` や `net.resolve_async` を使う。ソケットの操作は `await stream.read_line_async()` のように直接待機する。`async main` では通信を待ちながらウィンドウを更新できる。
 
 ### gui
 
@@ -631,7 +648,7 @@ int main(void);
 
 #### 集合演算
 
-同じ要素型のSet同士で `a or b` は和集合、`a and b` は積集合、`a - b` は差集合、`a xor b` は片方にだけ含まれる要素の集合を返す。
+同じ要素型のSet同士で `a.union(b)` は和集合、`a.intersection(b)` は積集合、`a.difference(b)` は差集合、`a.symmetric_difference(b)` は片方にだけ含まれる要素の集合を返す。
 
 ```text
 int main(void);
@@ -640,7 +657,7 @@ int main(void);
 	for(code in ["A01", "B02", "C03"]);
 		incoming.append(code)
 	processed.append("B02")
-	auto pending = incoming - processed
+	auto pending = incoming.difference(processed)
 	io.print(pending.values()) // ["A01", "C03"]
 	return 0
 ```

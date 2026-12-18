@@ -72,7 +72,7 @@ static int async_net_label,async_file_label,async_shutdown_label,async_file_erro
 static int async_engine_label,async_create_label,async_await_label,async_run_label;
 static int async_yield_label,async_delay_label,async_alloc_label,async_clock_label,async_sleep_label;
 static int async_group_enter_label,async_group_close_label,async_cancel_label,async_group_cancel_label;
-static int async_all_label,async_timeout_label,async_check_label,async_link_label;
+static int async_first_label,async_all_label,async_timeout_label,async_check_label,async_link_label;
 static void gen_async_checkpoint(Token *tok);
 static void gen_async_group(Node *node);
 static void gen_async_group_close(Node *node);
@@ -5608,7 +5608,7 @@ static void gen_call(Node *node)
             for (part = arg->lhs; part->kind == ND_INDEX; part = part->lhs) owners++;
     if (owners == 0) {
         gen_push_arguments(node);
-        if (node->kind == ND_BUILTIN && (node->val >= BI_FILE_OPEN||builtin_is_random((int)node->val)||builtin_is_directory((int)node->val)||builtin_is_time((int)node->val))) gen_file_context(node);
+        if (node->kind == ND_BUILTIN && ((node->val >= BI_FILE_OPEN && node->val <= BI_TABLE_JOIN)||builtin_is_random((int)node->val)||builtin_is_directory((int)node->val)||builtin_is_time((int)node->val))) gen_file_context(node);
         if(node->kind==ND_CALL&&node->func->model&&node->func->tok->source->module->builtin&&!strcmp(node->func->tok->source->module->name,"time")&&!node->tok->source->module->builtin){
             char operation[128];snprintf(operation,sizeof(operation),"Stopwatch.%.*s",node->func->name_len,node->func->name);gen_os_context(node->tok,"time",operation);
         }
@@ -5645,7 +5645,7 @@ static void gen_call(Node *node)
         x64_load(RAX, RBP, -base + i * 8);
         push();
     }
-    if (node->kind == ND_BUILTIN && (node->val >= BI_FILE_OPEN||builtin_is_random((int)node->val)||builtin_is_directory((int)node->val)||builtin_is_time((int)node->val))) gen_file_context(node);
+    if (node->kind == ND_BUILTIN && ((node->val >= BI_FILE_OPEN && node->val <= BI_TABLE_JOIN)||builtin_is_random((int)node->val)||builtin_is_directory((int)node->val)||builtin_is_time((int)node->val))) gen_file_context(node);
     if(node->kind==ND_CALL&&node->func->model&&node->func->tok->source->module->builtin&&!strcmp(node->func->tok->source->module->name,"time")&&!node->tok->source->module->builtin){
         char operation[128];snprintf(operation,sizeof(operation),"Stopwatch.%.*s",node->func->name_len,node->func->name);gen_os_context(node->tok,"time",operation);
     }
@@ -5797,7 +5797,7 @@ static void gen_expr_inner(Node *node)
         gen_call(node);
         return;
     case ND_BUILTIN:
-        if(node->val==BI_TASK_YIELD||node->val==BI_TIME_SLEEP_ASYNC||node->val==BI_TASK_ALL||node->val==BI_TASK_TIMEOUT||builtin_is_file_async((int)node->val)){gen_async_builtin(node);return;}
+        if(node->val==BI_TASK_YIELD||node->val==BI_TIME_SLEEP_ASYNC||node->val==BI_TASK_ALL||node->val==BI_TASK_FIRST||node->val==BI_TASK_TIMEOUT||builtin_is_file_async((int)node->val)){gen_async_builtin(node);return;}
         if (node->val == BI_COMPLEX) { gen_complex_constructor(node); return; }
         if(node->val>=BI_PLOT_LINE&&node->val<BI_GUI_OPEN)gen_plot(node);
         else if(builtin_network(node->val))gen_network(node);
@@ -6731,7 +6731,7 @@ static void codegen_pass(Ast *ast, Program *out_prog, FILE *out_text, Target out
     async_alloc_label=new_label("async.alloc");async_clock_label=new_label("async.clock");async_sleep_label=new_label("async.sleep");
     async_group_enter_label=new_label("async.group.enter");async_group_close_label=new_label("async.group.close");
     async_cancel_label=new_label("async.cancel");async_group_cancel_label=new_label("async.group.cancel");
-    async_all_label=new_label("async.all");async_timeout_label=new_label("async.timeout");
+    async_first_label=new_label("async.first");async_all_label=new_label("async.all");async_timeout_label=new_label("async.timeout");
     async_check_label=new_label("async.check");async_link_label=new_label("async.error.link");
     async_file_lines_label=new_label("async.file.lines.validate");
     async_net_label=new_label("async.net");
@@ -6829,7 +6829,7 @@ static void codegen_pass(Ast *ast, Program *out_prog, FILE *out_text, Target out
     round_integer_labels[1][2] = x64_new_label(".L.qy_round_unsigned.floor");
     {
         int b;
-        for (b = BI_FILE_OPEN; b < BI_COUNT; b++) {
+        for (b = BI_FILE_OPEN; b <= BI_TABLE_JOIN; b++) {
             if (b >= BI_CSV_READ)
                 snprintf(label_name, sizeof(label_name), ".L.qy_%s_%s", builtin_namespace((Builtin)b), builtin_name((Builtin)b));
             else snprintf(label_name, sizeof(label_name), ".L.qy_file_%s", builtin_name((Builtin)b));

@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.37.9. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.37.10. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -347,9 +347,10 @@ const STANDARD = [
     {name:'Download',path:'net.http.Download',type:'net.http.Download',kind:'model',builtin:true,
         members:Object.entries({status:'int',url:'str',path:'str',saved:'bool',written:'int_64'}).map(([name,type])=>({name,type,kind:'field',visibility:'public',readonly:true,builtin:true}))},
     TASK_STATE,
-    callable('task.group','task.Group',[],'asyncスコープで子タスクの終了と後始末を管理する。'),
-    callable('task.all','auto',[{name:'jobs',type:'tasks'}],'同じ完了型のタスクを待ち、入力順の配列を返すタスクを作る。'),
-    callable('task.with_timeout','auto',[{name:'job',type:'task'},{name:'seconds',type:'quadruple'}],'期限切れでは対象をキャンセルし、後始末を待って通知する。'),
+    callable('task.group','task.Group',[],'withで子タスクの終了と後始末を管理する。'),
+    callable('task.first','async T',[{name:'jobs',type:'async T'}],'最初の成功を選び、残りをキャンセルして全件の終了を待つ。'),
+    callable('task.all','async T[]',[{name:'jobs',type:'async T'}],'同じ完了型のタスクを待ち、入力順の配列を返すタスクを作る。'),
+    callable('task.with_timeout','async T',[{name:'job',type:'async T'},{name:'seconds',type:'quadruple'}],'期限切れでは対象をキャンセルし、後始末を待って通知する。'),
     callable('task.yield','async void',[],'次の実行機会へ制御を譲るタスクを返す。'),
     callable('time.sleep_async','async void',[{name:'seconds',type:'quadruple'}],'指定した秒数を待つタスクを返す。'),
     COMMON_ERROR_CODE, COMMON_ERROR, TASK_ERROR_CODE, TASK_ERROR, PATH_KIND, PATH_INFO, SEEK_ORIGIN, WEEKDAY, DATE_TIME, STOPWATCH, RANDOM_GENERATOR, ...RANDOM_FUNCTIONS,
@@ -403,7 +404,7 @@ const STANDARD = [
     ...['complex','complex_32','complex_64','complex_128','complex_256'].map(type=>callable(type,type,[{name:'real',type:({complex_32:'half',complex_64:'float',complex_256:'quadruple'}[type]||'double'),optional:true,defaultText:'0.0'},{name:'imag',type:({complex_32:'half',complex_64:'float',complex_256:'quadruple'}[type]||'double'),optional:true,defaultText:'0.0'}], '複素数を構築します。complexはcomplex_128の別名。real / imagは実数、値1個なら実数または複素数から変換できます。i4.0 / 4.0iも使用できます。')),
 
     ...INTEGER_TYPES.map(type => callable(type, type, [{name:'value',type:'integer / half / float / double / quadruple / str'},{name:'base',type:'int',optional:true,defaultText:'0'}], 'intとuintはそれぞれ符号付きと符号なしの32bit型です。範囲を検査して整数型へ変換します。strの変換にはbase=0/2/8/10/16を指定できます。')),
-    callable('math.sqrt', 'half / float / double / quadruple / complex / complex_128', ['x'], '平方根を返します。複素数は主平方根、64bit以下のint引数はdouble、int_128引数はquadrupleに変換します。'),
+    callable('math.sqrt', 'half / float / double / quadruple / complex_32 / complex_64 / complex / complex_256', ['x'], '平方根を返します。複素数は主平方根、64bit以下のint引数はdouble、int_128引数はquadrupleに変換します。'),
     callable('math.abs', 'integer / half / float / double / quadruple', ['x'], '絶対値。複素数は実数の大きさを返します。|x| の表記も使用できます。'),
     callable('math.round', 'integer / half / float / double / quadruple', ['x', { name: 'digits', type: 'int', optional: true, default: '0' }], '指定桁で四捨五入します。'),
     callable('math.ceil', 'integer / half / float / double / quadruple', ['x', { name: 'digits', type: 'int', optional: true, default: '0' }], '指定桁で天井関数に従って丸めます。'),
@@ -485,10 +486,10 @@ const STANDARD = [
     callable('math.lstsq', 'W[]', ['a', 'b'], '長さnのW[]。二乗残差を最小にする係数'),
     callable('math.polyfit', 'W[]', ['x', 'y', 'degree'], '長さdegree+1のW[]。定数項から昇順'),
     callable('math.polyval', 'W', ['c', 'x'], 'スカラーならW、配列ならW[]'),
-    callable('math.fft', 'complex_128[]', [{name:'x',type:'real / complex',rank:1}], 'complex_128[]、N点の複素スペクトル'),
-    callable('math.ifft', 'complex_128[]', [{name:'spectrum',type:'complex_128',rank:1}], 'complex_128[]、N点の複素時系列'),
-    callable('math.rfft', 'complex_128[]', [{name:'x',type:'real',rank:1}], 'complex_128[]、0〜floor(N/2)の非負周波数成分'),
-    callable('math.irfft', 'double[]', [{name:'spectrum',type:'complex_128',rank:1}, {name:'n',type:'int',optional:true,named:true}], 'double[]、n点の実数時系列'),
+    callable('math.fft', 'complex_128[] / complex_256[]', [{name:'x',type:'real / complex',rank:1}], 'N点の複素スペクトル'),
+    callable('math.ifft', 'complex_128[] / complex_256[]', [{name:'spectrum',type:'complex_128 / complex_256',rank:1}], 'N点の複素時系列'),
+    callable('math.rfft', 'complex_128[] / complex_256[]', [{name:'x',type:'real',rank:1}], '0〜floor(N/2)の非負周波数成分'),
+    callable('math.irfft', 'double[] / quadruple[]', [{name:'spectrum',type:'complex_128 / complex_256',rank:1}, {name:'n',type:'int',optional:true,named:true}], 'n点の実数時系列'),
     callable('math.fftfreq', 'double[]', ['n', {name:'d',type:'double',optional:true,named:true}], 'FFTの周波数。dは標本間隔。'),
     callable('math.rfftfreq', 'double[]', ['n', {name:'d',type:'double',optional:true,named:true}], '実数FFTの周波数。dは標本間隔。'),
     callable('net.hostname', 'str', [], 'ローカルのホスト名。ドメイン名の補完や外部照会はしない'),

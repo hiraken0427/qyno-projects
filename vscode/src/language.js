@@ -133,7 +133,7 @@ function environment(project, line, character, headerEnvironments = new Map()) {
         const initializer=(symbol.initializerText||'').trim();
         const initializerEnv = symbol.headerInitializer ? headerEnvironment(symbol.line) : env;
         const subscript = /^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*\s*\[/.test(initializer);
-        const possibleSetOperation = /\b(?:or|and|xor)\b|-/.test(initializer);
+        const possibleSetOperation = /\.(?:union|intersection|difference|symmetric_difference)\s*\(/.test(initializer);
         if(!subscript && !possibleSetOperation && !initializer.startsWith('[') && !/\.(?:value|has_value|ok|error)\s*$|\.(?:contains|starts_with|ends_with|find|trim|split|replace)\s*\(|^\s*(?:await\s+)?[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*\s*\(|^\s*await\b|^\s*[A-Za-z_]\w*(?:\[[^\]]+\])*\s*$/.test(initializer))continue;
         const inferred=receiverSymbol(initializerEnv,symbol.initializerText,false,subscript || possibleSetOperation);
         if(inferred?.kind==='function' && /^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*$/.test(initializer)){names.set(name,{...symbol,type:'func '+functionLabel({...inferred,name:'',moduleVisibility:undefined,declaringModelId:undefined}),rank:0,callable:inferred});continue;}
@@ -461,10 +461,16 @@ function receiverSymbol(env, text, includePrivate = false, requireStart = false)
                     if (symbol.collectionQuery === 'find')
                         symbol = first?.rank ? optionSymbol({...first,rank:first.rank-1}) : valueOf(symbol);
                     else symbol=first?{...first,kind:'variable',readonly:false}:valueOf(symbol);
-                } else if(symbol.builtin && ['task.all','task.with_timeout'].includes(symbol.path)) {
+                } else if (symbol.builtin && ['math.fft','math.ifft','math.rfft','math.irfft'].includes(symbol.path)) {
+                    const input = split(tokens.slice(i + 1, end))[0];
+                    const source = input?.length && receiverSymbol(env, text.slice(input[0].start, input.at(-1).end), includePrivate);
+                    const quad = ['quadruple','complex_256'].includes(source?.type);
+                    const type = symbol.path === 'math.irfft' ? (quad ? 'quadruple' : 'double') : (quad ? 'complex_256' : 'complex_128');
+                    symbol = {...valueOf(symbol),type,rank:1,typeRank:1};
+                } else if(symbol.builtin && ['task.all','task.first','task.with_timeout'].includes(symbol.path)) {
                     const argumentsText=text.slice(tokens[i].end,tokens[end].start),argTokens=split(lexLine(argumentsText))[0];
                     const first=argTokens?.length && receiverSymbol(env,argumentsText.slice(argTokens[0].start,argTokens.at(-1).end),includePrivate);
-                    if (first?.type?.startsWith('async ') && (first.taskArray || 0) <= (symbol.path === 'task.all' ? 1 : 0)) {
+                    if (first?.type?.startsWith('async ') && (first.taskArray || 0) <= (symbol.path === 'task.with_timeout' ? 0 : 1)) {
                         const resultRank = (first.resultRank ?? first.rank ?? 0) + Number(symbol.path === 'task.all');
                         symbol = {...first,kind:'variable',readonly:false,taskArray:0,rank:resultRank,resultRank};
                     } else symbol = valueOf(symbol);
@@ -723,7 +729,7 @@ function complete(project, line, character) {
             if (allowed && !allowed(keyword)) continue;
             const type = TYPES.has(keyword);
             if (env.names.has(keyword) && !(type && typePosition)) continue;
-            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.37.9',
+            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.37.10',
                 insertText:type && typePosition && !/^(?:\s|\[)/.test(after) ? keyword+' ' : keyword,
                 ...(type && typePosition ? {sortText:'00'+keyword,preselect:keyword===word} : {})});
         }

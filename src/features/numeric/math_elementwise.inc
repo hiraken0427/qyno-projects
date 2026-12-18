@@ -17,11 +17,15 @@ static Pair nm_get_pair(Word raw, int tag)
 static Pair nm_mul_pair(Pair a, Pair b) { return (Pair){a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x}; }
 static Pair nm_div_pair(MathRequest *r, Pair a, Pair b)
 {
-    Q scale = nm_abs(b.x) > nm_abs(b.y) ? nm_abs(b.x) : nm_abs(b.y);
-    if (!scale) { r->status = NM_ZERO; return (Pair){0}; }
-    Q c = b.x / scale, d = b.y / scale, den = c*c + d*d;
-    Q x = a.x / scale, y = a.y / scale;
-    return (Pair){(x*c+y*d)/den, (y*c-x*d)/den};
+    Q left = nm_abs(a.x) > nm_abs(a.y) ? nm_abs(a.x) : nm_abs(a.y);
+    Q right = nm_abs(b.x) > nm_abs(b.y) ? nm_abs(b.x) : nm_abs(b.y);
+    if (!right) { r->status = NM_ZERO; return (Pair){0}; }
+    int lx=0, rx=0;
+    if(left){nm_mant(left,&lx);lx+=112;}
+    nm_mant(right,&rx);rx+=112;
+    Q c=nm_scale(b.x,-rx), d=nm_scale(b.y,-rx), den=c*c+d*d;
+    Q x=nm_scale(a.x,-lx), y=nm_scale(a.y,-lx);
+    return (Pair){nm_scale((x*c+y*d)/den,lx-rx),nm_scale((y*c-x*d)/den,lx-rx)};
 }
 static void nm_pair_operation(MathRequest *r)
 {
