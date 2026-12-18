@@ -1,4 +1,4 @@
-# QYNO 0.38.10
+# QYNO 0.38.11
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -52,6 +52,8 @@ modulesはモジュールの登録と名前解決、i18nは英日表示、utils�
 
 ### 0.38シリーズ：デスクトップアプリケーション開発アップデート
 
+0.38.11: ウィンドウのアイコン、配色、透明度、最前面表示と最小化・最大化・復元に対応した。主画面の寸法を取得し、Windowsに通知を送れる。
+
 0.38.10: plotでウィンドウ内にグラフを描画できる。非同期のイベント処理、完了通知、キャンセルを追加した。
 
 0.38.9: tableでio.Tableを表示できる。並べ替えた後も元の行番号で選択と照合を行える。
@@ -91,8 +93,8 @@ Visual Studio Code がある場合は .qy の関連付けと拡張機能の導�
 Linux x64では、安定版の.runを一般ユーザーで実行する。Python 3とOpenSSL 3が必要である。
 
 ```sh
-chmod u+x QYNO-0.38.10-linux-x64-setup.run
-./QYNO-0.38.10-linux-x64-setup.run --jp
+chmod u+x QYNO-0.38.11-linux-x64-setup.run
+./QYNO-0.38.11-linux-x64-setup.run --jp
 ```
 
 既定では `~/.local/share/qyc` にインストールし、`~/.local/bin` にqycへのリンクを作る。XDG_DATA_HOMEが設定されている場合はその下のqycを使用する。導入後はターミナルを開き直す。
@@ -395,6 +397,34 @@ async int main(void);
 
 Windows x64ではguiをimportなしで使用できる。
 
+Windows x64で使用する。部品はイベントの受付を始める前に作成する。ボタンを押したときに呼び出す関数はon_clickに指定する。
+
+```qyno
+int main(void);
+	auto window = gui.open("QYNO", 480, 240)
+	auto button = window.button("挨拶")
+	button.on_click = func() = gui.message("Hello, World!")
+	window.run()
+	return 0
+```
+
+入力欄の値を使う場合はイベントの発生元をidで判別する。ファイルの選択を取り消した場合、gui.open_fileの戻り値のhas_valueはfalseとなる。
+
+```qyno
+int main(void);
+	auto window = gui.open("CSV", 800, 480)
+	auto open_csv = window.button("開く")
+	auto grid = window.table(grow=1)
+	for(event in window);
+		if(event.kind == gui.EventKind.close_requested);
+			break
+		if(event.kind == gui.EventKind.clicked and event.source_id == open_csv.id);
+			auto path = gui.open_file(filter="*.csv")
+			if(path.has_value);
+				grid.data = io.csv.read(path.value)
+	return 0
+```
+
 ウィンドウを表示して終了要求を待つ場合はwindow.run()を使用する。
 
 ```qyno
@@ -471,7 +501,7 @@ int main(void);
 	return 0
 ```
 
-同期処理で使用し、同時に開けるウィンドウは1つである。コンソールを表示しない場合は次のようにコンパイルする。
+同期関数とasync mainで使用できる。同時に開けるウィンドウは1つである。コンソールを表示しない場合は次のようにコンパイルする。
 
 ```sh
 qyc main.qy --target windows --gui

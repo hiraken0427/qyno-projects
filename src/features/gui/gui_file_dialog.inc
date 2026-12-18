@@ -62,6 +62,29 @@ static int gui_pattern(Wide *s,int filter)
         i++; s[w++]=';';
     }
 }
+static int valid_save_name(const Wide *s)
+{
+    if (!*s) return 1;
+    int n=0;
+    for (;s[n];n++) {
+        Wide c=s[n];
+        if (c<32 || c=='/' || c=='\\' || c==':' || c=='*' || c=='?' || c=='"' || c=='<' || c=='>' || c=='|')
+            return 0;
+    }
+    if (s[n-1]==' ' || s[n-1]=='.') return 0;
+    /* Windows treats device names as reserved even with a file extension. */
+    int end=0;
+    while (s[end] && s[end]!='.') end++;
+    while (end && s[end-1]==' ') end--;
+    if (end!=3 && end!=4) return 1;
+    Uint key=(s[0]|32)*65536u+(s[1]|32)*256u+(s[2]|32);
+#define DEVICE(a,b,c) ((a)*65536u+(b)*256u+(c))
+    if (end==3) return key!=DEVICE('c','o','n') && key!=DEVICE('p','r','n') &&
+        key!=DEVICE('a','u','x') && key!=DEVICE('n','u','l');
+    if (key!=DEVICE('c','o','m') && key!=DEVICE('l','p','t')) return 1;
+#undef DEVICE
+    return !(s[3]>='1' && s[3]<='9') && s[3]!=185 && s[3]!=178 && s[3]!=179;
+}
 static int file_dialog(GuiRuntime *g,const GuiRequest *q)
 {
     static const GuiGuid cls[]={
@@ -80,8 +103,7 @@ static int file_dialog(GuiRuntime *g,const GuiRequest *q)
     for (int i=0;i<5-folder;i++)
         if ((q->mask>>i&1) && !(s[i+folder]=gui_wide(g,q->args[i]))) goto cleanup;
     if ((s[0] && !gui_pattern(s[0],1)) || (s[4] && !gui_pattern(s[4],0))) goto cleanup;
-    if (s[3]) for (Wide *p=s[3];*p;p++)
-        if (*p=='/' || *p=='\\' || *p==':') goto cleanup;
+    if (s[3] && !valid_save_name(s[3])) goto cleanup;
     if (!g->ole) g->ole=load(g,W("ole32.dll"));
     if (!g->ole || API(LOOKUP(g->ole,CoInitializeEx),int,void*,Uint)(NULL,2)<0) goto cleanup;
     initialized=1;

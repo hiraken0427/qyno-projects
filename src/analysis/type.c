@@ -1107,7 +1107,8 @@ static void check_expr(Node *node)
     if(node->kind==ND_VAR && node->var && net_owned(node->var->ty))
         error_tok(node->tok,QMSG_1122);
     if (node->kind==ND_VAR && node->var && is_widget(node->var->ty))
-        error_tok(node->tok,Q38("OWNER","A control cannot be copied or captured","部品はコピーまたは取り込みできません"));
+        error_tok_with_note(node->tok,node->var->tok,diagnostic_japanese?"部品の宣言位置":"Control declared here",
+            Q38("OWNER","A control cannot be copied or captured","部品はコピーまたは取り込みできません"));
     if (node->kind == ND_VAR && node->var && node->var->ty == TY_IMAGE)
         error_tok(node->tok, QMSG_1078);
     if (node->kind == ND_VAR && node->var && node->var->ty == TY_CANVAS)
@@ -2581,6 +2582,11 @@ static void check_stmt(Node *node)
             check_expr(node->lhs);
             if (node->lhs->kind!=ND_GUI || node->lhs->ty!=node->var->ty || !node->lhs->var)
                 error_tok(node->tok,Q38("OWNER","Use a control constructor","部品の生成式が必要です"));
+            node->var->ui_kind=node->lhs->val;
+            if (node->lhs->val==UI_GRID) {
+                node->var->ui_rows=ui_known(node->lhs,0,0);
+                node->var->ui_cols=ui_known(node->lhs,1,0);
+            }
             node->var->ui_root=node->lhs->var->ui_root;
             node->var->is_readonly=1;
             return;

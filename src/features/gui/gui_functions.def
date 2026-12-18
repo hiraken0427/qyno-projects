@@ -10,3 +10,6 @@ DESKTOP(SAVE_FILE,"gui",save_file,checked_option_type(node->tok,TY_STR),"sfilter
 DESKTOP(CLIP_READ,"io.clipboard",read,checked_option_type(node->tok,TY_STR),"")
 DESKTOP(CLIP_WRITE,"io.clipboard",write,TY_VOID,"Stext")
 DESKTOP(CLIP_CLEAR,"io.clipboard",clear,TY_VOID,"")
+DESKTOP(SCREEN_WIDTH,"gui",screen_width,TY_INT,"")
+DESKTOP(SCREEN_HEIGHT,"gui",screen_height,TY_INT,"")
+DESKTOP(NOTIFY,"gui",notify,TY_VOID,"Stext stitle")

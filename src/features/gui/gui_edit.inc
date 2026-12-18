@@ -108,6 +108,7 @@ static int edit_length(GuiRuntime *g,Wide *s,int limit)
     if (!str) return 0;
     Word a,b,n;
     int ok=*str<=1048576 && (!limit || (grapheme_scan((void*)(str+1),*str,0,&a,&b,&n)==0 && n<=(Word)limit));
+    for (Word i=0;i<*str;i++) ((volatile char *)(str+1))[i]=0;
     gui_free(g,str);
     return ok;
 }
@@ -116,15 +117,15 @@ static void edit_changed(GuiRuntime *g,Ui *c)
     if (c->kind==UI_NUMBERBOX) { c->dirty=1; return; }
     Wide *text=control_text(g,c);
     if (!text) { g->input.failed=1; return; }
-    if (wide_equal(c->previous,text)) { gui_free(g,text); return; }
+    if (wide_equal(c->previous,text)) { free_control_text(g,c,text); return; }
     if (!edit_length(g,text,c->limit)) {
         c->mute++;
         USER(SetWindowTextW,int,Word,Wide*)(c->hwnd,c->previous);
         SEND(c,0xb1,c->sel_start,c->sel_end);
         c->mute--;
-        gui_free(g,text); return;
+        free_control_text(g,c,text); return;
     }
-    gui_free(g,c->previous); c->previous=text;
+    free_control_text(g,c,c->previous); c->previous=text;
     edit_event(g,c,GUI_EVENT_changed);
 }
 static Word WIN edit_proc(Word hwnd,Uint msg,Word wp,Word lp,Word id,GuiRuntime *g)

@@ -61,7 +61,7 @@ static void measure(GuiRuntime *g,Ui *p)
     p->weight=0;
     if (p->tracks) for (int i=0;i<p->rows+p->cols;i++) p->tracks[i]=0;
     for (Ui *c=p->child;c;c=c->sibling) {
-        if (c->kind==UI_MENU || c->kind==UI_STATUS || !c->visible || c->absolute) continue;
+        if (c->kind==UI_MENU || c->kind==UI_STATUS || (!c->visible && p->kind!=UI_GRID) || c->absolute) continue;
         if (p->kind==UI_GRID) {
             int *x=p->tracks+c->col,*y=p->tracks+p->cols+c->row;
             expand_tracks(x,c->cs,c->mw-sum_tracks(x,0,c->cs,p->gap));
@@ -82,7 +82,12 @@ static void measure(GuiRuntime *g,Ui *p)
             Wide *s=control_text(g,p);
             int size[2]={0,0};
             Word dc=USER(GetDC,Word,Word)(p->hwnd);
-            if (s && dc) API(LOOKUP(g->gdi,GetTextExtentPoint32W),int,Word,Wide*,int,int*)(dc,s,wide_length(s),size);
+            if (s && dc) {
+                Word select=LOOKUP(g->gdi,SelectObject);
+                Word old=g->ui_font?API(select,Word,Word,Word)(dc,g->ui_font):0;
+                API(LOOKUP(g->gdi,GetTextExtentPoint32W),int,Word,Wide*,int,int*)(dc,s,wide_length(s),size);
+                if (old) API(select,Word,Word,Word)(dc,old);
+            }
             if (dc) USER(ReleaseDC,int,Word,Word)(p->hwnd,dc);
             gui_free(g,s);
             w=ui_max(p->kind==UI_LABEL?1:80,size[0]*96/g->dpi+(p->kind==UI_LABEL?4:24));

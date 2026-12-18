@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.38.10"
+#define QYC_VERSION "0.38.11"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -351,7 +351,7 @@ struct Using {
 };
 struct Var {
     Var *ui_root;
-    int ui_started;
+    int ui_started,ui_kind,ui_rows,ui_cols;
     int is_capture, capture_index;
     int task_scope, task_origin;
     EnumMember *enum_member;

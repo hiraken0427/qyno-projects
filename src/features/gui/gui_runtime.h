@@ -131,6 +131,11 @@ typedef struct {
     uint64_t result, modal, shell, crt, menu, rows_result;
     struct UiControl *status;
     struct UiControl *first,*last,*root_last;
+    GuiImage *icon_source;
+    uint64_t previous_dpi_context;
+    uint64_t icon_big,icon_small,opacity,notify_icon,theme_lib,dwm,dark_brush,ui_font;
+    int theme,dark,topmost,layered,notify_added,applying_theme;
+    uint32_t shell_restart;
     int dpi,pad,gap,scroll[2],layout_busy;
     uint64_t next_id, started, dispatching, dispatch_slot, handlers, control_count, running;
     uint64_t *strings;

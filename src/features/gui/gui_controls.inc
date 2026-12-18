@@ -28,6 +28,34 @@ static Ui *control_find(GuiRuntime *g,Word id,Word hwnd)
         if (hwnd?c->hwnd==hwnd:c->id==id) return c;
     return NULL;
 }
+/* MSAA dynamic annotation. Native control names remain available when
+ * the platform does not supply IAccPropServices. */
+static void accessible_name(GuiRuntime *g,Ui *c,const Wide *text)
+{
+    static const GuiGuid cls={0xb5f8350b,0x0548,0x48b1,{0xa6,0xee,0x88,0xbd,0,0xb4,0xa5,0xe7}};
+    static const GuiGuid iid={0x6e26e776,0x04f0,0x495d,{0x80,0xe4,0x33,0x30,0x35,0x2e,0x31,0x69}};
+    static const GuiGuid name={0x608d3df8,0x8128,0x4aa7,{0xa4,0x28,0xf5,0x5e,0x49,0x26,0x72,0x91}};
+    if (!c->hwnd) return;
+    if (!g->ole) g->ole=load(g,W("ole32.dll"));
+    if (!g->ole || API(LOOKUP(g->ole,CoInitializeEx),int,Word,Uint)(0,2)<0) return;
+    WicObject *obj=NULL;
+    if (API(LOOKUP(g->ole,CoCreateInstance),int,const GuiGuid*,Word,Uint,const GuiGuid*,WicObject**)
+            (&cls,0,1,&iid,&obj)>=0 && obj) {
+        /* GUID arguments are indirect on Win64. OBJID_CLIENT, CHILDID_SELF. */
+        if (text && *text)
+            API(obj->vtable[7],int,WicObject*,Word,Uint,Uint,const GuiGuid*,const Wide*)(obj,c->hwnd,-4,0,&name,text);
+        else
+            API(obj->vtable[9],int,WicObject*,Word,Uint,Uint,const GuiGuid*,int)(obj,c->hwnd,-4,0,&name,1);
+        wic_release(obj);
+    }
+    API(LOOKUP(g->ole,CoUninitialize),void,void)();
+}
+static void free_control_text(GuiRuntime *g,Ui *c,Wide *s)
+{
+    if (c->password && s)
+        for (volatile Wide *p=s;*p;p++) *p=0;
+    gui_free(g,s);
+}
 static int control_string(GuiRuntime *g,const Wide *s)
 {
     Word *value=gui_utf8(g,s,wide_length(s));
@@ -109,7 +137,7 @@ static void control_free(GuiRuntime *g,Ui *c)
     gui_free(g,c->caption); gui_free(g,c->shortcut);
     gui_free(g,c->cells); gui_free(g,c->tracks);
     free_items(g,c->items,c->count); gui_free(g,c->group);
-    gui_free(g,c->previous); gui_free(g,c->placeholder);
+    free_control_text(g,c,c->previous); gui_free(g,c->placeholder);
     gui_free(g,c->access);
     gui_free(g,c);
 }
@@ -128,7 +156,7 @@ static void destroy_controls(GuiRuntime *g)
 static int control_new(GuiRuntime *g,const GuiRequest *q,Ui *parent)
 {
     if (g->started || !g->hwnd || g->next_id>=INT32_MAX ||
-        (g->first && g->next_id-g->first->id>=4095) || (parent && parent->depth>=32)) return UI_FAIL();
+        g->control_count>=4096 || (parent && parent->depth>=32)) return UI_FAIL();
     Ui *c=gui_alloc(g,sizeof(Ui));
     if (!c) return UI_FAIL();
     c->id=++g->next_id;
@@ -144,7 +172,7 @@ static int control_new(GuiRuntime *g,const GuiRequest *q,Ui *parent)
     c->access=gui_wide(g,ARG(18,0));
     if (!control_place(g,c,q) || (q->mask&(1<<18) && !c->access) || !text ||
         c->left<0 || c->top<0 || (int)ARG(14,1)<=0 || (int)ARG(15,1)<=0 ||
-        c->width>1000000 || c->height>1000000) goto bad;
+        c->width>1000000 || c->height>1000000 || c->left>1000000 || c->top>1000000) goto bad;
     if (q->id==UI_MENU || q->id==UI_ITEM || q->id==UI_PAGE) {
         if (q->id==UI_PAGE ? !insert_tab(g,c,text,1) : !menu_create(g,c,q,text)) goto bad;
         c->caption=text; text=NULL;
@@ -204,7 +232,9 @@ static int control_new(GuiRuntime *g,const GuiRequest *q,Ui *parent)
     if ((q->id==UI_TEXTBOX || q->id==UI_NUMBERBOX) && !edit_init(g,c,q)) goto bad;
     if (q->id>=UI_CHECKBOX && q->id<=UI_PROGRESS && !selection_init(g,c,q)) goto bad;
     if (!g->gdi) g->gdi=load(g,W("gdi32.dll"));
-    if (g->gdi) SEND(c,0x30,API(LOOKUP(g->gdi,GetStockObject),Word,int)(17),1);
+    if (c->access && *c->access) accessible_name(g,c,c->access);
+    style_control(g,c);
+    if (q->id==UI_TABS) USER(SetWindowPos,int,Word,Word,int,int,int,int,Uint)(c->hwnd,1,0,0,0,0,0x13);
 attach:
     if (parent) {
         if (parent->tail) parent->tail->sibling=c;
@@ -221,13 +251,13 @@ attach:
     if (!g->first) g->first=c;
     else g->last->next=c;
     c->prev=g->last; g->last=c;
-    gui_free(g,text);
+    free_control_text(g,c,text);
     control_layout(g);
     g->result=c->id;
     return 0;
 bad:
     if (c->hwnd) USER(DestroyWindow,int,Word)(c->hwnd);
-    gui_free(g,text);
+    free_control_text(g,c,text);
     control_free(g,c);
     return UI_FAIL();
 }
@@ -274,7 +304,7 @@ static int control_request(GuiRuntime *g,const GuiRequest *q)
         if (!q->mask) return control_string(g,c->caption);
         Wide *s=gui_wide(g,q->args[0]);
         if (!s || !(c->kind==UI_PAGE?insert_tab(g,c,s,0):menu_update(g,c,s,0))) {
-            gui_free(g,s); return UI_FAIL();
+            free_control_text(g,c,s); return UI_FAIL();
         }
         gui_free(g,c->caption); c->caption=s;
         return 0;
@@ -328,22 +358,25 @@ static int control_request(GuiRuntime *g,const GuiRequest *q)
         if (set) {
             Wide *s=gui_wide(g,q->args[0]);
             if (!s) return UI_FAIL();
-            if (q->id==UI_ACCESS) { gui_free(g,c->access); c->access=s; return 0; }
-            if (c->kind==UI_TEXTBOX && !edit_length(g,s,c->limit)) { gui_free(g,s); return UI_FAIL(); }
+            if (q->id==UI_ACCESS) { accessible_name(g,c,s); gui_free(g,c->access); c->access=s; return 0; }
+            if (c->kind==UI_TEXTBOX && !edit_length(g,s,c->limit)) { free_control_text(g,c,s); return UI_FAIL(); }
             c->mute++;
             int ok=USER(SetWindowTextW,int,Word,Wide*)(c->hwnd,s);
             if (ok && c->kind==UI_NUMBERBOX) c->dirty=1;
-            if (ok && c->kind==UI_TEXTBOX) { gui_free(g,c->previous); c->previous=s; s=NULL; }
+            if (ok && c->kind==UI_TEXTBOX) { free_control_text(g,c,c->previous); c->previous=s; s=NULL; }
             c->mute--;
-            gui_free(g,s);
+            free_control_text(g,c,s);
             if (ok) control_layout(g);
             return ok?0:UI_FAIL();
         }
-        if (q->id==UI_ACCESS && c->access && *c->access) return control_string(g,c->access);
+        if (q->id==UI_ACCESS) {
+            if (c->access && *c->access) return control_string(g,c->access);
+            if (c->password || !c->hwnd) return control_string(g,W(""));
+        }
         Wide *s=control_text(g,c);
         if (s && c->kind==UI_TEXTBOX) normalize_lines(s);
         int result=s?control_string(g,s):UI_FAIL();
-        gui_free(g,s);
+        free_control_text(g,c,s);
         return result;
     }
     default: return UI_FAIL();

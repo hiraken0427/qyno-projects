@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.38.10. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.38.11. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -309,6 +309,13 @@ const CONTROL_API = [
     ["PlotView", "pixel_height", "int", "GET", ""],
     ["Handler", "busy", "bool", "GET", ""],
     ["Handler", "cancel", "bool", "CALL", ""],
+    ["Window", "icon", "gui.Image", "RW", ""],
+    ["Window", "opacity", "double", "RW", ""],
+    ["Window", "topmost", "bool", "RW", ""],
+    ["Window", "theme", "gui.Theme", "RW", ""],
+    ["Window", "minimize", "void", "CALL", ""],
+    ["Window", "maximize", "void", "CALL", ""],
+    ["Window", "restore", "void", "CALL", ""],
 ];
 function controlMembers(type) {
     const groups = [type];
@@ -372,6 +379,7 @@ const STANDARD = [
         'escape','enter','space','tab','backspace','insert','delete','home','end','page_up','page_down',
         'left','right','up','down','left_shift','right_shift','left_ctrl','right_ctrl','left_alt','right_alt',
         'caps_lock','num_lock','scroll_lock']),
+    enumType('gui.Theme', ['system','light','dark']),
     enumType('gui.ScaleMode', ['dynamic','fit','stretch','integer']),
     enumType('gui.MouseButton', ['unknown','left','right','middle','x1','x2']),
     { name:'Event', path:'gui.Event', type:'gui.Event', kind:'model', builtin:true,
@@ -397,6 +405,9 @@ const STANDARD = [
     callable('io.clipboard.read', 'lib.Option(str)', [], 'クリップボードの文字列を取得する。'),
     callable('io.clipboard.write', 'void', [{name:'text',type:'str',optional:false}], '文字列をコピーする。'),
     callable('io.clipboard.clear', 'void', [], 'クリップボードを空にする。'),
+    callable('gui.screen_width', 'int', [], '主画面の幅をピクセル単位で返す。'),
+    callable('gui.screen_height', 'int', [], '主画面の高さをピクセル単位で返す。'),
+    callable('gui.notify', 'void', [{name:'text',type:'str',optional:false},{name:'title',type:'str',optional:true}], 'ウィンドウから通知を送る。'),
     callable('gui.open', 'gui.Window', [
         {name:'title',type:'str'}, {name:'width',type:'int',optional:true,defaultText:'800'},
         {name:'height',type:'int',optional:true,defaultText:'600'}, {name:'fps',type:'int',optional:true,defaultText:'0'},

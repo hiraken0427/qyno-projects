@@ -257,7 +257,8 @@ static void gen_desktop(Node *node)
         int slot=node->gui_slots[i++];
         if (node->val==UI_SORT && !slot && type_is_text(arg->ty)) mask|=8;
         mask |= 1u << slot;
-        gen_expr(arg);
+        if (node->val==UI_ICON) x64_load(RAX,RBP,-arg->var->offset);
+        else gen_expr(arg);
         x64_store(RSP,offsetof(GuiRequest,args)+8*slot,RAX);
     }
     x64_store_imm(RSP,offsetof(GuiRequest,id),node->val);

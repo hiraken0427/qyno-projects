@@ -68,7 +68,10 @@ static int control_key(GuiRuntime *g,Message *m);
 
 #include "gui_dialog.inc"
 
+static void style_control(GuiRuntime *g,struct UiControl *c);
 #include "gui_controls.inc"
+#include "gui_shell.inc"
+#include "gui_window.inc"
 
 /* Never call into QYNO from a Windows callback. Modal dialogs and interactive
  * resizing may dispatch messages reentrantly while our outer pump is asleep. */
@@ -76,6 +79,23 @@ static Word WIN window_proc(Word hwnd, Uint msg, Word wp, Word lp, Word id, GuiR
 {
     (void)id;
     GuiInput *in = &g->input;
+    if (g->shell_restart && msg==g->shell_restart) g->notify_added=0;
+    if (msg==0x1a || msg==0x31a) refresh_theme(g);
+    if (g->dark && g->dark_brush && (msg==0x138 || msg==0x133 || msg==0x134)) {
+        API(LOOKUP(g->gdi,SetTextColor),Uint,Word,Uint)(wp,USER(IsWindowEnabled,int,Word)(lp)?0xf0f0f0:0xaaaaaa);
+        API(LOOKUP(g->gdi,SetBkColor),Uint,Word,Uint)(wp,0x202020);
+        return g->dark_brush;
+    }
+    if (msg==WM_ERASEBKGND && g->dark && !g->drawing.front.dc && g->dark_brush) {
+        Rect r;
+        USER(GetClientRect,int,Word,Rect*)(hwnd,&r);
+        USER(FillRect,int,Word,Rect*,Word)(wp,&r,g->dark_brush);
+        return 1;
+    }
+    if (msg==2) { /* WM_DESTROY, before child handles are recycled */
+        for (Ui *c=g->first;c;c=c->next)
+            if (c->access && *c->access) accessible_name(g,c,NULL);
+    }
     if (msg==0x4e && lp) {
         UiHeader *h=(UiHeader *)lp;
         Ui *c=control_find(g,0,h->hwnd);
@@ -88,8 +108,10 @@ static Word WIN window_proc(Word hwnd, Uint msg, Word wp, Word lp, Word id, GuiR
     if (g->first && (msg==0x114 || msg==0x115) && !lp) {
         layout_scroll(g,msg==0x115,wp); return 0;
     }
-    if (msg==0x2e0 && lp && g->first) {
+    if (msg==0x2e0 && lp) {
         g->dpi=wp&65535;
+        if (g->icon_source) exchange_icons(g,g->icon_source);
+        refresh_theme(g);
         Rect *r=(Rect*)lp;
         if (!g->fullscreen) USER(MoveWindow,int,Word,int,int,int,int,int)(hwnd,r->left,r->top,r->right-r->left,r->bottom-r->top,1);
         control_layout(g);
@@ -124,6 +146,7 @@ static Word WIN window_proc(Word hwnd, Uint msg, Word wp, Word lp, Word id, GuiR
             if (changed && !in->initializing) enqueue(g,GUI_EVENT_resized);
         }
     } else if (msg == WM_NCDESTROY) {
+        release_appearance(g);
         g->hwnd = 0;
         wake_iterator(g);
         destroy_controls(g);
@@ -160,7 +183,7 @@ static int open_window(GuiRuntime *g, const Wide *title, int width, int height, 
     static const Wide name[] = {'Q','Y','N','O','.','W','i','n','d','o','w',0};
     static const Wide controls[] = {'c','o','m','c','t','l','3','2','.','d','l','l',0};
     static const Wide kernel[] = {'k','e','r','n','e','l','3','2','.','d','l','l',0};
-    const Uint style = 0x00cf0000; /* WS_OVERLAPPEDWINDOW */
+    const Uint style = 0x02cf0000; /* WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN */
     Rect r = {0,0,width,height};
     if (g->hwnd) return failure(g,ERROR_WINDOW_ACTIVE,0);
     if (width <= 0 || height <= 0 || width > INT32_MAX-65536 || height > INT32_MAX-65536)
@@ -220,6 +243,7 @@ static int open_window(GuiRuntime *g, const Wide *title, int width, int height, 
                    Word,Word,Word,Word)(0,name,title,style,INT32_MIN,INT32_MIN,
                    r.right-r.left,r.bottom-r.top,0,0,g->instance,0);
     if (!g->hwnd) return failure(g,ERROR_WINDOW_CREATE,"CreateWindowExW");
+    g->opacity=0x3ff0000000000000ULL;
     g->dpi=0; g->gap=8; g->pad=12; g->scroll[0]=g->scroll[1]=0;
     g->input = (GuiInput){.initializing = 1};
     if (!API(LOOKUP(g->controls,SetWindowSubclass),int,Word,Word,Word,GuiRuntime *)
@@ -230,6 +254,7 @@ static int open_window(GuiRuntime *g, const Wide *title, int width, int height, 
         return err;
     }
     USER(ShowWindow,int,Word,int)(g->hwnd,5);
+    refresh_theme(g);
     if (g->open_fullscreen) {
         int err = set_fullscreen(g,1);
         if (err) {
@@ -380,7 +405,16 @@ int qyno_gui(GuiRuntime *g, int op, const void *text, int width, int height, int
         g->report[n] = 0;
         Word box = LOOKUP(g->user,MessageBoxW);
         if (box && n) API(box,int,Word,Wide *,const Wide *,Uint)(0,g->report,caption,16);
-    } else if (op == GUI_OPEN) return open_window(g,text,width,height,fps);
+    } else if (op == GUI_OPEN) {
+        if (g->hwnd) return failure(g,ERROR_WINDOW_ACTIVE,0);
+        Word set=LOOKUP(g->user,SetThreadDpiAwarenessContext);
+        Word previous=set?API(set,Word,Word)(-4):0;
+        if (set && !previous) previous=API(set,Word,Word)(-3);
+        int err=open_window(g,text,width,height,fps);
+        if (err && previous) API(set,Word,Word)(previous);
+        else g->previous_dpi_context=previous;
+        return err;
+    }
     else if (op == GUI_SET_FULLSCREEN) return set_fullscreen(g,width);
     else if (op >= GUI_DRAW && op <= GUI_PRESENT) return drawing_op(g,op,text,width);
     else if (op == GUI_LOAD_IMAGE) return load_image(g,text,(Uint)width);
@@ -408,9 +442,13 @@ int qyno_gui(GuiRuntime *g, int op, const void *text, int width, int height, int
         if (!g->hwnd) return failure(g,ERROR_WINDOW_OPERATION,0);
         if (!USER(SetWindowTextW,int,Word,const Wide *)(g->hwnd,text))
             return failure(g,ERROR_WINDOW_OPERATION,"SetWindowTextW");
-    } else if (op == GUI_CLOSE && g->hwnd) {
-        if (!USER(DestroyWindow,int,Word)(g->hwnd))
+    } else if (op == GUI_CLOSE) {
+        if (g->hwnd && !USER(DestroyWindow,int,Word)(g->hwnd))
             return failure(g,ERROR_WINDOW_OPERATION,"DestroyWindow");
+        if (g->previous_dpi_context) {
+            USER(SetThreadDpiAwarenessContext,Word,Word)(g->previous_dpi_context);
+            g->previous_dpi_context=0;
+        }
     }
     return 0;
 }

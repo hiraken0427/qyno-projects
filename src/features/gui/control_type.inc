@@ -20,6 +20,21 @@ static int ui_receiver(Type ty,const char *group)
     return !strcmp(type_name(ty)+4,group);
 }
 
+/* Negative values have already been rejected for layout arguments.
+ * Return -1 for dynamic expressions, checked by control_place at creation. */
+static int ui_known(Node *n,int slot,int fallback)
+{
+    int i=0;
+    for (Node *a=n->lhs;a;a=a->next,i++)
+        if (n->gui_slots[i]==slot) return is_const_expr(a)?(int)eval_const(a).i:-1;
+    return fallback;
+}
+static int outside_grid(int pos,int span,int count)
+{
+    if (count<=0) return 0;
+    return pos>=count || span>count || (pos>=0 && span>0 && pos>count-span);
+}
+
 static int ui_member(Node *node, Node *store)
 {
     Node *recv=node->lhs;
@@ -30,6 +45,7 @@ static int ui_member(Node *node, Node *store)
     int op=0,mode=0;
     Type ty=TY_NONE;
     const char *args="";
+#define THEME_TYPE standard_type(cur_ast,"gui","Theme")
 #define TABLE_TYPE standard_type(cur_ast,"io","Table")
 #define MAYBE_ROW checked_option_type(node->tok,array_type(TY_STR))
 #define STRINGS array_type(TY_STR)
@@ -42,6 +58,27 @@ static int ui_member(Node *node, Node *store)
     if (!op) {
         if (is_widget(v->ty)) error_tok(node->tok,Q38("PROPERTY","Unknown control member: %s","部品に %s はありません"),node->name);
         return 0;
+    }
+    if ((op==UI_MENU || op==UI_ITEM || op==UI_PAGE || op==UI_SEPARATOR || op==UI_STATUS)
+        && v->ui_root && v->ui_root->ui_started)
+        error_tok(node->tok,Q38("PHASE","Create controls before the event loop","イベントループの前に部品を作成してください"));
+    if (op==UI_ICON || (op==UI_THEME && store)) {
+        if (!store || store->val!=UPDATE_SET || node->kind==ND_MODEL_METHOD || node->inside_canvas)
+            error_tok(node->tok,Q38("PROPERTY","Assign a window property","ウィンドウのプロパティに代入してください"));
+        Node *a=store->rhs;
+        if (op==UI_THEME) {
+            check_expected(a,ty);
+            if (a->ty!=ty) error_tok(a->tok,Q38("PROPERTY","Expected gui.Theme","gui.Theme が必要です"));
+        } else if (a->kind==ND_NONE) a=NULL;
+        else {
+            if (a->kind!=ND_VAR || !a->var || a->var->ty!=TY_IMAGE || a->explicit_value || a->var->is_capture)
+                error_tok(a->tok,Q38("PROPERTY","Expected a local image or none","画像かnoneが必要です"));
+            a->ty=TY_IMAGE;
+        }
+        node->kind=ND_GUI; node->ty=TY_VOID; node->val=op; node->var=v;
+        node->lhs=a; node->rhs=NULL; node->nargs=a!=NULL; node->gui_slots[0]=0;
+        store->kind=ND_EXPR_STMT; store->rhs=NULL;
+        return 1;
     }
     if (op==UI_SHOW_GRAPH || op==UI_LINE_GRAPH) {
         if (store || node->kind!=ND_MODEL_METHOD || node->inside_canvas || !node->nargs ||
@@ -65,7 +102,7 @@ static int ui_member(Node *node, Node *store)
         return 1;
     }
     if (mode==HANDLER) {
-        if (!store || store->val!=UPDATE_SET)
+        if (!store || store->val!=UPDATE_SET || store->rhs->kind==ND_CALL)
             error_tok(node->tok,Q38("HANDLER","Assign a handler without calling it","関数を呼び出さずに登録してください"));
         Function sig={0};
         sig.ret=TY_VOID; sig.tok=node->tok;
@@ -122,9 +159,23 @@ static int ui_member(Node *node, Node *store)
                     error_tok(a->tok,Q38("LAYOUT","Invalid layout dimension","配置の寸法が不正です"));
             }
         }
+        int grow=ui_known(node,19,0);
+        int fixed=v->ui_kind==UI_ROW?14:15;
+        if (op==UI_GRID && (long long)ui_known(node,0,0)*ui_known(node,1,0)>4096)
+            error_tok(node->tok,Q38("LAYOUT","A grid supports up to 4096 cells","グリッドの上限は4096セルです"));
+        if ((grow>0 && ((mask&(1<<fixed)) || v->ui_kind==UI_GRID)) ||
+            (v->ui_kind!=UI_GRID && (mask&0xf00000)) ||
+            outside_grid(ui_known(node,20,-1),ui_known(node,22,1),v->ui_rows) ||
+            outside_grid(ui_known(node,21,-1),ui_known(node,23,1),v->ui_cols))
+            error_tok(node->tok,Q38("LAYOUT","Invalid cell or grow setting","セルの範囲とgrowを確認してください"));
         if (!!(mask&(1<<20))!=!!(mask&(1<<21)) || ((mask&0xc00000) && !(mask&(1<<20))) ||
             ((mask&(1<<12)) && (mask&0xf80000)))
             error_tok(node->tok,Q38("LAYOUT","Invalid cell or absolute position","セルと絶対位置の指定を確認してください"));
+    }
+    if (op==UI_OPACITY && store && is_const_expr(node->lhs)) {
+        double alpha=eval_const(node->lhs).d;
+        if (!(alpha>=0 && alpha<=1))
+            error_tok(node->tok,Q38("ARG","Opacity must be between 0 and 1","透明度は0から1の間で指定してください"));
     }
     if (op==UI_SORT) {
         int i=0;
