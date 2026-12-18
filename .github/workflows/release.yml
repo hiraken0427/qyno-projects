@@ -6,11 +6,6 @@ on:
         type: choice
         options: [stable, dev]
         required: true
-      package_mode:
-        description: Stable assets (keep bridge until ZIP updates have shipped)
-        type: choice
-        options: [bridge, compact]
-        default: bridge
       sequence:
         description: Increasing positive integer for this channel
         type: string
@@ -27,7 +22,6 @@ concurrency:
   cancel-in-progress: false
 env:
   SOURCE_SHA: ${{ inputs.commit }}
-  PACKAGE_MODE: ${{ inputs.package_mode }}
   CHANNEL: ${{ inputs.channel }}
   SEQUENCE: ${{ inputs.sequence }}
   STABLE_PUBLIC_KEY: ${{ vars.STABLE_PUBLIC_KEY }}
@@ -110,6 +104,11 @@ jobs:
           fi
           bin/qyc sample.qy
           ./sample | grep -Fx 127.0.0.1
+          if [[ "$BASE_VERSION" == 0.37.* ]] && printf '%s\n' 0.37.6 "$BASE_VERSION" | sort -V -C; then
+            printf 'int main();\n\tio.print(lib.size(3.0 + i4.0))\n\treturn 0\n' > complex.qy
+            bin/qyc complex.qy
+            ./complex | grep -Fx 128
+          fi
           if [[ "$BASE_VERSION" == 0.36.* || "$BASE_VERSION" == 0.37.* ]]; then
             printf 'int main();\n\tplot.line([1,2,3])\n\tplot.save("chart.svg")\n\tplot.save("chart.png")\n\tplot.save("chart2.png")\n\treturn 0\n' > chart.qy
             bin/qyc chart.qy
@@ -309,12 +308,13 @@ jobs:
           options=()
           if [[ "$CHANNEL" == dev ]]; then options+=(--prerelease); fi
           case "$BASE_VERSION" in
-            0.37.*) title="Language and syntax standardization update" ;;
+            0.37.*) title="Language and Syntax Standardization Update" ;;
             0.36.*) title="Data visualization update" ;;
             0.35.*) title="Data processing and persistence update" ;;
             0.34.*) title="Network and communication update" ;;
             *) title="Compiler update" ;;
           esac
+          PACKAGE_MODE=$(/usr/bin/python3 -I src/core/update/release.py package-mode signed)
           if [[ "$PACKAGE_MODE" == compact && "$CHANNEL" == stable ]]; then
             gh api "repos/$GITHUB_REPOSITORY/releases/latest" > previous.json
             python3 -I src/core/update/check_bridge.py previous.json
@@ -324,6 +324,12 @@ jobs:
               if [[ "$BASE_VERSION" == 0.37.* ]]; then
                 echo "QYNO ${TAG#v} uses type-first array declarations and consistent integer formats for input and output."
                 echo
+                if [[ "$PACKAGE_MODE" == compact ]]; then
+                  echo 'Named async functions can be passed as values. Const async methods read a snapshot of the receiver. The compiler warns about blocking calls and provides JSON diagnostics for VS Code.'
+                  echo
+                  echo 'Stable updates now use the signed manifests inside the portable ZIP packages. Separate compiler binaries and manifest files are no longer published.'
+                  echo
+                fi
                 echo 'Update older array declarations and task groups before rebuilding your projects.'
               else
                 echo "QYNO ${TAG#v} introduces the plot module for data visualization."

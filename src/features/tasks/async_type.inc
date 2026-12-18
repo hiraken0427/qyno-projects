@@ -20,6 +20,13 @@ static void async_region_store(Node *place,Node *value,Var *variable,Token *tok)
 static void async_regions(Node *n)
 {
     for(;n;n=n->next){
+        /* db_flow runs before model and function-value calls have resolved types. */
+        if (n->db_live && (n->kind == ND_AWAIT || n->kind == ND_GROUP ||
+            ((n->kind == ND_CALL || n->kind == ND_INVOKE || n->kind == ND_BUILTIN) &&
+             type_is_task(n->ty))))
+            error_tok(n->tok, "%s", diagnostic_japanese ?
+                "SQLite の接続中はタスクの開始や await はできません" :
+                "Close SQLite resources before starting or awaiting a task");
         if((n->kind==ND_DECL||n->kind==ND_ASSIGN)&&type_is_task(array_base(n->var->ty)))async_region_store(NULL,n->lhs,n->var,n->tok);
         if(n->kind==ND_FOREACH&&type_is_task(array_base(n->var->ty)))async_region_store(NULL,n->lhs,n->var,n->tok);
         if(n->kind==ND_STORE && type_is_task(array_base(n->lhs->ty)))async_region_store(n->lhs,n->rhs,NULL,n->tok);

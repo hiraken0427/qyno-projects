@@ -2,6 +2,13 @@
 #include <dlfcn.h>
 #include "qyc.h"
 #include "plot_runtime.h"
+/* Read by build.py before the linker discards this section. */
+const unsigned int plot_ids[] __attribute__((section(".plot_ids"))) = {
+#define PLOT_API(id, name, lo, hi, opt) BI_PLOT_##id,
+#include "plot_api.def"
+#undef PLOT_API
+};
+
 typedef PlotRequest Req;
 typedef PlotWord W;
 typedef PlotString Str;

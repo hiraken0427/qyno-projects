@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.37.14"
+#define QYC_VERSION "0.37.15"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -464,6 +464,7 @@ typedef struct EmbeddedPng {
 } EmbeddedPng;
 
 struct Node {
+    int db_live; /* Set during resource flow, before call resolution. */
     int async_scope;
     NodeKind kind;
     Node *next;         /* 次の文、または print の次の部分 */

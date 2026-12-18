@@ -59,6 +59,14 @@ def signer_for(cfg):
     return signer
 
 
+def package_mode(cfg):
+    # Development updates use the separate dev-channel manifest endpoint.
+    base = cfg["QYC_RELEASE_VERSION"].split("-")[0]
+    if cfg["QYC_CHANNEL_DEV"] or tuple(map(int, base.split("."))) < (0, 37, 15):
+        return "bridge"
+    return "compact"
+
+
 def portable(cfg):
     return tuple(map(int, cfg["QYC_RELEASE_VERSION"].split("-")[0].split("."))) >= (0,36,0)
 
@@ -266,17 +274,15 @@ def publish_list(folder,cfg):
             Ed25519PublicKey.from_public_bytes(bytes.fromhex(cfg["STABLE_PUBLIC_KEY"])).verify(sig,proof(tag,sums))
             with Path("notes.md").open("a") as notes:
                 notes.write("\n<details><summary>Verify downloads</summary>\n\n```text\n"+sums.decode()+"```\n\nEd25519 signature (Base64)\n\n```text\n"+base64.b64encode(sig).decode()+"\n```\n</details>\n")
-        if cfg["QYC_CHANNEL_DEV"] or os.getenv("PACKAGE_MODE","bridge")=="bridge":
+        if package_mode(cfg) == "bridge":
             names+=["manifest.json","manifest.sig",*ASSETS.values()]
-        elif os.environ["PACKAGE_MODE"]!="compact":
-            fail("Invalid package mode")
     for name in names:
         print(folder/name)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["publish-list","config","sign","keys","checksums","verify","verify-inputs","installer"])
+    parser.add_argument("action", choices=["package-mode","publish-list","config","sign","keys","checksums","verify","verify-inputs","installer"])
     parser.add_argument("dest",type=Path)
     parser.add_argument("--setup",type=Path)
     args = parser.parse_args()
@@ -290,6 +296,8 @@ if __name__ == "__main__":
             (args.dest/(ch+".seed")).write_text(seed.hex(),encoding="ascii")
             (args.dest/(ch+".seed")).chmod(0o600)
             print(ch.upper()+"_PUBLIC_KEY="+public.public_bytes(Encoding.Raw,PublicFormat.Raw).hex())
+    elif args.action == "package-mode":
+        print(package_mode(config()))
     elif args.action == "publish-list":
         publish_list(args.dest,config())
     elif args.action == "config":
