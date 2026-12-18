@@ -1,9 +1,10 @@
 static void desktop_args(Node *node,const char *spec)
 {
     const char *names[32];
-    int lengths[32],count=0,named=0,i=0;
+    int common=32,lengths[32],count=0,named=0,i=0;
     unsigned required=0,used=0;
     while (*spec) {
+        if (*spec=='|') { common=count; spec++; continue; }
         if (*spec==' ') { spec++; continue; }
         if (count==32) fatal(QMSG_0635);
         if (*spec>='A' && *spec<='Z') required |= 1u<<count;
@@ -23,16 +24,22 @@ static void desktop_args(Node *node,const char *spec)
             if (used&(1u<<slot)) error_tok(key,QMSG_0935,key->len,key->loc);
         } else if (named) error_tok(arg->tok,QMSG_0509);
         if (slot>=count) error_tok(arg->tok,Q38("ARG","Too many arguments","引数が多すぎます"));
-        node->gui_slots[i]=slot;
+        if (slot>=common && !key) error_tok(arg->tok,QMSG_0509);
+        node->gui_slots[i]=slot>=common?slot-common+12:slot;
         used |= 1u<<slot;
         arg->next=NULL;
         char kind=names[slot][0] | 32;
         check_expr(arg);
-        if (kind=='s' ? !type_is_text(arg->ty) : arg->ty!=TY_BOOL)
+        if (kind=='i' && type_is_integer(arg->ty)) {
+            *p=coerce(arg,TY_INT,arg->tok,"int");
+        } else if (kind=='i') error_tok(arg->tok,Q38("ARG","Integer required","整数が必要です"));
+        else if (kind=='s' ? !type_is_text(arg->ty) : arg->ty!=TY_BOOL)
             error_tok(arg->tok,Q38("ARG","Expected %s for %.*s","%s が必要です（%.*s）"),kind=='s'?"str":"bool",lengths[slot],names[slot]+1);
         (*p)->next=tail;
     }
     if (required&~used) error_tok(node->tok,Q38("ARG","Missing required argument","必須の引数がありません"));
+    if (common<32 && (((used>>common)&3)==1 || ((used>>common)&3)==2))
+        error_tok(node->tok,Q38("ARG","Specify both x and y","xとyを両方指定してください"));
     node->kind=ND_GUI;
     node->nargs=i;
 }

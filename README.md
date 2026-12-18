@@ -1,4 +1,4 @@
-# QYNO 0.38.2
+# QYNO 0.38.3
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -52,6 +52,8 @@ modulesはモジュールの登録と名前解決、i18nは英日表示、utils�
 
 ### 0.38シリーズ：デスクトップアプリケーション開発アップデート
 
+0.38.3: ラベルとボタンを追加した。クリックしたボタンをevent.source_idで識別できる。
+
 0.38.2: io.clipboardで文字列を扱える。window.accept_filesを有効にするとドロップしたファイルのパスをevent.pathsで受け取る。
 
 0.38.1: gui.open_file、gui.open_files、gui.open_folder、gui.save_fileでファイルやフォルダを選択できる。
@@ -75,8 +77,8 @@ Visual Studio Code がある場合は .qy の関連付けと拡張機能の導�
 Linux x64では、安定版の.runを一般ユーザーで実行する。Python 3とOpenSSL 3が必要である。
 
 ```sh
-chmod u+x QYNO-0.38.2-linux-x64-setup.run
-./QYNO-0.38.2-linux-x64-setup.run --jp
+chmod u+x QYNO-0.38.3-linux-x64-setup.run
+./QYNO-0.38.3-linux-x64-setup.run --jp
 ```
 
 既定では `~/.local/share/qyc` にインストールし、`~/.local/bin` にqycへのリンクを作る。XDG_DATA_HOMEが設定されている場合はその下のqycを使用する。導入後はターミナルを開き直す。

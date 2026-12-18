@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.38.2. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.38.3. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -48,7 +48,7 @@ function netModel(path, fields, methods = []) {
 const callable = (path, type, params, documentation) => ({
     kind: 'function', name: path.split('.').at(-1), path, type: type.replace(/(\[\])+$/, ''), rank: (type.match(/\[\]/g) || []).length,
     params: params.map(p => typeof p === 'string' ? { name: p, type: 'value', rank: 0 } : { rank: 0, ...p }),
-    namedOptions: NAMED_OPTION_CALLS.has(path) || path.startsWith('plot.') || (path.startsWith('net.') && path.endsWith('_async')),
+    namedOptions: NAMED_OPTION_CALLS.has(path) || path.startsWith('gui.') || path.startsWith('plot.') || (path.startsWith('net.') && path.endsWith('_async')),
     documentation, builtin: true
 });
 const INTEGER_TYPES = ['uint', 'uint_8', 'uint_16', 'uint_32', 'uint_64', 'uint_128', 'int_8', 'int_16', 'int_32', 'int_64', 'int_128'];
@@ -229,7 +229,51 @@ const CANVAS_MEMBERS = [
     drawingMethod('text',[...integerParams('x','y'), {name:'text',type:'str'}, color, drawOption('size','16')],
         '左上の座標を指定して文字を描く。文字の高さはピクセル単位である。')
 ];
+// Desktop controls
+const CONTROL_TYPES = ["Label", "Button"];
+const CONTROL_API = [
+    ["Container", "label", "gui.Label", "NEW", "Stext"],
+    ["Container", "button", "gui.Button", "NEW", "Stext"],
+    ["Control", "id", "int", "GET", ""],
+    ["Text", "text", "str", "RW", ""],
+    ["Control", "enabled", "bool", "RW", ""],
+    ["Control", "visible", "bool", "RW", ""],
+    ["Control", "accessible_name", "str", "RW", ""],
+    ["Control", "focused", "bool", "GET", ""],
+    ["Control", "focus", "bool", "CALL", ""],
+    ["Control", "x", "int", "GET", ""],
+    ["Control", "y", "int", "GET", ""],
+    ["Control", "width", "int", "GET", ""],
+    ["Control", "height", "int", "GET", ""],
+];
+function controlMembers(type) {
+    const groups = [type];
+    if (type!=='Window') groups.push('Control');
+    if (['Window','Panel','Page'].includes(type)) groups.push('Container');
+    if (['Label','Button','TextBox','NumberBox','CheckBox','Radio','StatusBar','MenuItem'].includes(type)) groups.push('Text');
+    if (['List','Dropdown'].includes(type)) groups.push('Choice');
+    if (['TextBox','NumberBox'].includes(type)) groups.push('Edit');
+    if (['Button','MenuItem'].includes(type)) groups.push('Click');
+    if (['CheckBox','Radio','Dropdown','List','Slider','TextBox','NumberBox','Tabs'].includes(type)) groups.push('Change');
+    if (['CheckBox','Radio'].includes(type)) groups.push('Toggle');
+    if (['Slider','Progress','NumberBox'].includes(type)) groups.push('Numeric');
+    if (['Window','Panel'].includes(type)) groups.push('Layout');
+    return CONTROL_API.filter(([receiver])=>groups.includes(receiver)).map(([,name,result,mode,spec])=>{
+        if (!['NEW','CALL'].includes(mode)) return {...guiFields([[name,result]])[0],readonly:mode==='GET'};
+        if(mode==='NEW') spec+=' |ix iy iwidth iheight benabled bvisible saccessible_name';
+        let named=false;
+        const params=spec.split(' ').filter(Boolean).map(key=>{
+            if(key.startsWith('|')) { named=true; key=key.slice(1); }
+            const ch=key[0];
+            return {name:key.slice(1),type:({s:'str',i:'int',b:'bool',d:'double',a:'str[]',t:'io.Table',p:'plot.Figure',v:'double[]'})[ch.toLowerCase()]||'value',
+                optional:ch===ch.toLowerCase(),named};
+        });
+        return drawingMethod(name,params,'',result);
+    });
+}
+const CONTROL_MEMBERS = Object.fromEntries(CONTROL_TYPES.map(t=>['gui.'+t,controlMembers(t)]));
 const WINDOW_MEMBERS = [
+    ...controlMembers('Window'),
     {...guiFields([['accept_files','bool']])[0],readonly:false},
     ...guiFields([['handle','HWND'],['width','int'],['height','int'],['focused','bool'],['fps','int'],
         ['client_width','int'],['client_height','int'],['scale_x','double'],['scale_y','double'],
@@ -251,7 +295,7 @@ const WINDOW_MEMBERS = [
 ];
 const STANDARD = [
     enumType('gui.EventKind', ['opened','resized','close_requested','key_down','key_up','text_input',
-        'mouse_move','mouse_down','mouse_up','mouse_wheel','mouse_leave','mouse_cancelled','focus_gained','focus_lost','frame','files_dropped']),
+        'mouse_move','mouse_down','mouse_up','mouse_wheel','mouse_leave','mouse_cancelled','focus_gained','focus_lost','frame','files_dropped','clicked']),
     enumType('gui.Key', ['unknown', ...'abcdefghijklmnopqrstuvwxyz',
         ...Array.from({length:10}, (_,i) => 'digit_'+i), ...Array.from({length:10}, (_,i) => 'numpad_'+i),
         'numpad_add','numpad_subtract','numpad_multiply','numpad_divide','numpad_decimal','numpad_enter',
@@ -262,10 +306,11 @@ const STANDARD = [
     enumType('gui.ScaleMode', ['dynamic','fit','stretch','integer']),
     enumType('gui.MouseButton', ['unknown','left','right','middle','x1','x2']),
     { name:'Event', path:'gui.Event', type:'gui.Event', kind:'model', builtin:true,
-      members:guiFields([['paths','str[]'],['kind','gui.EventKind'],['width','int'],['height','int'],
+      members:guiFields([['source_id','int'],['paths','str[]'],['kind','gui.EventKind'],['width','int'],['height','int'],
           ['client_width','int'],['client_height','int'],['key','gui.Key'],['repeat','bool'],['text','str'],['ctrl','bool'],['shift','bool'],['alt','bool'],
           ['button','gui.MouseButton'],['x','int'],['y','int'],['wheel_x','double'],['wheel_y','double'],['delta','double'],
           ['elapsed','double'],['index','int_64'],['fps','double']]) },
+    ...CONTROL_TYPES.map(name=>({name,path:'gui.'+name,kind:'type',type:'gui.'+name,builtin:true})),
     { name:'Window', path:'gui.Window', kind:'type', builtin:true, documentation:'スコープで管理するウィンドウ。' },
     { name:'Image', path:'gui.Image', kind:'type', builtin:true, documentation:'読み込み済みのPNG画像。' },
     ...PLOT_METHODS.filter(([name])=>!FIGURE_ONLY.has(name)).map(([name,ret,args,doc])=>callable('plot.'+name,ret,args,doc)),
@@ -660,4 +705,4 @@ const DLL_SIGNATURES = {
         callable('user32.GetSystemMetrics', 'int', [{ name: 'index', type: 'int' }], '指定したシステム情報を返す。')
     ]
 };
-module.exports = { IMAGE_MEMBERS, CANVAS_MEMBERS, WINDOW_MEMBERS, STANDARD, DLL_SIGNATURES, KEYWORD_COMPLETIONS, properties, TEXT_METHODS };
+module.exports = { CONTROL_MEMBERS, IMAGE_MEMBERS, CANVAS_MEMBERS, WINDOW_MEMBERS, STANDARD, DLL_SIGNATURES, KEYWORD_COMPLETIONS, properties, TEXT_METHODS };

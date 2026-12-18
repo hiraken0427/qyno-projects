@@ -1,0 +1,179 @@
+/* A stable native record belongs to its HWND tree, never to a QYNO stack slot. */
+typedef struct UiControl Ui;
+struct UiControl {
+    Ui *next,*prev,*parent;
+    Word hwnd,id;
+    int kind,depth,enabled,visible,mute;
+    int x,y,w,h,left,top,width,height,absolute;
+    Wide *access;
+};
+#define SEND(c,m,w,l) USER(SendMessageW,Word,Word,Uint,Word,Word)((c)->hwnd,m,(Word)(w),(Word)(l))
+#define UI_FAIL() failure(g,ERROR_WINDOW_OPERATION,"control")
+static Ui *control_find(GuiRuntime *g,Word id,Word hwnd)
+{
+    for (Ui *c=g->first;c;c=c->next)
+        if (hwnd?c->hwnd==hwnd:c->id==id) return c;
+    return NULL;
+}
+static int control_string(GuiRuntime *g,const Wide *s)
+{
+    Word *value=gui_utf8(g,s,wide_length(s));
+    if (!value) return UI_FAIL();
+    g->strings=gui_alloc(g,16);
+    if (!g->strings) { gui_free(g,value); return UI_FAIL(); }
+    *g->strings=1; g->strings[1]=g->result=(Word)value;
+    return 0;
+}
+static Wide *control_text(GuiRuntime *g,Ui *c)
+{
+    int n=USER(GetWindowTextLengthW,int,Word)(c->hwnd);
+    if (n<0 || n>16777216) return NULL;
+    Wide *text=gui_alloc(g,2*(n+1));
+    if (text && n) USER(GetWindowTextW,int,Word,Wide*,int)(c->hwnd,text,n+1);
+    return text;
+}
+static void control_layout(GuiRuntime *g)
+{
+    int y=12;
+    for (Ui *c=g->first;c;c=c->next) {
+        if (!c->visible) continue;
+        c->x=c->absolute?c->left:12;
+        c->y=c->absolute?c->top:y;
+        c->w=c->width?c->width:g->width>24?(int)g->width-24:1;
+        c->h=c->height?c->height:c->kind==UI_LABEL?24:32;
+        USER(MoveWindow,int,Word,int,int,int,int,int)(c->hwnd,c->x,c->y,c->w,c->h,1);
+        if (!c->absolute) y+=c->h+8;
+    }
+}
+static GuiEvent *control_event(GuiRuntime *g,Ui *c,int kind)
+{
+    if (c->mute || !g->started || !c->enabled || !c->visible) return NULL;
+    GuiEvent *e=enqueue(g,kind);
+    if (e) e->source_id=c->id;
+    return e;
+}
+static int control_command(GuiRuntime *g,Word wp,Word lp)
+{
+    if (!lp) return 0;
+    Ui *c=control_find(g,0,lp);
+    if (!c || c->mute) return 0;
+    if (c->kind==UI_BUTTON && !(wp>>16)) control_event(g,c,GUI_EVENT_clicked);
+    return 1;
+}
+static int control_key(GuiRuntime *g,Message *m)
+{
+    if (!g->first || m->id!=WM_KEYDOWN) return 0;
+    Ui *c=control_find(g,0,m->window);
+    if (m->wparam==9) {
+        int back=USER(GetKeyState,short,int)(16)<0;
+        Word next=USER(GetNextDlgTabItem,Word,Word,Word,int)(g->hwnd,c?c->hwnd:0,back);
+        if (next) USER(SetFocus,Word,Word)(next);
+        return 1;
+    }
+    if (c && c->kind==UI_BUTTON && m->wparam==13) {
+        if (!(m->lparam&(1u<<30))) SEND(c,0xf5,0,0);
+        return 1;
+    }
+    return 0;
+}
+static void control_free(GuiRuntime *g,Ui *c)
+{
+    gui_free(g,c->access);
+    gui_free(g,c);
+}
+static void destroy_controls(GuiRuntime *g)
+{
+    g->started=0;
+    while (g->last) {
+        Ui *c=g->last;
+        g->last=c->prev;
+        control_free(g,c);
+    }
+    g->first=NULL;
+}
+static int control_new(GuiRuntime *g,const GuiRequest *q,Ui *parent)
+{
+    if (g->started || !g->hwnd || g->next_id>=INT32_MAX ||
+        (g->first && g->next_id-g->first->id>=4095) || (parent && parent->depth>=32)) return UI_FAIL();
+    Ui *c=gui_alloc(g,sizeof(Ui));
+    if (!c) return UI_FAIL();
+    c->id=++g->next_id;
+    c->kind=q->id;
+    c->parent=parent;
+    c->depth=parent?parent->depth+1:1;
+    c->absolute=(q->mask>>12)&1;
+    c->left=ARG(12,0); c->top=ARG(13,0);
+    c->width=ARG(14,0); c->height=ARG(15,0);
+    c->enabled=ARG(16,1); c->visible=ARG(17,1);
+    Wide *text=gui_wide(g,ARG(0,0));
+    c->access=gui_wide(g,ARG(18,0));
+    if ((q->mask&(1<<18) && !c->access) || !text ||
+        c->left<0 || c->top<0 || (int)ARG(14,1)<=0 || (int)ARG(15,1)<=0 ||
+        c->width>1000000 || c->height>1000000) goto bad;
+    Uint style=0x40000000 | (c->visible?0x10000000:0) | (c->enabled?0:0x08000000);
+    const Wide *cls=W("STATIC");
+    if (q->id==UI_BUTTON) { cls=W("BUTTON"); style|=0x10000; }
+    else style|=0x80;
+    c->hwnd=USER(CreateWindowExW,Word,Uint,const Wide*,const Wide*,Uint,int,int,int,int,Word,Word,Word,Word)
+        (0,cls,text,style,0,0,1,1,g->hwnd,1+(c->id%30000),g->instance,0);
+    if (!c->hwnd) goto bad;
+    if (!g->gdi) g->gdi=load(g,W("gdi32.dll"));
+    if (g->gdi) SEND(c,0x30,API(LOOKUP(g->gdi,GetStockObject),Word,int)(17),1);
+    if (!g->first) g->first=c;
+    else g->last->next=c;
+    c->prev=g->last; g->last=c;
+    gui_free(g,text);
+    control_layout(g);
+    g->result=c->id;
+    return 0;
+bad:
+    gui_free(g,text);
+    control_free(g,c);
+    return UI_FAIL();
+}
+static int control_request(GuiRuntime *g,const GuiRequest *q)
+{
+    Ui *c=q->owner?control_find(g,q->owner,0):NULL;
+    if (q->owner && !c) return UI_FAIL();
+    if (q->id==UI_LABEL || q->id==UI_BUTTON) return control_new(g,q,c);
+    if (!c) return UI_FAIL();
+    int set=q->mask!=0, v=ARG(0,0);
+    switch (q->id) {
+    case UI_ID: g->result=c->id; break;
+    case UI_ENABLED:
+        if (set) { c->enabled=v; USER(EnableWindow,int,Word,int)(c->hwnd,v); }
+        g->result=c->enabled; break;
+    case UI_VISIBLE:
+        if (set) { c->visible=v; USER(ShowWindow,int,Word,int)(c->hwnd,v?5:0); control_layout(g); }
+        g->result=c->visible; break;
+    case UI_FOCUS:
+        if (!c->enabled || !c->visible || c->kind==UI_LABEL) return 0;
+        USER(SetFocus,Word,Word)(c->hwnd);
+        g->result=USER(GetFocus,Word,void)()==c->hwnd; break;
+    case UI_FOCUSED: g->result=USER(GetFocus,Word,void)()==c->hwnd; break;
+    case UI_X: g->result=c->x; break;
+    case UI_Y: g->result=c->y; break;
+    case UI_WIDTH: g->result=c->w; break;
+    case UI_HEIGHT: g->result=c->h; break;
+    case UI_ACCESS: case UI_TEXT: {
+        if (set) {
+            Wide *s=gui_wide(g,q->args[0]);
+            if (!s) return UI_FAIL();
+            if (q->id==UI_ACCESS) { gui_free(g,c->access); c->access=s; return 0; }
+            c->mute++;
+            int ok=USER(SetWindowTextW,int,Word,Wide*)(c->hwnd,s);
+            c->mute--;
+            gui_free(g,s);
+            if (ok) control_layout(g);
+            return ok?0:UI_FAIL();
+        }
+        if (q->id==UI_ACCESS && c->access && *c->access) return control_string(g,c->access);
+        Wide *s=control_text(g,c);
+        int result=s?control_string(g,s):UI_FAIL();
+        gui_free(g,s);
+        return result;
+    }
+    default: return UI_FAIL();
+    }
+    return 0;
+}

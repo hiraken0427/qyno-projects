@@ -169,9 +169,12 @@ static void gen_desktop(Node *node)
     }
     x64_store_imm(RSP,offsetof(GuiRequest,id),node->val);
     x64_store_imm(RSP,offsetof(GuiRequest,mask),mask);
-    x64_store_imm(RSP,offsetof(GuiRequest,owner),0);
+    if (node->var && is_widget(node->var->ty)) {
+        x64_load(RAX,RBP,-node->var->offset);
+        x64_store(RSP,offsetof(GuiRequest,owner),RAX);
+    } else x64_store_imm(RSP,offsetof(GuiRequest,owner),0);
     int clip=node->val>=BI_GUI_CLIP_READ && node->val<=BI_GUI_CLIP_CLEAR;
-    gen_os_context(node->tok,clip?"io.clipboard":"gui",node->val>=1024?"accept_files":builtin_name(node->val));
+    gen_os_context(node->tok,clip?"io.clipboard":"gui",node->val>=UI_FIRST?node->name:node->val>=1024?"accept_files":builtin_name(node->val));
     x64_mov(RDX,RSP);
     x64_mov_imm(RSI,GUI_REQUEST);
     x64_call(gui_bridge_label);

@@ -25,6 +25,7 @@ static Wide *gui_wide(GuiRuntime *g,Word value)
 #define ARG(n,def) ((q->mask & (1ULL<<(n))) ? q->args[n] : (Word)(def))
 #include "gui_file_dialog.inc"
 #include "gui_transfer.inc"
+static int control_request(GuiRuntime *g,const GuiRequest *q);
 static int desktop_request(GuiRuntime *g,const GuiRequest *q)
 {
     g->result=0;
@@ -34,6 +35,7 @@ static int desktop_request(GuiRuntime *g,const GuiRequest *q)
     if (!g->release_pages) g->release_pages=LOOKUP(g->kernel,VirtualFree);
     if (!g->allocate_pages || !g->release_pages) return failure(g,ERROR_RUNTIME_DLL_SYMBOL,"VirtualAlloc");
     if (g->modal || g->drawing.active) return failure(g,ERROR_WINDOW_OPERATION,0);
+    if (q->id>UI_FIRST) return control_request(g,q);
     if (q->id==GUI_ACCEPT_FILES) { g->result=g->accept_files; return 0; }
     if (q->id==GUI_SET_FILES) {
         if (!g->shell) g->shell=load(g,W("shell32.dll"));

@@ -1,0 +1,15 @@
+/* Operation, receiver, name, type, access, argument signature.
+ * All controls have a window lifetime. Creation adds layout arguments. */
+G(LABEL,Container,label,TY_UI_Label,NEW,"Stext")
+G(BUTTON,Container,button,TY_UI_Button,NEW,"Stext")
+G(ID,Control,id,TY_INT,GET,"")
+G(TEXT,Text,text,TY_STR,RW,"")
+G(ENABLED,Control,enabled,TY_BOOL,RW,"")
+G(VISIBLE,Control,visible,TY_BOOL,RW,"")
+G(ACCESS,Control,accessible_name,TY_STR,RW,"")
+G(FOCUSED,Control,focused,TY_BOOL,GET,"")
+G(FOCUS,Control,focus,TY_BOOL,CALL,"")
+G(X,Control,x,TY_INT,GET,"")
+G(Y,Control,y,TY_INT,GET,"")
+G(WIDTH,Control,width,TY_INT,GET,"")
+G(HEIGHT,Control,height,TY_INT,GET,"")

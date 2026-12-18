@@ -62,10 +62,13 @@ static int failure(GuiRuntime *g, int code, const char *api)
 
 #include "gui_view.inc"
 #include "gui_input.inc"
+static int control_key(GuiRuntime *g,Message *m);
 #include "gui_frame.inc"
 #include "gui_draw.inc"
 
 #include "gui_dialog.inc"
+
+#include "gui_controls.inc"
 
 /* Never call into QYNO from a Windows callback. Modal dialogs and interactive
  * resizing may dispatch messages reentrantly while our outer pump is asleep. */
@@ -73,6 +76,7 @@ static Word WIN window_proc(Word hwnd, Uint msg, Word wp, Word lp, Word id, GuiR
 {
     (void)id;
     GuiInput *in = &g->input;
+    if (msg==0x111 && control_command(g,wp,lp)) return 0;
     if (msg==0x233 && g->shell) { drop_files(g,wp); return 0; }
     if (msg == WM_CLOSE) {
         if (!in->confirming && !in->pending_close) {
@@ -85,6 +89,7 @@ static Word WIN window_proc(Word hwnd, Uint msg, Word wp, Word lp, Word id, GuiR
         if (API(g->rect,int,Word,Rect *)(hwnd,&r)) {
             int changed = g->width != (Uint)r.right || g->height != (Uint)r.bottom;
             resize_client(g,r.right,r.bottom);
+            if (g->first) control_layout(g);
             if (changed && g->view.mode != GUI_SCALE_dynamic && g->drawing.front.dc)
                 API(g->graphics.InvalidateRect,int,Word,Rect *,int)(hwnd,NULL,0);
             int paused = wp == 1 || !g->width || !g->height; /* SIZE_MINIMIZED */
@@ -98,6 +103,7 @@ static Word WIN window_proc(Word hwnd, Uint msg, Word wp, Word lp, Word id, GuiR
     } else if (msg == WM_NCDESTROY) {
         g->hwnd = 0;
         wake_iterator(g);
+        destroy_controls(g);
         release_event(g,&g->event);
         for (Uint i=0;i<in->count;i++) release_event(g,&in->queue[(in->head+i)%in->capacity]);
         g->accept_files=0;
@@ -214,6 +220,7 @@ static int open_window(GuiRuntime *g, const Wide *title, int width, int height, 
         return err;
     }
     resize_client(g,r.right,r.bottom);
+            if (g->first) control_layout(g);
     if (!g->width || !g->height) g->clock.paused = 1;
     g->input.initializing = 0;
     g->input.has_focus = g->input.focused = USER(GetFocus,Word,void)() == g->hwnd;
@@ -226,6 +233,7 @@ static int next_event(GuiRuntime *g, int cooperative)
 {
     GuiInput *in = &g->input;
     GuiClock *clock = &g->clock;
+    g->started=1;
     release_event(g,&g->event);
     if (in->confirming && clock->fps) reset_frames(g);
     in->confirming = 0;
@@ -285,6 +293,7 @@ static int next_event(GuiRuntime *g, int cooperative)
         if (result < 0) return failure(g,ERROR_WINDOW_OPERATION,"GetMessageW");
         if (!result) break;
         if (!m.window && m.id == WM_WAKE) continue;
+        if (control_key(g,&m)) continue;
         USER(TranslateMessage,int,Message *)(&m);
         USER(DispatchMessageW,Word,Message *)(&m);
     }

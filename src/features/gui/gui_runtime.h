@@ -129,6 +129,8 @@ typedef struct {
     char log[4096];
     uint16_t report[4097];
     uint64_t result, modal, shell;
+    struct UiControl *first,*last;
+    uint64_t next_id, started;
     uint64_t *strings;
     uint64_t clipboard_error, accept_files, queued_bytes;
 } GuiRuntime;

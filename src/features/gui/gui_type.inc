@@ -237,6 +237,7 @@ static void check_gui(Node *node)
         return;
     }
     if (node->val == GUI_NEXT || node->val == GUI_FRAMES) {
+        if (node->gui_owner) node->gui_owner->ui_started=1;
         node->var->ty = standard_type(cur_ast, "gui", "Event");
         node->ty = TY_BOOL;
         return;
@@ -246,6 +247,7 @@ static void check_gui(Node *node)
         return;
     }
     if (node->val == GUI_CLOSE || node->val == GUI_DISCARD || node->val == GUI_PRESENT) return;
+    node->var->ui_root=node->var;
     if (call->kind != ND_CALL || call->var) error_tok(node->tok, QMSG_1059);
     resolve_module_name(call);
     if (call->kind != ND_BUILTIN || call->val != BI_GUI_OPEN ||
@@ -300,10 +302,13 @@ static void check_gui(Node *node)
     node->lhs = call->lhs;
 }
 
+#include "control_type.inc"
+
 /* fullscreen is a property, never a writable address or ref target. */
 static int check_fullscreen_store(Node *node)
 {
     Node *field = node->lhs;
+    if (field->kind==ND_FIELD && ui_member(field,node)) return 1;
     if (field->kind==ND_FIELD && field->lhs->kind==ND_VAR && field->lhs->var &&
         field->lhs->var->ty==TY_WINDOW && !strcmp(field->name,"accept_files")) {
         if (node->val!=UPDATE_SET) error_tok(node->tok,QMSG_1105);
@@ -343,6 +348,7 @@ static int check_window_member(Node *node)
 {
     Node *owner = node->lhs;
     if (!owner || owner->kind != ND_VAR || !owner->var) return 0;
+    if (ui_member(node,NULL)) return 1;
     if (owner->var->ty == TY_IMAGE) {
         if (!strcmp(node->name, "region")) error_tok(node->tok, QMSG_1093);
         if (!strcmp(node->name, "frame")) error_tok(node->tok, QMSG_1096);
@@ -408,6 +414,7 @@ static int check_window_member(Node *node)
                    node->val == GUI_WHEEL_X || node->val == GUI_WHEEL_Y ? TY_DOUBLE : TY_INT;
     } else if (!strcmp(node->name, "run")) {
         if (node->nargs) error_tok(node->tok, QMSG_1075, "run");
+        owner->var->ui_started=1;
         node->val = GUI_RUN;
         node->ty = TY_VOID;
     } else if (query >= 0) {

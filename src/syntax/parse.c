@@ -1929,6 +1929,7 @@ static Node *foreach_stmt(Token *start, int wrapped)
         node->kind = ND_WHILE;
         node->cond = new_node(ND_GUI, start);
         node->cond->val = frames ? GUI_FRAMES : GUI_NEXT;
+        node->cond->gui_owner=frames?node->lhs->lhs->var:node->lhs->var;
         node->cond->var = iteration_var(element, TY_NONE);
         node->cond->var->is_readonly = 1;
         node->lhs = NULL;
@@ -2352,6 +2353,21 @@ static Node *stmt(void)
             node=new_unary(ND_DECL,expr(),start);
             expect_kind(TK_NEWLINE,QMSG_0668);
             node->var=declare_var(name,ty,0);node->var->decl=node;
+            return node;
+        }
+    }
+    if (tok->kind==TK_IDENT && equal(tok->next,".") && standard_namespace(tok,"gui")) {
+        Type ui=TY_NONE;
+#define WIDGET(n) if (equal(tok->next->next,#n)) ui=TY_UI_##n;
+#include "../features/gui/gui_types.def"
+#undef WIDGET
+        if (ui) {
+            tok=tok->next->next->next;
+            Token *id=tok;
+            expect_kind(TK_IDENT,QMSG_0395); expect("=");
+            node=new_unary(ND_DECL,expr(),start);
+            expect_kind(TK_NEWLINE,QMSG_0668);
+            node->var=declare_var(id,ui,0); node->var->decl=node;
             return node;
         }
     }

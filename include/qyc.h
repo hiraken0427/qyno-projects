@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.38.2"
+#define QYC_VERSION "0.38.3"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -172,9 +172,15 @@ typedef enum {
     TY_CANVAS,  /* Bound by with window.draw only */
     TY_IMAGE,   /* Lexically owned native PNG pixels */
     TY_STREAM, TY_LISTENER, TY_UDP, TY_SERVER, TY_EXCHANGE, TY_WS, TY_DB, TY_DB_TX, TY_FIGURE,
+    TY_UI_BEGIN,
+#define WIDGET(name) TY_UI_##name,
+#include "../src/features/gui/gui_types.def"
+#undef WIDGET
+    TY_UI_END,
     TY_ARRAY    /* この値以降は types.c で管理する配列・モデル・interface・未解決の名前付き型のID */
 } Type;
 
+static inline int is_widget(Type t) { return t>TY_UI_BEGIN && t<TY_UI_END; }
 #define TY_INT TY_I32  /* int and int_32 are the same nominal type */
 
 #define MAX_ARRAY_RANK 32
@@ -307,6 +313,11 @@ enum { GUI_OPEN, GUI_CLOSE, GUI_NEXT, GUI_TITLE, GUI_HANDLE, GUI_WIDTH, GUI_HEIG
        GUI_DRAW, GUI_LINE, GUI_RECT, GUI_CIRCLE, GUI_TEXT, GUI_IMAGE, GUI_PRESENT, GUI_DISCARD,
        GUI_FPS, GUI_RUN, GUI_FRAMES, GUI_LOAD_IMAGE, GUI_RELEASE_IMAGE,
        GUI_IMAGE_WIDTH, GUI_IMAGE_HEIGHT, GUI_CANVAS_WIDTH, GUI_CANVAS_HEIGHT, GUI_ACCEPT_FILES=1024, GUI_SET_FILES };
+enum { UI_FIRST=1100,
+#define G(id,group,member,ty,access,args) UI_##id,
+#include "../src/features/gui/gui_members.def"
+#undef G
+    UI_END };
 enum { ERROR_IO_NOT_FOUND = 1, ERROR_IO_OUT_OF_RANGE = 13, ERROR_IO_INVALID_DATA = 17 };
 enum { ERROR_CODE_SHIFT=16, ERROR_CODE_MASK=65535, ERROR_DOMAIN_SLOT=56,
        ERROR_TASK_CANCELLED=(ERROR_DOMAIN_TASK<<ERROR_CODE_SHIFT)|1 };
@@ -339,6 +350,8 @@ struct Using {
     int state;         /* 0:未解決、1:解決中、2:解決済み */
 };
 struct Var {
+    Var *ui_root;
+    int ui_started;
     int is_capture, capture_index;
     int task_scope, task_origin;
     EnumMember *enum_member;
@@ -535,6 +548,7 @@ struct Node {
     unsigned char clamp_slots[3]; /* value, low, high -> source positions */
     int inside_canvas;
     unsigned char plot_slots[32];
+    Var *gui_owner;
     unsigned char gui_slots[32]; /* destination slots in evaluation order */
     EmbeddedPng *embedded;
     int reversed_options; /* the last two arguments are in source order, reversed for the ABI */

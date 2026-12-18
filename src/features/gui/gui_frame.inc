@@ -99,6 +99,7 @@ static int poll_messages(GuiRuntime *g)
         if (!API(g->clock.peek,int,Message *,Word,Uint,Uint,Uint)(&m,0,0,0,1)) break;
         if (m.id == 0x12) return 0; /* WM_QUIT */
         if (!m.window && m.id == WM_WAKE) continue;
+        if (control_key(g,&m)) continue;
         USER(TranslateMessage,int,Message *)(&m);
         USER(DispatchMessageW,Word,Message *)(&m);
     }

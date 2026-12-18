@@ -73,6 +73,9 @@ const char *type_name(Type ty)
     case TY_LISTENER: return "net.tcp.Listener";
     case TY_IMAGE: return "gui.Image";
     case TY_CANVAS: return "gui.Canvas";
+#define WIDGET(name) case TY_UI_##name: return "gui." #name;
+#include "../features/gui/gui_types.def"
+#undef WIDGET
     case TY_WINDOW: return "gui.Window";
     case TY_HWND: return "HWND";
     case TY_FILE:
@@ -1103,6 +1106,8 @@ static void check_expr(Node *node)
     }
     if(node->kind==ND_VAR && node->var && net_owned(node->var->ty))
         error_tok(node->tok,QMSG_1122);
+    if (node->kind==ND_VAR && node->var && is_widget(node->var->ty))
+        error_tok(node->tok,Q38("OWNER","A control cannot be copied or captured","部品はコピーまたは取り込みできません"));
     if (node->kind == ND_VAR && node->var && node->var->ty == TY_IMAGE)
         error_tok(node->tok, QMSG_1078);
     if (node->kind == ND_VAR && node->var && node->var->ty == TY_CANVAS)
@@ -2569,6 +2574,16 @@ static void check_stmt(Node *node)
             }
             concrete_only(node->lhs->ty, node->lhs->tok);
             node->var->ty = node->lhs->ty;
+        }
+        if (is_widget(node->var->ty)) {
+            if (!node->lhs || node->var->is_const || node->var->is_global || node->var->is_ref)
+                error_tok(node->tok,Q38("OWNER","A control needs a local owner","部品はローカル変数で管理してください"));
+            check_expr(node->lhs);
+            if (node->lhs->kind!=ND_GUI || node->lhs->ty!=node->var->ty || !node->lhs->var)
+                error_tok(node->tok,Q38("OWNER","Use a control constructor","部品の生成式が必要です"));
+            node->var->ui_root=node->lhs->var->ui_root;
+            node->var->is_readonly=1;
+            return;
         }
         if (type_is_task(array_base(node->var->ty))) {
             if(node->var->is_const || node->var->is_global || node->var->is_ref || !cur_func || (!cur_func->is_async && !node->lhs))

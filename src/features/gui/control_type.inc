@@ -1,0 +1,54 @@
+/* Resolve members before the ordinary model, array and value shortcuts. */
+enum UiMode { GET, RW, CALL, NEW, HANDLER };
+static int ui_receiver(Type ty,const char *group)
+{
+    if (!strcmp(group,"Container")) return ty==TY_WINDOW;
+    if (!strcmp(group,"Window")) return ty==TY_WINDOW;
+    if (!is_widget(ty)) return 0;
+    if (!strcmp(group,"Control")) return 1;
+    if (!strcmp(group,"Text")) return ty==TY_UI_Label || ty==TY_UI_Button;
+    return !strcmp(type_name(ty)+4,group);
+}
+
+static int ui_member(Node *node, Node *store)
+{
+    Node *recv=node->lhs;
+    if (!recv || recv->kind!=ND_VAR || !recv->var) return 0;
+    Var *v=recv->var;
+    if (!is_widget(v->ty) && v->ty!=TY_WINDOW) return 0;
+    if (v->is_capture || recv->explicit_value) error_tok(recv->tok,Q38("OWNER","Cannot capture a control","部品を取り込めません"));
+    int op=0,mode=0;
+    Type ty=TY_NONE;
+    const char *args="";
+#define G(id,group,member,result,access,spec) \
+    if (!strcmp(node->name,#member) && ui_receiver(v->ty,#group)) { \
+        op=UI_##id; mode=access; ty=result; args=spec; }
+#include "gui_members.def"
+#undef G
+    if (!op) {
+        if (is_widget(v->ty)) error_tok(node->tok,Q38("PROPERTY","Unknown control member: %s","部品に %s はありません"),node->name);
+        return 0;
+    }
+    int call=node->kind==ND_MODEL_METHOD;
+    if (call!=(mode==CALL || mode==NEW) || (store && (mode!=RW || store->val!=UPDATE_SET)))
+        error_tok(node->tok,Q38("PROPERTY","Invalid use of %s","%s の使い方が正しくありません"),node->name);
+    node->var=v;
+    node->lhs=store?store->rhs:node->rhs;
+    node->rhs=NULL;
+    node->ty=store?TY_VOID:ty;
+    node->val=op;
+    if (store) {
+        args=ty==TY_STR?"Stext":ty==TY_BOOL?"Benabled":ty==TY_DOUBLE?"Dvalue":"Ivalue";
+        store->kind=ND_EXPR_STMT;
+        store->rhs=NULL;
+    }
+    char spec[512];
+    if (mode==NEW) {
+        if (v->ui_root && v->ui_root->ui_started)
+            error_tok(node->tok,Q38("PHASE","Create controls before the event loop","イベントループの前に部品を作成してください"));
+        snprintf(spec,sizeof(spec),"%s |ix iy iwidth iheight benabled bvisible saccessible_name",args);
+        args=spec;
+    }
+    desktop_args(node,args);
+    return 1;
+}
