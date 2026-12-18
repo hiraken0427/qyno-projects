@@ -173,7 +173,7 @@ static void socket_factory(Node *n) {
     else if (n->val == BI_NET_WS_CONNECT || n->val == BI_NET_WS_CONNECT_ASYNC) {
         int async = n->val == BI_NET_WS_CONNECT_ASYNC;
         if (async && !n->net_direct)
-            error_tok(n->tok, QMSG_1125);
+            error_tok(n->tok, Q37("DIRECT", "Use await net.ws.connect_async(...) to acquire net.ws.Connection", "net.ws.Connection は await net.ws.connect_async(...) で取得してください"));
         socket_args(n, SO_WS, TY_WS, NULL);
         if (async) {
             n->net_async = 1;
@@ -198,7 +198,9 @@ static int socket_member(Node *n) {
     size_t len = strlen(s);
     if (len > 6 && len < sizeof(base) && !strcmp(s + len - 6, "_async")) {
         if (!n->net_direct)
-            error_tok(n->tok, QMSG_1125);
+            error_tok(n->tok, Q37("DIRECT", "Borrowed connection: use await %.*s.%s(...) directly",
+                "接続を借用する操作には直接 await %.*s.%s(...) を使用してください"),
+                self->var->name_len, self->var->name, s);
         memcpy(base, s, len - 6);
         base[len - 6] = 0;
         s = base;

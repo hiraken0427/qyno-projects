@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.37.12. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.37.13. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -293,7 +293,7 @@ const STANDARD = [
     netModel('net.ws.Connection',{close_code:'lib.Option(int)',close_reason:'str'},[
         ['send','int_64',['data',netTimeout]],['receive','lib.Option(net.ws.Message)',[netTimeout]],['close','void']]),
     ...['connect','connect_async'].map(name=>callable('net.ws.'+name,(name==='connect'?'':'async ')+'net.ws.Connection',
-        ['url',netOption('headers','lib.Map(str,str)'),netTimeout,netOption('max_bytes','int_64')],'WebSocketに接続する。')),
+        ['url',netOption('headers','lib.Map(str,str)'),netTimeout,netOption('max_bytes','int_64')],name==='connect'?'WebSocketに接続する。':'await で直接待機し、WebSocketに接続する。')),
     callable('net.http.listen','net.http.Server',[netOption('port','int'),netOption('host','str'),netOption('backlog','int')],'端末内からHTTP要求を受け付ける。'),
     netModel('net.http.Server',{local:'net.Endpoint'},[['accept','net.http.Exchange',[netTimeout,netOption('max_bytes','int_64')]],['close','void']]),
     netModel('net.http.Exchange',{request:'net.http.Request'},[['respond','void',['status',netOption('body','str'),netOption('bytes','uint_8[]'),netOption('json','value'),netOption('headers','lib.Map(str,str)'),netTimeout]],['close','void']]),
@@ -309,7 +309,7 @@ const STANDARD = [
         ['write','int_64',['data',netTimeout]],['write_line','int_64',['text',netTimeout]],['close','void']]),
     netModel('net.tcp.Listener',{local:'net.Endpoint'},[['accept','net.tcp.Stream',[netTimeout]],['close','void']]),
     callable('net.tcp.connect','net.tcp.Stream',['host','port',netOption('family','net.Family'),netTimeout],'TCPで接続する。'),
-    callable('net.tcp.connect_async','async net.tcp.Stream',['host','port',netOption('family','net.Family'),netTimeout],'TCPで接続する。'),
+    callable('net.tcp.connect_async','async net.tcp.Stream',['host','port',netOption('family','net.Family'),netTimeout],'await で直接待機し、TCPで接続する。'),
     callable('net.tcp.listen','net.tcp.Listener',['port',netOption('host','str'),netOption('backlog','int')],'TCP接続を待ち受ける。'),
     enumType('net.Family',['any','ipv4','ipv6']),
     enumType('net.ErrorCode',['no_error', 'invalid_argument', 'name_not_found', 'resolve_failed', 'timeout', 'connection_refused', 'unreachable', 'connection_lost', 'tls_failed', 'certificate_invalid', 'invalid_url', 'invalid_header', 'invalid_response', 'redirect_limit', 'redirect_denied', 'size_limit', 'unavailable', 'system_error','address_in_use','address_unavailable','closed','unexpected_eof','resource_limit','message_too_large','protocol_error']),

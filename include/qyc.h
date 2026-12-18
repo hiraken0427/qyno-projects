@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.37.12"
+#define QYC_VERSION "0.37.13"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -566,6 +566,8 @@ struct Function {
     int is_lambda;
     Function *lexical_parent;
     Capture *captures;
+    Node *blocking_source;
+    int blocking_distance;
     int is_async;
     int value_taken, value_label;
     int async_label;
@@ -759,6 +761,7 @@ extern SourceFile *current_file;
 void select_source(SourceFile *source);
 QYC_NORETURN void error_at(int line, int col, const char *fmt, ...);
 QYC_NORETURN void error_tok(Token *tok, const char *fmt, ...);
+void warning_with_note(Token *tok, Token *related, const char *note, const char *fmt, ...);
 void warning_tok(Token *tok, const char *fmt, ...);
 QYC_NORETURN void fatal(const char *fmt, ...);
 

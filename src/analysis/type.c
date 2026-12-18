@@ -2756,6 +2756,7 @@ static void check_stmts(Node *list)
 #include "../features/functions/lambda_type.inc"
 #include "../modules/module_visibility_type.inc"
 #include "return_inference.inc"
+#include "../features/tasks/blocking.inc"
 #include "../features/tasks/async_type.inc"
 
 static void ensure_const(Var *v)
@@ -2896,5 +2897,6 @@ void typecheck(Ast *ast, Target out_target)
     check_io_effects(ast);
     check_recursion_exits(ast);
     check_file_closes(ast);
+    warn_blocking_calls(ast);
     cur_func = NULL;
 }

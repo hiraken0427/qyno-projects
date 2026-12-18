@@ -282,6 +282,14 @@ void error_at(int line,int col,const char *fmt,...)
 {va_list ap;va_start(ap,fmt);report(current_file,line,col,1,0,fmt,ap);va_end(ap);report_specializations();exit(1);}
 void error_tok(Token *tok,const char *fmt,...)
 {va_list ap;va_start(ap,fmt);report(tok->source,tok->line,tok->col,tok->len,0,fmt,ap);va_end(ap);report_specializations();exit(1);}
+void warning_with_note(Token *tok, Token *related, const char *note, const char *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    report(tok->source, tok->line, tok->col, tok->len, 1, fmt, ap);
+    va_end(ap);
+    if (related) note_at(related, note);
+}
 void warning_tok(Token *tok,const char *fmt,...)
 {va_list ap;va_start(ap,fmt);report(tok->source,tok->line,tok->col,tok->len,1,fmt,ap);va_end(ap);}
 void diagnostic_success(void)

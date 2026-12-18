@@ -10,7 +10,7 @@ static void check_network(Node *n)
     if(b==BI_NET_DB_OPEN||b==BI_NET_DB_MEMORY){db_factory(n);return;}
     if(b>=BI_NET_RESOLVE_ASYNC && b<=BI_NET_TCP_CONNECT_ASYNC){
         if(!cur_func || !cur_func->is_async)error_tok(n->tok,QMSG_0861);
-        if(b==BI_NET_TCP_CONNECT_ASYNC && !n->net_direct)error_tok(n->tok,QMSG_1125);
+        if(b==BI_NET_TCP_CONNECT_ASYNC && !n->net_direct)error_tok(n->tok, Q37("DIRECT", "Use await net.tcp.connect_async(...) to acquire net.tcp.Stream", "net.tcp.Stream は await net.tcp.connect_async(...) で取得してください"));
         n->val=b==BI_NET_RESOLVE_ASYNC?BI_NET_RESOLVE:BI_NET_GET+(b-BI_NET_GET_ASYNC);
         check_network(n);
         n->net_async=1;n->ty=task_type(n->ty);return;
