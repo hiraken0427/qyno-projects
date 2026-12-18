@@ -26,6 +26,8 @@ static void async_regions(Node *n)
         if(n->kind==ND_METHOD&&n->val==AM_APPEND&&type_is_task(array_base(n->lhs->ty)))async_region_store(n->lhs,n->rhs,NULL,n->tok);
         async_regions(n->then);async_regions(n->els);async_regions(n->rhs);
         async_regions(n->lhs);async_regions(n->init);async_regions(n->step);
+        async_regions(n->cond);async_regions(n->end);
+        for(InputField *field=n->fields;field;field=field->next)async_regions(field->var);
     }
 }
 

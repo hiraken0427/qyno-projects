@@ -2612,7 +2612,8 @@ static void check_stmt(Node *node)
             node->next = next;
             return;
         }
-        if (type_is_task(node->lhs->ty) && !checking_explicit_group)error_tok(node->tok,QMSG_0869);
+        if (type_is_task(node->lhs->ty) && !checking_explicit_group)
+            error_tok(node->tok, Q37("DISCARD", "Await the task, assign it, or start it inside with task.group()", "タスクは await、代入、または with task.group() 内で使用してください"));
         return;
     case ND_IF:
         check_expr(node->cond);

@@ -108,6 +108,7 @@ static void detach(AsyncRuntime *r,AsyncTask *t)
 static void finish(AsyncTask *t)
 {
     AsyncRuntime *r=t->runtime;AsyncWaiter *w;
+    if(done(t))return;
     t->state=t->error?(cancelled(t->error)?6:5):4;detach(r,t);
     for(w=t->waiters;w;w=w->next)if(w->active){w->active=0;enqueue(r,w->waiter);}
     t->waiters=0;
@@ -173,7 +174,7 @@ static void run(AsyncRuntime *r,AsyncTask *t)
     qyno_async_swap(&caller,&t->context);io_save(r,t);t->executing=0;r->current=parent;
     for(i=0;i<11;i++)r->state[32+i]=outer[i];
     t->caller=0;
-    if(done(t)){t->stack=0;t->stack_top=0;zero(&t->context,sizeof(t->context));}
+    if(done(t)){t->args=0;t->nargs=0;t->stack=0;t->stack_top=0;zero(&t->context,sizeof(t->context));}
 }
 static void visit_add(AsyncTask **head,AsyncTask **tail,AsyncTask *t,uint64_t stamp)
 {
@@ -216,7 +217,7 @@ static void wait_for(AsyncRuntime *r,AsyncTask *target)
         while(!done(target)){
             self->state=self->cancel_error?3:2;suspend(self);
             if(checkpoint(r)){unwait(self,target,link);return;}
-            if(self->primary){*pending(r)=self->primary;self->primary=0;break;}
+            if(self->primary){*pending(r)=self->primary;self->primary=0;unwait(self,target,link);return;}
         }
         unwait(self,target,link);
     }
@@ -239,7 +240,7 @@ static int represented(AsyncTask *t,AsyncGroup *scope)
 }
 static uint64_t close_group(AsyncRuntime *r,AsyncGroup *g,uint64_t primary)
 {
-    AsyncTask *self=r->current,*t;uint64_t *errors,count=0,cancels=0,result=primary;int active,failure;
+    AsyncTask *self=r->current,*t;uint64_t *errors,count=0,result=primary;int active,failure;
     if(g->closed)return g->error;
     g->closing=1;g->primary=primary;self->cleanup_mask++;
     for(;;){
@@ -257,15 +258,17 @@ static uint64_t close_group(AsyncRuntime *r,AsyncGroup *g,uint64_t primary)
         if(!active)break;
         self->waiting_group=g;self->state=self->cancel_error?3:2;suspend(self);self->waiting_group=0;
     }
-    for(t=g->first;t;t=t->group_next)if(t->error&&!t->observed&&!represented(t,g)){if(has_failure(t->error))count++;else cancels++;}
-    errors=r->allocate(r,(count+cancels+1)*8);count=0;
-    for(t=g->first;t;t=t->group_next)if(t->error&&!t->observed&&!represented(t,g)&&has_failure(t->error))errors[count++]=t->error;
+    /* Cancellation alone is a normal scope exit. Preserve independent failures
+       in creation order, even if the body is already unwinding. */
+    for(t=g->first;t;t=t->group_next)
+        if(!t->observed&&!represented(t,g)&&has_failure(t->error))count++;
     result=g->primary;
-    if(result){if(count)result=with_related(r,result,errors,count);}
-    else if(count){result=error_record(r,3,r->group_message,g->site);result=with_related(r,result,errors,count);}
-    else if(cancels){
-        for(t=g->first;t;t=t->group_next)if(t->error&&!t->observed&&!represented(t,g)&&!has_failure(t->error))errors[count++]=t->error;
-        result=error_record(r,1,r->cancel_message,g->site);result=with_related(r,result,errors,count);
+    if(count){
+        errors=r->allocate(r,count*sizeof(*errors));count=0;
+        for(t=g->first;t;t=t->group_next)
+            if(!t->observed&&!represented(t,g)&&has_failure(t->error))errors[count++]=t->error;
+        if(!result)result=error_record(r,3,r->group_message,g->site);
+        result=with_related(r,result,errors,count);
     }
     while(g->first)observed(g->first);
     g->first=g->last=0;g->closed=1;g->error=result;self->cleanup_mask--;
@@ -461,7 +464,7 @@ static AsyncTask *create(AsyncRequest *q)
             }
         }else poll_composite(t,0);
     }else{
-        t->state=2;t->epoch=r->epoch+1;
+        t->state=q->op==ASYNC_YIELD?0:2;t->epoch=r->epoch+1;
         if(t->cancel_error){t->error=t->cancel_error;finish(t);return t;}
         if(q->op==ASYNC_DELAY){
             r->clock(r,&now);if(*pending(r)){t->error=*pending(r);*pending(r)=0;finish(t);return t;}
@@ -522,7 +525,12 @@ __attribute__((visibility("hidden"))) uint64_t qyno_async(AsyncRequest *q)
 {
     AsyncRuntime *r=q->runtime;AsyncTask *self=r->current;
     switch(q->op){
-    case ASYNC_CREATE:case ASYNC_DELAY:case ASYNC_YIELD:case ASYNC_ALL:case ASYNC_TIMEOUT:case ASYNC_NET:case ASYNC_FILE:return (uint64_t)create(q);
+    case ASYNC_CREATE:case ASYNC_DELAY:case ASYNC_YIELD:case ASYNC_ALL:case ASYNC_TIMEOUT:case ASYNC_NET:case ASYNC_FILE:
+        if(self && (self->current_group->cancel_error || self->current_group->closing)){
+            *pending(r)=self->cancel_error?self->cancel_error:error_record(r,4,r->invalid_message,0);
+            return 0;
+        }
+        return (uint64_t)create(q);
     case ASYNC_SHUTDOWN:file_async_stop(r->io_pool);r->io_pool=0;return 0;
     case ASYNC_CHECK:checkpoint(r);return 0;
     case ASYNC_CANCEL:
