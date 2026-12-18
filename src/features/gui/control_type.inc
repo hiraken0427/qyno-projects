@@ -7,7 +7,9 @@ static int ui_receiver(Type ty,const char *group)
     if (!is_widget(ty)) return 0;
     if (!strcmp(group,"Control")) return 1;
     if (!strcmp(group,"Click")) return ty==TY_UI_Button;
-    if (!strcmp(group,"Text")) return ty==TY_UI_Label || ty==TY_UI_Button;
+    if (!strcmp(group,"Edit") || !strcmp(group,"Change")) return ty==TY_UI_TextBox || ty==TY_UI_NumberBox;
+    if (!strcmp(group,"Numeric")) return ty==TY_UI_NumberBox;
+    if (!strcmp(group,"Text")) return ty==TY_UI_TextBox || ty==TY_UI_NumberBox || ty==TY_UI_Label || ty==TY_UI_Button;
     return !strcmp(type_name(ty)+4,group);
 }
 
@@ -65,5 +67,11 @@ static int ui_member(Node *node, Node *store)
         args=spec;
     }
     desktop_args(node,args);
+    if (op==UI_TEXTBOX) {
+        unsigned flags=0; int i=0;
+        for (Node *arg=node->lhs;arg;arg=arg->next,i++) if (node->gui_slots[i]==2 || node->gui_slots[i]==3)
+            if (is_const_expr(arg) && eval_const(arg).i) flags|=1<<node->gui_slots[i];
+        if (flags==12) error_tok(node->tok,Q38("ARG","A password must use one line","パスワードは1行で入力してください"));
+    }
     return 1;
 }

@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.38.4. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.38.5. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -230,7 +230,7 @@ const CANVAS_MEMBERS = [
         '左上の座標を指定して文字を描く。文字の高さはピクセル単位である。')
 ];
 // Desktop controls
-const CONTROL_TYPES = ["Label", "Button"];
+const CONTROL_TYPES = ["Label", "Button", "TextBox", "NumberBox"];
 const CONTROL_API = [
     ["Container", "label", "gui.Label", "NEW", "Stext"],
     ["Container", "button", "gui.Button", "NEW", "Stext"],
@@ -246,6 +246,17 @@ const CONTROL_API = [
     ["Control", "width", "int", "GET", ""],
     ["Control", "height", "int", "GET", ""],
     ["Click", "on_click", "func void()", "HANDLER", ""],
+    ["Container", "textbox", "gui.TextBox", "NEW", "stext splaceholder bmultiline bpassword bread_only imax_length"],
+    ["Container", "numberbox", "gui.NumberBox", "NEW", "dvalue dmin dmax dstep idecimals bread_only"],
+    ["Edit", "read_only", "bool", "RW", ""],
+    ["TextBox", "placeholder", "str", "RW", ""],
+    ["TextBox", "max_length", "int", "RW", ""],
+    ["Numeric", "value", "double", "RW", ""],
+    ["NumberBox", "valid", "bool", "GET", ""],
+    ["NumberBox", "commit", "bool", "CALL", ""],
+    ["Edit", "select_all", "void", "CALL", ""],
+    ["Change", "on_change", "func void()", "HANDLER", ""],
+    ["Edit", "on_submit", "func void()", "HANDLER", ""],
 ];
 function controlMembers(type) {
     const groups = [type];
@@ -296,7 +307,7 @@ const WINDOW_MEMBERS = [
 ];
 const STANDARD = [
     enumType('gui.EventKind', ['opened','resized','close_requested','key_down','key_up','text_input',
-        'mouse_move','mouse_down','mouse_up','mouse_wheel','mouse_leave','mouse_cancelled','focus_gained','focus_lost','frame','files_dropped','clicked']),
+        'mouse_move','mouse_down','mouse_up','mouse_wheel','mouse_leave','mouse_cancelled','focus_gained','focus_lost','frame','files_dropped','clicked','changed','submitted']),
     enumType('gui.Key', ['unknown', ...'abcdefghijklmnopqrstuvwxyz',
         ...Array.from({length:10}, (_,i) => 'digit_'+i), ...Array.from({length:10}, (_,i) => 'numpad_'+i),
         'numpad_add','numpad_subtract','numpad_multiply','numpad_divide','numpad_decimal','numpad_enter',
@@ -307,7 +318,7 @@ const STANDARD = [
     enumType('gui.ScaleMode', ['dynamic','fit','stretch','integer']),
     enumType('gui.MouseButton', ['unknown','left','right','middle','x1','x2']),
     { name:'Event', path:'gui.Event', type:'gui.Event', kind:'model', builtin:true,
-      members:guiFields([['source_id','int'],['paths','str[]'],['kind','gui.EventKind'],['width','int'],['height','int'],
+      members:guiFields([['number','double'],['source_id','int'],['paths','str[]'],['kind','gui.EventKind'],['width','int'],['height','int'],
           ['client_width','int'],['client_height','int'],['key','gui.Key'],['repeat','bool'],['text','str'],['ctrl','bool'],['shift','bool'],['alt','bool'],
           ['button','gui.MouseButton'],['x','int'],['y','int'],['wheel_x','double'],['wheel_y','double'],['delta','double'],
           ['elapsed','double'],['index','int_64'],['fps','double']]) },

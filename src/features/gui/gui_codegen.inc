@@ -215,7 +215,7 @@ static void gen_desktop(Node *node)
     x64_mov(RDX,RSP);
     x64_mov_imm(RSI,GUI_REQUEST);
     x64_call(gui_bridge_label);
-    if (node->val==UI_CLICK) {
+    if (node->val==UI_CLICK || node->val==UI_CHANGE || node->val==UI_SUBMIT) {
         int failed=rt_label("gui.registration.failed");
         x64_test(RAX,RAX); x64_jcc(CC_NZ,failed);
         gen_register_handler();
@@ -484,6 +484,11 @@ static void gen_gui(Node *node)
         gen_model_allocate(type_model(node->var->ty));
         x64_store(RBP, -node->var->offset, RAX);
         int ready = new_label("gui.text.ready");
+        int scalar=rt_label("gui.scalar");
+        x64_load(RAX,R14,GUI_SLOT(event.content));
+        x64_test(RAX,RAX); x64_jcc(CC_Z,scalar);
+        gen_gui_copy(TY_STR,node->tok); x64_jmp(ready);
+        x64_bind(scalar);
         x64_lea_data(RAX, empty_str_offset);
         x64_load(RCX, R14, GUI_SLOT(event.text));
         x64_test(RCX, RCX);

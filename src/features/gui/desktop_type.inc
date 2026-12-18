@@ -30,7 +30,8 @@ static void desktop_args(Node *node,const char *spec)
         arg->next=NULL;
         char kind=names[slot][0] | 32;
         check_expr(arg);
-        if (kind=='i' && type_is_integer(arg->ty)) {
+        if (kind=='d') *p=coerce(arg,TY_DOUBLE,arg->tok,"double");
+        else if (kind=='i' && type_is_integer(arg->ty)) {
             *p=coerce(arg,TY_INT,arg->tok,"int");
         } else if (kind=='i') error_tok(arg->tok,Q38("ARG","Integer required","整数が必要です"));
         else if (kind=='s' ? !type_is_text(arg->ty) : arg->ty!=TY_BOOL)

@@ -102,6 +102,7 @@ end:
 
 static void release_event(GuiRuntime *g,GuiEvent *e)
 {
+    gui_free(g,(void*)e->content); e->content=0;
     g->queued_bytes-=e->bytes; e->bytes=0;
     free_strings(g,(Word *)e->paths); e->paths=0;
 }

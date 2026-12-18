@@ -5,7 +5,9 @@ struct UiControl {
     Word hwnd,id,slot;
     int kind,depth,enabled,visible,mute;
     int x,y,w,h,left,top,width,height,absolute;
-    Wide *access;
+    Wide *access,*placeholder,*previous;
+    int limit,readonly,multiline,password,dirty,decimals,ime,sel_start,sel_end;
+    double value,min,max,step;
 };
 #define SEND(c,m,w,l) USER(SendMessageW,Word,Word,Uint,Word,Word)((c)->hwnd,m,(Word)(w),(Word)(l))
 #define UI_FAIL() failure(g,ERROR_WINDOW_OPERATION,"control")
@@ -55,11 +57,18 @@ static GuiEvent *control_event(GuiRuntime *g,Ui *c,int kind)
     }
     return e;
 }
+static void edit_event(GuiRuntime *g,Ui *c,int kind);
+#include "../text/grapheme_runtime.c"
+#include "gui_edit.inc"
 static int control_command(GuiRuntime *g,Word wp,Word lp)
 {
     if (!lp) return 0;
     Ui *c=control_find(g,0,lp);
     if (!c || c->mute) return 0;
+    if (c->kind==UI_TEXTBOX || c->kind==UI_NUMBERBOX) {
+        if ((wp>>16)==0x300 && !c->ime) edit_changed(g,c);
+        if ((wp>>16)==0x200 && c->kind==UI_NUMBERBOX) number_commit(g,c,0,1);
+    }
     if (c->kind==UI_BUTTON && !(wp>>16)) control_event(g,c,GUI_EVENT_clicked);
     return 1;
 }
@@ -67,6 +76,10 @@ static int control_key(GuiRuntime *g,Message *m)
 {
     if (!g->first || m->id!=WM_KEYDOWN) return 0;
     Ui *c=control_find(g,0,m->window);
+    if (c && (c->kind==UI_TEXTBOX || c->kind==UI_NUMBERBOX)) {
+        if (c->ime) return 0;
+        if (edit_key(g,c,m->wparam)) return 1;
+    }
     if (m->wparam==9) {
         int back=USER(GetKeyState,short,int)(16)<0;
         Word next=USER(GetNextDlgTabItem,Word,Word,Word,int)(g->hwnd,c?c->hwnd:0,back);
@@ -81,6 +94,7 @@ static int control_key(GuiRuntime *g,Message *m)
 }
 static void control_free(GuiRuntime *g,Ui *c)
 {
+    gui_free(g,c->previous); gui_free(g,c->placeholder);
     gui_free(g,c->access);
     gui_free(g,c);
 }
@@ -108,7 +122,7 @@ static int control_new(GuiRuntime *g,const GuiRequest *q,Ui *parent)
     c->left=ARG(12,0); c->top=ARG(13,0);
     c->width=ARG(14,0); c->height=ARG(15,0);
     c->enabled=ARG(16,1); c->visible=ARG(17,1);
-    Wide *text=gui_wide(g,ARG(0,0));
+    Wide *text=q->id==UI_NUMBERBOX || !(q->mask&1) ? gui_alloc(g,2) : gui_wide(g,q->args[0]);
     c->access=gui_wide(g,ARG(18,0));
     if ((q->mask&(1<<18) && !c->access) || !text ||
         c->left<0 || c->top<0 || (int)ARG(14,1)<=0 || (int)ARG(15,1)<=0 ||
@@ -116,10 +130,19 @@ static int control_new(GuiRuntime *g,const GuiRequest *q,Ui *parent)
     Uint style=0x40000000 | (c->visible?0x10000000:0) | (c->enabled?0:0x08000000);
     const Wide *cls=W("STATIC");
     if (q->id==UI_BUTTON) { cls=W("BUTTON"); style|=0x10000; }
+    else if (q->id==UI_TEXTBOX || q->id==UI_NUMBERBOX) {
+        cls=W("EDIT");
+        c->multiline=q->id==UI_TEXTBOX && ARG(2,0);
+        c->password=q->id==UI_TEXTBOX && ARG(3,0);
+        if (c->multiline && c->password) goto bad;
+        if (c->multiline && !c->height) c->height=96;
+        style|=0x810000 | (c->multiline?0x201044:0x80) | (c->password?32:0);
+    }
     else style|=0x80;
     c->hwnd=USER(CreateWindowExW,Word,Uint,const Wide*,const Wide*,Uint,int,int,int,int,Word,Word,Word,Word)
         (0,cls,text,style,0,0,1,1,g->hwnd,1+(c->id%30000),g->instance,0);
     if (!c->hwnd) goto bad;
+    if ((q->id==UI_TEXTBOX || q->id==UI_NUMBERBOX) && !edit_init(g,c,q)) goto bad;
     if (!g->gdi) g->gdi=load(g,W("gdi32.dll"));
     if (g->gdi) SEND(c,0x30,API(LOOKUP(g->gdi,GetStockObject),Word,int)(17),1);
     c->slot=1+2*g->control_count++;
@@ -131,6 +154,7 @@ static int control_new(GuiRuntime *g,const GuiRequest *q,Ui *parent)
     g->result=c->id;
     return 0;
 bad:
+    if (c->hwnd) USER(DestroyWindow,int,Word)(c->hwnd);
     gui_free(g,text);
     control_free(g,c);
     return UI_FAIL();
@@ -139,11 +163,29 @@ static int control_request(GuiRuntime *g,const GuiRequest *q)
 {
     Ui *c=q->owner?control_find(g,q->owner,0):NULL;
     if (q->owner && !c) return UI_FAIL();
-    if (q->id==UI_LABEL || q->id==UI_BUTTON) return control_new(g,q,c);
+    if (q->id==UI_LABEL || q->id==UI_BUTTON || q->id==UI_TEXTBOX || q->id==UI_NUMBERBOX) return control_new(g,q,c);
     if (!c) return UI_FAIL();
     int set=q->mask!=0, v=ARG(0,0);
     switch (q->id) {
-    case UI_CLICK: g->result=c->slot; break;
+    case UI_CHANGE: case UI_CLICK: g->result=c->slot; break;
+    case UI_SUBMIT: g->result=c->slot+1; break;
+    case UI_SELECT_ALL: SEND(c,0xb1,0,-1); break;
+    case UI_READ_ONLY:
+        if (set) { SEND(c,0xcf,v,0); c->readonly=v; }
+        g->result=c->readonly; break;
+    case UI_PLACEHOLDER:
+        if (!set) return control_string(g,c->placeholder?c->placeholder:W(""));
+        { Wide *s=gui_wide(g,q->args[0]);
+          if (!s) return UI_FAIL();
+          SEND(c,0x1501,1,s); gui_free(g,c->placeholder); c->placeholder=s; }
+        break;
+    case UI_MAX_LENGTH:
+        if (set) {
+            if (v<0 || !edit_length(g,c->previous,v)) return UI_FAIL();
+            c->limit=v;
+        }
+        g->result=c->limit; break;
+    case UI_VALID: case UI_VALUE: case UI_COMMIT: return number_request(g,c,q);
     case UI_ID: g->result=c->id; break;
     case UI_ENABLED:
         if (set) { c->enabled=v; USER(EnableWindow,int,Word,int)(c->hwnd,v); }
@@ -165,8 +207,11 @@ static int control_request(GuiRuntime *g,const GuiRequest *q)
             Wide *s=gui_wide(g,q->args[0]);
             if (!s) return UI_FAIL();
             if (q->id==UI_ACCESS) { gui_free(g,c->access); c->access=s; return 0; }
+            if (c->kind==UI_TEXTBOX && !edit_length(g,s,c->limit)) { gui_free(g,s); return UI_FAIL(); }
             c->mute++;
             int ok=USER(SetWindowTextW,int,Word,Wide*)(c->hwnd,s);
+            if (ok && c->kind==UI_NUMBERBOX) c->dirty=1;
+            if (ok && c->kind==UI_TEXTBOX) { gui_free(g,c->previous); c->previous=s; s=NULL; }
             c->mute--;
             gui_free(g,s);
             if (ok) control_layout(g);
@@ -174,6 +219,7 @@ static int control_request(GuiRuntime *g,const GuiRequest *q)
         }
         if (q->id==UI_ACCESS && c->access && *c->access) return control_string(g,c->access);
         Wide *s=control_text(g,c);
+        if (s && c->kind==UI_TEXTBOX) normalize_lines(s);
         int result=s?control_string(g,s):UI_FAIL();
         gui_free(g,s);
         return result;

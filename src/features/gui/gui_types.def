@@ -1,2 +1,4 @@
 WIDGET(Label)
 WIDGET(Button)
+WIDGET(TextBox)
+WIDGET(NumberBox)
