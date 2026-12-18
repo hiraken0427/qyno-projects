@@ -23,6 +23,7 @@ static Wide *gui_wide(GuiRuntime *g,Word value)
     return out;
 }
 #define ARG(n,def) ((q->mask & (1ULL<<(n))) ? q->args[n] : (Word)(def))
+#include "gui_file_dialog.inc"
 static int desktop_request(GuiRuntime *g,const GuiRequest *q)
 {
     g->result=0;
@@ -32,6 +33,7 @@ static int desktop_request(GuiRuntime *g,const GuiRequest *q)
     if (!g->release_pages) g->release_pages=LOOKUP(g->kernel,VirtualFree);
     if (!g->allocate_pages || !g->release_pages) return failure(g,ERROR_RUNTIME_DLL_SYMBOL,"VirtualAlloc");
     if (g->modal || g->drawing.active) return failure(g,ERROR_WINDOW_OPERATION,0);
+    if (q->id>=BI_GUI_OPEN_FILE && q->id<=BI_GUI_SAVE_FILE) return file_dialog(g,q);
     Wide *body=gui_wide(g,q->args[0]), *title=gui_wide(g,ARG(1,0));
     Word fn=LOOKUP(g->user,MessageBoxW);
     int answer=0;

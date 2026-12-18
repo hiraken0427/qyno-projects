@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.38.0. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.38.1. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -275,6 +275,10 @@ const STANDARD = [
     callable('gui.warning', 'void', [{name:'text',type:'str',optional:false},{name:'title',type:'str',optional:true}], '警告を表示する。'),
     callable('gui.error', 'void', [{name:'text',type:'str',optional:false},{name:'title',type:'str',optional:true}], 'エラーを表示する。'),
     callable('gui.confirm', 'bool', [{name:'text',type:'str',optional:false},{name:'title',type:'str',optional:true},{name:'default_yes',type:'bool',optional:true}], 'はいを選択するとtrueを返す。'),
+    callable('gui.open_file', 'lib.Option(str)', [{name:'filter',type:'str',optional:true},{name:'title',type:'str',optional:true},{name:'initial',type:'str',optional:true}], 'パスを選択する。取消時は空のOptionを返す。'),
+    callable('gui.open_files', 'lib.Option(str[])', [{name:'filter',type:'str',optional:true},{name:'title',type:'str',optional:true},{name:'initial',type:'str',optional:true}], 'パスを選択する。取消時は空のOptionを返す。'),
+    callable('gui.open_folder', 'lib.Option(str)', [{name:'title',type:'str',optional:true},{name:'initial',type:'str',optional:true}], 'パスを選択する。取消時は空のOptionを返す。'),
+    callable('gui.save_file', 'lib.Option(str)', [{name:'filter',type:'str',optional:true},{name:'title',type:'str',optional:true},{name:'initial',type:'str',optional:true},{name:'name',type:'str',optional:true},{name:'extension',type:'str',optional:true}], 'パスを選択する。取消時は空のOptionを返す。'),
     callable('gui.open', 'gui.Window', [
         {name:'title',type:'str'}, {name:'width',type:'int',optional:true,defaultText:'800'},
         {name:'height',type:'int',optional:true,defaultText:'600'}, {name:'fps',type:'int',optional:true,defaultText:'0'},

@@ -95,6 +95,65 @@ static void gen_wheel_units(int reg)
     x64_movq_from_xmm(reg, 0);
 }
 
+/* RAX points to an unmanaged string or [count, string pointers...]. */
+static void gen_gui_copy(Type ty, Token *site)
+{
+    if (ty==TY_STR) {
+        x64_mov(RDI,RAX);
+        x64_lea_data(RAX,prog_add_str(prog,"",0));
+        x64_call(concat_label);
+        return;
+    }
+    int loop=rt_label("gui.copy"),done=rt_label("gui.copy.done");
+    push();
+    x64_xor(RAX,RAX);
+    collection_shape(ty,NULL,RDI);
+    x64_xor(RSI,RSI);
+    collection_context(site);
+    x64_call(array_runtime_label(ty,AR_COPY));
+    gen_copy_check(ty);
+    push();
+    x64_xor(RAX,RAX); push();
+    x64_bind(loop);
+    x64_load(RCX,RSP,16);
+    x64_load(RDX,RSP,0);
+    x64_load(RAX,RCX,0);
+    x64_cmp(RDX,RAX);
+    x64_jcc(CC_AE,done);
+    x64_lea_index(RAX,RCX,RDX,3);
+    x64_load(RAX,RAX,8);
+    x64_add_imm(RDX,1); x64_store(RSP,0,RDX);
+    gen_gui_copy(array_element(ty),site);
+    x64_mov(RDI,RAX);
+    x64_load(RAX,RSP,8);
+    collection_context(site);
+    x64_call(array_runtime_label(ty,AR_APPEND));
+    gen_copy_check(ty);
+    x64_jmp(loop);
+    x64_bind(done);
+    pop(RCX); pop(RAX); pop(RCX);
+}
+
+static void gen_gui_result(Node *node)
+{
+    Type opt=tagged_value_type(node->ty);
+    Type ty=opt?opt:node->ty;
+    if (ty!=TY_STR && !type_is_array(ty)) return;
+    int missing=rt_label("gui.empty"),done=rt_label("gui.ready");
+    if (opt) { x64_test(RAX,RAX); x64_jcc(CC_Z,missing); }
+    gen_gui_copy(ty,node->tok);
+    push();
+    x64_mov_imm(RSI,GUI_RELEASE_RESULT);
+    x64_call(gui_bridge_label);
+    pop(RAX);
+    if (opt) {
+        x64_mov(RSI,RAX); x64_mov_imm(RDI,1); x64_jmp(done);
+        x64_bind(missing); x64_xor(RDI,RDI);
+        x64_bind(done);
+        gen_option_lookup_result(type_model(node->ty),node->tok);
+    }
+}
+
 static void gen_desktop(Node *node)
 {
     const int bytes = sizeof(GuiRequest);
@@ -124,6 +183,7 @@ static void gen_desktop(Node *node)
     gen_pending_check();
     x64_bind(ok);
     x64_load(RAX,R14,GUI_SLOT(result));
+    gen_gui_result(node);
 }
 
 static void gen_gui(Node *node)

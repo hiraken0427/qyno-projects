@@ -4,7 +4,7 @@
 #include "gui_api.h"
 #define GUI_COOPERATIVE 4096
 #include "gui_png.h"
-enum { GUI_LOG = GUI_CANVAS_HEIGHT + 1, GUI_REPORT, GUI_REQUEST };
+enum { GUI_LOG = GUI_CANVAS_HEIGHT + 1, GUI_REPORT, GUI_REQUEST, GUI_RELEASE_RESULT };
 #define EVENT_ID(name) GUI_EVENT_##name,
 #define SCALE_ID(name) GUI_SCALE_##name,
 #define BUTTON_ID(name) GUI_BUTTON_##name,
@@ -128,7 +128,8 @@ typedef struct {
     uint64_t log_length;
     char log[4096];
     uint16_t report[4097];
-    uint64_t result, modal;
+    uint64_t result, modal, shell;
+    uint64_t *strings;
 } GuiRuntime;
 
 #endif

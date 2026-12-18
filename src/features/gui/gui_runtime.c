@@ -301,6 +301,7 @@ int qyno_gui(GuiRuntime *g, int op, const void *text, int width, int height, int
     if (op == GUI_REPORT && !g->log_length) return 0;
     if (!g->user) g->user = load(g,user);
     if (!g->user) return failure(g,ERROR_RUNTIME_DLL_LOAD,"LoadLibraryExW");
+    if (op == GUI_RELEASE_RESULT) { free_strings(g,g->strings); g->strings=NULL; return 0; }
     if (op == GUI_REQUEST) return desktop_request(g,text);
     if (op == GUI_REPORT) {
         static const Wide caption[] = {'Q','Y','N','O',0};
