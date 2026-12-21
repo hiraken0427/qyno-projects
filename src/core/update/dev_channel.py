@@ -33,7 +33,7 @@ def version(tag):
 
 
 def select(releases):
-    # Recompute after approval so an older queued event cannot roll back the channel.
+    # Recompute when the job starts so queued events cannot roll back the channel.
     builds = [r for r in releases if not r["draft"] and r["prerelease"]
               and r["published_at"] and TAG.fullmatch(r["tag_name"])]
     if not builds:
