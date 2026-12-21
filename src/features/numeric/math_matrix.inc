@@ -166,7 +166,7 @@ static void nm_matrix(MathRequest *r)
                 continue;
             }
             Pair p = nm_inner(a, b, i, j, op == NM_VDOT);
-            if (r->to >= NM_C64)
+            if (complex_number(r->to))
                 r->result = nm_pair(r, p.x, p.y, r->to);
             else
                 nm_result(r, p.x);

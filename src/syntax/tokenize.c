@@ -71,7 +71,6 @@ static const char *lex_basic(const char *p, int line, const char *line_start, To
     const char *start;
     const char *q;
     char num_buf[400];
-    double fval;
     int i;
 
     /* i alone remains an identifier; i followed by digits is reserved. */
@@ -90,12 +89,11 @@ static const char *lex_basic(const char *p, int line, const char *line_start, To
             const char *after = end + !prefix;
             if (is_ident_char(*after) || (*after == '.' && isdigit((unsigned char)after[1])))
                 error_at(line, col_of(after, line_start), QMSG_0732);
-            if ((size_t)(end - number) >= sizeof(num_buf)) error_at(line, col_of(p, line_start), QMSG_0731);
-            memcpy(num_buf, number, (size_t)(end - number)); num_buf[end - number] = 0;
-            errno = 0; fval = strtod(num_buf, NULL);
-            if (errno == ERANGE) error_at(line, col_of(p, line_start), QMSG_0730);
+            WideRequest part = {.op=W_READ, .ty=W_QUAD, .input=number, .length=end-number};
+            wide_execute(&part);
+            if (part.status) error_at(line, col_of(p, line_start), QMSG_0730);
             *cur = (*cur)->next = new_token(TK_IMAG, p, (int)(after - p), line, col_of(p, line_start));
-            (*cur)->fval = fval; return after;
+            (*cur)->wide = part.out; return after;
         }
     }
 

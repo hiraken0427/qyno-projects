@@ -258,7 +258,7 @@ char qyno_message_0253[50] = "No implementation method for interface";
 char qyno_message_0254[65] = "interface specialization requires a concrete model type";
 char qyno_message_0255[96] = "There are up to 4096 interface specializations in the entire program (Development source: %.*s)";
 char qyno_message_0256[48] = "Could not allocate specialization for interface";
-char qyno_message_0257[67] = "interface can only be used with ref / ref readonly arguments";
+char qyno_message_0257[67] = "interface can only be used with ref / view arguments";
 char qyno_message_0258[35] = "interface cannot be generated";
 char qyno_message_0259[85] = "Please specify the type of the argument of the method that implements the interface.";
 char qyno_message_0260[35] = "Unable to allocate interface";
@@ -321,7 +321,7 @@ char qyno_message_0316[62] = "Please specify ref str as the output destination o
 char qyno_message_0317[80] = "%s cannot be used for readonly file (the shared state will change)";
 char qyno_message_0318[100] = "Cannot copy readonly file or value containing file as a modifiable value";
 char qyno_message_0319[55] = "Cannot retrieve addr from readonly reference";
-char qyno_message_0320[66] = "Specify readonly for methods and ref arguments";
+char qyno_message_0320[66] = "Use const for methods and view for parameters";
 char qyno_message_0321[38] = "Cannot seek on readonly file";
 char qyno_message_0322[50] = "ref variable %.*s points to nothing";
 char qyno_message_0323[107] = "The destination of the ref argument %.*s cannot be changed (it is fixed to the caller's variable)";
@@ -336,7 +336,7 @@ char qyno_message_0331[62] = "seek position is outside the range of start ~ EOF 
 char qyno_message_0332[41] = "seek is only for binary mode";
 char qyno_message_0333[113] = "The number of seconds for sleep should be greater than or equal to 0 and less than or equal to the int_64 limit.";
 char qyno_message_0334[30] = "Could not allocate this";
-char qyno_message_0335[81] = "this, addr, value, and length cannot be used as model field names";
+char qyno_message_0335[81] = "this, addr, and length cannot be used as model field names";
 char qyno_message_0336[41] = "Please enter a new line after throw;";
 char qyno_message_0337[47] = "throw; can only be used in the body of a case";
 char qyno_message_0338[51] = "internal functions of time cannot be used directly";
@@ -533,7 +533,7 @@ char qyno_message_0528[56] = "Specify exactly one input file";
 char qyno_message_0529[37] = "Could not allocate input destination";
 char qyno_message_0530[134] = "Private type %s cannot be used in a public definition. Please make the definition private or convert it to a public type.";
 char qyno_message_0531[65] = "Please write only one public/private public specification.";
-char qyno_message_0532[84] = "Use only one const or readonly method qualifier";
+char qyno_message_0532[84] = "Use const only once per method";
 char qyno_message_0533[61] = "Internal error: Conversion from %s to %s not supported";
 char qyno_message_0534[73] = "Internal error: 8-bit operations only support al~bl";
 char qyno_message_0535[46] = "Internal error: Import ID is out of range";
@@ -700,7 +700,7 @@ char qyno_message_0695[31] = "can't get watch";
 char qyno_message_0696[65] = "Clock acquisition, wait, and try_parse cannot be used with const";
 char qyno_message_0697[37] = "Too many dimensions to update";
 char qyno_message_0698[87] = "The update destination should be a variable or a subscript starting from the variable.";
-char qyno_message_0699[56] = "Please specify the format as 0b / 0o / 0d / 0x";
+char qyno_message_0699[56] = "Please specify the format as #b / #o / #d / #x";
 char qyno_message_0700[40] = "Could not allocate optimization value";
 char qyno_message_0701[52] = "Unable to ensure optimization control flow";
 char qyno_message_0702[42] = "Could not allocate optimization statement";
@@ -869,7 +869,7 @@ char qyno_message_0864[49] = "await requires a task";
 char qyno_message_0865[89] = "Tasks only expose the readonly state and done properties";
 char qyno_message_0866[43] = "A task has no address property";
 char qyno_message_0867[46] = "A task variable must be initialized";
-char qyno_message_0868[94] = "Task handles must be non-ref local variables in an async function";
+char qyno_message_0868[94] = "Task handles require a local value binding or a value parameter";
 char qyno_message_0869[65] = "Keep the task in a variable or await it instead of discarding it";
 char qyno_message_0870[75] = "A task has no value property; use await";
 char qyno_message_0871[67] = "A function cannot return task handles";
@@ -888,7 +888,7 @@ char qyno_message_0883[52] = "Invalid arguments for the task operation";
 char qyno_message_0884[60] = "with_timeout requires a task";
 char qyno_message_0885[77] = "all requires tasks with the same completed value type";
 char qyno_message_0886[71] = "Use cancel() without arguments on a task or group";
-char qyno_message_0887[75] = "An async group statement requires task.group()";
+char qyno_message_0887[75] = "Use with task.group() to start a task group";
 char qyno_message_0888[67] = "A group cannot be copied, stored, or passed as a value";
 char qyno_message_0889[85] = "A task cannot escape the group where it was created";
 char qyno_message_0890[43] = "The task was cancelled";
@@ -930,7 +930,7 @@ char qyno_message_0925[117] = "Legacy task declaration. Write `async %s name` fo
 char qyno_message_0926[123] = "%s: Cannot convert %s to %s. Write `async %s name` for a single task returning an array.";
 char qyno_message_0927[122] = "Cannot await a task array. Use await jobs[i] or await task.all(jobs).";
 char qyno_message_0928[111] = "Cannot await a multidimensional task array. Select a task by indexing the array.";
-char qyno_message_0929[88] = "Task array initializer has too few tasks for the declared size";
+char qyno_message_0929[88] = "Task array length does not match the declared size";
 char qyno_message_0930[67] = "Specify the size of each array dimension only once";
 char qyno_message_0931[89] = "Use empty brackets for the result dimensions in a task declaration";
 char qyno_message_0932[70] = "A user-defined type cannot use a standard type name";
@@ -1010,7 +1010,7 @@ char qyno_message_1005[31] = "Variable declared here";
 char qyno_message_1006[61] = "While specializing %s";
 char qyno_message_1007[97] = "Array slicing requires an array (got %s)";
 char qyno_message_1008[79] = "The slice bounds, index, and step must be integers";
-char qyno_message_1009[112] = "Update %.*s with ++, --, +=, -=, or an equivalent addition or subtraction assignment";
+char qyno_message_1009[112] = "Update %.*s with ++, --, += or -=";
 char qyno_message_1010[67] = "Expected lib.Map(key type, value type)";
 char qyno_message_1011[103] = "Map keys must be str, char, bool, an integer, or an enum (got %s)";
 char qyno_message_1012[88] = "A Map cannot store values of type %s because it includes a resource, task, or interface";
@@ -1095,7 +1095,7 @@ char qyno_message_1095[256] = "rotate must be a multiple of 90 degrees";
 char qyno_message_1096[256] = "Use image.frame(index, columns, rows=1) as the third argument of canvas.image";
 char qyno_message_1097[256] = "frame requires positive columns and rows";
 char qyno_message_1098[256] = "Frame index must be in the range 0 <= index < columns * rows";
-char qyno_message_1099[256] = "Use math.clamp(low <= value <= high) or math.clamp(value, low, high)";
+char qyno_message_1099[256] = "Use math.clamp(value, low, high)";
 char qyno_message_1100[256] = "math.clamp requires integers or real numbers";
 char qyno_message_1101[256] = "The lower bound of math.clamp exceeds the upper bound";
 char qyno_message_1102[256] = "math.clamp requires finite numbers";
@@ -1104,7 +1104,7 @@ char qyno_message_1104[256] = "fullscreen requires a boolean value";
 char qyno_message_1105[256] = "Only simple assignment is supported for window.fullscreen";
 char qyno_message_1106[320] = "Argument outside the mathematical domain";
 char qyno_message_1107[320] = "Invalid arguments to %s";
-char qyno_message_1108[320] = "Expected remap(a <= x <= b, c, d) or remap(x, a, b, c, d)";
+char qyno_message_1108[320] = "Expected remap(x, a, b, c, d)";
 char qyno_message_1109[320] = "Numeric result out of range";
 char qyno_message_1110[320] = "Division by zero";
 char qyno_message_1111[320] = "Expected finite numeric input";
@@ -1385,7 +1385,7 @@ static const Message messages[] = {
     {qyno_message_0254, "interface specialization requires a concrete model type", "interface の特殊化に具体的なモデル型が必要です"},
     {qyno_message_0255, "There are up to 4096 interface specializations in the entire program (Development source: %.*s)", "interface の特殊化はプログラム全体で4096件までです（展開元: %.*s）"},
     {qyno_message_0256, "Could not allocate specialization for interface", "interface の特殊化を確保できません"},
-    {qyno_message_0257, "interface can only be used with ref / ref readonly arguments", "interface は ref / ref readonly 引数にだけ使用できます"},
+    {qyno_message_0257, "interface can only be used with ref / view arguments", "interface は ref / view 引数にだけ使用できます"},
     {qyno_message_0258, "interface cannot be generated", "interface は生成できません"},
     {qyno_message_0259, "Please specify the type of the argument of the method that implements the interface.", "interface を実装するメソッドの引数には型を明示してください"},
     {qyno_message_0260, "Unable to allocate interface", "interface を確保できません"},
@@ -1448,7 +1448,7 @@ static const Message messages[] = {
     {qyno_message_0317, "%s cannot be used for readonly file (the shared state will change)", "readonly の file に %s は使えません（共有状態が変化します）"},
     {qyno_message_0318, "Cannot copy readonly file or value containing file as a modifiable value", "readonly の file または file を含む値を変更可能な値としてコピーできません"},
     {qyno_message_0319, "Cannot retrieve addr from readonly reference", "readonly の参照から addr を取り出せません"},
-    {qyno_message_0320, "Specify readonly for methods and ref arguments", "readonly はメソッドと ref 引数に指定してください"},
+    {qyno_message_0320, "Use const for methods and view for parameters", "メソッドには const、引数には view を指定してください"},
     {qyno_message_0321, "Cannot seek on readonly file", "readonlyのfileでseekできません"},
     {qyno_message_0322, "ref variable %.*s points to nothing", "ref の変数 %.*s が何も指していません"},
     {qyno_message_0323, "The destination of the ref argument %.*s cannot be changed (it is fixed to the caller's variable)", "ref の引数 %.*s の指す先は変えられません（呼び出し側の変数に固定されます）"},
@@ -1463,7 +1463,7 @@ static const Message messages[] = {
     {qyno_message_0332, "seek is only for binary mode", "seekはバイナリモード専用です"},
     {qyno_message_0333, "The number of seconds for sleep should be greater than or equal to 0 and less than or equal to the int_64 limit.", "sleep の秒数は0以上int_64上限以下にしてください"},
     {qyno_message_0334, "Could not allocate this", "this を確保できません"},
-    {qyno_message_0335, "this, addr, value, and length cannot be used as model field names", "this・addr・value・length はモデルのフィールド名に使えません"},
+    {qyno_message_0335, "this, addr, and length cannot be used as model field names", "this・addr・length はモデルのフィールド名に使えません"},
     {qyno_message_0336, "Please enter a new line after throw;", "throw; の後は改行してください"},
     {qyno_message_0337, "throw; can only be used in the body of a case", "throw; は case の本体でだけ使えます"},
     {qyno_message_0338, "internal functions of time cannot be used directly", "time の内部関数は直接使用できません"},
@@ -1660,7 +1660,7 @@ static const Message messages[] = {
     {qyno_message_0529, "Could not allocate input destination", "入力先を確保できません"},
     {qyno_message_0530, "Private type %s cannot be used in a public definition. Please make the definition private or convert it to a public type.", "公開する定義に private の型 %s を使用できません。定義を private にするか公開型へ変換してください"},
     {qyno_message_0531, "Please write only one public/private public specification.", "公開指定 public / private は1つだけ書いてください"},
-    {qyno_message_0532, "Use only one const or readonly method qualifier", "メソッドには const または readonly を一つだけ指定してください"},
+    {qyno_message_0532, "Use const only once per method", "メソッドには const を一つだけ指定してください"},
     {qyno_message_0533, "Internal error: Conversion from %s to %s not supported", "内部エラー: %s から %s への変換は未対応です"},
     {qyno_message_0534, "Internal error: 8-bit operations only support al~bl", "内部エラー: 8ビット演算は al〜bl のみ対応しています"},
     {qyno_message_0535, "Internal error: Import ID is out of range", "内部エラー: Import ID が範囲外です"},
@@ -1827,7 +1827,7 @@ static const Message messages[] = {
     {qyno_message_0696, "Clock acquisition, wait, and try_parse cannot be used with const", "時計取得・待機・try_parseはconstに使えません"},
     {qyno_message_0697, "Too many dimensions to update", "更新先の次元が多すぎます"},
     {qyno_message_0698, "The update destination should be a variable or a subscript starting from the variable.", "更新先は変数、または変数から始まる添字にしてください"},
-    {qyno_message_0699, "Please specify the format as 0b / 0o / 0d / 0x", "書式指定は 0b / 0o / 0d / 0x にしてください"},
+    {qyno_message_0699, "Please specify the format as #b / #o / #d / #x", "書式指定は #b / #o / #d / #x にしてください"},
     {qyno_message_0700, "Could not allocate optimization value", "最適化の値を確保できません"},
     {qyno_message_0701, "Unable to ensure optimization control flow", "最適化の制御フローを確保できません"},
     {qyno_message_0702, "Could not allocate optimization statement", "最適化の文を確保できません"},
@@ -1996,7 +1996,7 @@ static const Message messages[] = {
     {qyno_message_0865, "Tasks only expose the readonly state and done properties", "タスクで使用できるプロパティは読み取り専用の state と done です"},
     {qyno_message_0866, "A task has no address property", "タスクの addr は取得できません"},
     {qyno_message_0867, "A task variable must be initialized", "タスク変数には初期値が必要です"},
-    {qyno_message_0868, "Task handles must be non-ref local variables in an async function", "タスクは async 関数内の ref ではないローカル変数で保持してください"},
+    {qyno_message_0868, "Task handles require a local value binding or a value parameter", "タスクはローカル変数または値引数で保持してください"},
     {qyno_message_0869, "Keep the task in a variable or await it instead of discarding it", "タスクは変数で保持するか await してください"},
     {qyno_message_0870, "A task has no value property; use await", "タスクの結果は value ではなく await で取得してください"},
     {qyno_message_0871, "A function cannot return task handles", "タスクを関数の戻り値に含めることはできません"},
@@ -2015,7 +2015,7 @@ static const Message messages[] = {
     {qyno_message_0884, "with_timeout requires a task", "with_timeout の第1引数はタスクにしてください"},
     {qyno_message_0885, "all requires tasks with the same completed value type", "all には完了値の型が一致するタスクを指定してください"},
     {qyno_message_0886, "Use cancel() without arguments on a task or group", "タスクとグループの cancel() に引数は指定できません"},
-    {qyno_message_0887, "An async group statement requires task.group()", "async のグループ宣言には task.group() を指定してください"},
+    {qyno_message_0887, "Use with task.group() to start a task group", "グループ宣言には with task.group() を指定してください"},
     {qyno_message_0888, "A group cannot be copied, stored, or passed as a value", "グループのコピー、格納、引数渡しはできません"},
     {qyno_message_0889, "A task cannot escape the group where it was created", "タスクを作成元のグループの外側へ保存することはできません"},
     {qyno_message_0890, "The task was cancelled", "タスクがキャンセルされました"},
@@ -2057,7 +2057,7 @@ static const Message messages[] = {
     {qyno_message_0926, "%s: Cannot convert %s to %s. Write `async %s name` for a single task returning an array.", "%s：%s を %s に変換できません。配列を返すタスク1件には `async %s 名前` と記述してください"},
     {qyno_message_0927, "Cannot await a task array. Use await jobs[i] or await task.all(jobs).", "タスク配列を直接 await できません。await jobs[i] または await task.all(jobs) を使用してください"},
     {qyno_message_0928, "Cannot await a multidimensional task array. Select a task by indexing the array.", "多次元のタスク配列を直接 await できません。添字でタスクを1件指定してください"},
-    {qyno_message_0929, "Task array initializer has too few tasks for the declared size", "タスク配列の初期値に、指定したサイズ分のタスクがありません"},
+    {qyno_message_0929, "Task array length does not match the declared size", "タスク配列の件数が指定したサイズと一致しません"},
     {qyno_message_0930, "Specify the size of each array dimension only once", "同じ配列の次元にサイズを二重に指定できません"},
     {qyno_message_0931, "Use empty brackets for the result dimensions in a task declaration", "タスク変数や引数の完了値の次元には空の [] を使用してください"},
     {qyno_message_0932, "A user-defined type cannot use a standard type name", "標準型の名前をユーザー定義の型に使用できません"},
@@ -2137,7 +2137,7 @@ static const Message messages[] = {
     {qyno_message_1006, "While specializing %s", "%s の型を確定するために呼び出した場所です"},
     {qyno_message_1007, "Array slicing requires an array (got %s)", "スライスの対象には配列を指定してください（%s が指定されています）"},
     {qyno_message_1008, "The slice bounds, index, and step must be integers", "スライスの境界、添字、刻みには整数を指定してください"},
-    {qyno_message_1009, "Update %.*s with ++, --, +=, -=, or an equivalent addition or subtraction assignment", "刻みには %.*s を ++、--、+=、-=、または同じ意味の加減算の代入で更新してください"},
+    {qyno_message_1009, "Update %.*s with ++, --, += or -=", "刻みには %.*s を ++、--、+=、-=で更新してください"},
     {qyno_message_1010, "Expected lib.Map(key type, value type)", "lib.Map(キー型, 値型) の形で型を指定してください"},
     {qyno_message_1011, "Map keys must be str, char, bool, an integer, or an enum (got %s)", "Map のキー型には str、char、bool、整数、enum を使用してください（指定は %s）"},
     {qyno_message_1012, "A Map cannot store values of type %s because it includes a resource, task, or interface", "リソース、タスク、interface を含む型 %s は Map の値にできません"},
@@ -2182,6 +2182,10 @@ static const Message messages[] = {
     {qyno_message_1051, "Selective import is available for source modules and DLLs", "of による選択インポートはソースモジュールと DLL に使用できます"},
     {qyno_message_1052, "Expected utf8 or utf16 for a DLL string parameter", "DLL の文字列引数には utf8 または utf16 を指定してください"},
     {qyno_message_1053, "DLL string argument contains an embedded NUL", "DLL の文字列引数に NUL が含まれています"},
+    {qyno_message_1054, "Could not encode DLL string argument", "DLL の文字列引数を変換できませんでした"},
+    {qyno_message_1055, "DLL declarations must be synchronous. Remove async after extern", "DLL 関数は同期関数として宣言してください。extern の後の async を削除してください"},
+    {qyno_message_1056, "Cannot access the address of an HWND", "HWND のアドレスは取得できません"},
+    {qyno_message_1057, "Cannot declare %s.%s as a function. The name is a DLL type or constant", "%s.%s は DLL の型名または定数のため、関数として宣言できません"},
     {qyno_message_1058, "GUI requires the Windows target. Use --target windows", "GUI は Windows 向けに --target windows を指定してください"},
     {qyno_message_1059, "Use auto window = gui.open(title, ...) or with gui.open(title, ...) as window;", "auto window = gui.open(タイトル, ...) または with gui.open(...) as window; と記述してください"},
     {qyno_message_1060, "Use a window only within its scope for event iteration or member access", "ウィンドウは有効範囲内のイベント走査とメンバー参照にのみ使用できます"},
@@ -2223,7 +2227,7 @@ static const Message messages[] = {
     {qyno_message_1096, "Use image.frame(index, columns, rows=1) as the third argument of canvas.image", "image.frame(index, columns, rows=1) は canvas.image の第3引数に直接指定してください"},
     {qyno_message_1097, "frame requires positive columns and rows", "frame の列数と行数には正の整数を指定してください"},
     {qyno_message_1098, "Frame index must be in the range 0 <= index < columns * rows", "コマ番号は 0 <= index < columns * rows の範囲で指定してください"},
-    {qyno_message_1099, "Use math.clamp(low <= value <= high) or math.clamp(value, low, high)", "math.clamp(下限 <= 値 <= 上限) または math.clamp(値, 下限, 上限) と記述してください"},
+    {qyno_message_1099, "Use math.clamp(value, low, high)", "math.clamp(値, 下限, 上限) と記述してください"},
     {qyno_message_1100, "math.clamp requires integers or real numbers", "math.clamp には整数または実数を指定してください"},
     {qyno_message_1101, "The lower bound of math.clamp exceeds the upper bound", "math.clamp の下限が上限を超えています"},
     {qyno_message_1102, "math.clamp requires finite numbers", "math.clamp には有限の数値を指定してください"},
@@ -2232,7 +2236,7 @@ static const Message messages[] = {
     {qyno_message_1105, "Only simple assignment is supported for window.fullscreen", "window.fullscreen の変更には = を使用してください"},
     {qyno_message_1106, "Argument outside the mathematical domain", "数学関数の引数が定義域外です"},
     {qyno_message_1107, "Invalid arguments to %s", "%s の引数の個数または型が不正です"},
-    {qyno_message_1108, "Expected remap(a <= x <= b, c, d) or remap(x, a, b, c, d)", "remap(a <= x <= b, c, d) または remap(x, a, b, c, d) と書いてください"},
+    {qyno_message_1108, "Expected remap(x, a, b, c, d)", "remap(x, a, b, c, d) と書いてください"},
     {qyno_message_1109, "Numeric result out of range", "数値の計算結果が型の範囲外です"},
     {qyno_message_1110, "Division by zero", "零では割れません"},
     {qyno_message_1111, "Expected finite numeric input", "有限の数値を指定してください"},
@@ -2245,15 +2249,11 @@ static const Message messages[] = {
     {qyno_message_1118, "Missing argument '%s' for %s.%s", "引数 '%s' が %s.%s に必要です"},
     {qyno_message_1119, "Unknown text encoding or invalid BOM option", "文字コードまたは BOM 指定が不正です"},
     {qyno_message_1120, "Function %s is not in scope. Use 'using %s.%s' or 'using %s.%s'", "関数 %s を使うには using %s.%s または using %s.%s を宣言してください"},
+    {qyno_message_1121, "Cannot convert %s to or from JSON at %s", "%s は JSON 変換に対応していません（%s）"},
     {qyno_message_1122, "Bind a network resource to a local variable and use it only in its scope", "通信資源はローカル変数に束縛し、作成したブロック内で使用してください"},
     {qyno_message_1123, "This network resource has already been closed", "この通信資源はすでに閉じられています"},
     {qyno_message_1124, "Await this operation directly", "この操作はその場で await してください"},
     {qyno_message_1125, "Await this socket operation directly", "ソケットの非同期操作には直接 await を付けてください"},
-    {qyno_message_1121, "Cannot convert %s to or from JSON at %s", "%s は JSON 変換に対応していません（%s）"},
-    {qyno_message_1057, "Cannot declare %s.%s as a function. The name is a DLL type or constant", "%s.%s は DLL の型名または定数のため、関数として宣言できません"},
-    {qyno_message_1056, "Cannot access the address of an HWND", "HWND のアドレスは取得できません"},
-    {qyno_message_1055, "DLL declarations must be synchronous. Remove async after extern", "DLL 関数は同期関数として宣言してください。extern の後の async を削除してください"},
-    {qyno_message_1054, "Could not encode DLL string argument", "DLL の文字列引数を変換できませんでした"},
 };
 void messages_select(int japanese)
 {
@@ -2262,4 +2262,12 @@ void messages_select(int japanese)
         const char *s=japanese?messages[i].ja:messages[i].en;
         memcpy(messages[i].text,s,strlen(s)+1);
     }
+}
+
+/* Keep the catalog in QMSG order, independent of the selected language. */
+int diagnostic_message_id(const char *fmt)
+{
+    for (size_t i = 0; i < sizeof(messages)/sizeof(*messages); i++)
+        if (fmt == messages[i].text) return (int)i;
+    return -1;
 }

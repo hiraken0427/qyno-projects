@@ -199,7 +199,7 @@ static void math_execute(MathRequest *r)
         nm_element(r);
         return;
     }
-    if (t >= NM_C64) {
+    if (complex_number(t)) {
         nm_complex(r);
         return;
     }

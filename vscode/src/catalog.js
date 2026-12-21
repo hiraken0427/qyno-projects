@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.36.11. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.37.15. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -51,7 +51,7 @@ const callable = (path, type, params, documentation) => ({
     namedOptions: NAMED_OPTION_CALLS.has(path) || path.startsWith('plot.') || (path.startsWith('net.') && path.endsWith('_async')),
     documentation, builtin: true
 });
-const INTEGER_TYPES = ['uint', 'uint_8', 'uint_16', 'uint_32', 'uint_64', 'uint_128', 'int_8', 'int_16', 'int_32', 'int_64', 'int_128', 'unsigned int', 'unsigned int_8', 'unsigned int_16', 'unsigned int_32', 'unsigned int_64', 'unsigned int_128'];
+const INTEGER_TYPES = ['uint', 'uint_8', 'uint_16', 'uint_32', 'uint_64', 'uint_128', 'int_8', 'int_16', 'int_32', 'int_64', 'int_128'];
 const IO_CODES = ['no_error','not_found','permission_denied','already_exists','invalid_path','not_regular_file','too_many_open_files','no_space','read_only','broken_pipe','resource_busy','io_error','unsupported_operation','out_of_range','system_error','not_directory','directory_not_empty','invalid_data'];
 const IO_ERROR_CODE = {name:'ErrorCode',path:'io.ErrorCode',type:'io.ErrorCode',kind:'enum',builtin:true,members:IO_CODES.map((name,enumValue)=>({name,path:'io.ErrorCode.'+name,type:'io.ErrorCode',kind:'enumMember',readonly:true,builtin:true,enumValue,documentation:'回復可能なファイルI/Oエラー分類'}))};
 const IO_ERROR = {name:'Error',path:'io.Error',type:'io.Error',kind:'model',builtin:true,members:[['code','io.ErrorCode'],['message','str'],['operation','str'],['path','str'],['os_code','int_64'],['source','str'],['line','int'],['column','int'],['data_line','int_64'],['data_column','int_64'],['record','int'],['field','int']].map(([name,type])=>({name,type,kind:'field',rank:0,visibility:'public',builtin:true,documentation:'発生時点のI/Oエラー情報'}))};
@@ -75,8 +75,8 @@ const WEEKDAY=enumType('time.Weekday',['monday','tuesday','wednesday','thursday'
 const DATE_TIME={name:'DateTime',path:'time.DateTime',type:'time.DateTime',kind:'model',builtin:true,members:[['year','int','1970'],['month','int','1'],['day','int','1'],['hour','int','0'],['minute','int','0'],['second','quadruple','0.0'],['offset_minutes','int','0']].map(([name,type,defaultText])=>({name,type,defaultText,kind:'field',rank:0,visibility:'public',builtin:true}))};
 const STOPWATCH={name:'Stopwatch',path:'time.Stopwatch',type:'time.Stopwatch',kind:'model',builtin:true,members:['start','stop','elapsed','lap','reset','restart','is_running'].map(name=>({...callable(name,name==='is_running'?'bool':['stop','elapsed','lap'].includes(name)?'quadruple':'void',[],'停止期間を除く累積時間を秒数で扱います。'),readonly:['elapsed','is_running'].includes(name),visibility:'public'}))};
 const RANDOM_FUNCTIONS = [
-    ...['int_8','int_16','int','int_32','int_64','int_128','uint_8','uint_16','uint','uint_32','uint_64','uint_128'].map(name=>callable('lib.random.'+name,name,[{name:'min <= i < max',type:'range',range:true,optional:true,placeholder:'0 <= i < 10'}],'不等式の整数解から一様に生成。省略時は型の全域。中央の名前は宣言不要の仮の名前です。')),
-    ...['half','float','double','quadruple'].map(name=>callable('lib.random.'+name,name,[{name:'min < x < max',type:'range',range:true,placeholder:'0 < x < 1'}],'有限の小数範囲を不等式で指定。開いた端点を返しません。範囲省略不可。')),
+    ...['int_8','int_16','int','int_32','int_64','int_128','uint_8','uint_16','uint','uint_32','uint_64','uint_128'].map(name=>callable('lib.random.'+name,name,[{name:'min <= _ < max',type:'range',range:true,optional:true,placeholder:'0 <= _ < 10'}],'不等式の整数解から一様に生成。省略時は型の全域。中央の名前は宣言不要の仮の名前です。')),
+    ...['half','float','double','quadruple'].map(name=>callable('lib.random.'+name,name,[{name:'min < _ < max',type:'range',range:true,placeholder:'0 < _ < 1'}],'有限の小数範囲を不等式で指定。開いた端点を返しません。範囲省略不可。')),
     callable('lib.random.normal','double',[{name:'mean',type:'double',optional:true},{name:'std',type:'double',optional:true},{name:'size',type:'int',optional:true,named:true}],'正規分布から標本を生成する。sizeを指定すると配列を返す。'),
     callable('lib.random.choice','T',['values',{name:'size',type:'int',optional:true,named:true},{name:'replace',type:'bool',optional:true,named:true}],'配列から抽出する。replace=falseで同じ添字を除く。'),
     callable('lib.random.shuffle','void',[{name:'values',type:'T',rank:1,ref:true}],'配列の順序を無作為に入れ替える。'),
@@ -293,7 +293,7 @@ const STANDARD = [
     netModel('net.ws.Connection',{close_code:'lib.Option(int)',close_reason:'str'},[
         ['send','int_64',['data',netTimeout]],['receive','lib.Option(net.ws.Message)',[netTimeout]],['close','void']]),
     ...['connect','connect_async'].map(name=>callable('net.ws.'+name,(name==='connect'?'':'async ')+'net.ws.Connection',
-        ['url',netOption('headers','lib.Map(str,str)'),netTimeout,netOption('max_bytes','int_64')],'WebSocketに接続する。')),
+        ['url',netOption('headers','lib.Map(str,str)'),netTimeout,netOption('max_bytes','int_64')],name==='connect'?'WebSocketに接続する。':'await で直接待機し、WebSocketに接続する。')),
     callable('net.http.listen','net.http.Server',[netOption('port','int'),netOption('host','str'),netOption('backlog','int')],'端末内からHTTP要求を受け付ける。'),
     netModel('net.http.Server',{local:'net.Endpoint'},[['accept','net.http.Exchange',[netTimeout,netOption('max_bytes','int_64')]],['close','void']]),
     netModel('net.http.Exchange',{request:'net.http.Request'},[['respond','void',['status',netOption('body','str'),netOption('bytes','uint_8[]'),netOption('json','value'),netOption('headers','lib.Map(str,str)'),netTimeout]],['close','void']]),
@@ -309,7 +309,7 @@ const STANDARD = [
         ['write','int_64',['data',netTimeout]],['write_line','int_64',['text',netTimeout]],['close','void']]),
     netModel('net.tcp.Listener',{local:'net.Endpoint'},[['accept','net.tcp.Stream',[netTimeout]],['close','void']]),
     callable('net.tcp.connect','net.tcp.Stream',['host','port',netOption('family','net.Family'),netTimeout],'TCPで接続する。'),
-    callable('net.tcp.connect_async','async net.tcp.Stream',['host','port',netOption('family','net.Family'),netTimeout],'TCPで接続する。'),
+    callable('net.tcp.connect_async','async net.tcp.Stream',['host','port',netOption('family','net.Family'),netTimeout],'await で直接待機し、TCPで接続する。'),
     callable('net.tcp.listen','net.tcp.Listener',['port',netOption('host','str'),netOption('backlog','int')],'TCP接続を待ち受ける。'),
     enumType('net.Family',['any','ipv4','ipv6']),
     enumType('net.ErrorCode',['no_error', 'invalid_argument', 'name_not_found', 'resolve_failed', 'timeout', 'connection_refused', 'unreachable', 'connection_lost', 'tls_failed', 'certificate_invalid', 'invalid_url', 'invalid_header', 'invalid_response', 'redirect_limit', 'redirect_denied', 'size_limit', 'unavailable', 'system_error','address_in_use','address_unavailable','closed','unexpected_eof','resource_limit','message_too_large','protocol_error']),
@@ -347,9 +347,10 @@ const STANDARD = [
     {name:'Download',path:'net.http.Download',type:'net.http.Download',kind:'model',builtin:true,
         members:Object.entries({status:'int',url:'str',path:'str',saved:'bool',written:'int_64'}).map(([name,type])=>({name,type,kind:'field',visibility:'public',readonly:true,builtin:true}))},
     TASK_STATE,
-    callable('task.group','task.Group',[],'asyncスコープで子タスクの終了と後始末を管理する。'),
-    callable('task.all','auto',[{name:'jobs',type:'tasks'}],'同じ完了型のタスクを待ち、入力順の配列を返すタスクを作る。'),
-    callable('task.with_timeout','auto',[{name:'job',type:'task'},{name:'seconds',type:'quadruple'}],'期限切れでは対象をキャンセルし、後始末を待って通知する。'),
+    callable('task.group','task.Group',[],'withで子タスクの終了と後始末を管理する。'),
+    callable('task.first','async T',[{name:'jobs',type:'async T'}],'最初の成功を選び、残りをキャンセルして全件の終了を待つ。'),
+    callable('task.all','async T[]',[{name:'jobs',type:'async T'}],'同じ完了型のタスクを待ち、入力順の配列を返すタスクを作る。'),
+    callable('task.with_timeout','async T',[{name:'job',type:'async T'},{name:'seconds',type:'quadruple'}],'期限切れでは対象をキャンセルし、後始末を待って通知する。'),
     callable('task.yield','async void',[],'次の実行機会へ制御を譲るタスクを返す。'),
     callable('time.sleep_async','async void',[{name:'seconds',type:'quadruple'}],'指定した秒数を待つタスクを返す。'),
     COMMON_ERROR_CODE, COMMON_ERROR, TASK_ERROR_CODE, TASK_ERROR, PATH_KIND, PATH_INFO, SEEK_ORIGIN, WEEKDAY, DATE_TIME, STOPWATCH, RANDOM_GENERATOR, ...RANDOM_FUNCTIONS,
@@ -400,10 +401,10 @@ const STANDARD = [
             {sum:'配列の合計を求める。',min:'配列の最小値を返す。',max:'配列の最大値を返す。',mean:'配列の算術平均を求める。'}[name]),
         aggregate:name
     })),
-    ...['complex','complex_64','complex_128'].map(type=>callable(type,type,[{name:'real',type:type==='complex_128'?'double':'float',optional:true,defaultText:'0.0'},{name:'imag',type:type==='complex_128'?'double':'float',optional:true,defaultText:'0.0'}], '複素数を構築します。complexはcomplex_64の別名。real / imagは実数、値1個なら実数または複素数から変換できます。i4.0 / 4.0iも使用できます。')),
+    ...['complex','complex_32','complex_64','complex_128','complex_256'].map(type=>callable(type,type,[{name:'real',type:({complex_32:'half',complex_64:'float',complex_256:'quadruple'}[type]||'double'),optional:true,defaultText:'0.0'},{name:'imag',type:({complex_32:'half',complex_64:'float',complex_256:'quadruple'}[type]||'double'),optional:true,defaultText:'0.0'}], '複素数を構築します。complexはcomplex_128の別名。real / imagは実数、値1個なら実数または複素数から変換できます。i4.0 / 4.0iも使用できます。')),
 
     ...INTEGER_TYPES.map(type => callable(type, type, [{name:'value',type:'integer / half / float / double / quadruple / str'},{name:'base',type:'int',optional:true,defaultText:'0'}], 'intとuintはそれぞれ符号付きと符号なしの32bit型です。範囲を検査して整数型へ変換します。strの変換にはbase=0/2/8/10/16を指定できます。')),
-    callable('math.sqrt', 'half / float / double / quadruple / complex / complex_128', ['x'], '平方根を返します。複素数は主平方根、64bit以下のint引数はdouble、int_128引数はquadrupleに変換します。'),
+    callable('math.sqrt', 'half / float / double / quadruple / complex_32 / complex_64 / complex / complex_256', ['x'], '平方根を返します。複素数は主平方根、64bit以下のint引数はdouble、int_128引数はquadrupleに変換します。'),
     callable('math.abs', 'integer / half / float / double / quadruple', ['x'], '絶対値。複素数は実数の大きさを返します。|x| の表記も使用できます。'),
     callable('math.round', 'integer / half / float / double / quadruple', ['x', { name: 'digits', type: 'int', optional: true, default: '0' }], '指定桁で四捨五入します。'),
     callable('math.ceil', 'integer / half / float / double / quadruple', ['x', { name: 'digits', type: 'int', optional: true, default: '0' }], '指定桁で天井関数に従って丸めます。'),
@@ -424,6 +425,7 @@ const STANDARD = [
     callable('math.isnan', 'bool', ['x'], 'NaNか判定する'),
     callable('math.copysign', 'T', ['x', 'y'], '小数xの大きさと小数yの符号を組み合わせる。負の零を含む'),
     callable('math.fma', 'T', ['a', 'b', 'c'], 'Pに変換した3値について積と和を無限精度で求め、最終結果のみ丸めた値'),
+    {name:'i',path:'math.i',kind:'constant',type:'complex_128',readonly:true,builtin:true,rank:0},
     ...['pi','tau','e','sqrt2','ln2','ln10'].map(name=>({
         name,path:'math.'+name,kind:'constant',type:'double',readonly:true,builtin:true,rank:0
     })),
@@ -457,8 +459,8 @@ const STANDARD = [
     callable('math.erfc', 'T', ['x'], '誤差関数と相補誤差関数'),
     callable('math.gamma', 'T', ['x'], 'Γ(x) と ln(絶対値Γ(x))。零と負の整数は定義域外'),
     callable('math.lgamma', 'T', ['x'], 'Γ(x) と ln(絶対値Γ(x))。零と負の整数は定義域外'),
-    callable('lib.arange', 'I[]', [{name:'range',type:'range',range:true,placeholder:'0 <= i < 10'}, {name:'step',type:'update',optional:true,placeholder:'i += 2'}], '不等式で整数列を作る。更新式を省略すると1ずつ進む。'),
-    callable('lib.linspace', 'W[]', [{name:'range',type:'range',range:true,placeholder:'0 <= t <= 1'}, {name:'n',type:'int'}], '等間隔にn点を取る。右端を含めるかは不等号で指定する。'),
+    callable('lib.arange', 'I[]', [{name:'range',type:'range',range:true,placeholder:'0 <= _ < 10'}, {name:'step',type:'update',optional:true,placeholder:'_ += 2'}], '不等式で整数列を作る。更新式を省略すると1ずつ進む。'),
+    callable('lib.linspace', 'W[]', [{name:'range',type:'range',range:true,placeholder:'0 <= _ <= 1'}, {name:'n',type:'int'}], '等間隔にn点を取る。右端を含めるかは不等号で指定する。'),
     callable('lib.allclose', 'bool', ['a', 'b', {name:'rtol',type:'value',optional:true,named:true}, {name:'atol',type:'value',optional:true,named:true}], '同形の実数配列を比較しboolを返す。許容値の規則と参照側はiscloseと共通'),
     callable('lib.prod', 'S', ['a'], '空積は1。積を求める'),
     callable('lib.cumsum', 'S[]', ['a'], '空は空。先頭から対象の要素を含む累積値'),
@@ -484,10 +486,10 @@ const STANDARD = [
     callable('math.lstsq', 'W[]', ['a', 'b'], '長さnのW[]。二乗残差を最小にする係数'),
     callable('math.polyfit', 'W[]', ['x', 'y', 'degree'], '長さdegree+1のW[]。定数項から昇順'),
     callable('math.polyval', 'W', ['c', 'x'], 'スカラーならW、配列ならW[]'),
-    callable('math.fft', 'complex_128[]', [{name:'x',type:'real / complex',rank:1}], 'complex_128[]、N点の複素スペクトル'),
-    callable('math.ifft', 'complex_128[]', [{name:'spectrum',type:'complex_128',rank:1}], 'complex_128[]、N点の複素時系列'),
-    callable('math.rfft', 'complex_128[]', [{name:'x',type:'real',rank:1}], 'complex_128[]、0〜floor(N/2)の非負周波数成分'),
-    callable('math.irfft', 'double[]', [{name:'spectrum',type:'complex_128',rank:1}, {name:'n',type:'int',optional:true,named:true}], 'double[]、n点の実数時系列'),
+    callable('math.fft', 'complex_128[] / complex_256[]', [{name:'x',type:'real / complex',rank:1}], 'N点の複素スペクトル'),
+    callable('math.ifft', 'complex_128[] / complex_256[]', [{name:'spectrum',type:'complex_128 / complex_256',rank:1}], 'N点の複素時系列'),
+    callable('math.rfft', 'complex_128[] / complex_256[]', [{name:'x',type:'real',rank:1}], '0〜floor(N/2)の非負周波数成分'),
+    callable('math.irfft', 'double[] / quadruple[]', [{name:'spectrum',type:'complex_128 / complex_256',rank:1}, {name:'n',type:'int',optional:true,named:true}], 'n点の実数時系列'),
     callable('math.fftfreq', 'double[]', ['n', {name:'d',type:'double',optional:true,named:true}], 'FFTの周波数。dは標本間隔。'),
     callable('math.rfftfreq', 'double[]', ['n', {name:'d',type:'double',optional:true,named:true}], '実数FFTの周波数。dは標本間隔。'),
     callable('net.hostname', 'str', [], 'ローカルのホスト名。ドメイン名の補完や外部照会はしない'),
@@ -522,8 +524,7 @@ const STANDARD = [
     callable('net.http.download_async', 'async net.http.Download', ['url', 'path', {name:'headers',type:'lib.Map(str,str)',optional:true,named:true}, {name:'timeout',type:'double',optional:true,named:true}, {name:'max_bytes',type:'int_64',optional:true,named:true}, {name:'redirects',type:'int',optional:true,named:true}, {name:'overwrite',type:'bool',optional:true,named:true}], 'GETの200だけを指定したファイルに保存する'),
     callable('net.http.upload', 'net.http.Response', ['url', 'path', {name:'headers',type:'lib.Map(str,str)',optional:true,named:true}, {name:'timeout',type:'double',optional:true,named:true}, {name:'max_bytes',type:'int_64',optional:true,named:true}, {name:'max_upload_bytes',type:'int_64',optional:true,named:true}, {name:'method',type:'str',optional:true,named:true}], 'ファイル本体をPOSTする。本文の型はapplication/octet-stream'),
     callable('net.http.upload_async', 'async net.http.Response', ['url', 'path', {name:'headers',type:'lib.Map(str,str)',optional:true,named:true}, {name:'timeout',type:'double',optional:true,named:true}, {name:'max_bytes',type:'int_64',optional:true,named:true}, {name:'max_upload_bytes',type:'int_64',optional:true,named:true}, {name:'method',type:'str',optional:true,named:true}], 'ファイル本体をPOSTする。本文の型はapplication/octet-stream'),
-    callable('math.clamp', 'T', [{name:'low <= x <= high',type:'T',placeholder:'0 <= x <= 1'}],
-        '整数または小数を両端を含む範囲に収める。clamp(x, low, high) も使用できる。'),
+    callable('math.clamp', 'T', ['x', 'low', 'high'], '整数または小数を両端を含む範囲に収める。'),
     callable('math.floor', 'integer / half / float / double / quadruple', ['x', { name: 'digits', type: 'int', optional: true, default: '0' }], '指定桁で床関数に従って丸めます。'),
     callable('int','int',[{name:'value',type:'int / float / double / str'},{name:'base',type:'int',optional:true,defaultText:'0'}], '数値を32bit符号付きint（int_32）に範囲検査付きで変換します。64bitはint_64を明示します。strは接頭辞を自動判定し、base=0/2/8/10/16を指定できます。baseはstrの変換にだけ使えます。'),
     ...['half', 'float', 'double', 'quadruple'].map(type => callable(type, type, ['value'], `数値を ${type} に変換します。halfはbinary16、quadrupleはbinary128。half / quadrupleは10進文字列からも変換できます。`)),
@@ -583,7 +584,7 @@ const STANDARD = [
     callable('io.file.write_bytes', 'int_64', [{name:'destination',type:'file'},{name:'data',type:'uint_8',rank:1}], 'wb/abへ全要素を1バイトずつ書き、バイト数を返します。dataは読み取り専用で観測しref不要。UTF-8・改行変換は行いません。'),
     callable('io.file.exists', 'bool', [{ name: 'path', type: 'str', placeholder: '"path.txt"' }], '通常ファイルの存在を確認します。相対パスは実行時の作業ディレクトリが基準です。')
 ];
-const KEYWORD_COMPLETIONS = ['complex', 'complex_64', 'complex_128', 'int', 'int_8', 'int_16', 'int_32', 'int_64', 'int_128', 'uint', 'uint_8', 'uint_16', 'uint_32', 'uint_64', 'uint_128', 'half', 'quadruple', 'unsigned', 'float', 'double', 'bool', 'str', 'char', 'file', 'void', 'Void', 'auto', 'func', 'const', 'ref', 'view', 'val', 'return', 'pass', 'if', 'elif', 'else', 'for', 'while', 'break', 'continue', 'and', 'or', 'xor', 'bnot', 'not', 'true', 'false', 'none', 'import', 'using', 'as', 'enum', 'match', 'case', 'async', 'await', 'with', 'try', 'finally', 'throw', 'model', 'interface', 'implements', 'public', 'private', 'readonly', 'extern'];
+const KEYWORD_COMPLETIONS = ['complex', 'complex_32', 'complex_64', 'complex_128', 'complex_256', 'int', 'int_8', 'int_16', 'int_32', 'int_64', 'int_128', 'uint', 'uint_8', 'uint_16', 'uint_32', 'uint_64', 'uint_128', 'half', 'quadruple', 'float', 'double', 'bool', 'str', 'char', 'file', 'void', 'auto', 'func', 'const', 'ref', 'view', 'return', 'pass', 'if', 'elif', 'else', 'for', 'while', 'break', 'continue', 'and', 'or', 'xor', 'band','bxor','bor','bnot', 'not', 'true', 'false', 'none', 'import', 'using', 'as', 'enum', 'match', 'case', 'async', 'await', 'with', 'try', 'finally', 'throw', 'model', 'interface', 'implements', 'public', 'private', 'extern'];
 const TEXT_METHODS = [
     callable('contains','bool',[{name:'value',type:'str / char'}],'書記素境界で完全一致する部分を含むか。空検索はtrue。'),
     callable('starts_with','bool',[{name:'value',type:'str / char'}],'書記素境界で先頭から完全一致するか。'),

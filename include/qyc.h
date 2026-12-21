@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.36.11"
+#define QYC_VERSION "0.37.15"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -159,7 +159,7 @@ typedef enum {
     TY_HALF, TY_QUAD,
     TY_FLOAT,   /* 32ビット浮動小数点数（C の float） */
     TY_DOUBLE,  /* 64ビット浮動小数点数（C の double） */
-    TY_C64, TY_C128, /* immutable complex values, float/double components */
+    TY_C32, TY_C64, TY_C128, TY_C256, /* ordered by component precision */
     TY_BOOL,    /* 真偽値（0 または 1） */
     TY_STR,     /* 文字列（[長さ 8バイト][本体] の先頭を指すポインタ） */
     TY_CHAR,    /* Unicode スカラー値をちょうど1つ含む文字列。表現は str と同じ */
@@ -257,6 +257,7 @@ typedef enum {
     BI_TSV_READ, BI_TSV_PARSE, BI_TSV_FORMAT, BI_TSV_WRITE,
     BI_DSV_READ, BI_DSV_PARSE, BI_DSV_FORMAT, BI_DSV_WRITE,
     BI_TABLE_COLUMN, BI_TABLE_GROUP_BY, BI_TABLE_SELECT, BI_TABLE_SORT_BY, BI_TABLE_JOIN,
+    BI_TASK_FIRST,
     BI_COUNT
 } Builtin;
 
@@ -274,6 +275,7 @@ int builtin_returns_fresh_table_groups(const Node *node);
 static inline int numeric_builtin(int b) { return b > BI_CLAMP && b < BI_INT; }
 int builtin_is_aggregate(int b);
 int builtin_is_random(int b);
+void check_random_name(Token *name);
 int random_builtin_find(const char *name,int length);
 Type random_return_type(int b);
 int random_operation(int b);
@@ -462,6 +464,7 @@ typedef struct EmbeddedPng {
 } EmbeddedPng;
 
 struct Node {
+    int db_live; /* Set during resource flow, before call resolution. */
     int async_scope;
     NodeKind kind;
     Node *next;         /* 次の文、または print の次の部分 */
@@ -473,7 +476,7 @@ struct Node {
     WideBits wide;
     int raw_numeric;
     int random_flags;
-    double imag;       /* ND_COMPLEX imaginary component */
+    WideBits pair[2]; /* constant complex box, up to two binary128 components */
     double fval;        /* ND_FNUM の値 */
     char *str;          /* ND_STR・ND_STRLIT の内容（エスケープ処理済み） */
     int str_len;
@@ -485,6 +488,8 @@ struct Node {
     Node *init;         /* ND_FOR のループ変数の宣言（ND_DECL） */
     Node *step;         /* ND_FOR の増分（ND_ASSIGN） */
     Node *inc;          /* ND_FOR の増分の量（i += 2 なら 2、i++ なら 1） */
+    Token *range_name; /* slice binding is not a value expression */
+    Token *range_update; /* update candidate in call arguments, pending builtin resolution */
     int inc_sign;       /* ND_FOR の増分の向き（+= と ++ は 1、-= と -- は -1） */
     int for_infer;      /* omitted counter type: integer start, at least signed 32bit */
     int for_open;       /* ND_FOR：開始側の境界を含まない */
@@ -496,7 +501,7 @@ struct Node {
     Function *func;     /* ND_CALL の呼び出し先（型検査で決まる） */
     Using *using_ref;   /* ND_USING の宣言リスト */
     int arg_view;       /* explicit readonly borrow at the call site */
-    int arg_val;        /* 呼び出しの引数に val を付けたら 1 */
+    int explicit_ref;   /* Distinguish ref syntax from a synthesized receiver. */
     int input_pattern;  /* ND_INPUT：{変数} を含む形に当てはめる形なら 1（結果は bool） */
     int input_stmt;     /* ND_INPUT：文として使う（失敗したら実行時エラーで止める）なら 1 */
     char *prompt;       /* ND_INPUT の形に当てはめる形：最初の { より前に表示する文字 */
@@ -562,6 +567,8 @@ struct Function {
     int is_lambda;
     Function *lexical_parent;
     Capture *captures;
+    Node *blocking_source;
+    int blocking_distance;
     int is_async;
     int value_taken, value_label;
     int async_label;
@@ -683,7 +690,18 @@ struct InputField {
 
 /* プログラム全体 */
 typedef struct PrintLiteral PrintLiteral;
+typedef struct TypeAlias TypeAlias;
+struct TypeAlias {
+    TypeAlias *next, *all_next;
+    Token *name, *start, *end;
+    Using *scope;
+    Type base;
+    ArrayDim *dims;
+    int state;
+};
+
 struct Ast {
+    TypeAlias *aliases;
     Function *entry_function; /* checked startup function; private adapter for a model main */
     EnumDef *enums;
     Model *models;
@@ -744,6 +762,7 @@ extern SourceFile *current_file;
 void select_source(SourceFile *source);
 QYC_NORETURN void error_at(int line, int col, const char *fmt, ...);
 QYC_NORETURN void error_tok(Token *tok, const char *fmt, ...);
+void warning_with_note(Token *tok, Token *related, const char *note, const char *fmt, ...);
 void warning_tok(Token *tok, const char *fmt, ...);
 QYC_NORETURN void fatal(const char *fmt, ...);
 
@@ -763,6 +782,8 @@ int integer_prefix(int c);
 int integer_base_valid(long long base, int automatic);
 int type_is_complex(Type ty);
 Type complex_component(Type ty);
+Type complex_type(Type component);
+int complex_tag(Type ty);
 Type complex_common(Type a, Type b);
 int type_is_integer(Type ty);
 int type_is_real(Type ty);
@@ -786,7 +807,6 @@ void render_math(Buffer *out, Token *where, const char *begin, const char *end, 
 Token *tokenize_fragment(const char *start, const char *end, int line, const char *line_start);
 
 /* parse.c */
-extern int legacy_task_types;
 Ast *parse(Token *tok);
 
 /* type.c：工程4 型検査（式の型を決め、必要な型変換を挿入する） */
@@ -811,6 +831,7 @@ int type_is_enum(Type ty);
 EnumDef *type_enum(Type ty);
 Type enum_type(EnumDef *definition);
 EnumMember *enum_find(EnumDef *definition, const char *name);
+void check_range_binding(Token *name, Var *local, Using *scope);
 int module_name_exists(Node *node);
 int type_is_model(Type ty);
 Model *type_model(Type ty);
@@ -1006,7 +1027,9 @@ void diagnostic_enter_call(DiagnosticCall *context, Function *function, Token *s
 void diagnostic_leave_call(DiagnosticCall *context);
 QYC_NORETURN void error_tok_with_note(Token *tok, Token *related, const char *note, const char *fmt, ...);
 
-extern int diagnostic_japanese,diagnostic_plain,diagnostic_quiet;
+#define Q37(key,en,ja) (diagnostic_japanese ? "[D37-" key "] " ja : "[D37-" key "] " en)
+extern int diagnostic_japanese,diagnostic_plain,diagnostic_quiet,diagnostic_json;
+int diagnostic_message_id(const char *fmt);
 void messages_select(int japanese);
 void diagnostic_phase(int phase);
 void diagnostic_color(int mode);

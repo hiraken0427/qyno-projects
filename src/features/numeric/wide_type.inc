@@ -35,6 +35,37 @@ static int wide_operation(NodeKind k)
 }
 static void wide_literal_context(Node *n,Type ty)
 {
+    if (type_is_complex(ty)) {
+        if (n->kind==ND_VAR && !n->var) { n->numeric_hint=ty; return; }
+        if (n->kind==ND_COMPLEX && n->raw_numeric==1) {
+            WideRequest w={.op=W_READ,.ty=component_tag(complex_tag(ty)),
+                           .input=n->tok->loc+(*n->tok->loc=='i'),.length=n->tok->len-1};
+            wide_execute(&w);
+            if (w.status) error_tok(n->tok,QMSG_0625,type_name(ty));
+            n->ty=ty;
+            if (ty==TY_C256) n->pair[1]=w.out;
+            else {
+                w.op=W_CONVERT;w.from=w.ty;w.ty=W_DOUBLE;w.a=w.out;wide_execute(&w);
+                n->pair[0].hi=w.out.lo;
+            }
+            return;
+        }
+        if (n->kind==ND_NEG||n->kind==ND_ADD||n->kind==ND_SUB||n->kind==ND_MUL||n->kind==ND_DIV||n->kind==ND_POW) {
+            if (n->ty!=TY_NONE) return;
+            wide_literal_context(n->lhs,ty);
+            if (n->rhs && n->kind!=ND_POW) wide_literal_context(n->rhs,ty);
+            return;
+        }
+        ty=complex_component(ty);
+    }
+    if (ty==TY_FLOAT && n->kind==ND_FNUM && n->raw_numeric) {
+        WideRequest w={.op=W_READ,.ty=W_FLOAT,.input=n->tok->loc,.length=n->tok->len};
+        wide_execute(&w);
+        if(w.status)error_tok(n->tok,QMSG_0625,type_name(ty));
+        n->ty=TY_FLOAT;
+        n->fval=bits_value(w.out,TY_FLOAT).d;
+        return;
+    }
     if(type_is_real(ty) && n->kind==ND_VAR && !n->var) n->numeric_hint=ty;
     if(ty!=TY_HALF&&ty!=TY_QUAD)return;
     if((n->kind==ND_FNUM||n->kind==ND_WIDE)&&n->raw_numeric&&n->tok->kind==TK_FNUM){

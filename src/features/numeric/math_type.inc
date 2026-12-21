@@ -1,7 +1,7 @@
 /* Argument slots follow the written order; the engine receives canonical positions. */
 static int math_tag(Type ty)
 {
-    return ty == TY_C64 ? NM_C64 : ty == TY_C128 ? NM_C128 : ty == TY_BOOL ? 1 : wide_tag(ty);
+    return type_is_complex(ty) ? complex_tag(ty) : ty == TY_BOOL ? 1 : wide_tag(ty);
 }
 static Type math_precision(Type p, Type ty)
 {
@@ -13,20 +13,20 @@ static Type math_precision(Type p, Type ty)
 static Value eval_numeric(Node *node)
 {
     MathRequest q = {0};
-    WideBits raw[6];
+    WideBits raw[6][2] = {0};
     int k = 0;
     q.op = node->numeric_operation ? node->numeric_operation : node->val - BI_MATH_SIGN;
     q.to = math_tag(node->ty);
     for (Node *p = node->lhs; p; p = p->next) {
         int j = node->numeric_slots[k++];
         Value val = eval_const(p);
-        raw[j] = value_bits(val);
+        raw[j][0] = value_bits(val);
         if (type_is_complex(val.ty))
-            memcpy(&raw[j].hi, &val.imag, 8);
+            memcpy(raw[j], val.pair, sizeof(val.pair));
         q.tag[j] = math_tag(p->ty);
         q.arg[j] = type_is_complex(p->ty) || (type_is_wide(p->ty) && p->ty != TY_HALF)
                        ? (uintptr_t)&raw[j]
-                       : raw[j].lo;
+                       : raw[j][0].lo;
     }
     WideRequest r = {0};
     r.op = W_MATH;
@@ -39,7 +39,7 @@ static Value eval_numeric(Node *node)
                                                     : QMSG_1106);
     Value ret = bits_value(q.result, node->ty);
     if (type_is_complex(node->ty))
-        memcpy(&ret.imag, &q.result.hi, 8);
+        { ret.pair[0] = q.result; ret.pair[1] = q.imaginary; }
     return ret;
 }
 
@@ -84,22 +84,8 @@ static void check_numeric(Node *node)
     }
     if (op == NM_FINFO || op == NM_IINFO)
         math_bad(node);
-    int reverse = 0, range = 0;
-    if (op == NM_REMAP && node->nargs == 3) {
-        Node *chain = node->lhs;
-        if (chain->kind != ND_CHAIN || chain->arg_name)
-            error_tok(node->tok, QMSG_1108);
-        Node *a = chain->lhs, *b = a->next;
-        if (!b || b->next || b->val != a->val || (a->val != CMP_LE && a->val != CMP_GE))
-            error_tok(node->tok, QMSG_1108);
-        reverse = a->val == CMP_GE;
-        range = 1;
-        node->lhs = a->lhs;
-        a->lhs->next = a->rhs;
-        a->rhs->next = b->rhs;
-        b->rhs->next = chain->next;
-        node->nargs = 5;
-    }
+    if (op == NM_REMAP && node->nargs == 3 && node->lhs->kind == ND_CHAIN)
+        error_tok(node->tok, Q37("BOUNDS", "Use math.remap(value, low, high, outLow, outHigh)", "math.remap(値, 下限, 上限, 変換先の下限, 変換先の上限) と記述してください"));
     int need = arity[op], k = 0, used = 0;
     if (node->nargs < need || node->nargs > ((op == NM_ISCLOSE || op == NM_ALLCLOSE) ? 4 : need))
         math_bad(node);
@@ -107,8 +93,6 @@ static void check_numeric(Node *node)
     Type precision = TY_HALF;
     for (Node *p = node->lhs; p; p = p->next, k++) {
         int j = k;
-        if (range && k < 3)
-            j = k == 1 ? 0 : (k == 0) ^ reverse ? 1 : 2;
         if (p->arg_name) {
             if ((op != NM_ISCLOSE && op != NM_ALLCLOSE) || k < 2)
                 math_bad(node);
@@ -136,7 +120,7 @@ static void check_numeric(Node *node)
             rank = dims;
         if (type_is_complex(elem) && (op == NM_CONJ || op == NM_ARG || op == NM_EXP || op == NM_LOG ||
                                       op == NM_SIN || op == NM_COS || op == NM_TAN)) {
-            precision = op == NM_ARG ? (elem == TY_C64 ? TY_FLOAT : TY_DOUBLE) : elem;
+            precision = op == NM_ARG ? complex_component(elem) : elem;
             continue;
         }
         if (op == NM_CONJ || op == NM_ARG || !is_numeric(elem))

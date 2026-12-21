@@ -55,7 +55,7 @@ static FcErrors fc_builtin_errors(Node *n)
         return codes;
     } else if (builtin_node_may_raise(n)) {
         FcErrors codes = FC_IO_SYSTEM_ERRORS;
-        if (n->val >= BI_CSV_READ) {
+        if (n->val >= BI_CSV_READ && n->val <= BI_TABLE_JOIN) {
             int table = builtin_table_operation((int)n->val);
             if (table == TABLE_BUILTIN_PARSE || table == TABLE_BUILTIN_FORMAT)
                 codes = FC_BIT(ERROR_IO_OUT_OF_RANGE);
@@ -81,9 +81,13 @@ static FcErrors fc_operator_errors(Node *n, FcState *state)
             return FC_RUNTIME_CODE(ERROR_RUNTIME_FAILURE);
     } else if (n->kind == ND_INT_PARSE || n->kind == ND_ENUM_CONVERT) {
         return FC_RUNTIME_CODE(ERROR_RUNTIME_CONVERSION);
+    } else if ((n->kind==ND_ARRAY_COPY || n->kind==ND_ASSIGN || n->kind==ND_STORE) &&
+               n->lhs && type_is_task(array_base(n->lhs->ty))) {
+        return FC_RUNTIME_CODE(ERROR_SHAPE_MISMATCH);
     } else if (n->kind == ND_METHOD) {
         /* A borrowed array cannot be resized. Append also checks the limit. */
         FcErrors codes = FC_RUNTIME_CODE(ERROR_RUNTIME_FAILURE);
+        if (n->val == AM_APPEND && type_is_task(array_base(n->lhs->ty))) codes |= FC_RUNTIME_CODE(ERROR_SHAPE_MISMATCH);
         if (n->val == AM_REMOVE_AT) codes |= FC_RUNTIME_CODE(ERROR_RUNTIME_INDEX);
         return codes;
     }
@@ -92,7 +96,7 @@ static FcErrors fc_operator_errors(Node *n, FcState *state)
 
 static FcErrors fc_arm_codes(Node *arm, FcErrors remaining)
 {
-    if (!arm->lhs) return remaining;
+    if (!arm->lhs) return remaining & ~FC_TASK_CODE(1); /* Cancellation needs an explicit case. */
     FcErrors codes = 0;
     for (Node *p = arm->lhs; p; p = p->next) {
         unsigned domain = p->val >> ERROR_CODE_SHIFT, code = p->val & ERROR_CODE_MASK;

@@ -91,6 +91,7 @@ static void check_implementations(Ast *ast)
                     error_tok(im->tok, QMSG_0043,
                         m->name, type_name(im->ty), required->name_len, required->name,
                         required->tok->source->filename, required->tok->line);
+                if (actual->is_async) error_tok(actual->tok, Q37("ASYNC-METHOD", "Only const model methods other than init and main can be async", "非同期メソッドは init と main 以外の const メソッドに限ります"));
                 if (actual->is_generic)
                     error_tok(actual->tok, QMSG_0259);
                 valid = actual->ret == required->ret && same_dimensions(actual->return_dims, required->return_dims) &&

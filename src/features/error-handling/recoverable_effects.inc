@@ -10,6 +10,11 @@ static void io_controls(Node *list,int caught,int final_loop,int loops)
 {
     Node *n,*arm;
     for(n=list;n;n=n->next){
+        if(n->kind==ND_MATCH){
+            for(arm=n->then;arm;arm=arm->next)io_controls(arm->then,caught,final_loop,loops);
+            io_controls(n->els,caught,final_loop,loops);
+            continue;
+        }
         if(n->kind==ND_GROUP){io_controls(n->then,caught,final_loop,loops);continue;}
         if(n->kind==ND_TRY){
             io_controls(n->lhs,caught,final_loop,loops);io_controls(n->then,caught,final_loop,loops);

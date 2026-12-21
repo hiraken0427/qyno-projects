@@ -276,7 +276,7 @@ Ast *load_program(const char *path, const char **roots, int root_count, Target t
             "\tint_64 os_code\n\tstr source\n\tint line\n\tint column\n"
             "\tint_64 data_line\n\tint_64 data_column\n\tint record\n\tint field\n"
             "model Table;\n\tstr[] header\n\tstr[][] rows\n"
-            "\tpublic readonly Table filter_rows(func bool(str[]) predicate);\n"
+            "\tpublic const Table filter_rows(func bool(str[]) predicate);\n"
             "\t\tTable result = {header=this.header}\n"
             "\t\tfor 0 <= i < this.rows.length;\n"
             "\t\t\tif predicate(this.rows[i]);\n"
@@ -299,12 +299,12 @@ Ast *load_program(const char *path, const char **roots, int root_count, Target t
         "\tindex_out_of_range=131073\n\truntime_failure\n\tdivision_by_zero\n\tconversion_failed\n"
         "\tinvalid_input\n\tend_of_input\n\tempty_collection\n\tnon_finite_value\n\tarithmetic_overflow\n\tkey_not_found\n\tempty_option\n\tinvalid_result_access\n\tdll_load_failed\n\tdll_symbol_not_found\n\tdll_invalid_string\n\tdll_encoding_failed\n"
         "\tinvalid_window_size\n\twindow_already_open\n\twindow_creation_failed\n\twindow_operation_failed\n\tmath_domain\n\tshape_mismatch\n\tsingular_matrix\n\trank_deficient\n\tinvalid_plot_argument\n\tplot_limit\n\tplot_render_failed\n\tnet_invalid_argument=196609\n\tnet_name_not_found\n\tnet_resolve_failed\n\tnet_timeout\n\tnet_connection_refused\n\tnet_unreachable\n\tnet_connection_lost\n\tnet_tls_failed\n\tnet_certificate_invalid\n\tnet_invalid_url\n\tnet_invalid_header\n\tnet_invalid_response\n\tnet_redirect_limit\n\tnet_redirect_denied\n\tnet_size_limit\n\tnet_unavailable\n\tnet_system_error\n\tnet_address_in_use\n\tnet_address_unavailable\n\tnet_closed\n\tnet_unexpected_eof\n\tnet_resource_limit\n\tnet_message_too_large\n\tnet_protocol_error\n\tsqlite_unavailable=262145\n\tsqlite_open_failed\n\tsqlite_read_only\n\tsqlite_busy\n\tsqlite_closed\n\tsqlite_invalid_sql\n\tsqlite_multiple_statements\n\tsqlite_unsupported_statement\n\tsqlite_constraint\n\tsqlite_parameter_mismatch\n\tsqlite_column_not_found\n\tsqlite_ambiguous_column\n\tsqlite_null_value\n\tsqlite_type_mismatch\n\tsqlite_out_of_range\n\tsqlite_invalid_data\n\tsqlite_size_limit\n\tsqlite_transaction_state\n\tsqlite_io_error\n\tsqlite_system_error\n\tsqlite_invalid_argument\n"
-        "model Error;\n\tErrorCode code\n\tstr message\n\tstr source\n\tint line\n\tint column\n\tstr domain\n\tError errors[]\n" QYNO_COLLECTIONS_SOURCE);
+        "model Error;\n\tErrorCode code\n\tstr message\n\tstr source\n\tint line\n\tint column\n\tstr domain\n\tError[] errors\n" QYNO_COLLECTIONS_SOURCE);
     standard_source("plot","model Point;\n\tint row\n\tint col\n\tint series\n\tint_64 index\n\tdouble x\n\tdouble y\n");
     standard_source("task",
         "enum State;\n\tpending\n\trunning\n\twaiting\n\tcancelling\n\tcompleted\n\tfailed\n\tcancelled\n"
         "enum ErrorCode;\n\tno_error\n\tcancelled\n\ttimed_out\n\tgroup_failed\n\tinvalid_state\n"
-        "model Error;\n\tErrorCode code\n\tstr message\n\tstr source\n\tint line\n\tint column\n\tlib.Error errors[]\n");
+        "model Error;\n\tErrorCode code\n\tstr message\n\tstr source\n\tint line\n\tint column\n\tlib.Error[] errors\n");
     standard_source("net.ws",
         "enum Kind;\n\ttext\n\tbinary\nmodel Message;\n\tpublic net.ws.Kind kind\n\tpublic uint_8[] bytes\n");
     standard_source("net.http",
@@ -320,7 +320,7 @@ Ast *load_program(const char *path, const char **roots, int root_count, Target t
         "model Url;\n\tpublic str scheme\n\tpublic str host\n\tpublic int port\n"
         "\tpublic bool explicit_port\n\tpublic str path\n"
         "\tpublic lib.Option(str) query\n\tpublic lib.Option(str) fragment\n"
-        "\tprivate str canonical\n\tpublic readonly str text();\n\t\treturn this.canonical\n");
+        "\tprivate str canonical\n\tpublic const str text();\n\t\treturn this.canonical\n");
     standard_source("net.udp","model Datagram;\n\tpublic net.Endpoint peer\n\tpublic uint_8[] bytes\n");
     standard_source("net",
         "model Endpoint;\n\tpublic str address\n\tpublic int port\n\tpublic net.Family family\n"
@@ -684,7 +684,8 @@ static void resolve_using(Using *u)
     if(target.kind==SYM_NONE)diagnose_renamed(u->tok->source->module,u->path,u->scope,u,u->path_tok);
     if (target.kind == SYM_NONE) error_tok(u->path_tok, QMSG_0364, u->path);
     if (u->alias != NULL && target.kind != SYM_MODULE &&
-        !(target.kind == SYM_BUILTIN && (target.builtin == BI_IO_PRINT || target.builtin == BI_IO_INPUT)))
+        target.kind != SYM_MODEL && target.kind != SYM_INTERFACE && target.kind != SYM_ENUM &&
+        !(target.kind == SYM_BUILTIN && (target.builtin == BI_MATH_I_UNIT || target.builtin == BI_IO_PRINT || target.builtin == BI_IO_INPUT)))
         error_tok(u->alias, QMSG_0095, u->path);
     u->target_hwnd = target.kind == SYM_HWND;
     u->target_enum = target.enumeration;
@@ -784,6 +785,7 @@ static void validate_using(Using *u)
             if (ns == NULL || strcmp(ns, target->name) != 0) continue;
             symbol.kind = SYM_BUILTIN;
             symbol.builtin = b;
+            if (b==BI_MATH_I_UNIT) continue;
             introduced_name(u, builtin_name((Builtin)b), symbol);
         }
     } else {
@@ -832,6 +834,27 @@ static void validate_using(Using *u)
     }
 }
 
+void check_range_binding(Token *site, Var *local, Using *scope)
+{
+    if (token_matches(site, "_")) return;
+    Module *owner = site->source->module;
+    Token *previous = local ? local->tok : NULL;
+    char *name = copy_name(site->loc, (size_t)site->len);
+    if (!previous) {
+        Symbol symbol = direct_symbol(owner, name);
+        if (symbol.kind == SYM_CONSTANT) previous = symbol.constant->tok;
+    }
+    for (Using *u = scope; !previous && u; u = u->vnext)
+        if (using_symbol(u, name).kind != SYM_NONE && !(u->target_module && using_symbol(u,name).builtin==BI_MATH_I_UNIT)) previous = u->tok;
+    for (Using *u = owner->ast->usings; !previous && u; u = u->next)
+        if (using_symbol(u, name).kind != SYM_NONE && !(u->target_module && using_symbol(u,name).builtin==BI_MATH_I_UNIT)) previous = u->tok;
+    if (previous)
+        error_tok(site, Q37("SHADOW", "Range name %s hides the declaration on line %d. Choose another name or _",
+                           "範囲名 %s は %d 行目の宣言と重なります。別の名前か _ を指定してください"),
+                  name, previous->line);
+    free(name);
+}
+
 static void validate_declaration(Token *site, Using *scope)
 {
     Module *owner = site->source->module;
@@ -839,10 +862,18 @@ static void validate_declaration(Token *site, Using *scope)
     Using *u;
     if (import_root(owner, name)) error_tok(site, QMSG_0585, name);
     for (u = scope; u != NULL; u = u->vnext) {
+        if (using_symbol(u,name).kind==SYM_BUILTIN && using_symbol(u,name).builtin==BI_MATH_I_UNIT) {
+            if (u->target_module) continue;
+            error_tok(site,Q37("I-CONFLICT","Name conflicts with math.i on line %d. Use an alias","%d 行目の math.i と衝突します。別名を使用してください"),u->tok->line);
+        }
         if (using_symbol(u, name).kind != SYM_NONE) error_tok(site, QMSG_0586, name, u->path);
     }
     for (u = owner->ast->usings; u != NULL; u = u->next) {
         Symbol symbol = using_symbol(u, name);
+        if (using_symbol(u,name).kind==SYM_BUILTIN && using_symbol(u,name).builtin==BI_MATH_I_UNIT) {
+            if (u->target_module) continue;
+            error_tok(site,Q37("I-CONFLICT","Name conflicts with math.i on line %d. Use an alias","%d 行目の math.i と衝突します。別名を使用してください"),u->tok->line);
+        }
         /* 同じ宣言を自身の using として数えない。通常は導入時にも診断する。 */
         if (symbol.kind != SYM_NONE &&
             !(symbol.kind == SYM_FUNCTION && symbol.function->tok == site) &&
@@ -876,6 +907,9 @@ void validate_module_names(Ast *program)
             }
         }
         for (u = module->ast->all_usings; u != NULL; u = u->all_next) resolve_using(u);
+        for (TypeAlias *a=module->ast->aliases; a; a=a->all_next) {
+            validate_declaration(a->name, a->scope);
+        }
         for (u = module->ast->all_usings; u != NULL; u = u->all_next) validate_using(u);
     }
     { Interface *in; for (in = program->interfaces; in; in = in->next) {
@@ -893,7 +927,10 @@ void validate_module_names(Ast *program)
         if (!fn->model && fn->tok->source->module != program->entry && token_matches(fn->tok, "main")) error_tok(fn->tok, QMSG_0521);
         for (v = fn->params; v != NULL; v = v->next) validate_declaration(v->tok, v->usings);
         for (v = fn->locals; v != NULL; v = v->next)
-            if (v->name_len != 0) validate_declaration(v->tok, v->usings);
+            if (v->name_len != 0) {
+                if (v->is_loop) check_range_binding(v->tok, NULL, v->usings);
+                validate_declaration(v->tok, v->usings);
+            }
     }
     for (v = program->global_vars; v != NULL; v = v->next) validate_declaration(v->tok, NULL);
 }
@@ -918,7 +955,11 @@ void resolve_module_name(Node *node)
             char *prefix = copy_name(name, (size_t)(dot - name));
             Symbol base_symbol = scoped_symbol(owner, prefix, node->usings, NULL, node->tok);
             free(prefix);
-            if (base_symbol.kind == SYM_CONSTANT) { has_constant = 1; break; }
+            if (base_symbol.kind == SYM_CONSTANT ||
+                (base_symbol.kind == SYM_BUILTIN && base_symbol.builtin == BI_MATH_I_UNIT)) {
+                has_constant = 1;
+                break;
+            }
         }
         if (has_constant && last && (node->kind == ND_CALL ||
             (strcmp(last + 1, "length") && strcmp(last + 1, "addr")))) {
@@ -998,6 +1039,13 @@ void resolve_module_name(Node *node)
         error_tok(node->tok, QMSG_0783, name);
     }
     if(symbol.kind==SYM_FUNCTION){node->kind=ND_FUNCTION_REF;node->func=symbol.function;return;}
+    if(symbol.kind==SYM_BUILTIN && symbol.builtin==BI_MATH_I_UNIT) {
+        node->kind=ND_COMPLEX; node->raw_numeric=2;
+        node->ty=type_is_complex(node->numeric_hint)?node->numeric_hint:TY_C128;
+        if(node->ty==TY_C256) node->pair[1].hi=0x3fff000000000000ULL;
+        else node->pair[0].hi=0x3ff0000000000000ULL;
+        return;
+    }
     if(symbol.kind==SYM_BUILTIN && symbol.builtin>=BI_MATH_PI && symbol.builtin<=BI_MATH_LN10) {
         node->kind=ND_BUILTIN; node->val=symbol.builtin; return;
     }

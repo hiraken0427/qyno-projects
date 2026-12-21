@@ -55,6 +55,8 @@ static void check_array_capacity(Node *source, Type ty, ArrayDim *dims)
     if (!type_is_array(ty) || !dims) return;
     while (source && source->kind == ND_ARRAY_COPY) source = source->lhs;
     if (!source || source->kind != ND_ARRAY_LITERAL) return;
+    if (type_is_task(array_base(ty)) && dims->limit>=0 && source->nargs!=dims->limit)
+        error_tok(source->tok,Q37("TASK-SHAPE","Expected %lld entries on this axis, got %d","この次元には %lld 件必要です。指定は %d 件です"),dims->limit,source->nargs);
     if (dims->limit >= 0 && source->nargs > dims->limit) error_tok(source->tok, QMSG_0767);
     if (type_is_array(array_element(ty)))
         for (item = source->lhs; item; item = item->next) check_array_capacity(item, array_element(ty), dims->next);
@@ -67,15 +69,9 @@ static void check_padding(Node *source, Type ty, ArrayDim *dims)
     while (source && source->kind == ND_ARRAY_COPY) source = source->lhs;
     if (source && source->kind == ND_ARRAY_LITERAL) length = source->nargs;
     desired = dims ? dims->limit : -1;
-    if (type_is_task(array_base(ty))) {
-        /* Unknown lengths are checked when the array is copied. */
-        if (length >= 0 && length < desired && !defaultable(array_element(ty), dims->next))
-            error_tok(source->tok, QMSG_0929);
-        if (type_is_array(array_element(ty)) && length >= 0)
-            for (item = source->lhs; item; item = item->next)
-                check_padding(item, array_element(ty), dims ? dims->next : NULL);
-        return;
-    }
+    /* check_array_capacity checks every literal axis. Dynamic lengths are
+     * checked during the copy, before replacing the destination. */
+    if (type_is_task(array_base(ty))) return;
     int result = result_error_type(array_base(ty)) != TY_NONE;
     if (desired > 0 && (length < 0 || length < desired) && !defaultable(array_element(ty), dims->next))
         error_tok(source->tok, result ? QMSG_1039 : QMSG_0221);

@@ -138,7 +138,13 @@ static void lower_input_call(Node *node)
             } else {
                 if (!input_place(part)) error_tok(part->tok, QMSG_0236);
                 if (last && !last->sep_len) error_tok(part->tok, QMSG_0375);
-                if (part->presentation) error_tok(part->format_tok, QMSG_0914);
+                if (part->presentation) {
+                    Presentation *s = part->presentation;
+                    if (s->flags != PF_PREFIX || s->width || s->align || s->precision >= 0 ||
+                        !(part->format_base = integer_prefix((int)s->type)))
+                        error_tok(part->format_tok, QMSG_0914);
+                    part->presentation = NULL;
+                }
                 part->next = NULL;
                 *tail = last = new_input_field(part);
                 tail = &last->next;

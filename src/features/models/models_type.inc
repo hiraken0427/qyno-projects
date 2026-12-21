@@ -155,6 +155,16 @@ static void check_model_method(Node *node)
     check_member_access(node, fn->model, fn->is_private, fn->name, fn->tok);
     if (readonly_place(node->lhs) && !fn->is_readonly)
         error_tok(node->tok, QMSG_0122, type_name(node->lhs->ty));
+    if (fn->is_async) {
+        /* A value parameter takes the snapshot before evaluating explicit arguments. */
+        node->lhs->next = node->rhs;
+        node->kind = ND_CALL;
+        node->func = fn;
+        node->rhs = NULL;
+        node->nargs++;
+        check_call(node);
+        return;
+    }
     self = calloc(1, sizeof(*self)); if (!self) fatal(QMSG_0436);
     { Node *root = node->lhs;
       while (root->kind == ND_INDEX) root = root->lhs;

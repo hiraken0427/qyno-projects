@@ -1,7 +1,7 @@
 'use strict';
 
-const TYPES = new Set(['complex', 'complex_64', 'complex_128', 'int', 'int_8', 'int_16', 'int_32', 'int_64', 'int_128', 'uint', 'uint_8', 'uint_16', 'uint_32', 'uint_64', 'uint_128', 'half', 'quadruple', 'unsigned', 'float', 'double', 'bool', 'str', 'char', 'file', 'void', 'Void', 'auto']);
-const KEYWORDS = new Set(['auto', 'unsigned', 'async', 'await', 'with', 'func', 'const', 'ref', 'view', 'val', 'return', 'pass', 'if', 'elif', 'else', 'for', 'while', 'break', 'continue', 'and', 'or', 'xor', 'bnot', 'not', 'true', 'false', 'none', 'import', 'using', 'as', 'enum', 'match', 'case', 'try', 'finally', 'throw', 'model', 'interface', 'implements', 'public', 'private', 'readonly', 'extern']);
+const TYPES = new Set(['complex', 'complex_32', 'complex_64', 'complex_128', 'complex_256', 'int', 'int_8', 'int_16', 'int_32', 'int_64', 'int_128', 'uint', 'uint_8', 'uint_16', 'uint_32', 'uint_64', 'uint_128', 'half', 'quadruple', 'float', 'double', 'bool', 'str', 'char', 'file', 'void', 'auto']);
+const KEYWORDS = new Set(['auto', 'unsigned', 'async', 'await', 'with', 'func', 'const', 'ref', 'view', 'val', 'return', 'pass', 'if', 'elif', 'else', 'for', 'while', 'break', 'continue', 'and', 'or', 'xor', 'band','bxor','bor','bnot', 'not', 'true', 'false', 'none', 'import', 'using', 'as', 'enum', 'match', 'case', 'try', 'finally', 'throw', 'model', 'interface', 'implements', 'public', 'private', 'readonly', 'extern']);
 const identifierStart = c => /[A-Za-z_]/.test(c || '');
 const identifierPart = c => /[A-Za-z0-9_]/.test(c || '');
 
@@ -181,12 +181,13 @@ function rankOf(tokens) { return arrayDimensions(tokens).rank; }
 function displayedArrayType(symbol) {
     if (symbol.type?.startsWith('async ')) {
         const resultRank = symbol.resultRank ?? (symbol.taskArray ? 0 : symbol.rank || 0);
-        return {type: symbol.type + '[]'.repeat(resultRank), suffix: '[]'.repeat(symbol.taskArray || 0)};
+        const counts = symbol.counts?.map(n=>'['+n+']').join('') ?? '[]'.repeat(symbol.taskArray || 0);
+        return {type: 'async'+counts+symbol.type.slice(5)+'[]'.repeat(resultRank), suffix: ''};
     }
     const brackets = '[]'.repeat(symbol.rank || 0);
     const prefix = symbol.bounds && symbol.bounds.length === symbol.rank
         ? symbol.bounds.map(bound => `[${bound}]`).join('') : brackets;
-    return {type: symbol.type + (symbol.typeRank ? prefix : ''), suffix: symbol.typeRank ? '' : brackets};
+    return {type: symbol.type + prefix, suffix: ''};
 }
 function visibilityLabel(symbol) { return symbol.declaringModelId ? `${symbol.visibility || 'public'} ` : symbol.moduleVisibility ? `${symbol.moduleVisibility} ` : ''; }
 function typeLabel(symbol) {
@@ -194,31 +195,25 @@ function typeLabel(symbol) {
     if (symbol.encoding) return `str(${symbol.encoding}) ${symbol.name}`;
     const {type, suffix} = displayedArrayType(symbol);
     if (symbol.named) return `${symbol.name}=${type}${suffix}`;
-    return `${visibilityLabel(symbol)}${symbol.kind === 'constant' ? 'const ' : ''}${symbol.ref ? symbol.view ? 'view ' : `ref ${symbol.readonly ? 'readonly ' : ''}` : ''}${type} ${symbol.name}${suffix}${symbol.kind === 'field' && symbol.readonly ? ' (readonly)' : ''}${symbol.defaultText !== undefined ? `=${symbol.defaultText}` : ''}`;
+    return `${visibilityLabel(symbol)}${symbol.kind === 'constant' ? 'const ' : ''}${symbol.ref ? symbol.view ? 'view ' : `ref ${symbol.readonly ? 'const ' : ''}` : ''}${type} ${symbol.name}${suffix}${symbol.kind === 'field' && symbol.readonly ? ' (readonly)' : ''}${symbol.defaultText !== undefined ? `=${symbol.defaultText}` : ''}`;
 }
 function functionLabel(symbol, name = symbol.name) {
     const {type, suffix} = displayedArrayType(symbol);
-    return `${visibilityLabel(symbol)}${symbol.constMethod ? 'const ' : symbol.readonly ? 'readonly ' : ''}${symbol.async ? 'async ' : ''}${type} ${name}(${symbol.params.map(typeLabel).join(', ')})${suffix}`;
+    return `${visibilityLabel(symbol)}${symbol.constMethod ? 'const ' : symbol.readonly ? 'const ' : ''}${symbol.async ? 'async ' : ''}${type} ${name}(${symbol.params.map(typeLabel).join(', ')})${suffix}`;
 }
 
 function parameterQualifier(tokens,start=0) {
     let end=start;
     const view=tokens[end]?.value==='view',ref=view||tokens[end]?.value==='ref';
     if(view){end++;return{end,ref:true,readonly:true,view:true};}
-    if(['ref','val'].includes(tokens[end]?.value))end++;
-    const readonly=ref&&tokens[end]?.value==='readonly';if(readonly)end++;
-    return{end,ref,readonly,view:false};
+    if(ref)end++;
+    return{end,ref,readonly:false,view:false};
 }
 function readBaseType(tokens, start, level) {
     let end = start;
-    const unsigned = tokens[start]?.value === 'unsigned';
-    if (unsigned) {
-        if (!/^int(?:_(?:8|16|32|64|128))?$/.test(tokens[start + 1]?.value || '')) return null;
-        end++;
-    }
     if (tokens[end]?.kind !== 'id' || KEYWORDS.has(tokens[end].value) && !TYPES.has(tokens[end].value)) return null;
     while (tokens[end + 1]?.value === '.' && tokens[end + 2]?.kind === 'id') end += 2;
-    let name = tokens.slice(start, end + 1).map(t => t.value).join(unsigned ? ' ' : '');
+    let name = tokens.slice(start, end + 1).map(t => t.value).join('');
     if (tokens[start].libAlias && end === start + 2) name = 'lib.' + tokens[end].value;
     let collection, tagged;
     const map = name === 'lib.Map', set = name === 'lib.Set';
@@ -242,13 +237,26 @@ function readBaseType(tokens, start, level) {
 
 function readCallableType(tokens, start = 0, level = 0) {
     if (level > 32) return null;
+    if (tokens[start]?.typeAlias) {
+        const shape=arrayDimensions(tokens,start+1), inner=tokens[start].typeAlias;
+        return {...inner, end:shape.end, typeRank:shape.rank+(inner.typeRank||0),
+            bounds:[...shape.bounds,...(inner.bounds||[])]};
+    }
+    if (tokens[start]?.value === '(') {
+        const inner = readCallableType(tokens, start + 1, level + 1);
+        if (!inner || tokens[inner.end]?.value !== ')') return null;
+        const shape = arrayDimensions(tokens, inner.end + 1);
+        return {...inner, end:shape.end, typeRank:shape.rank + (inner.typeRank || 0),
+            bounds:[...shape.bounds,...(inner.bounds || [])]};
+    }
     if (tokens[start]?.value !== 'func') return readBaseType(tokens, start, level);
-    const result = readCallableType(tokens, start + 1, level + 1);
+    const async = tokens[start+1]?.value === 'async';
+    const result = readCallableType(tokens, start + 1 + Number(async), level + 1);
     if (!result || tokens[result.end]?.value !== '(') return null;
     const close = closing(tokens, result.end);
     if (close < 0) return null;
     let parts = split(tokens.slice(result.end + 1, close));
-    if (parts.length === 1 && (!parts[0].length || parts[0].length === 1 && ['void', 'Void'].includes(parts[0][0].value))) parts = [];
+    if (parts.length === 1 && (!parts[0].length || parts[0].length === 1 && parts[0][0].value === 'void')) parts = [];
     const params = [];
     for (const part of parts) {
         const {end: at, ref, readonly, view} = parameterQualifier(part);
@@ -260,10 +268,10 @@ function readCallableType(tokens, start = 0, level = 0) {
             ref, readonly, view, callable: value.callable});
     }
     const shape = arrayDimensions(tokens, close + 1);
-    const callable = {type: result.name, params, ...arrayShape(result, tokens.slice(close + 1, shape.end)),
+    const callable = {async, type: result.name, params, ...arrayShape(result, []),
         kind: 'function', name: '', callable: result.callable};
     const {type, suffix} = displayedArrayType(callable);
-    return {name: 'func ' + type + '(' + params.map(typeLabel).join(', ') + ')' + suffix, end: shape.end, callable};
+    return {name: (async ? 'func async ' : 'func ') + type + '(' + params.map(typeLabel).join(', ') + ')' + suffix, end: shape.end, callable, typeRank:shape.rank, bounds:shape.bounds};
 }
 function callableOf(symbol){if(!symbol)return undefined;if(symbol.kind==='function')return symbol;if(symbol.rank)return undefined;return symbol.callable||(/^(?:func)\b/.test(symbol.type||'')?readCallableType(lexLine(symbol.type))?.callable:undefined);}
 
@@ -277,21 +285,11 @@ function taggedShape(symbol) {
 }
 function readType(tokens, start) {
     const task = tokens[start]?.value === 'async';
-    if (task) start++;
+    const counts = task ? arrayDimensions(tokens, start + 1) : null;
+    if (task) start = counts.end;
     const type = readCallableType(tokens, start);
     if (!type || tokens[type.end]?.kind !== 'id') return null;
-    return {...type, name: (task ? 'async ' : '') + type.name, task};
-}
-
-function asyncGroupHeader(tokens) {
-    if (tokens[0]?.value !== 'async') return false;
-    if (tokens[1]?.value === 'with') return true;
-    if (tokens[1]?.kind !== 'id' || KEYWORDS.has(tokens[1].value)) return false;
-    let at = 2;
-    while (tokens[at]?.value === '.' && tokens[at + 1]?.kind === 'id') at += 2;
-    if (tokens[at]?.value !== '(') return false;
-    const end = closing(tokens, at);
-    return end >= 0 && ['as', ';'].includes(tokens[end + 1]?.value);
+    return {...type, name: (task ? 'async ' : '') + type.name, task, counts};
 }
 
 function arrayShape(type, suffix) {
@@ -324,14 +322,12 @@ function markLibTypes(tokens, aliases) {
     }
 }
 
-function analyze(text, uri = '', legacyTaskTypes = false) {
+function analyze(text, uri = '') {
     const declarationShape = (type, suffix) => {
         if (!type.task) return arrayShape(type, suffix);
-        const suffixRank = rankOf(suffix);
-        const useLegacy = legacyTaskTypes && !type.typeRank;
-        const resultRank = useLegacy ? suffixRank : type.typeRank || 0;
-        const taskArray = useLegacy ? 0 : suffixRank;
-        return {rank: taskArray || resultRank, resultRank, taskArray};
+        const resultRank = type.typeRank || 0;
+        const taskArray = type.counts?.rank || 0;
+        return {rank: taskArray || resultRank, resultRank, taskArray, counts:type.counts?.bounds};
     };
     const lines = text.split(/\r?\n/);
     const tokens = lines.map(lexLine);
@@ -375,6 +371,32 @@ function analyze(text, uri = '', legacyTaskTypes = false) {
             if(scope.kind==='model'&&variable)scope.owner?.members.push(variable);
         }
     };
+    const typeAliases = new Map();
+    function aliasInfo(ts) {
+        if (ts[0]?.value !== 'using' || ts.at(-2)?.value !== 'as') return null;
+        const def = ts.slice(1,-2);
+        if (!def.length || !(TYPES.has(def[0].value) || def[0].typeAlias || typeAliases.has(def[0].value) ||
+            def.some(t=>t.value==='[' || t.value==='('))) return null;
+        const inner = readCallableType(def);
+        if (!inner || inner.end !== def.length) return null;
+        return {inner, name:ts.at(-1), label:lines[ts[0].line].slice(def[0].start,def.at(-1).end)};
+    }
+    // Resolve forward references without expanding recursive aliases forever.
+    const definitions = tokens.filter(row=>row[0]?.value==='using' && !blockDepth(lines[row[0].line]))
+        .map(row=>row.filter(t=>t.kind!=='comment')).filter(row=>row.at(-2)?.value==='as');
+    const byName = new Map(definitions.map(row=>[row.at(-1).value,row]));
+    function bindAlias(name, active=new Set()) {
+        if (typeAliases.has(name)) return typeAliases.get(name);
+        const row=byName.get(name);
+        if (!row || active.has(name) || active.size>=32) return null;
+        active.add(name);
+        for (const t of row.slice(1,-2)) if (byName.has(t.value)) t.typeAlias=bindAlias(t.value,active);
+        active.delete(name);
+        const info=aliasInfo(row);
+        if (info) typeAliases.set(name,info.inner);
+        return info?.inner;
+    }
+    for (const name of byName.keys()) bindAlias(name);
     const lineDepths = [];
     let brackets = 0;
     for (let line = 0; line < lines.length; line++) {
@@ -388,6 +410,23 @@ function analyze(text, uri = '', legacyTaskTypes = false) {
         if (!aliases.has(scope.id)) aliases.set(scope.id, aliases.get(scope.parent));
         const visibleAliases = aliases.get(scope.id);
         if (visibleAliases.size) markLibTypes(ts, visibleAliases);
+        if (ts[0]?.value==='using' && scope.id) {
+            for (const token of ts.slice(1,-2)) {
+                token.typeAlias=symbols.findLast(s=>s.alias && s.name===token.value &&
+                    stack.some(parent=>parent.id===s.scopeId))?.alias || typeAliases.get(token.value);
+            }
+        }
+        const alias=aliasInfo(ts);
+        if (alias) {
+            declare(alias.name,{kind:'type',type:alias.label,scopeId:scope.id,alias:alias.inner});
+            continue;
+        }
+        for (const token of ts) {
+            if (token.kind!=='id') continue;
+            const local=symbols.findLast(s=>s.alias && s.name===token.value && stack.some(scope=>scope.id===s.scopeId));
+            const base=local?.alias || typeAliases.get(token.value);
+            if (base) token.typeAlias=base;
+        }
         if (['import', 'using'].includes(ts[0].value)) {
             for (const part of split(ts.slice(1))) {
                 const importing = ts[0].value === 'import';
@@ -412,13 +451,14 @@ function analyze(text, uri = '', legacyTaskTypes = false) {
                 lineDepths[end] = null;
                 brackets = bracketDepth(tokens[end], brackets);
             }
+            const group = ts[1]?.value === 'task' && ts[3]?.value === 'group';
             const drawing = ts[2]?.value === '.' && ts[3]?.value === 'draw';
             const image = ts[2]?.value === '.' && ts[3]?.value === 'load_image';
             const window = ts[1]?.value === 'gui' && ts[3]?.value === 'open';
-            const body = newScope(end, indent + 1, drawing ? 'canvas' : image ? 'image' : window ? 'window' : 'resource', scope);
+            const body = newScope(end, indent + 1, group ? 'asyncGroup' : drawing ? 'canvas' : image ? 'image' : window ? 'window' : 'resource', scope);
             const as = tokens[end].findIndex(t => t.value === 'as');
             if (as >= 0) {
-                const type = drawing ? 'gui.Canvas' : image ? 'gui.Image' : window ? 'gui.Window' : 'auto';
+                const type = group ? 'task.Group' : drawing ? 'gui.Canvas' : image ? 'gui.Image' : window ? 'gui.Window' : 'auto';
                 const initializerText = tokens.slice(line, end + 1).flat().slice(1)
                     .filter(t => t.line < end || t.start < tokens[end][as].start).map(t => t.value).join('');
                 declare(tokens[end][as+1], {kind:'variable', type, rank:0, headerInitializer:true,
@@ -427,12 +467,6 @@ function analyze(text, uri = '', legacyTaskTypes = false) {
             stack.push(body);
             line = end;
             continue;
-        }
-        if (indent > 0 && asyncGroupHeader(ts)) {
-            const body=newScope(line,indent+1,'asyncGroup',scope);
-            const as=ts.findIndex(t=>t.value==='as');
-            if(as>=0)declare(ts[as+1],{kind:'variable',type:'task.Group',rank:0,readonly:true,scopeId:body.id,visibleAfter:0});
-            stack.push(body);continue;
         }
         const visibilityOffset=['public','private'].includes(ts[0]?.value)?1:0;
         if (['model', 'interface', 'enum'].includes(ts[visibilityOffset]?.value) && ts[visibilityOffset+1]?.kind === 'id') {
@@ -455,10 +489,10 @@ function analyze(text, uri = '', legacyTaskTypes = false) {
         let index = external ? 1 : 0;
         const visibility = ['public', 'private'].includes(ts[index]?.value) ? ts[index++].value : 'public';
         const constMethod = ['model', 'interface'].includes(scope.kind) && ts[index]?.value === 'const';
-        const readonly = constMethod || ts[index]?.value === 'readonly'; if (readonly) index++;
+        const readonly = constMethod; if (readonly) index++;
         const member = ['model', 'interface'].includes(scope.kind) ? { visibility, declaringModelId: scope.owner?.modelId } : scope.id===0 ? { visibility,moduleVisibility:visibilityOffset?visibility:undefined } : {};
         const constant = ts[index]?.value === 'const'; if (constant) index++;
-        const modifier = ['ref', 'val'].includes(ts[index]?.value) ? ts[index++].value : null;
+        const modifier = ts[index]?.value === 'ref' ? ts[index++].value : null;
         if (constant && !['model', 'interface'].includes(scope.kind) && ts[index]?.kind === 'id' &&
             !KEYWORDS.has(ts[index].value) && ts[index + 1]?.value === '=') {
             declareList(ts.slice(index), { ...member, kind: 'constant', type: 'auto', readonly: true, scopeId: scope.id }, scope);
@@ -480,7 +514,7 @@ function analyze(text, uri = '', legacyTaskTypes = false) {
                 const body = newScope(line, indent + 1, 'function', scope, true);
                 const params = [];
                 const parameterTokens = ts.slice(index + 3, end < 0 ? ts.length : end);
-                const voidMarker = parameterTokens.length === 1 && ['void', 'Void'].includes(parameterTokens[0].value);
+                const voidMarker = parameterTokens.length === 1 && parameterTokens[0].value === 'void';
                 for (const part of split(voidMarker ? [] : parameterTokens)) {
                     const q=parameterQualifier(part);let p=q.end;
                     const {ref,readonly,view}=q;
@@ -523,8 +557,8 @@ function analyze(text, uri = '', legacyTaskTypes = false) {
             if (element?.kind === 'id' && header[elementAt + 1]?.value === 'in') {
                 const body = newScope(line, indent + 1, 'for', scope);
                 const source = lines[line].slice(header[elementAt + 1].end, header.at(-1).end).trim();
-                if (index) declare(index, {kind:'variable', type:'int_64', loop:true, readonly:true, scopeId:body.id});
-                declare(element, {kind:'variable', type:'auto', loop:true, ref, readonly:!ref,
+                if (index && index.value !== "_") declare(index, {kind:'variable', type:'int_64', loop:true, readonly:true, scopeId:body.id});
+                if (element.value !== "_") declare(element, {kind:'variable', type:'auto', loop:true, ref, readonly:!ref,
                     scopeId:body.id, iterationSource:source});
                 stack.push(body);
                 continue;
@@ -539,14 +573,13 @@ function analyze(text, uri = '', legacyTaskTypes = false) {
             if(counter>=0){
                 const typed=TYPES.has(header[counter]?.value)?readType(header,counter):null;
                 const token=header[typed?typed.end:counter];
-                declare(token,{kind:'variable',type:typed?typed.name:'auto',loop:true,scopeId:body.id,visibleAfter:token?.end||0});
+                if (token?.value !== "_") declare(token,{kind:'variable',type:typed?typed.name:'auto',loop:true,scopeId:body.id,visibleAfter:token?.end||0});
             }
             stack.push(body);
         } else if(ts[0].value==='match'){
             const body=newScope(line,indent+1,'match',scope);body.targetText=headerTokens(ts).map(t=>t.value).join('');stack.push(body);
         } else if(ts[0].value==='try'){
-            const as=ts.findIndex(t=>t.value==='as');
-            tryHeaders.set(`${scope.id}:${indent}`,{binding:as<0?null:ts[as+1],patterns:[]});
+            tryHeaders.set(`${scope.id}:${indent}`,true);
             if (ts.some(t => t.value === ';')) {
                 const body = newScope(line, indent + 1, 'try', scope);
                 const header = headerTokens(ts, true);
@@ -561,16 +594,9 @@ function analyze(text, uri = '', legacyTaskTypes = false) {
             const body=newScope(line,indent+1,'case',scope),header=tryHeaders.get(`${scope.id}:${indent}`);
             const patternTokens=headerTokens(ts,true);
             const success=header && patternTokens.length===1 && patternTokens[0].value==='success';
-            const errorPrefix=header && patternTokens[0]?.value==='error' &&
-                (patternTokens.length===1 || patternTokens.slice(1,4).map(t=>t.value).join('')==='.code==');
-            const content=errorPrefix?patternTokens.slice(4):patternTokens;
-            const patterns=success?[]:split(content).map(p=>ungroup(p).map(t=>t.value).join('')).filter(Boolean);
-            if(header && !success){
-                header.patterns.push(...patterns);
-                if(header.binding)declare(header.binding,{kind:'variable',type:'io.Error',errorPatterns:header.patterns,legacyErrorBinding:true,readonly:true,scopeId:body.id,visibleAfter:0});
-            }
+            const patterns=success?[]:split(patternTokens).map(p=>ungroup(p).map(t=>t.value).join('')).filter(Boolean);
             const as=ts.findIndex(t=>t.value==='as');
-            if(as>=0 || errorPrefix)declare(errorPrefix?patternTokens[0]:ts[as+1],{kind:'variable',type:'lib.Error',errorPatterns:patterns,readonly:true,scopeId:body.id,visibleAfter:0});
+            if(header && !success && as>=0)declare(ts[as+1],{kind:'variable',type:'lib.Error',errorPatterns:patterns,readonly:true,scopeId:body.id,visibleAfter:0});
             stack.push(body);
         } else if(ts[0].value==='finally'&&ts.some(t=>t.value===';')){
             tryHeaders.delete(`${scope.id}:${indent}`);stack.push(newScope(line,indent+1,'finally',scope));
@@ -606,7 +632,7 @@ function indexLambdas(model) {
             const target=parent.kind==='lambda'?undefined:model.symbols.find(s=>s.line===line&&s.initializerStart===startCharacter);
             const expected=target&&callableOf(target),params=[];
             const parts=split(tokens.slice(i+2,close));
-            if(parts.length===1&&parts[0].length===1&&['void','Void'].includes(parts[0][0].value))parts.length=0;
+            if(parts.length===1&&parts[0].length===1&&parts[0][0].value === 'void')parts.length=0;
             let element;
             const before=model.lines[line].slice(0,startCharacter);
             const query=/\b(?:filter|count|any|all)\s*\(\s*([A-Za-z_]\w*)\s*,\s*$/.exec(before);

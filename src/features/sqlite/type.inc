@@ -214,10 +214,7 @@ static int db_flow(Node *list, Var *v, int state, int scoped, int loop) {
             db_flow(p->next, v, 4, scoped, loop);
             return state;
         }
-        if (p->kind == ND_AWAIT && (state & 1))
-            error_tok(p->tok, "%s",
-                      diagnostic_japanese ? "SQLite の接続中は await できません"
-                                          : "Close SQLite resources before await");
+        if (state & 1) p->db_live = 1;
         if (p->kind == ND_VAR && p->var == v && (state & 4))
             error_tok(p->tok, "%s",
                       diagnostic_japanese ? "トランザクション内では tx を使用してください"
@@ -229,6 +226,9 @@ static int db_flow(Node *list, Var *v, int state, int scoped, int loop) {
         db_flow(p->rhs, v, state, scoped, loop);
         db_flow(p->cond, v, state, scoped, loop);
         db_flow(p->init, v, state, scoped, loop);
+        db_flow(p->end, v, state, scoped, loop);
+        for (InputField *field = p->fields; field; field = field->next)
+            db_flow(field->var, v, state, scoped, loop);
         db_flow(p->step, v, state, scoped, loop);
         if (p->kind == ND_MODEL_METHOD && p->lhs && p->lhs->var == v && !strcmp(p->name, "close")) {
             if (loop)

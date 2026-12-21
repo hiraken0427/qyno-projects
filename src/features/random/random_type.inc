@@ -1,11 +1,3 @@
-static int random_mentions(Node *n,Token *name)
-{
-    for(;n;n=n->next){
-        if(n->kind==ND_VAR&&n->tok->len==name->len&&!memcmp(n->tok->loc,name->loc,(size_t)name->len))return 1;
-        if(random_mentions(n->lhs,name)||random_mentions(n->rhs,name)||random_mentions(n->cond,name))return 1;
-    }
-    return 0;
-}
 static Node *random_default_pool(Token *tok)
 {
     Node *n=calloc(1,sizeof(*n));int i;if(!n)fatal(QMSG_0492);
@@ -26,18 +18,15 @@ static void check_random_builtin(Node *node)
     }
     if(op==1||op==2){
         if(count==1&&a->kind==ND_CHAIN){
-            Node *left=a->lhs,*right=left?left->next:NULL,*middle;
-            int reverse;
-            if(!right||right->next||left->rhs!=right->lhs||left->rhs->kind!=ND_VAR||(left->rhs->name&&strchr(left->rhs->name,'.')))error_tok(a->tok,QMSG_0499);
-            middle=left->rhs;reverse=left->val==CMP_GT||left->val==CMP_GE;
-            if((!reverse&&(left->val!=CMP_LT&&left->val!=CMP_LE))||
-               (!reverse&&(right->val!=CMP_LT&&right->val!=CMP_LE))||
-               (reverse&&(right->val!=CMP_GT&&right->val!=CMP_GE)))error_tok(a->tok,QMSG_0498);
-            if(random_mentions(left->lhs,middle->tok)||random_mentions(right->rhs,middle->tok))error_tok(middle->tok,QMSG_0723);
-            node->random_flags=1|(reverse?8:0)|
-                ((reverse?right->val==CMP_GE:left->val==CMP_LE)?2:0)|
-                ((reverse?left->val==CMP_GE:right->val==CMP_LE)?4:0);
-            a=left->lhs;a->next=right->rhs;a->next->next=NULL;node->lhs=a;node->nargs=count=2;
+            RangeSpec spec = range_spec(a);
+            node->random_flags = 1 | (spec.descending ? 8 : 0) |
+                ((spec.descending ? spec.stop_open : spec.start_open) ? 0 : 2) |
+                ((spec.descending ? spec.start_open : spec.stop_open) ? 0 : 4);
+            a = spec.start;
+            a->next = spec.stop;
+            a->next->next = NULL;
+            node->lhs = a;
+            node->nargs = count = 2;
         }else if(count||op==2)error_tok(node->tok,QMSG_0500);
     }else if((op==0&&count!=1)||(op==3&&count)||(op==4&&count>1)||(op==5&&(count<1||count>2)))
         error_tok(node->tok,QMSG_0488,builtin_name((Builtin)b));
@@ -79,6 +68,7 @@ static int check_random_method(Node *node)
 {
     Node *receiver=node->lhs,*self;int b;Var param={0};
     if(!type_is_model(receiver->ty)||receiver->ty!=standard_type(cur_ast,"lib.random","Random"))return 0;
+    check_random_name(node->tok);
     b=random_builtin_find(node->tok->loc,node->tok->len);if(b<0||b==BI_RANDOM_INIT)return 0;
     self=calloc(1,sizeof(*self));if(!self)fatal(QMSG_0505);
     self->kind=ND_REFARG;self->tok=node->tok;self->lhs=receiver;param.ty=receiver->ty;

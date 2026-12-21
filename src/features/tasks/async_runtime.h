@@ -29,6 +29,9 @@ struct AsyncTask {
     AsyncTask *group_next,*group_prev,*sibling_prev;
     AsyncWaiter *waiters,*wait_link;
     AsyncLink *representatives;
+    /* The snapshot keeps duplicate positions. Only unique inputs own links. */
+    AsyncTask **unique_inputs;
+    uint64_t unique_count,winner,winner_epoch,finished_epoch,stopping;
     AsyncTask **inputs;uint64_t input_count,*shape;
     uint64_t cancel_error,executing,cleanup_mask,timeout_reason,primary,site[4];
     AsyncTask *cancel_next,*visit_next;uint64_t visit_stamp;
@@ -57,7 +60,7 @@ struct AsyncRuntime {
 };
 enum { ASYNC_CREATE,ASYNC_AWAIT,ASYNC_RUN,ASYNC_DELAY,ASYNC_YIELD,
        ASYNC_GROUP_ENTER,ASYNC_GROUP_CLOSE,ASYNC_CANCEL,ASYNC_GROUP_CANCEL,
-       ASYNC_ALL,ASYNC_TIMEOUT,ASYNC_CHECK,ASYNC_ERROR_LINK,ASYNC_FILE,ASYNC_NET,ASYNC_SHUTDOWN };
+       ASYNC_ALL,ASYNC_TIMEOUT,ASYNC_CHECK,ASYNC_ERROR_LINK,ASYNC_FILE,ASYNC_NET,ASYNC_SHUTDOWN,ASYNC_FIRST };
 typedef struct {
     uint64_t op;AsyncRuntime *runtime;AsyncInvoke invoke;uint64_t *args,nargs;
     AsyncTask *task;AsyncInstant delay;AsyncGroup *group;uint64_t *shape,flags;

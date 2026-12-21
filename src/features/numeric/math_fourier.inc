@@ -1,5 +1,23 @@
-/* The interface uses double components. The shared binary128 arithmetic
- * leaves exponent headroom for the unnormalized convolution. */
+/* Leave exponent headroom for both radix stages and Bluestein convolution. */
+static int nm_fft_scale(Pair *a, int n, int m)
+{
+    Q peak=0;
+    for(int j=0;j<n;j++){
+        if(nm_abs(a[j].x)>peak)peak=nm_abs(a[j].x);
+        if(nm_abs(a[j].y)>peak)peak=nm_abs(a[j].y);
+    }
+    if(!peak)return 0;
+    int exponent, growth=4;
+    nm_mant(peak,&exponent);
+    for(int size=m?m:n;size>1;size>>=1)growth+=m?3:1;
+    int shift=exponent+112+growth-16383;
+    if(shift<=0)return 0;
+    for(int j=0;j<n;j++){
+        a[j].x=nm_scale(a[j].x,-shift);
+        a[j].y=nm_scale(a[j].y,-shift);
+    }
+    return shift;
+}
 static Pair nm_phase(int64_t k, int64_t n)
 {
     Q s, c;
@@ -127,7 +145,7 @@ static void nm_fourier(MathRequest *r)
     for (int j = 0; j < length; j++) {
         Pair z = nm_get_pair(input[j], t);
         if (op == NM_IRFFT && (!j || (!(n & 1) && j == n / 2))) {
-            if (nm_abs(z.y) > power2(-47) * (nm_abs(z.x) > 1 ? nm_abs(z.x) : 1)) {
+            if (z.y != 0) {
                 r->status = NM_DOMAIN;
                 nm_index(r, j);
                 return;
@@ -138,6 +156,7 @@ static void nm_fourier(MathRequest *r)
         if (op == NM_IRFFT && j && j != n - j)
             a[n - j] = (Pair){z.x, -z.y};
     }
+    int shift = (t==NM_C256 || t==W_QUAD) ? nm_fft_scale(a,n,m) : 0;
     int inverse = op == NM_IFFT || op == NM_IRFFT;
     if (m)
         nm_bluestein(r, a, n, m, inverse);
@@ -148,8 +167,15 @@ static void nm_fourier(MathRequest *r)
     for (int j = 0; j < count; j++) {
         if (op == NM_RFFT && (!j || (!(n & 1) && j == n / 2)))
             a[j].y = 0;
-        out->data[j] = op == NM_IRFFT ? nm_pack(r, a[j].x, W_DOUBLE)
-                                      : nm_box(r, nm_pair(r, a[j].x, a[j].y, NM_C128), NM_C128);
+        if(shift){
+            a[j].x=nm_scale(a[j].x,shift);
+            a[j].y=nm_scale(a[j].y,shift);
+            if(!finite_q(a[j].x)||!finite_q(a[j].y)){
+                r->status=NM_OVERFLOW;nm_index(r,j);return;
+            }
+        }
+        out->data[j] = op == NM_IRFFT ? nm_pack(r, a[j].x, r->to)
+                                      : nm_box(r, nm_pair(r, a[j].x, a[j].y, r->to), r->to);
         if (r->status) {
             nm_index(r, j);
             return;

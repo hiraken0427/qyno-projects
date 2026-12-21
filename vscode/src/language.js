@@ -4,10 +4,6 @@ const { TYPES, codeContext, visibleSymbols, visibleUsings, functionLabel, typeLa
 const { declaredName, blocks, usedCases, statementKeyword } = require('./suggestions');
 const { initializationContext } = require('./initialization');
 
-function canonicalRandomOperation(name) {
-    return name.replace(/^unsigned_int(?=_(?:8|16|32|64|128)$|$)/, 'uint');
-}
-
 const ioSubmodules = ['file','path','dir','csv','tsv','dsv','base64','json','sqlite','binary','gzip'];
 
 function environment(project, line, character, headerEnvironments = new Map()) {
@@ -33,10 +29,7 @@ function environment(project, line, character, headerEnvironments = new Map()) {
     const exported = (path) => {
         if (['io', 'math', 'lib', 'lib.random', 'time', 'task', 'net', 'plot', 'gui'].includes(path) ||
             (path.startsWith('io.') && ioSubmodules.includes(path.slice(3)))) return namespace(path);
-        const randomPrefix = 'lib.random.';
-        const builtinPath = path.startsWith(randomPrefix)
-            ? randomPrefix + canonicalRandomOperation(path.slice(randomPrefix.length)) : path;
-        const builtin = STANDARD.find(s => s.path === builtinPath);
+        const builtin = STANDARD.find(s => s.path === path);
         if (builtin) return builtin;
         const enumeration=STANDARD.find(s=>s.kind==='enum'&&path.startsWith(s.path+'.'));
         if(enumeration)return enumeration.members.find(m=>m.name===path.slice(enumeration.path.length+1));
@@ -111,7 +104,8 @@ function environment(project, line, character, headerEnvironments = new Map()) {
         const io=domains.length&&domains.every(type=>type==='io.ErrorCode');
         const net=domains.length&&domains.every(type=>type==='net.ErrorCode');
         const task=domains.length&&domains.every(type=>type==='task.ErrorCode');
-        names.set(name,{...symbol,type:symbol.legacyErrorBinding?(domains.some(type=>type==='task.ErrorCode'||type==='net.ErrorCode'||type==='lib.ErrorCode')?'lib.Error':'io.Error'):io?'io.Error':net?'net.Error':task?'task.Error':'lib.Error'});
+        const sqlite=domains.length&&domains.every(type=>type==='io.sqlite.ErrorCode');
+        names.set(name,{...symbol,type:io?'io.Error':net?'net.Error':task?'task.Error':sqlite?'io.sqlite.Error':'lib.Error'});
     }
     const env={ names, resolve, members, modelType, canAccess };
     const headerEnvironment = (line) => {
@@ -139,7 +133,7 @@ function environment(project, line, character, headerEnvironments = new Map()) {
         const initializer=(symbol.initializerText||'').trim();
         const initializerEnv = symbol.headerInitializer ? headerEnvironment(symbol.line) : env;
         const subscript = /^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*\s*\[/.test(initializer);
-        const possibleSetOperation = /\b(?:or|and|xor)\b|-/.test(initializer);
+        const possibleSetOperation = /\.(?:union|intersection|difference|symmetric_difference)\s*\(/.test(initializer);
         if(!subscript && !possibleSetOperation && !initializer.startsWith('[') && !/\.(?:value|has_value|ok|error)\s*$|\.(?:contains|starts_with|ends_with|find|trim|split|replace)\s*\(|^\s*(?:await\s+)?[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*\s*\(|^\s*await\b|^\s*[A-Za-z_]\w*(?:\[[^\]]+\])*\s*$/.test(initializer))continue;
         const inferred=receiverSymbol(initializerEnv,symbol.initializerText,false,subscript || possibleSetOperation);
         if(inferred?.kind==='function' && /^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*$/.test(initializer)){names.set(name,{...symbol,type:'func '+functionLabel({...inferred,name:'',moduleVisibility:undefined,declaringModelId:undefined}),rank:0,callable:inferred});continue;}
@@ -149,7 +143,7 @@ function environment(project, line, character, headerEnvironments = new Map()) {
 }
 
 function snippetCall(symbol, name = symbol.name) {
-    if (symbol.builtin && /^complex(?:_(?:64|128))?$/.test(symbol.path)) return `${name}(real=\${1:0.0}, imag=\${2:0.0})`;
+    if (symbol.builtin && /^complex(?:_(?:32|64|128|256))?$/.test(symbol.path)) return `${name}(real=\${1:0.0}, imag=\${2:0.0})`;
     const params=symbol.builtin ? symbol.params.filter(p=>!p.optional) : symbol.params;
     if (!params.length && symbol.params.length) return `${name}($0)`;
     return `${name}(${params.map((p, i) => `${p.named ? p.name+'=' : p.ref ? p.view ? 'view ' : 'ref ' : ''}\${${i + 1}:${p.placeholder || p.default || p.name}}`).join(', ')})`;
@@ -200,7 +194,7 @@ function literalType(tokens) {
 }
 
 function integerShape(type) {
-    const match = /^(u?int|unsigned int)(?:_(8|16|32|64|128))?$/.exec(type);
+    const match = /^(u?int)(?:_(8|16|32|64|128))?$/.exec(type);
     return match && {unsigned:match[1] !== 'int', width:Number(match[2] || 32)};
 }
 
@@ -208,12 +202,12 @@ function commonElementType(left, right) {
     if (left === right) return left;
     if (['str', 'char'].includes(left) && ['str', 'char'].includes(right)) return 'str';
     const reals = ['half', 'float', 'double', 'quadruple'];
-    const complex = ['complex', 'complex_64', 'complex_128'];
+    const complex = ['complex', 'complex_32', 'complex_64', 'complex_128', 'complex_256'];
     const a = integerShape(left), b = integerShape(right);
     if ((!a && !reals.includes(left) && !complex.includes(left)) ||
         (!b && !reals.includes(right) && !complex.includes(right))) return undefined;
     if (complex.includes(left) || complex.includes(right))
-        return [left, right].some(t => t === 'complex_128' || t === 'double') ? 'complex_128' : 'complex';
+        return ['complex_32','complex_64','complex_128','complex_256'][Math.max(...[left,right].map(t=>t==='complex'?2:Math.max(reals.indexOf(t),complex.indexOf(t)-1)))];
     if (!a || !b) return reals[Math.max(reals.indexOf(left), reals.indexOf(right))];
     let width = Math.max(a.width, b.width);
     if (a.unsigned !== b.unsigned && (a.unsigned ? a.width >= b.width : b.width >= a.width)) width *= 2;
@@ -230,6 +224,7 @@ function arrayLiteralSymbol(env, text, tokens, includePrivate) {
     let element, hasNone = false;
     for (const part of split(tokens)) {
         if (!part.length) return undefined;
+        if (part.length===2 && part[0].value==='[' && part[1].value===']') continue;
         if (part.length === 1 && part[0].value === 'none') {
             hasNone = true;
             continue;
@@ -276,7 +271,7 @@ function sliceSelector(tokens) {
             const binding = tokens[i + 1];
             if (binding?.kind !== 'id') return false;
             if (order.includes(tokens[i + 2]?.value)) return true;
-            const name = binding.value === 'unsigned' ? i + 3 : i + 2;
+            const name = i + 2;
             return tokens[name]?.kind === 'id' && order.includes(tokens[name + 1]?.value);
         }
     }
@@ -292,6 +287,11 @@ function hashCollectionMembers(symbol) {
         {name:'contains',type:'bool',rank:0,params:[parameter],documentation:'登録済みか調べる。'},
         {...key,name:value ? 'keys' : 'values',rank:1,typeRank:1,params:[],documentation:'登録順の配列を返す。'},
     ];
+    if (!value) {
+        const set = {type:symbol.type,collection:shape,rank:0};
+        for (const [name,kind] of Object.entries({union:'和集合',intersection:'積集合',difference:'差集合',symmetric_difference:'対称差'}))
+            methods.push({...set,name,params:[{...set,name:'other'}],documentation:kind+'を新しいSetとして返す。'});
+    }
     if (value)
         methods.unshift({...optionSymbol(value),name:'get',params:[parameter],
             mapFallback:{...value,name:'get',kind:'function',builtin:true,params:[parameter,{...value,name:'fallback'}]},
@@ -325,47 +325,9 @@ function taggedMembers(symbol) {
     return members;
 }
 
-const setOperators = new Set(['or', 'and', 'xor', '-']);
-
-// All operands must have the same Set type, so splitting at the top-level
-// operators suffices to infer the result type regardless of their precedence.
-function setOperationSymbol(env, text, tokens, includePrivate) {
-    const starts = [0];
-    let depth = 0;
-    for (let i = 0; i < tokens.length; i++) {
-        const {kind, value} = tokens[i];
-        if (kind === 'punct' && ['(', '[', '{'].includes(value)) depth++;
-        else if (kind === 'punct' && [')', ']', '}'].includes(value)) depth--;
-        else if (depth === 0 && kind !== 'string' && kind !== 'comment' && setOperators.has(value)) {
-            if (starts.at(-1) === i) return undefined;
-            starts.push(i + 1);
-        }
-    }
-    if (starts.length === 1 || starts.at(-1) === tokens.length) return undefined;
-
-    let result, element;
-    for (let i = 0; i < starts.length; i++) {
-        const start = tokens[starts[i]].start;
-        const end = i + 1 < starts.length ? tokens[starts[i + 1] - 1].start : text.length;
-        const operand = receiverSymbol(env, text.slice(start, end), includePrivate, true);
-        const shape = hashCollectionShape(operand);
-        if (!shape || shape.value) return undefined;
-        const integer = integerShape(shape.key.type);
-        const type = integer ? `${integer.unsigned ? 'uint' : 'int'}_${integer.width}` : shape.key.type;
-        if (result && element !== type) return undefined;
-        if (!result) {
-            result = operand;
-            element = type;
-        }
-    }
-    return {...result,kind:'variable',ref:false,view:false,readonly:false,temporary:true,expression:text};
-}
-
 function receiverSymbol(env, text, includePrivate = false, requireStart = false) {
     text=text.trim().replace(/\.\s*$/, '');
     const tokens=lexLine(text);
-    const algebra = setOperationSymbol(env, text, tokens, includePrivate);
-    if (algebra) return algebra;
     if(text.startsWith('await ')) {
         const value=receiverSymbol(env,text.slice(6),includePrivate,requireStart);
         if (!value?.type?.startsWith('async ') || value.taskArray) return undefined;
@@ -393,11 +355,10 @@ function receiverSymbol(env, text, includePrivate = false, requireStart = false)
         if(symbol.rank){
             if(name==='length')return properties.length;
         }
-        if(!symbol.rank && /^complex(?:_(?:64|128))?$/.test(symbol.type) && ['real','imag'].includes(name))
-            return {...properties[name],type:symbol.type==='complex_128'?'double':'float'};
+        if(!symbol.rank && /^complex(?:_(?:32|64|128|256))?$/.test(symbol.type) && ['real','imag'].includes(name))
+            return {...properties[name],type:({complex_32:'half',complex_64:'float',complex_256:'quadruple'}[symbol.type]||'double')};
         const model = env.modelType(symbol);
-        const memberName = model?.path === 'lib.random.Random' ? canonicalRandomOperation(name) : name;
-        const member = model?.members.find(m => m.name === memberName);
+        const member = model?.members.find(m => m.name === name);
         if (model?.path === 'io.sqlite.Connection' || model?.path === 'io.sqlite.Transaction') return member;
         if(!member || !includePrivate && (!env.canAccess(member) || symbol.readonly && member.kind==='function' && !member.readonly))return undefined;
         return member.kind==='field' && symbol.readonly?{...member,readonly:true}:member;
@@ -500,10 +461,16 @@ function receiverSymbol(env, text, includePrivate = false, requireStart = false)
                     if (symbol.collectionQuery === 'find')
                         symbol = first?.rank ? optionSymbol({...first,rank:first.rank-1}) : valueOf(symbol);
                     else symbol=first?{...first,kind:'variable',readonly:false}:valueOf(symbol);
-                } else if(symbol.builtin && ['task.all','task.with_timeout'].includes(symbol.path)) {
+                } else if (symbol.builtin && ['math.fft','math.ifft','math.rfft','math.irfft'].includes(symbol.path)) {
+                    const input = split(tokens.slice(i + 1, end))[0];
+                    const source = input?.length && receiverSymbol(env, text.slice(input[0].start, input.at(-1).end), includePrivate);
+                    const quad = ['quadruple','complex_256'].includes(source?.type);
+                    const type = symbol.path === 'math.irfft' ? (quad ? 'quadruple' : 'double') : (quad ? 'complex_256' : 'complex_128');
+                    symbol = {...valueOf(symbol),type,rank:1,typeRank:1};
+                } else if(symbol.builtin && ['task.all','task.first','task.with_timeout'].includes(symbol.path)) {
                     const argumentsText=text.slice(tokens[i].end,tokens[end].start),argTokens=split(lexLine(argumentsText))[0];
                     const first=argTokens?.length && receiverSymbol(env,argumentsText.slice(argTokens[0].start,argTokens.at(-1).end),includePrivate);
-                    if (first?.type?.startsWith('async ') && (first.taskArray || 0) <= (symbol.path === 'task.all' ? 1 : 0)) {
+                    if (first?.type?.startsWith('async ') && (first.taskArray || 0) <= (symbol.path === 'task.with_timeout' ? 0 : 1)) {
                         const resultRank = (first.resultRank ?? first.rank ?? 0) + Number(symbol.path === 'task.all');
                         symbol = {...first,kind:'variable',readonly:false,taskArray:0,rank:resultRank,resultRank};
                     } else symbol = valueOf(symbol);
@@ -541,8 +508,8 @@ function receiverMembers(project, env, text) {
     if (model?.path === 'io.sqlite.Connection' || model?.path === 'io.sqlite.Transaction')
         return model.members.filter(m => !symbol.headerInitializer || m.name !== 'close');
     if (model && model.kind!=='enum') result.push(...model.members.filter(m => !m.initializer && env.canAccess(m) && (!symbol.readonly || m.kind !== 'function' || m.readonly)).map(m => m.kind === 'field' && symbol.readonly ? { ...m, readonly: true } : m));
-    if (!rank && /^complex(?:_(?:64|128))?$/.test(symbol.type)) {
-        const type=symbol.type==='complex_128'?'double':'float';
+    if (!rank && /^complex(?:_(?:32|64|128|256))?$/.test(symbol.type)) {
+        const type=({complex_32:'half',complex_64:'float',complex_256:'quadruple'}[symbol.type]||'double');
         result.push({...properties.real,type},{...properties.imag,type});
     }
     if (rank || ['str', 'char'].includes(symbol.type)) result.push(properties.length);
@@ -577,7 +544,7 @@ function enumContext(project,env,line,character,text){
     const compared=env.modelType(target);return compared?.kind==='enum'?compared:undefined;
 }
 
-const typeQualifiers = new Set(['public','private','const','readonly','ref','view','val','async','unsigned']);
+const typeQualifiers = new Set(['public','private','const','ref','view','async']);
 function declarationTypeContext(model, line, context, before, after) {
     if (context.start || /^\s*\(/.test(after)) return false;
     const tokens = lexLine(before);
@@ -632,7 +599,7 @@ function complete(project, line, character) {
     if (context.format) {
         const word=/\S*$/.exec(text)[0];
         const end=character+(/^[^\s{}"']*/.exec(project.model.lines[line].slice(character))[0].length);
-        const formats=[['0b','2進数'],['0o','8進数'],['0d','10進数'],['0x','16進数']];
+        const formats=[['#b','2進数'],['#o','8進数'],['#d','10進数'],['#x','16進数'],['#X','16進数（大文字）']];
         const string=project.model.tokens[line].find(t=>t.kind==='string' && t.start<character && t.end>=character);
         const call=string && callAt(project.model,line,string.start);
         if(!call || env.resolve(call.path)?.path!=='io.input')
@@ -762,12 +729,12 @@ function complete(project, line, character) {
             if (allowed && !allowed(keyword)) continue;
             const type = TYPES.has(keyword);
             if (env.names.has(keyword) && !(type && typePosition)) continue;
-            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.36.11',
+            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.37.15',
                 insertText:type && typePosition && !/^(?:\s|\[)/.test(after) ? keyword+' ' : keyword,
                 ...(type && typePosition ? {sortText:'00'+keyword,preselect:keyword===word} : {})});
         }
         if (context.start || !typePosition && !/^\s*$/.test(before) && !/^\s*(?:case|for)\b/.test(before)) {
-            items = items.filter(i=>i.kind!=='keyword' || ['true','false','none','not','bnot','await','ref','view','val','and','or','xor'].includes(i.label));
+            items = items.filter(i=>i.kind!=='keyword' || ['true','false','none','not','band','bxor','bor','bnot','await','ref','view','and','or','xor'].includes(i.label));
         }
         if (enumeration?.path?.startsWith('gui.')) {
             items = items.filter(item => item.kind === 'namespace' ||
@@ -874,7 +841,7 @@ function callAt(model, line, character) {
             let j = i - 1, path = '';
             while (j >= 0 && (ts[j].kind === 'id' || ts[j].value === '.')) path = ts[j--].value + path;
             const prefix = model.lines[ts[i].line].slice(context.start, ts[i].start);
-            const simple=/((?:unsigned\s+)?[A-Za-z_]\w*(?:(?:\[[^\]\n]*\])|(?:\.[A-Za-z_]\w*))*)$/.exec(prefix)?.[1] || path;
+            const simple=/([A-Za-z_]\w*(?:(?:\[[^\]\n]*\])|(?:\.[A-Za-z_]\w*))*)$/.exec(prefix)?.[1] || path;
             path=prefix.slice(0,prefix.length-simple.length).trimEnd().endsWith('.')?prefix.trim():simple;
             stack.push({ kind: '(', path, argument: 0, argStart: ts[i].end, argLine: ts[i].line, namedArgs: new Set() });
         } else if (value === '[' || value === '{') stack.push({ kind: value });
@@ -944,7 +911,7 @@ function signature(project, line, character, call = callAt(project.model, line, 
         return {...signatures[activeSignature], signatures, activeSignature, activeParameter:0};
     }
     const named = symbol?.namedOptions || symbol?.builtin &&
-        /^(?:(?:(?:unsigned )?int|uint)(?:_(?:8|16|32|64|128))?|str|complex(?:_(?:64|128))?)$/.test(symbol.path);
+        /^(?:u?int(?:_(?:8|16|32|64|128))?|str|complex(?:_(?:32|64|128|256))?)$/.test(symbol.path);
     const index = named && call.argName ? symbol.params.findIndex(p => p.name === call.argName) : call.argument;
     return symbol?.kind === 'function' ? { symbol, label: functionLabel(symbol, symbol.expression || call.path), activeParameter: Math.min(Math.max(0,index), Math.max(0, symbol.params.length - 1)) } : undefined;
 }

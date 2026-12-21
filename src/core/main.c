@@ -43,18 +43,20 @@ static void setup_console(void)
 
 static void usage(int status)
 {
+    if (status && diagnostic_json)
+        fatal("%s", diagnostic_japanese ? "コマンドの引数が正しくありません" : "Invalid command arguments");
     FILE *out=status?stderr:stdout;
     if(diagnostic_japanese){
         fprintf(out,"使い方: qyc <入力ファイル.qy> [オプション]\n\n");
         fprintf(out,"  -o <ファイル>           出力ファイル名を指定する\n");
         fprintf(out,"  -S                      アセンブリだけを出力する\n");
         fprintf(out,"  --check                 mainを必須とせず、構文と型だけを検査する\n");
-        fprintf(out,"  --legacy-task-types     旧版のタスク型の表記を使う\n");
         fprintf(out,"  -I <ディレクトリ>       import の探索ルートを追加する（複数指定可）\n");
         fprintf(out,"  --target windows|linux  出力先OSを指定する（既定は実行中のOS）\n");
         fprintf(out,"  --gui                   Windows向けにコンソールなしで起動する実行ファイルを生成する\n");
         fprintf(out,"  --jp, --japanese        日本語の表示を使う（大文字も使用可）\n");
         fprintf(out,"  --color=auto|always|never  コンパイラ診断の色を指定する\n");
+        fprintf(out,"  --diagnostics=json      診断を1行ずつJSON形式で出力する\n");
         fprintf(out,"  --diagnostics=plain     ツール向けの位置情報形式を使う\n");
         fprintf(out,"  --quiet                 完了メッセージを表示しない\n");
         fprintf(out,"  -h, --help              使い方を表示する\n");
@@ -69,12 +71,12 @@ static void usage(int status)
         fprintf(out,"  -o <file>               Set the output filename\n");
         fprintf(out,"  -S                      Emit assembly instead of an executable\n");
         fprintf(out,"  --check                 Check syntax and types without requiring main\n");
-        fprintf(out,"  --legacy-task-types     Interpret task declarations using the old syntax\n");
         fprintf(out,"  -I <directory>          Add an import search root (repeatable)\n");
         fprintf(out,"  --target windows|linux  Set the target OS (default: host OS)\n");
         fprintf(out,"  --gui                   Build a Windows application without a console\n");
         fprintf(out,"  --jp, --japanese        Use Japanese messages (case-insensitive)\n");
         fprintf(out,"  --color=auto|always|never  Control compiler diagnostic colors\n");
+        fprintf(out,"  --diagnostics=json      Emit one JSON object per diagnostic\n");
         fprintf(out,"  --diagnostics=plain     Use source locations suitable for tools\n");
         fprintf(out,"  --quiet                 Suppress the completion message\n");
         fprintf(out,"  -h, --help              Show this help\n");
@@ -190,10 +192,11 @@ int main(int argc, char **argv)
      * options. Values of path/target options and operands after -- are skipped. */
     {int jp=0,j;for(j=1;j<argc;j++){
         if(!strcmp(argv[j],"--"))break;
+        if(!strcmp(argv[j],"--diagnostics=json"))diagnostic_json=1;
         if(japanese_option(argv[j]))jp=1;
         if(!strcmp(argv[j],"-o")||!strcmp(argv[j],"-I")||!strcmp(argv[j],"--target"))j++;
     }messages_select(jp);}
-    diagnostic_plain=getenv("QYNO_DIAGNOSTICS")&&!strcmp(getenv("QYNO_DIAGNOSTICS"),"plain");
+    diagnostic_plain=!diagnostic_json&&getenv("QYNO_DIAGNOSTICS")&&!strcmp(getenv("QYNO_DIAGNOSTICS"),"plain");
     diagnostic_quiet=getenv("QYNO_QUIET")!=NULL;
     setup_console();
     int update_status=update_cli(argc,argv,japanese_option);
@@ -209,6 +212,9 @@ int main(int argc, char **argv)
     for (i = 1; i < argc; i++) {
         if(japanese_option(argv[i]))continue;
         if(!strcmp(argv[i],"--quiet")){diagnostic_quiet=1;continue;}
+        if(!strcmp(argv[i],"--diagnostics=json"))continue;
+        if(diagnostic_json && (!strcmp(argv[i],"--diagnostics=plain") || !strcmp(argv[i],"--diagnostics=human")))
+            fatal("%s", diagnostic_japanese ? "診断形式を一つだけ指定してください" : "Select only one diagnostic format");
         if(!strcmp(argv[i],"--diagnostics=plain")){diagnostic_plain=1;continue;}
         if(!strcmp(argv[i],"--diagnostics=human")){diagnostic_plain=0;continue;}
         if(!strcmp(argv[i],"--color=auto")){diagnostic_color(0);continue;}
@@ -241,7 +247,6 @@ int main(int argc, char **argv)
             continue;
         }
         if(!strcmp(argv[i],"--check")){check_only=1;continue;}
-        if(!strcmp(argv[i],"--legacy-task-types")){legacy_task_types=1;continue;}
         if (strcmp(argv[i], "-S") == 0) {
             asm_only = 1;
             continue;

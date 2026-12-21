@@ -9,20 +9,15 @@ static void check_math_range(Node *node, int op)
 {
     int linear = op == NM_LINSPACE;
     Node *chain = node->lhs;
-    if (node->nargs != 1 + linear || chain->kind != ND_CHAIN || chain->arg_name)
+    if (!chain || chain->kind != ND_CHAIN) math_bad(node);
+    RangeSpec spec = range_spec(chain);
+    if (!linear && node->nargs == 2 && chain->next->arg_name)
+        error_tok(chain->next->arg_name, Q37("STEP", "Use += or -= to specify a range step", "範囲の刻みには += または -= を指定してください"));
+    if (node->nargs != 1 + linear || (linear && spec.start_open) ||
+        (node->inc && node->inc_sign != (spec.descending ? -1 : 1)))
         math_bad(node);
-    Node *a = chain->lhs, *b = a->next;
-    if (!b || b->next || a->rhs->kind != ND_VAR || (a->rhs->name && strchr(a->rhs->name, '.')))
-        math_bad(node);
-    int down = a->val == CMP_GT || a->val == CMP_GE;
-    if ((!down && a->val != CMP_LT && a->val != CMP_LE) ||
-        (down ? (b->val != CMP_GT && b->val != CMP_GE) : (b->val != CMP_LT && b->val != CMP_LE)))
-        math_bad(node);
-    int open = a->val == CMP_GT || a->val == CMP_LT;
-    if ((linear && open) || (node->inc && node->inc_sign != (down ? -1 : 1)))
-        math_bad(node);
-    node->numeric_flags = down + 2 * open + 4 * (b->val == CMP_LT || b->val == CMP_GT);
-    Node *x = a->lhs, *y = b->rhs, *z = linear ? chain->next : node->inc;
+    node->numeric_flags = spec.descending + 2 * spec.start_open + 4 * spec.stop_open;
+    Node *x = spec.start, *y = spec.stop, *z = linear ? chain->next : node->inc;
     node->inc = NULL;
     node->lhs = x;
     x->next = y;
@@ -193,7 +188,8 @@ static void check_matrix(Node *node, int op)
     Type a = nm_input(p[0], first, 1), b = p[1] ? nm_input(p[1], second, 1) : a;
     if (type_is_complex(a) != type_is_complex(b))
         math_bad(node);
-    Type base = type_is_complex(a) ? (op == NM_NORM ? TY_DOUBLE : TY_C128) : analysis_real(a, b);
+    Type precision = a == TY_C256 || b == TY_C256 ? TY_C256 : TY_C128;
+    Type base = type_is_complex(a) ? (op == NM_NORM ? complex_component(precision) : precision) : analysis_real(a, b);
     node->ty = op == NM_TRANSPOSE ? p[0]->ty : op == NM_MATMUL ? nm_rank_type(base, second) : base;
 }
 static void check_solver(Node *node, int op)
@@ -233,7 +229,7 @@ static void check_fourier(Node *node, int op)
         Type t = nm_input(p[0], 1, 1);
         int complex = type_is_complex(t);
         if ((op == NM_RFFT && complex) || ((op == NM_IFFT || op == NM_IRFFT) && !complex) ||
-            t == TY_QUAD || (type_is_integer(t) && integer_width(t) > 32))
+            (type_is_integer(t) && integer_width(t) > 32))
             math_bad(node);
         if (p[1]) {
             if (p[1]->ty != TY_INT)
@@ -242,5 +238,8 @@ static void check_fourier(Node *node, int op)
                 error_tok(p[1]->tok, QMSG_1106);
         }
     }
-    node->ty = array_type(freq || op == NM_IRFFT ? TY_DOUBLE : TY_C128);
+    Type input = array_base(p[0]->ty);
+    int quad = input == TY_C256 || input == TY_QUAD;
+    node->ty = array_type(freq || op == NM_IRFFT ? (quad ? TY_QUAD : TY_DOUBLE)
+                                                : (quad ? TY_C256 : TY_C128));
 }

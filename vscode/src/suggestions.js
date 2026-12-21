@@ -30,7 +30,7 @@ function declaredName(model, env, line, character, before, word, range) {
     const parameter = header && open >= 0;
     if (parameter) tokens = split(tokens.slice(open+1)).at(-1);
     let start = 0;
-    while (['public','private','const','readonly','ref','view','val','async','extern','try'].includes(tokens[start]?.value)) start++;
+    while (['public','private','const','ref','view','async','extern','try'].includes(tokens[start]?.value)) start++;
     const type = readCallableType(tokens, start);
     if (!type || (!TYPES.has(type.name) && !type.callable && !type.collection && !type.tagged &&
         !['model','interface','enum','type'].includes(env.resolve(type.name)?.kind))) return null;
@@ -126,6 +126,7 @@ function blocks(model,env,line,character,manual=false) {
     const items=[];
     for (const template of templates) for (const prefix of [template.prefix].flat()) {
         if (!allowed.has(prefix) || !prefix.startsWith(word)) continue;
+        if (prefix === 'mainvoid' && !word.startsWith('mainv')) continue;
         let insertText=template.body.join('\n');
         if (prefix==='guidraw') {
             if (!windowName) continue;
@@ -146,7 +147,9 @@ function usedCases(model,line,before) {
         if (model.lineDepths[row]!==scope.depth) continue;
         const ts=row===line ? lexLine(before) : model.tokens[row];
         if (ts[0]?.value!=='case') continue;
-        for (const part of split(ts.slice(1).filter(t=>t.value!==';' && t.kind!=='comment')))
+        const values = ts.slice(1).filter(t=>t.value!==';' && t.kind!=='comment');
+        const wrapped = values[0]?.value==='(' && closing(values,0)===values.length-1;
+        for (const part of split(wrapped ? values.slice(1,-1) : values))
             if (part.at(-1)?.kind==='id') used.add(part.at(-1).value);
     }
     return used;

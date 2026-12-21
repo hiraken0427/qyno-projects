@@ -1,4 +1,4 @@
-# QYNO 0.36.11
+# QYNO 0.37.15
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -50,35 +50,43 @@ modulesはモジュールの登録と名前解決、i18nは英日表示、utils�
 
 ## 新機能
 
+### 0.37シリーズ：言語仕様・構文統一アップデート
+
+0.37.15: 安定版のポータブル配布をZIPに統一した。更新用の署名とマニフェストはZIPに同梱する。
+
+0.37.14: qycの診断をJSON形式で取得できる。VS Codeでインポート先の診断と構文の修正候補を表示する。
+
+0.37.13: 非同期関数から同期処理を呼び出して待機する箇所に警告を表示する。接続を使用する非同期処理では、直接awaitする箇所を案内する。
+
+0.37.12: const async メソッドは呼び出し時のインスタンスをコピーして使用する。
+
+0.37.11: 名前付きの非同期関数を関数値として扱える。タスクを受け取った同期関数から状態の確認とキャンセルができる。
+
+0.37.10: task.firstで最初に成功したタスクの結果を取得できる。残りのタスクの終了を待ってから値を返す。
+
+0.37.9: タスクグループの終了時に子タスクを回収する。キャンセルと未処理のエラーを区別する。
+
+0.37.8: Setの和集合、積集合、差集合、対称差をunion、intersection、difference、symmetric_differenceで求める。
+
+0.37.7: 整数のビット演算にband、bor、bxor、bnotを使用する。ビット演算は比較より先に評価する。
+
+0.37.6: complexの各成分をdoubleに変更し、complex_32とcomplex_256を追加した。虚数単位には `math.i` を使用する。
+
+0.37.5: 範囲の中央には既存の変数と重ならない名前を付ける。添字を使わない場合は `_` と記述できる。刻み幅は `+=`、`-=` で指定する。math.clampとmath.remapでは値と境界を個別に渡す。
+
+0.37.4: 範囲指定と連鎖比較を区別した。連鎖比較の中央の変数と名前付き引数の名前が一致する場合も、通常の比較として扱える。
+
+0.37.3: 関数とタスクを格納する配列の型推論を改善した。タスクの件数を指定した場合は、各次元で初期値の件数を検査する。
+
+0.37.2: tryで発生したエラーを各caseのasで受け取る。複数の領域のエラーをまとめて処理する場合はlib.Errorとなる。変更を反映するかどうかはtryの括弧内で指定する。
+
+0.37.1: `using func int(int) as IntOp` のように型に別名を付けられる。配列や関数の型を括弧で囲むこともできる。
+
+0.37.0: 配列の次元を型の後ろに統一した。関数の配列は `(func int(int))[]`、タスクの配列は `async[] int` と記述する。タスクグループは `with task.group();` で開始する。整数の基数は入力、出力ともに `#b`、`#o`、`#d`、`#x` で指定する。旧表記はコンパイルエラーとなる。
+
 ### 0.36シリーズ：データ可視化アップデート
 
-0.36.11: グラフを拡大、移動して元のデータ点を選択できる。大規模な折れ線の描画点を削減した。
-
-0.36.10: canvas.plotでウィンドウ内に描画できる。replaceとappendで表示データを更新できる。
-
-0.36.9: 極座標、ベクトル場と対数軸を追加した。
-
-0.36.8: ヒートマップ、等高線、カラーバーに対応した。
-
-0.36.7: 表の列名や列番号を指定して描画できる。日時軸と欠損値の処理に対応した。
-
-0.36.6: plot.saveで図をPNGまたはSVGに保存できる。Linuxでも画面を必要としない。
-
-0.36.5: plot.figureで複数の図を管理し、selectで行と列を指定して描画先を切り替えられる。
-
-0.36.4: ヒストグラム、箱ひげ図、誤差棒、円グラフに対応した。
-
-0.36.3: 関数、匿名関数、クロージャと不等式を指定して折れ線と散布図を描ける。
-
-0.36.2: 散布図、棒グラフ、面グラフ、階段グラフを追加した。
-
-0.36.1: 線の色や太さ、凡例、目盛り、表示範囲を指定できる。更新時にポータブル版ZIP内の署名を検証する。
-
-0.36.0: plot.line で折れ線を描画できる。Linux用インストーラーを追加し、両OSのポータブル版をZIPに統一した。
-
-### 0.35シリーズ：データ処理・永続化アップデート
-
-SQLiteへの接続とトランザクション、表データの変換、日時の演算、型付きバイナリとgzipによる保存に対応した。
+標準モジュールplotを追加した。数値配列や関数、表の列からグラフを描画できる。SVGとPNGへの保存、Windowsでの表示、拡大、移動、データ点の選択に対応した。
 
 ## 使用方法
 
@@ -93,8 +101,8 @@ Visual Studio Code がある場合は .qy の関連付けと拡張機能の導�
 Linux x64では、安定版の.runを一般ユーザーで実行する。Python 3とOpenSSL 3が必要である。
 
 ```sh
-chmod u+x QYNO-0.36.11-linux-x64-setup.run
-./QYNO-0.36.11-linux-x64-setup.run --jp
+chmod u+x QYNO-0.37.15-linux-x64-setup.run
+./QYNO-0.37.15-linux-x64-setup.run --jp
 ```
 
 既定では `~/.local/share/qyc` にインストールし、`~/.local/bin` にqycへのリンクを作る。XDG_DATA_HOMEが設定されている場合はその下のqycを使用する。導入後はターミナルを開き直す。
@@ -111,6 +119,8 @@ qyc --update
 qyc --rollback
 ~~~
 
+0.37.15から、安定版の実行ファイルと署名、マニフェストの単体配布を終了した。0.36.11からは `qyc --update` で更新できる。ZIPからの更新に対応していない版では、インストーラーかポータブル版を使用する。
+
 更新先は安定版である。開発版を指定する場合は確認時と更新時に --dev を付ける。署名対応版は端末でのコンパイル成功後に安定版を確認する。確認は通常6時間ごとで、同じ版の通知は24時間に1回である。QYNO_NO_UPDATE_CHECK=1 を設定すると自動確認を停止する。更新対象は qyc 本体のみである。Windows では qyc の終了後に置換を行う。直前の版に戻す場合は --rollback を使用する。復旧用のファイルは .qyc-update に保存される。
 
 ### コンパイルと実行
@@ -120,7 +130,7 @@ qyc --rollback
 ```text
 using io
 
-int main();
+int main(void);
 	print("Hello, World!")
 	return 0
 ```
@@ -140,6 +150,8 @@ Windows向けの実行ファイルは、出力先を指定して生成する。
 
 出力先は--targetで指定する。指定しない場合は、コンパイラを実行しているOSに合わせる。-Sはアセンブリの出力、-Iはモジュールの探索先の追加に使用する。--helpで使い方を確認できる。
 
+`qyc main.qy --check --diagnostics=json --quiet` で診断を標準エラー出力に1件ずつ出力する。範囲はファイル先頭からのUTF-8バイト数で表し、終端を含まない。警告だけの場合は終了コードが0となる。
+
 表示は英語を既定とする。--jpまたは--japaneseを付けると、ヘルプ、診断、完了メッセージを日本語で表示する。--JPなどの大文字も使用できる。実行時エラーの言語はコンパイル時の指定に従う。--versionの英語表示は従来と同じである。
 
 ```sh
@@ -154,7 +166,7 @@ Visual Studio Code用の拡張機能は[vscode](vscode/README.md)に置いてい
 mainで実行時引数を受け取る場合は、str配列を宣言する。実行ファイル名は引数に含まれない。
 
 ```text
-int main(str args[]);
+int main(str[] args);
 	for(0 <= i < args.length, i++);
 		io.print(args[i])
 	return 0
@@ -165,22 +177,22 @@ int main(str args[]);
 関数や制御文の本体は、ヘッダー末尾のセミコロンと字下げで記述する。空行、コメントだけの行、角括弧や波括弧の中の継続行は字下げの判定に含めない。条件分岐にはif、繰り返しにはforとwhileを使用する。
 
 ```text
-int main();
-	int values[] = [0, 1, 2, 3]
+int main(void);
+	int[] values = [0, 1, 2, 3]
 	for(values.length > i >= 0, i--);
 		io.print(values[i])
 	return 0
 ```
 
-整数は8bitから128bitまでを扱い、intは32bitである。unsignedで符号なしを指定できる。小数はhalf、float、double、quadrupleに対応する。複素数はcomplex、complex_64、complex_128で扱う。
+整数は8bitから128bitまでを扱い、intは32bitである。符号なし整数にはuint、uint_8、uint_16、uint_64、uint_128を使用する。小数はhalf、float、double、quadrupleに対応する。複素数はcomplex_32、complex_64、complex_128、complex_256の4種類である。complexはcomplex_128と同じ型である。虚数単位には `math.i` を使う。
 
 charはUnicodeの1書記素、strは書記素の列である。boolは真偽値、voidは()だけを値に持つ型である。これらの型は配列でも使用できる。
 
-autoは初期値から型を推論し、宣言後の型は固定される。旧版で `count = 3` と宣言していた箇所は `auto count = 3` と書く。宣言済みの変数への代入は `count = 4` と書く。tryで新しい変数を宣言する場合も `try auto value = 式;` のように書く。
+autoは初期値から型を推論し、宣言後の型は固定される。旧版で `count = 3` と宣言していた箇所は `auto count = 3` と書く。宣言済みの変数への代入は `count = 4` と書く。tryで新しい変数を宣言する場合も `try(auto value = 式);` のように書く。
 
 関数の引数や戻り値の型は省略できる。constは定数、refは参照渡しに使用する。
 
-modelではフィールドとメソッドを定義する。生成時の値は型名を繰り返さず、Point p = {x=3.0, y=4.0}のように記述できる。publicとprivateで公開範囲を指定し、readonlyで変更を制限する。共通の操作はinterfaceで定義できる。
+modelではフィールドとメソッドを定義する。生成時の値は型名を繰り返さず、Point p = {x=3.0, y=4.0}のように記述できる。publicとprivateで公開範囲を指定し、constメソッドではフィールドを変更できない。共通の操作はinterfaceで定義できる。
 
 enumはmodelから独立した列挙型である。列挙値による分岐にはmatchを使用する。
 
@@ -201,7 +213,7 @@ Windows x64では、DLLも同じ構文でインポートできる。`GetDoubleCl
 import user32.dll of GetDoubleClickTime
 using user32.GetDoubleClickTime
 
-int main();
+int main(void);
 	io.print(GetDoubleClickTime())
 	return 0
 ```
@@ -212,16 +224,16 @@ user32.dllのMessageBoxWは、選択したボタンのIDを返す。所有者を
 import user32.dll
 using user32
 
-int main();
+int main(void);
 	int result = MessageBoxW(
 		none,
 		"保存しますか？",
 		"確認",
-		MB_YESNO or MB_ICONINFORMATION
+		MB_YESNO bor MB_ICONINFORMATION
 	)
-	if result == IDYES;
+	if(result == IDYES);
 		io.print("はい")
-	else if result == IDNO;
+	elif(result == IDNO);
 		io.print("いいえ")
 	else;
 		io.print("ダイアログを表示できませんでした")
@@ -246,7 +258,7 @@ kernel32.dllのGetFileAttributesW、SetCurrentDirectoryW、SetConsoleTitleW、De
 import kernel32.dll of lstrlenW
 using kernel32.lstrlenW
 
-int main();
+int main(void);
 	str text = "A🍎あ"
 	io.print(text.length) // 3
 	io.print(lstrlenW(text)) // 4
@@ -255,7 +267,7 @@ int main();
 
 文字列中にNULがあれば `lib.ErrorCode.dll_invalid_string`、変換に失敗すれば `lib.ErrorCode.dll_encoding_failed` が発生する。
 
-and、or、xorは、boolでは論理演算、整数ではビット演算として動作する。シフトには<<と>>を使用する。整数は2進数、8進数、10進数、16進数で記述でき、接頭辞は0b、0o、0d、0xである。接頭辞を省略した場合は10進数となる。
+boolの論理演算にはand、or、xor、notを使用する。整数のビット演算にはband、bor、bxor、bnotを使用する。ビット演算は比較より先に行う。シフトには<<と>>を使用する。整数は2進数、8進数、10進数、16進数で記述でき、接頭辞は0b、0o、0d、0xである。接頭辞を省略した場合は10進数となる。
 
 配列の一要素を指定する添字には負の数も使用できる。`values[-1]` は末尾を指す。
 
@@ -264,7 +276,7 @@ and、or、xorは、boolでは論理演算、整数ではビット演算とし�
 `values[1 <= i < 4]` は添字1から3までをコピーする。降順では `values[6 >= i > 2]` のように書く。
 
 ```text
-int main();
+int main(void);
 	int[] values = [10, 20, 30, 40, 50, 60, 70, 80]
 	auto part = values[6 >= i > 2]
 	io.print(part) // [70, 60, 50, 40]
@@ -272,7 +284,7 @@ int main();
 	return 0
 ```
 
-開始側を `<` または `>` にすると、開始値を刻み幅ぶん進めてから読む。刻みを省略すると1ずつ進む。`i = i + 2` と `i = i - 2` は `for` と切り出しの両方で使える。境界と刻みは整数とし、`int_64` や `int_128` も使用できる。
+開始側を `<` または `>` にすると、開始値を刻み幅ぶん進めてから読む。刻みを省略すると1ずつ進む。`i += 2` と `i -= 2` は `for` と切り出しの両方で使える。範囲の中央には既存の変数と重ならない名前を付ける。添字を使わない場合は `values[0 <= _ < 8, _ += 2]` のように書く。境界と刻みは整数とし、`int_64` や `int_128` も使用できる。
 
 切り出しの両端は一度ずつ評価する。結果は可変長配列であり、多次元配列では外側の要素を選ぶ。選ばれる添字が範囲外なら `lib.ErrorCode.index_out_of_range` が発生する。
 
@@ -283,7 +295,7 @@ int main();
 標準モジュール `plot` は配列、関数、表の列を描画する。`plot.show` はWindows x64で使用する。`plot.save` はWindowsとLinuxで使用できる。LinuxでPNGを保存するにはPangoとCairoが必要である。
 
 ```qyno
-int main();
+int main(void);
 	double[] x = lib.linspace(0 <= t <= math.tau, 500)
 	plot.line(x, math.sin(x))
 	plot.save("sin.svg")
@@ -293,7 +305,7 @@ int main();
 `plot.figure` で図を作り、`select` でパネルを指定する。`canvas.plot` で既存のウィンドウに表示できる。
 
 ```qyno
-int main();
+int main(void);
 	auto g = plot.figure(rows=1, cols=2)
 	g.line(func(x) = x^2, -2 <= x <= 2)
 	g.select(0, 1)
@@ -307,7 +319,7 @@ int main();
 SQLiteを使用するプログラムには、実行先にSQLite 3.37.0以降が必要である。Linuxではlibsqlite3.so.0、Windowsではシステムのwinsqlite3.dllを使用する。
 
 ```qyno
-int main();
+int main(void);
 	with io.sqlite.memory() as db;
 		db.execute("CREATE TABLE readings(value REAL)")
 		with db.transaction() as tx;
@@ -327,7 +339,7 @@ int main();
 配列やmodelは `io.binary` で型の情報を含めて保存できる。圧縮して保存する場合は `io.gzip` を併用する。
 
 ```qyno
-int main();
+int main(void);
 	int[] values = [10, 20, 30]
 	io.gzip.write("values.qyb.gz", io.binary.encode(values))
 	auto bytes = io.gzip.read("values.qyb.gz", max_bytes=1048576)
@@ -352,10 +364,10 @@ model Summary;
 
 int main(str[] args);
 	Summary data = {mean=22.5, count=4}
-	try;
+	try();
 		auto response = net.http.post(args[0], json=data, timeout=5.0)
 		io.print(response.status, response.body)
-	case as error;
+	case() as error;
 		io.print(error.message)
 	return 0
 ```
@@ -370,7 +382,24 @@ io、math、lib、time、task、netはimportなしで使用できる。名前を
 
 UDP は `net.udp.bind()` で開く。`send_to` で送信し、`receive` で送信元とバイト列を取得する。WebSocket は `net.ws.connect(url)` で接続する。端末内で HTTP の要求を受けるには `net.http.listen()` を使用する。
 
-非同期処理には `net.http.get_async` や `net.resolve_async` を使う。ソケットの操作は `await stream.read_line_async()` のように直接待機する。`async main` では通信を待ちながらウィンドウを更新できる。
+非同期関数は呼び出した時点で実行を開始する。`await` で完了を待ち、結果を受け取る。`with task.group();` の範囲を抜けるときは子タスクの終了を待つ。子の失敗を受け取らなかった場合は `task.ErrorCode.group_failed` となる。
+
+`task.all` は結果を指定順に並べる。`task.first` は最初に成功した結果を選び、残りのタスクにキャンセルを要求する。どちらも全件の終了処理が済んでから結果を返す。
+
+```text
+async int work(int n);
+	await task.yield()
+	return n * 2
+
+async int main(void);
+	int result = await task.first(work(3), work(4))
+	io.print(result)
+	return 0
+```
+
+名前付き非同期関数は `func async int(int)` のように型を指定して渡せる。同期関数は引数で受け取ったタスクの状態確認とキャンセルができる。`const async` メソッドは呼び出した時点のインスタンスを読み取る。モデルで `value` フィールドを宣言した場合は `.value` がそのフィールドを指す。
+
+通信の非同期処理には `net.http.get_async` や `net.resolve_async` を使う。ソケットの操作は `await stream.read_line_async()` のように直接待機する。`async main` では通信を待ちながらウィンドウを更新できる。
 
 ### gui
 
@@ -379,7 +408,7 @@ Windows x64ではguiをimportなしで使用できる。
 ウィンドウを表示して終了要求を待つ場合はwindow.run()を使用する。
 
 ```qyno
-int main();
+int main(void);
 	auto window = gui.open("QYNO")
 	window.run()
 	return 0
@@ -390,19 +419,19 @@ int main();
 終了前の確認やキー入力を個別に処理する場合はイベントを走査する。
 
 ```text
-int main();
+int main(void);
 	with gui.open("QYNO", 800, 600) as window;
-		for event in window;
-			match event.kind;
-				case key_down;
-					if event.key == escape;
+		for(event in window);
+			match(event.kind);
+				case(key_down);
+					if(event.key == escape);
 						break
-				case text_input;
+				case(text_input);
 					window.set_title(event.text)
-				case mouse_down;
-					if event.button == left;
+				case(mouse_down);
+					if(event.button == left);
 						window.set_title("座標 ({event.x}, {event.y})")
-				case close_requested;
+				case(close_requested);
 					break
 				else;
 					pass
@@ -437,16 +466,16 @@ window.widthとwindow.heightは描画に使う幅と高さである。実際の�
 fullscreen=trueを指定すると全画面で開く。表示中はwindow.fullscreenに代入して切り替える。解除すると元の位置と大きさに戻る。以下の例ではF11で表示を切り替え、クリックした位置をタイトルに表示する。
 
 ```qyno
-int main();
+int main(void);
 	auto window = gui.open("QYNO", 800, 420, scale=fit)
-	for event in window;
-		if event.kind == close_requested;
+	for(event in window);
+		if(event.kind == close_requested);
 			break
-		if event.kind == key_down and event.key == f11 and !event.repeat;
+		if(event.kind == key_down and event.key == f11 and !event.repeat);
 			window.fullscreen = !window.fullscreen
-		if event.kind == mouse_down and window.mouse_inside;
+		if(event.kind == mouse_down and window.mouse_inside);
 			window.set_title("QYNO  {event.x}, {event.y}")
-		if event.kind == opened;
+		if(event.kind == opened);
 			with window.draw(0xF0F4FA) as canvas;
 				canvas.circle(400, 210, 60, 0x3478BF, fill=true)
 	return 0
@@ -463,7 +492,7 @@ qyc main.qy --target windows --gui
 window.drawで描画を開始する。ブロックの末尾まで実行すると画面が切り替わる。
 
 ```qyno
-int main();
+int main(void);
 	with gui.open("QYNO", 480, 320) as window;
 		with window.draw(0xF8FAFC) as canvas;
 			canvas.line(40, 260, 440, 260, 0x334155)
@@ -471,8 +500,8 @@ int main();
 			canvas.circle(320, 180, 80, 0xEA580C, fill=true)
 			canvas.text(40, 24, "QYNO", size=24)
 
-		for event in window;
-			if event.kind == close_requested;
+		for(event in window);
+			if(event.kind == close_requested);
 				break
 	return 0
 ```
@@ -488,7 +517,7 @@ fill=trueで図形を塗りつぶす。線の太さはthickness、文字の高�
 window.load_imageでPNG画像を読み込む。相対パスの起点は実行時の作業ディレクトリである。読み込んだ画像は繰り返し描画できる。
 
 ```qyno
-int main();
+int main(void);
 	gui.Window window = gui.open("QYNO", 480, 320)
 	gui.Image logo = window.load_image("QYNO.png")
 	with window.draw() as canvas;
@@ -505,7 +534,7 @@ embed=trueを指定すると、ビルド時にPNG画像を実行ファイルへ�
 以下では256×256のQYNO.pngをソースファイルと同じ場所に置く。左から順に元の画像、左右反転した画像、中央の128×128を時計回りに90度回転した画像を描く。
 
 ```qyno
-int main();
+int main(void);
 	auto window = gui.open("QYNO", 480, 200)
 	auto logo = window.load_image("QYNO.png", embed=true)
 	with window.draw() as canvas;
@@ -521,12 +550,12 @@ regionはcanvas.imageの第3引数に直接記述する。左上の座標、幅�
 frameで画像を等分し、左上から横方向に0から番号を振る。次の例では左側に元画像を表示し、右側には4列2行に分けた画像を毎秒4コマずつ表示する。
 
 ```qyno
-int main();
+int main(void);
 	auto window = gui.open("QYNO", 512, 256, fps=60)
 	auto sheet = window.load_image("QYNO.png", embed=true)
 
-	for frame in window.frames();
-		if window.is_key_pressed(escape);
+	for(frame in window.frames());
+		if(window.is_key_pressed(escape));
 			break
 		int i = int(frame.elapsed * 4.0) % 8
 
@@ -554,9 +583,9 @@ window.mouse_xとwindow.mouse_yは描画領域の左上を原点とする。wind
 フレームごとに処理する場合はwindow.frames()を使用する。正のfpsを指定しておく。終了要求を受け取るとループを抜ける。
 
 ```qyno
-int main();
+int main(void);
 	auto window = gui.open("QYNO", fps=60)
-	for frame in window.frames();
+	for(frame in window.frames());
 		io.print(frame.delta)
 	return 0
 ```
@@ -568,12 +597,12 @@ int main();
 `lib.Map(str, int) counts` で空のMapを作る。キーには文字列、文字、整数、真偽値、列挙型を使用できる。
 
 ```text
-int main();
+int main(void);
 	str[] words = ["apple", "pear", "apple"]
 	lib.Map(str, int) counts
-	for word in words;
+	for(word in words);
 		counts[word] = counts.get(word, 0) + 1
-	for word in counts.keys();
+	for(word in counts.keys());
 		io.print("{word}: {counts[word]}")
 	return 0
 ```
@@ -597,12 +626,12 @@ int main();
 `map.get(key)` はキーを検索し、未登録なら空のOptionを返す。従来の `map[key]` と `map.get(key, fallback)` も使用できる。取得した配列やmodelを変更する場合は、変数に受け取ってから変更する。
 
 ~~~text
-int main();
+int main(void);
 	lib.Map(str, int) stock
 	stock["A01"] = 0
-	for code in ["A01", "B02"];
+	for(code in ["A01", "B02"]);
 		auto quantity = stock.get(code)
-		if quantity.has_value;
+		if(quantity.has_value);
 			io.print("{code}: 在庫 {quantity.value} 個")
 		else;
 			io.print("{code}: 未登録")
@@ -620,11 +649,11 @@ int main();
 `lib.Set(str) seen` で空の集合を宣言する。要素型にはMapのキーと同じ型を使用できる。
 
 ```text
-int main();
+int main(void);
 	str[] codes = ["A01", "B02", "A01", "C03"]
 	lib.Set(str) seen
-	for code in codes;
-		if seen.append(code);
+	for(code in codes);
+		if(seen.append(code));
 			io.print(code)
 	return 0
 ```
@@ -635,16 +664,16 @@ int main();
 
 #### 集合演算
 
-同じ要素型のSet同士で `a or b` は和集合、`a and b` は積集合、`a - b` は差集合、`a xor b` は片方にだけ含まれる要素の集合を返す。
+同じ要素型のSet同士で `a.union(b)` は和集合、`a.intersection(b)` は積集合、`a.difference(b)` は差集合、`a.symmetric_difference(b)` は片方にだけ含まれる要素の集合を返す。
 
 ```text
-int main();
+int main(void);
 	lib.Set(str) incoming
 	lib.Set(str) processed
-	for code in ["A01", "B02", "C03"];
+	for(code in ["A01", "B02", "C03"]);
 		incoming.append(code)
 	processed.append("B02")
-	auto pending = incoming - processed
+	auto pending = incoming.difference(processed)
 	io.print(pending.values()) // ["A01", "C03"]
 	return 0
 ```
@@ -668,8 +697,8 @@ caseにasを付けると、そのcase内でエラーを参照できる。io.Erro
 ```text
 using io
 
-int main();
-	try;
+int main(void);
+	try();
 		print(file.read_text("sample.txt"))
 	case(ErrorCode.not_found) as error;
 		print(error.path)
@@ -682,7 +711,7 @@ lib.ErrorCodeは名前空間付きのエラーコードから作成し、整数�
 
 libとtaskのError、ErrorCodeは、名前空間を付けるか、対象の型をusingで個別に指定して使用する。using libやusing taskではこれらの型を展開しない。
 
-math.clampは値が下限より小さければ下限を、上限より大きければ上限を返す。範囲内の値はそのまま返す。math.clamp(0 <= x <= 100)、math.clamp(100 >= x >= 0)、math.clamp(x, 0, 100)は同じ範囲を指定する。整数と小数に使用でき、戻り値の型はxと同じである。
+math.clampは値が下限より小さければ下限を、上限より大きければ上限を返す。範囲内の値はそのまま返す。math.clamp(x, 0, 100)で0から100の範囲に収める。整数と小数に使用でき、戻り値の型はxと同じである。
 
 lib.sizeは値のビットサイズ、lib.lengthは文字列や配列の長さ、数値の整数部分の桁数を返す。
 
@@ -695,8 +724,8 @@ io.path.infoは、パスから種別、通常ファイルのサイズ、更新�
 ```text
 using io.path as path
 
-int main();
-	try;
+int main(void);
+	try();
 		auto entry = path.info("data.txt")
 		io.print(entry.kind)
 		if(entry.has_size);
@@ -724,13 +753,13 @@ lib.arangeは刻み幅を、lib.linspaceは標本の個数を指定する。配�
 次の例では1秒間に1024点を取り、振幅が最大となる周波数を求める。時刻1秒は次の周期の始点と重なるため含めていない。結果は64 Hzとなる。
 
 ```qyno
-int main();
+int main(void);
 	int n = 1024
 	double[] t = lib.linspace(0 <= i < 1, n)
 	double[] signal = math.sin(math.tau * 64 * t)
 	complex_128[] spectrum = math.rfft(signal)
 	double[] hz = math.rfftfreq(n, d=1.0 / n)
-	int peak = lib.argmax(math.abs(spectrum))
+	int peak = lib.argmax(|spectrum|)
 	io.print("{hz[peak]} Hz")
 	return 0
 ```
@@ -748,7 +777,7 @@ math.solveは正方行列の連立一次方程式を解く。math.lstsqは最小
 io.printに直接渡す文字列リテラルでは、[]で囲んだ部分を端末向けの数式に整形する。using ioで呼ぶprintも同じである。数式内の{}はグループを表し、数式の外では従来どおり文字列補間に使う。
 
 ~~~text
-int main();
+int main(void);
 	int count = 3
 	io.print("[\sqrt{x+1} + x_1]")
 	io.print("測定 {count} 件、式は [x_{n+1}^2]")
@@ -769,9 +798,9 @@ int main();
 `io.csv` と `io.tsv` は、ファイルを読み書きする `read` と `write`、文字列を読み書きする `parse` と `format` を持つ。いずれも `io.Table` を用いる。`header` は列名の配列、`rows` はセルを文字列で持つ二次元配列である。
 
 ```text
-int main();
+int main(void);
 	io.Table table = io.tsv.read("measurements.tsv")
-	for row in table.rows;
+	for(row in table.rows);
 		io.print(row)
 	io.csv.write("measurements.csv", table, newline="\r\n", bom=true)
 	return 0
@@ -790,11 +819,11 @@ int main();
 `table.column` には列名か0始まりの添字を指定する。同名の列がある場合は添字で指定する。`type` の既定値は `str` であり、整数、小数、真偽値、一書記素にも変換できる。整数は10進表記とし、数値と真偽値は前後の空白を除いて変換する。
 
 ```text
-int main();
+int main(void);
 	auto table = io.tsv.read("measurements.tsv")
 	auto values = table.column("temperature", type=double, missing="skip")
 	io.print("有効 {values.length} 件、欠損 {table.rows.length - values.length} 件")
-	if values.length > 0;
+	if(values.length > 0);
 		io.print("最小 {lib.min(values):.2}、最大 {lib.max(values):.2}、平均 {lib.mean(values):.2}")
 	return 0
 ```
@@ -807,23 +836,23 @@ int main();
 
 ### tryの成功分岐と変更の取り消し
 
-try()では、本文が末尾まで実行されるとcase(success)に進む。case(error.code == lib.ErrorCode.index_out_of_range)は添字の範囲外、case(error)はその他の回復可能なエラーを扱う。エラーの節ではerrorで発生位置やメッセージを参照できる。finallyはブロックを抜ける際に実行する。
+try()では、本文が末尾まで実行されるとcase(success)に進む。case(lib.ErrorCode.index_out_of_range)は添字の範囲外、case()はその他の回復可能なエラーを扱う。エラーの節に `as error` を付けると発生位置やメッセージを参照できる。finallyはブロックを抜ける際に実行する。
 
 ~~~text
-int main();
+int main(void);
 	int[] values = [10, 20, 30]
 	try(false);
 		values[0]++
 	case(success);
 		io.print(values)  // [10, 20, 30]
-	case(error);
+	case() as error;
 		io.print(error.message)
 	return 0
 ~~~
 
 真偽値付きのtryでは、本文を一度実行する。正常終了時はtrueで変更を反映し、falseで試行前の値に戻す。エラーやreturnなどで途中終了した場合は、どちらも変更を戻す。変更の反映または取り消しはcaseやfinallyの前に行う。
 
-ローカル変数とその配列、Map、Setの変更を取り消せる。refで受け取ったMapは要素の登録、更新、削除、Setは追加と削除が対象である。ref引数全体への代入やrefで受け取った配列の変更、入出力、非同期処理には通常のtryを使う。従来のtry;、case(エラーコード)、case()も使用できる。従来の真偽値リテラルを捨てるためにtry(false)と書いていた箇所はtry()に変更する。
+ローカル変数とその配列、Map、Setの変更を取り消せる。refで受け取ったMapは要素の登録、更新、削除、Setは追加と削除が対象である。ref引数全体への代入やrefで受け取った配列の変更、入出力、非同期処理には通常のtryを使う。
 
 ### 数値と入力のエラー
 
@@ -832,15 +861,15 @@ int main();
 io.inputで指定した形式に合わない入力を読んだ場合は invalid_input、入力が終わった場合は end_of_input となる。条件で使う入力パターンは、どちらの場合もfalseを返す。複数の入力先への代入は全項目の読み取りが成功した時点で行う。
 
 ~~~text
-int main();
+int main(void);
 	try();
 		int divisor = io.input("整数 > ")
 		io.print(100 / divisor)
-	case(error.code == lib.ErrorCode.division_by_zero);
+	case(lib.ErrorCode.division_by_zero);
 		io.print("0では割れません")
-	case(error.code == lib.ErrorCode.invalid_input);
+	case(lib.ErrorCode.invalid_input) as error;
 		io.print(error.message)
-	case(error.code == lib.ErrorCode.end_of_input);
+	case(lib.ErrorCode.end_of_input);
 		io.print("入力終了")
 	return 0
 ~~~
@@ -854,7 +883,7 @@ int main();
 `table.filter_rows(predicate)` は、条件に合う行を元の順序で選ぶ。条件には文字列配列を受け取って真偽値を返す関数を指定する。結果の表には見出しが残る。
 
 ~~~text
-int main();
+int main(void);
 	auto table = io.csv.read("measurements.csv")
 	auto valid = table.filter_rows(func(str[] row) = row[1] != "")
 	auto projected = valid.select(["station", "temperature"])
@@ -867,7 +896,7 @@ int main();
 `table.join(other, on="station_id")` は両方の表でキーが一致した行を新しい表にまとめる。`on=` には両方の表にある列名を指定する。キーは文字列として比較し、空欄は照合から外す。
 
 ~~~text
-int main();
+int main(void);
 	auto measurements = io.csv.read("measurements.csv")
 	auto stations = io.tsv.read("stations.tsv")
 	auto report = measurements.join(stations, on="station_id")
@@ -884,11 +913,11 @@ int main();
 `table.group_by` に列名か0始まりの列番号を指定すると、`io.TableGroup[]` が返る。各要素の `key` は列の値、`table` は同じ値を持つ行を集めた表である。
 
 ~~~text
-int main();
+int main(void);
 	auto table = io.tsv.read("measurements.tsv")
-	for group in table.group_by("station");
+	for(group in table.group_by("station"));
 		auto values = group.table.column("temperature", type=double, missing="skip")
-		if values.length > 0;
+		if(values.length > 0);
 			io.print("{group.key}: {lib.mean(values):.2} °C（{values.length}件）")
 	return 0
 ~~~

@@ -18,7 +18,7 @@
   "Main": {
     "prefix": "main",
     "body": [
-      "int main();",
+      "int main(void);",
       "\t$0",
       "\treturn 0"
     ],
@@ -45,7 +45,7 @@
   "Forward loop": {
     "prefix": "for",
     "body": [
-      "for 0 <= ${1:i} < ${2:count};",
+      "for(0 <= ${1:i} < ${2:count});",
       "\t$0"
     ],
     "description": "半開区間の昇順ループ"
@@ -53,7 +53,7 @@
   "Reverse loop": {
     "prefix": "forrev",
     "body": [
-      "for ${1:count} > ${2:i} >= 0;",
+      "for(${1:count} > ${2:i} >= 0);",
       "\t$0"
     ],
     "description": "半開区間の降順ループ"
@@ -61,7 +61,7 @@
   "Array loop": {
     "prefix": "forin",
     "body": [
-      "for ${1:value} in ${2:values};",
+      "for(${1:value} in ${2:values});",
       "\t$0"
     ],
     "description": "配列を先頭から走査"
@@ -77,7 +77,7 @@
   "If": {
     "prefix": "if",
     "body": [
-      "if ${1:condition};",
+      "if(${1:condition});",
       "\t$0"
     ],
     "description": "条件分岐"
@@ -85,7 +85,7 @@
   "While": {
     "prefix": "while",
     "body": [
-      "while ${1:condition};",
+      "while(${1:condition});",
       "\t$0"
     ],
     "description": "繰り返し"
@@ -102,7 +102,7 @@
     "body": [
       "file ${1:source} = io.file.open(${2:\"input.txt\"}, \"r\")",
       "str ${3:line}",
-      "while io.file.read_line(${1:source}, ref ${3:line});",
+      "while(io.file.read_line(${1:source}, ref ${3:line}));",
       "\tio.print(${3:line})",
       "io.file.close(${1:source})",
       "$0"
@@ -134,7 +134,7 @@
     "description": "値としてコピーされるモデル型"
   },
   "Const method": {
-    "prefix": ["constmethod", "readonlymethod"],
+    "prefix": "constmethod",
     "body": [
       "public const ${1:double} ${2:distance}();",
       "\treturn ${3:this.x}",
@@ -145,7 +145,7 @@
   "Readonly reference function": {
     "prefix": "readonlyref",
     "body": [
-      "${1:int} ${2:total}(ref readonly ${3:int}[] ${4:items});",
+      "${1:int} ${2:total}(view ${3:int}[] ${4:items});",
       "\t${0:return items.length}"
     ],
     "description": "配列をコピーせず読み取り専用で受け取る関数"
@@ -153,7 +153,7 @@
   "Async task group": {
     "prefix": "asyncgroup",
     "body": [
-      "async task.group() as ${1:group};",
+      "with task.group() as ${1:group};",
       "\t$0"
     ],
     "description": "子タスクを管理するスコープ"
@@ -171,7 +171,7 @@
     "prefix": "checkedinit",
     "body": [
       "public bool init(${1:int initial});",
-      "\tif ${2:initial < 0};",
+      "\tif(${2:initial < 0});",
       "\t\treturn false",
       "\t${3:this.count = initial}",
       "\treturn true",
@@ -199,8 +199,8 @@
   "Enum match": {
     "prefix": "match",
     "body": [
-      "match ${1:value};",
-      "\tcase ${2:member};",
+      "match(${1:value});",
+      "\tcase(${2:member});",
       "\t\t$0",
       "\telse;",
       "\t\treturn"
@@ -210,11 +210,13 @@
   "Try I/O": {
     "prefix": "try",
     "body": [
-      "try(${1:operation}) as ${2:error};",
-      "\t${3:success}",
-      "case io.ErrorCode.not_found;",
+      "try();",
+      "\t${1:operation}",
+      "case(success);",
+      "\t${2:success}",
+      "case(io.ErrorCode.not_found) as ${3:error};",
       "\t${4:recovery}",
-      "case;",
+      "case();",
       "\tthrow;",
       "finally;",
       "\t${5:cleanup}"
@@ -224,9 +226,9 @@
   "Try declaration": {
     "prefix": "tryvalue",
     "body": [
-      "try ${1:auto} ${2:value} = ${3:expression};",
+      "try(${1:auto} ${2:value} = ${3:expression});",
       "\t$0",
-      "case;",
+      "case();",
       "\tthrow;"
     ],
     "description": "tryの本文で使う変数を宣言"
@@ -235,7 +237,7 @@
     "prefix": "modelmain",
     "body": [
       "model ${1:Application};",
-      "\tint main();",
+      "\tint main(void);",
       "\t\t$0",
       "\t\treturn 0"
     ],
@@ -244,7 +246,7 @@
   "Else if": {
     "prefix": "elif",
     "body": [
-      "elif ${1:condition};",
+      "elif(${1:condition});",
       "\t$0"
     ],
     "description": "追加の条件分岐"

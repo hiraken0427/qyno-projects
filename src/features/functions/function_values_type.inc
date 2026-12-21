@@ -16,12 +16,12 @@ void check_function_shape(Function *sig)
     Var *p;Type path[MAX_PLACE_DEPTH];
     check_dims(sig->return_dims);
     if(function_unsafe(sig->ret,path,0))error_tok(sig->tok,QMSG_0903);
-    for(p=sig->params;p;p=p->next){check_dims(p->dims);if(function_unsafe(p->ty,path,0))error_tok(p->tok,QMSG_0903);}
+    for(p=sig->params;p;p=p->next){check_dims(p->dims);if((sig->is_async && p->is_ref)||function_unsafe(p->ty,path,0))error_tok(p->tok,QMSG_0903);}
 }
 static void check_function_value(Node *node,Type expected)
 {
     Function *fn=node->func;
-    if(fn->is_async||fn->model||fn->contract||same_name(fn->name,fn->name_len,"main",4))error_tok(node->tok,QMSG_0898);
+    if(fn->dll||fn->model||fn->contract||same_name(fn->name,fn->name_len,"main",4))error_tok(node->tok,QMSG_0898);
     if(fn->is_generic){
         Function *sig;Var *p;Node call={0},**tail=&call.lhs;
         if(!type_is_function(expected))error_tok(node->tok,QMSG_0899);

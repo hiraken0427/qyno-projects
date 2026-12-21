@@ -5,7 +5,7 @@ static Type io_standard_type(const char *name)
 }
 static void check_try(Node *n)
 {
-    Node *arm,*p,*earlier,*previous;int fallback=0,common=0;
+    Node *arm,*p,*earlier,*previous;int fallback=0;
     Type io_code=io_standard_type("ErrorCode");
     /* Resolve patterns first, so every binding has its final nominal type
      * before its handler is checked. The body cannot see these bindings. */
@@ -19,16 +19,9 @@ static void check_try(Node *n)
             p->next=NULL;
             if(enum_unbound_name(p))check_expected(p,io_code);else check_expr(p);
             d=error_code_domain(p->ty);
-            if(type_is_integer(p->ty)&&is_const_expr(p)){
-                /* Preserve the existing numeric io.ErrorCode conversion.
-                 * Numeric spellings never select a different domain. */
-                Node *converted=coerce(p,io_code,p->tok,"case");
-                v=eval_const(converted);d=0;
-            }else{
-                if(d<0&&!error_common_code(p->ty))error_tok(p->tok,QMSG_0855);
-                if(!is_const_expr(p))error_tok(p->tok,QMSG_0855);
-                v=eval_const(p);
-            }
+            if(type_is_integer(p->ty)) error_tok(p->tok, Q37("CASE", "Use a named error code", "名前付きのエラーコードを指定してください"));
+            if((d<0&&!error_common_code(p->ty)) || !is_const_expr(p))error_tok(p->tok,QMSG_0855);
+            v=eval_const(p);
             packed=error_common_code(p->ty)?v.i:((long long)d<<ERROR_CODE_SHIFT)|v.i;
             d=(int)(packed>>ERROR_CODE_SHIFT);
             if(!(packed&ERROR_CODE_MASK))error_tok(p->tok,QMSG_0304);
@@ -37,25 +30,23 @@ static void check_try(Node *n)
                     if(previous->kind==ND_NUM&&previous->val==packed)error_tok(p->tok,QMSG_0107);
                 if(earlier==arm)break;
             }
-            if(domain==-1)domain=d;else if(domain!=d)domain=2;
-            if(d)common=1;
+            if(domain==-1) domain=d;
+            else if(domain!=d) domain=ERROR_DOMAIN_RUNTIME;
             p->kind=ND_NUM;p->ty=standard_type(cur_ast,"lib","ErrorCode");
             p->val=packed;p->lhs=p->rhs=NULL;p->next=next;
         }
         arm->val=domain;
-        if(arm->var)arm->var->ty=domain==0?io_standard_type("Error"):
+        if(arm->var)arm->var->ty=domain==ERROR_DOMAIN_IO?io_standard_type("Error"):
             domain==ERROR_DOMAIN_SQLITE?standard_type(cur_ast,"io.sqlite","Error"):
             domain==ERROR_DOMAIN_NET?standard_type(cur_ast,"net","Error"):
-            domain==1?standard_type(cur_ast,"task","Error"):standard_type(cur_ast,"lib","Error");
+            domain==ERROR_DOMAIN_TASK?standard_type(cur_ast,"task","Error"):standard_type(cur_ast,"lib","Error");
     }
-    n->var->ty=common?standard_type(cur_ast,"lib","Error"):io_standard_type("Error");
+
     if(n->lhs && n->try_journal){
         Node *value=n->lhs->lhs;
         int call=value->kind==ND_CALL || value->kind==ND_MODEL_METHOD || value->kind==ND_INVOKE;
         check_stmt(n->lhs);
-        int legacy_call=call && !(n->els && n->els->try_success) &&
-            (n->var->name_len || (value->kind==ND_BUILTIN && value->val==BI_FILE_TRY_OPEN));
-        if(value->ty==TY_BOOL && !legacy_call){
+        if(value->ty==TY_BOOL){
             n->cond=value;
             n->lhs=NULL;
             cur_func->has_transaction=1;

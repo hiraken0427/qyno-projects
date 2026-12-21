@@ -48,7 +48,9 @@ const char *type_name(Type ty)
     case TY_U16: return "uint_16";
     case TY_U32: return "uint";
     case TY_U64: return "uint_64";
-    case TY_C64: return "complex";
+    case TY_C32: return "complex_32";
+    case TY_C64: return "complex_64";
+    case TY_C256: return "complex_256";
     case TY_C128: return "complex_128";
     case TY_FLOAT:
         return "float";
@@ -113,7 +115,7 @@ typedef struct {
     Function *function;
     WideBits wide;
     long long i;        /* all integer types and bool; unsigned uses the same bits */
-    double imag;
+    WideBits pair[2];
     double d;           /* float・double（float は float に丸めた値） */
     char *s;            /* str */
     int len;
@@ -185,7 +187,7 @@ static int is_float_literal(Node *node)
     case ND_INT_PARSE:
     case ND_INT_FORMAT:
     case ND_BUILTIN:
-        if(node->kind==ND_BUILTIN&&(builtin_network(node->val)||type_is_array(node->ty)||(node->val>=BI_MATH_ARANGE&&node->val<BI_INT)||node->val==BI_TASK_YIELD||node->val==BI_TIME_SLEEP_ASYNC||node->val==BI_TASK_GROUP||node->val==BI_TASK_ALL||node->val==BI_TASK_TIMEOUT||builtin_is_file_async((int)node->val)||node->val>=BI_FILE_OPEN||builtin_is_aggregate((int)node->val)||builtin_is_random((int)node->val)||builtin_is_directory((int)node->val)||(builtin_is_time((int)node->val)&&!time_pure_builtin((int)node->val))))return 0;
+        if(node->kind==ND_BUILTIN&&(builtin_network(node->val)||type_is_array(node->ty)||(node->val>=BI_MATH_ARANGE&&node->val<BI_INT)||node->val==BI_TASK_YIELD||node->val==BI_TIME_SLEEP_ASYNC||node->val==BI_TASK_GROUP||node->val==BI_TASK_ALL||node->val==BI_TASK_FIRST||node->val==BI_TASK_TIMEOUT||builtin_is_file_async((int)node->val)||node->val>=BI_FILE_OPEN||builtin_is_aggregate((int)node->val)||builtin_is_random((int)node->val)||builtin_is_directory((int)node->val)||(builtin_is_time((int)node->val)&&!time_pure_builtin((int)node->val))))return 0;
         for (arg = node->lhs; arg != NULL; arg = arg->next) {
             if (!is_float_literal(arg)) {
                 return 0;
@@ -200,6 +202,8 @@ static int is_float_literal(Node *node)
 static void ensure_const(Var *v);
 static void check_stmt(Node *node);
 static int allow_group_factory;
+/* Bare i imported by 'using math' can be shadowed before its first use. */
+static Token *implicit_unit_use;
 static int checking_explicit_group;
 static void check_builtin(Node *node);
 static void check_input(Node *node);
@@ -241,6 +245,16 @@ static Node *new_cast(Node *expr, Type ty)
     return node;
 }
 
+static int untyped_number(Node *n)
+{
+    switch(n->kind) {
+    case ND_FNUM: case ND_WIDE: case ND_NUM: case ND_COMPLEX: return 1;
+    case ND_NEG: return untyped_number(n->lhs);
+    case ND_ADD: case ND_SUB: case ND_MUL: case ND_DIV: case ND_POW:
+        return untyped_number(n->lhs) && untyped_number(n->rhs);
+    default: return 0;
+    }
+}
 #include "../features/numeric/wide_type.inc"
 static Value convert_value(Node *node,Value v,Type to);
 #include "../features/enums/enums_type.inc"
@@ -289,9 +303,9 @@ static Node *convert(Node *expr, Type to)
         return new_cast(expr,to);
     }
     if (type_is_complex(to) && is_number(from)) {
-        if (from == TY_QUAD) return NULL;
-        if ((from != TY_C128 && from != TY_DOUBLE) || to == TY_C128 || is_float_literal(expr)) return new_cast(expr, to);
-        return NULL;
+        if (complex_common(from,to)==to || untyped_number(expr))
+            return new_cast(expr,to);
+        error_tok(expr->tok, Q37("NARROW", "Use an explicit complex conversion to reduce precision", "精度を下げる場合は複素数型を明示して変換してください"));
     }
     if (type_is_text(from) && type_is_text(to)) {
         Node *cast = new_cast(expr, to);
@@ -333,7 +347,7 @@ static Node *coerce(Node *expr, Type to, Token *where, const char *what)
         if (expr->ty == TY_DOUBLE && to == TY_FLOAT) {
             error_tok(where, QMSG_0064, what);
         }
-        if (!legacy_task_types && type_is_array(to) && type_is_task(array_base(to)) && type_is_task(expr->ty)) {
+        if (type_is_array(to) && type_is_task(array_base(to)) && type_is_task(expr->ty)) {
             Type completed = task_result(expr->ty);
             if (array_rank(completed) == array_rank(to) && array_base(completed) == task_result(array_base(to)))
                 error_tok(where, QMSG_0926, what, type_name(expr->ty), type_name(to), type_name(completed));
@@ -356,9 +370,10 @@ static Type binary_type(Node *lhs, Node *rhs)
         return l;
     }
     if (type_is_complex(l) || type_is_complex(r)) {
-        if(l==TY_QUAD||r==TY_QUAD)error_tok(lhs->tok,QMSG_0310);
-        if (l == TY_C64 && is_float_literal(rhs)) return TY_C64;
-        if (r == TY_C64 && is_float_literal(lhs)) return TY_C64;
+        if (!untyped_number(lhs) && untyped_number(rhs) && !type_is_integer(l))
+            return type_is_complex(l)?l:complex_type(l);
+        if (!untyped_number(rhs) && untyped_number(lhs) && !type_is_integer(r))
+            return type_is_complex(r)?r:complex_type(r);
         return complex_common(l, r);
     }
     if (type_is_integer(l) && type_is_integer(r)) {
@@ -616,6 +631,7 @@ static void check_file_builtin(Node *node)
  *   int(x)・float(x)・double(x)  x は数値
  */
 static void check_sampling(Node*);
+#include "range_type.inc"
 #include "../features/random/random_type.inc"
 #include "../features/filesystem/directory_type.inc"
 #include "../modules/library_type.inc"
@@ -635,17 +651,9 @@ static void check_clamp(Node *node)
 {
     Node *args[3];
     unsigned char *slot = node->clamp_slots;
-    if (node->nargs == 1 && node->lhs->kind == ND_CHAIN) {
-        Node *first = node->lhs->lhs, *second = first->next;
-        if (!second || second->next || first->val != second->val ||
-            (first->val != CMP_LE && first->val != CMP_GE)) error_tok(node->tok, QMSG_1099);
-        args[0] = first->lhs;
-        args[1] = first->rhs;
-        args[2] = second->rhs;
-        slot[CLAMP_VALUE] = 1;
-        slot[CLAMP_LOW] = first->val == CMP_LE ? 0 : 2;
-        slot[CLAMP_HIGH] = 2 - slot[CLAMP_LOW];
-    } else if (node->nargs == 3) {
+    if (node->nargs == 1 && node->lhs->kind == ND_CHAIN)
+        error_tok(node->tok, Q37("BOUNDS", "Use math.clamp(value, low, high)", "math.clamp(値, 下限, 上限) と記述してください"));
+    if (node->nargs == 3) {
         args[0] = node->lhs;
         args[1] = args[0]->next;
         args[2] = args[1]->next;
@@ -690,6 +698,7 @@ static void check_builtin(Node *node)
     Value v;
 
     b = (Builtin)node->val;
+    if (b != BI_MATH_ARANGE) reject_range_update(node);
     if(b>=BI_PLOT_LINE&&b<BI_GUI_OPEN){check_plot(node);return;}
     if (b == BI_GUI_OPEN) error_tok(node->tok, QMSG_1059);
     if (b == BI_IO_PRINT) {
@@ -705,7 +714,6 @@ static void check_builtin(Node *node)
         check_input(node);
         return;
     }
-    if(node->inc&&b!=BI_MATH_ARANGE)error_tok(node->tok,QMSG_0201);
     if (builtin_network(b)) { check_network(node); return; }
     if (numeric_builtin(b)) { check_numeric(node); return; }
     if(builtin_is_random(b)&&random_operation(b)>=6){check_sampling(node);return;}
@@ -723,27 +731,34 @@ static void check_builtin(Node *node)
             error_tok(node->tok,QMSG_0882);
         node->ty=TY_GROUP;return;
     }
-    if(b==BI_TASK_ALL || b==BI_TASK_TIMEOUT){
+    if(b==BI_TASK_ALL || b==BI_TASK_FIRST || b==BI_TASK_TIMEOUT){
         Node *a=node->lhs;Type result;int count=0;
         if(!cur_func || !cur_func->is_async)error_tok(node->tok,QMSG_0861);
-        if(!a || (b==BI_TASK_TIMEOUT && node->nargs!=2))error_tok(node->tok,QMSG_0883);
+        if(b==BI_TASK_TIMEOUT && node->nargs!=2)error_tok(node->tok,QMSG_0883);
+        if(!a || (a->kind==ND_ARRAY_LITERAL && !a->nargs))
+            error_tok(node->tok,Q37("TASK-ARGS", "Pass one or more tasks with the same result type, or one 1D task array", "同じ完了型のタスクを1件以上、または1次元のタスク配列を1つ指定してください"));
         check_expr(a);
         if(b==BI_TASK_TIMEOUT){
             Node probe=*node;Node *seconds=a->next;Node *next=seconds->next;
             if(!type_is_task(a->ty))error_tok(a->tok,QMSG_0884);
             probe.val=BI_TIME_SLEEP;probe.lhs=seconds;probe.nargs=1;seconds->next=NULL;
             check_time_builtin(&probe);probe.lhs->next=next;a->next=probe.lhs;
+            if(is_const_expr(probe.lhs)){
+                WideBits seconds=value_bits(eval_const(probe.lhs));
+                if(!(seconds.lo || (seconds.hi<<1)) || (seconds.hi>>48)==0x7fff)
+                    error_tok(probe.lhs->tok, Q37("TASK-ARGS", "Timeout must be finite and positive", "制限時間は正の有限値で指定してください"));
+            }
             node->ty=a->ty;return;
         }
         if(node->nargs==1 && type_is_array(a->ty) && type_is_task(array_element(a->ty))){
             node->random_flags=1;result=task_result(array_element(a->ty));
         }else{
             result=TY_NONE;
-            for(;a;a=a->next){check_expr(a);if(!type_is_task(a->ty))error_tok(a->tok,QMSG_0885);
-                if(count && task_result(a->ty)!=result)error_tok(a->tok,QMSG_0885);
+            for(;a;a=a->next){check_expr(a);if(!type_is_task(a->ty))error_tok(a->tok,Q37("TASK-ARGS", "Pass one or more tasks with the same result type, or one 1D task array", "同じ完了型のタスクを1件以上、または1次元のタスク配列を1つ指定してください"));
+                if(count && task_result(a->ty)!=result)error_tok(a->tok,Q37("TASK-ARGS", "Pass one or more tasks with the same result type, or one 1D task array", "同じ完了型のタスクを1件以上、または1次元のタスク配列を1つ指定してください"));
                 result=task_result(a->ty);count++;}
         }
-        node->ty=task_type(array_type(result));return;
+        node->ty=task_type(b==BI_TASK_FIRST?result:array_type(result));return;
     }
     if (b==BI_TASK_YIELD || b==BI_TIME_SLEEP_ASYNC) {
         if (!cur_func || !cur_func->is_async) error_tok(node->tok,QMSG_0861);
@@ -771,7 +786,11 @@ static void check_builtin(Node *node)
     if(builtin_is_time(b)){check_time_builtin(node);return;}
     if (b>=BI_LIB_SIZE && b<BI_FILE_OPEN) { check_library_builtin(node); return; }
     if (b >= BI_FILE_OPEN) { check_file_builtin(node); restore_builtin_option_order(node); return; }
-    if (b == BI_COMPLEX) { check_complex_constructor(node); return; }
+    if (b == BI_COMPLEX) {
+        check_complex_constructor(node);
+        if (is_const_expr(node)) (void)eval_const(node);
+        return;
+    }
     if ((b==BI_HALF || b==BI_QUAD) && node->lhs) check_expected(node->lhs,b==BI_HALF?TY_HALF:TY_QUAD);
     if (b == BI_INT && node->lhs && integer_unsigned(node->cmp_ty)) check_expected(node->lhs, node->cmp_ty);
     if ((b == BI_INT || b == BI_STR) && check_integer_conversion(node)) return;
@@ -931,6 +950,7 @@ static void check_ref_arg(Node *arg, Var *param, int index)
     int rank = 0;
     Node *saved_interface_use = allowed_interface_use;
     allowed_interface_use = arg->lhs;
+    if (arg->explicit_ref && param->is_readonly) error_tok(arg->tok, Q37("MODE", "Pass a read-only argument with view", "読み取り専用の引数には view を使用してください"));
     if (arg->arg_view && !param->is_readonly) error_tok(arg->tok, QMSG_0921);
     check_expr(arg->lhs);
     v = param->is_readonly ? check_read_place(arg->lhs) : check_place(arg->lhs);
@@ -976,6 +996,7 @@ static void check_call(Node *node)
     if(node->kind==ND_CALL&&node->var){
         if(node->var->is_const&&node->var->ty==TY_NONE)ensure_const(node->var);
         if (type_is_function(node->var->ty)) {
+            reject_range_update(node);
             Node *callee=calloc(1,sizeof(*callee));if(!callee)fatal(QMSG_0437);
             callee->kind=ND_VAR;callee->var=node->var;callee->tok=node->tok;
             node->kind=ND_INVOKE;node->rhs=callee;allow_void=allow;check_invoke(node);return;
@@ -983,6 +1004,7 @@ static void check_call(Node *node)
         if (node->fallback_builtin) error_tok(node->tok, QMSG_0901);
     }
     if (!node->func) resolve_module_name(node);
+    if (node->kind != ND_BUILTIN) reject_range_update(node);
     if(node->kind==ND_INVOKE&&!node->func){allow_void=allow;check_invoke(node);return;}
     if (node->kind != ND_BUILTIN && node->kind != ND_MODEL_METHOD) reject_named_arguments(node->lhs);
     if(node->kind==ND_ENUM_CONVERT){check_enum_conversion(node);return;}
@@ -1061,6 +1083,8 @@ static void check_expr(Node *node)
     Type ty;
     Node *cmp;
 
+    if (node->kind == ND_VAR && !node->var && node->tok->len == 1 && node->tok->loc[0] == '_')
+        error_tok(node->tok, Q37("DISCARD", "_ is a discarded binding and has no value", "_ は値として参照できません"));
     if(node->kind==ND_VAR&&node->var&&node->var->ty==TY_FIGURE)plot_bad(node);
     if(node->kind==ND_MODEL_METHOD&&node->lhs->kind==ND_VAR&&node->lhs->var&&node->lhs->var->ty==TY_CANVAS&&!strcmp(node->name,"plot")){
         Node *fig=node->rhs;
@@ -1094,7 +1118,11 @@ static void check_expr(Node *node)
     }
 
     if(node->kind==ND_VAR&&!node->var&&enum_initial_owner)enum_context_name(node,enum_initial_owner->ty);
-    if (node->kind == ND_VAR && node->var == NULL) resolve_module_name(node);
+    if (node->kind == ND_VAR && node->var == NULL) {
+        resolve_module_name(node);
+        if (node->kind==ND_COMPLEX && node->tok->len==1 && *node->tok->loc=='i' && !implicit_unit_use)
+            implicit_unit_use=node->tok;
+    }
     switch (node->kind) {
     case ND_GUI: check_gui(node); return;
     case ND_AWAIT:
@@ -1108,6 +1136,9 @@ static void check_expr(Node *node)
         }
         node->ty=task_result(node->lhs->ty); return;
     case ND_ENUM_CONVERT:check_enum_conversion(node);return;
+    case ND_COMPLEX:
+        if (node->ty==TY_NONE) wide_literal_context(node,TY_C128);
+        return;
     case ND_UNIT: node->ty=TY_VOID;return;
     case ND_WIDE: return;
     case ND_NUM:
@@ -1149,7 +1180,8 @@ static void check_expr(Node *node)
             check_tagged_field(node);
             return;
         }
-        if (!strcmp(node->name, "value")) {
+        if (!strcmp(node->name, "value") &&
+            !(type_is_model(node->lhs->ty) && find_model_field(type_model(node->lhs->ty), "value"))) {
             Node *source = node->lhs;
             if (source->kind != ND_VAR || source->explicit_value) error_tok(node->tok, QMSG_0072);
             if (source->ty == TY_GROUP || type_is_task(source->ty)) error_tok(source->tok, QMSG_0870);
@@ -1163,6 +1195,7 @@ static void check_expr(Node *node)
         }
         check_model_field(node); return;
     case ND_MODEL_METHOD:
+        reject_range_update(node);
         if (socket_member(node) || check_window_member(node)) return;
         if(node->lhs){
             check_interface_receiver(node->lhs);
@@ -1235,10 +1268,9 @@ static void check_expr(Node *node)
         return;
     case ND_LAMBDA:check_lambda(node,TY_NONE);return;
     case ND_FUNCTION_REF:check_function_value(node,TY_NONE);return;
-    case ND_INVOKE:check_invoke(node);return;
+    case ND_INVOKE:reject_range_update(node);check_invoke(node);return;
     case ND_CALL:
         check_call(node);
-        if(node->inc)error_tok(node->tok,QMSG_0201);
         return;
     case ND_BUILTIN:
         check_builtin(node);
@@ -1252,7 +1284,7 @@ static void check_expr(Node *node)
     case ND_ADDR:
         check_expr(node->lhs);
         if (node->lhs->ty == TY_HWND) error_tok(node->tok, QMSG_1056);
-        if(type_is_task(node->lhs->ty))error_tok(node->tok,QMSG_0866);
+        if(type_is_task(array_base(node->lhs->ty)))error_tok(node->tok,QMSG_0866);
         if (node->lhs->var->is_iteration_ref) error_tok(node->tok, QMSG_0939);
         if (node->lhs->var->is_readonly)
             error_tok(node->tok, QMSG_0319);
@@ -1293,15 +1325,26 @@ static void check_expr(Node *node)
     case ND_XOR:
         check_expr(node->lhs); check_expr(node->rhs);
         if (check_set_operation(node)) return;
-        if (type_is_integer(node->lhs->ty) && type_is_integer(node->rhs->ty)) {
-            ty = binary_type(node->lhs, node->rhs);
-            node->lhs = coerce(node->lhs, ty, node->tok, QMSG_0409);
-            node->rhs = coerce(node->rhs, ty, node->tok, QMSG_0409);
+        if (type_is_integer(node->lhs->ty) || type_is_integer(node->rhs->ty)) {
+            const char *op = node->kind==ND_AND?"band":node->kind==ND_OR?"bor":"bxor";
+            error_tok(node->tok,Q37("BITS","Use %s with integers. Compare the result as (bits %s mask) == 0",
+                                   "整数には %s を使用してください。比較例 (bits %s mask) == 0"),op,op);
         }
-        if (node->lhs->ty != node->rhs->ty || (node->lhs->ty != TY_BOOL && !type_is_integer(node->lhs->ty)))
-            error_tok(node->tok, QMSG_0093);
-        node->ty = node->lhs->ty;
-        if (type_is_integer(node->ty)) node->kind = node->kind == ND_AND ? ND_BIT_AND : node->kind == ND_OR ? ND_BIT_OR : ND_BIT_XOR;
+        if (node->lhs->ty != TY_BOOL || node->rhs->ty != TY_BOOL) error_tok(node->tok,QMSG_0093);
+        node->ty = TY_BOOL;
+        return;
+    case ND_BIT_AND: case ND_BIT_OR: case ND_BIT_XOR:
+        check_expr(node->lhs); check_expr(node->rhs);
+        if (!type_is_integer(node->lhs->ty) || !type_is_integer(node->rhs->ty))
+            error_tok(node->tok, Q37("BITS", "Bitwise operators require two integers", "ビット演算には整数を2つ指定してください"));
+        if (!integer_common(node->lhs->ty,node->rhs->ty) &&
+            !(integer_literal(node->rhs) && integer_constant_fits(node->rhs,node->lhs->ty)) &&
+            !(integer_literal(node->lhs) && integer_constant_fits(node->lhs,node->rhs->ty)))
+            error_tok(node->tok, Q37("BITS-WIDTH", "No common integer width for these operands", "両方の整数を表せる共通の型がありません"));
+        ty = binary_type(node->lhs,node->rhs);
+        node->lhs = coerce(node->lhs,ty,node->tok,QMSG_0409);
+        node->rhs = coerce(node->rhs,ty,node->tok,QMSG_0409);
+        node->ty = ty;
         return;
     case ND_BIT_NOT:
         check_expr(node->lhs);
@@ -1322,7 +1365,7 @@ static void check_expr(Node *node)
         check_expr(node->lhs);
         if (node->tok->len == 3 && !memcmp(node->tok->loc,"not",3)) {
             if (type_is_integer(node->lhs->ty)) {
-                node->kind = ND_BIT_NOT; node->ty = node->lhs->ty; return;
+                error_tok(node->tok, Q37("BITS", "Use bnot to invert integer bits", "整数のビット反転には bnot を使用してください"));
             }
             if (node->lhs->ty != TY_BOOL) error_tok(node->tok,QMSG_0920);
         } else require_bool(node->lhs, QMSG_0305);
@@ -1402,7 +1445,7 @@ static void check_expr(Node *node)
         node->ty = ty;
         if (node->kind == ND_DIV && type_is_complex(ty) && is_const_expr(node->rhs)) {
             Value divisor = eval_const(node->rhs);
-            if (divisor.d == 0 && divisor.imag == 0) error_tok(node->tok, QMSG_0077);
+            if (pair_const(node,PAIR_EQUAL,divisor,(Value){.ty=divisor.ty},TY_BOOL).i) error_tok(node->tok, QMSG_0077);
         }
         return;
     default:
@@ -1440,8 +1483,7 @@ static Value convert_value(Node *node, Value v, Type to)
     if ((type_is_wide(v.ty)||type_is_wide(to)) && is_numeric(v.ty) && is_numeric(to)) return wide_calculate(node,W_CONVERT,v,(Value){0},to,0);
     if(v.ty==TY_VOID&&to==TY_STR){v.ty=TY_STR;v.s="()";v.len=2;return v;}
     if (type_is_complex(to)) {
-        if (!type_is_complex(v.ty)) { v = convert_value(node, v, complex_component(to)); v.imag = 0; }
-        v.ty = to; return complex_rounded(v);
+        return pair_const(node,PAIR_CAST,v,(Value){0},to);
     }
     if (type_is_text(v.ty) && type_is_text(to)) {
         if (to == TY_CHAR && string_info(node, v, -1, &offset, &length) != 1) {
@@ -1477,7 +1519,7 @@ static int compare_values(Value l, Value r, CmpKind kind)
     if(type_is_function(l.ty))return kind==CMP_EQ?l.function==r.function:l.function!=r.function;
     if(l.ty==TY_VOID)return kind==CMP_EQ;
     if (type_is_complex(l.ty)) {
-        eq = l.d == r.d && l.imag == r.imag;
+        eq = pair_const(NULL,PAIR_EQUAL,l,r,TY_BOOL).i;
         return kind == CMP_EQ ? eq : !eq;
     }
     if (type_is_array(l.ty) || type_is_model(l.ty)) {
@@ -1537,7 +1579,7 @@ static void validate_pow(Node *node, Value base, long long exponent)
         return;
     }
     if (type_is_complex(base.ty)) {
-        if (base.d == 0 && base.imag == 0) const_error(node, QMSG_0079);
+        if (pair_const(node,PAIR_EQUAL,base,(Value){.ty=base.ty},TY_BOOL).i) const_error(node, QMSG_0079);
         return;
     }
     if ((type_is_integer(base.ty) && base.i == 0) ||
@@ -1584,14 +1626,7 @@ static Value eval_pow(Node *node, Value base, long long e)
     validate_pow(node, base, e);
     n = e < 0 ? 0ULL - (unsigned long long)e : (unsigned long long)e;
     if (type_is_complex(base.ty)) {
-        Value result = {0}; result.ty = base.ty; result.d = 1;
-        if (e < 0) base = complex_calculate(node, result, base, ND_DIV);
-        while (n) {
-            if (n & 1) result = complex_calculate(node, result, base, ND_MUL);
-            n >>= 1;
-            if (n) base = complex_calculate(node, base, base, ND_MUL);
-        }
-        return result;
+        return pair_const(node,NM_EPOW,base,(Value){.ty=TY_I64,.i=e},base.ty);
     }
     if (type_is_integer(base.ty)) {
         if (e < 0) {
@@ -1651,7 +1686,7 @@ static Value eval_binary(Node *node, Value l, Value r)
     if(type_is_wide(node->ty)) return wide_calculate(node,wide_operation(node->kind),l,r,node->ty,0);
     v = l;
     v.ty = node->ty;
-    if (type_is_complex(node->ty)) return complex_calculate(node, l, r, node->kind);
+    if (type_is_complex(node->ty)) return pair_const(node,node->kind==ND_ADD?NM_EADD:node->kind==ND_SUB?NM_ESUB:node->kind==ND_MUL?NM_EMUL:NM_EDIV,l,r,node->ty);
     if (node->ty == TY_STR) {
         v.len = l.len + r.len;
         v.s = malloc((size_t)v.len + 1);
@@ -1876,11 +1911,11 @@ static Value eval_builtin(Node *node)
     if(b>=BI_LIB_SIZE&&b<BI_FILE_OPEN)return eval_library_builtin(node);
     if (b >= BI_FILE_OPEN) const_error(node, QMSG_0419);
     if (b == BI_COMPLEX) {
-        Node *arg; Value result = {0}; result.ty = node->ty;
-        for (arg = node->lhs; arg; arg = arg->next) {
-            Value component = convert_value(node, eval_const(arg), complex_component(node->ty));
-            if (arg->option_index) result.imag = component.d; else result.d = component.d;
-        }
+        Type component=TY_QUAD;
+        Value parts[2]={{.ty=component},{.ty=component}};
+        for (Node *arg=node->lhs;arg;arg=arg->next)
+            parts[arg->option_index]=convert_value(node,eval_const(arg),component);
+        Value result=pair_const(node,PAIR_MAKE,parts[0],parts[1],node->ty);
         return result;
     }
     x = eval_const(node->lhs);
@@ -1891,11 +1926,11 @@ static Value eval_builtin(Node *node)
     digits = node->lhs->next != NULL ? eval_const(node->lhs->next).i : 0;
     switch (b) {
     case BI_SQRT:
-        if (type_is_complex(x.ty)) return complex_square_root(x);
+        if (type_is_complex(x.ty)) return pair_const(node,NM_ESQRT,x,(Value){0},node->ty);
         v.d = x.ty == TY_FLOAT ? (double)(float)sqrt(x.d) : sqrt(x.d);
         return v;
     case BI_ABS:
-        if (type_is_complex(x.ty)) { v.d = complex_magnitude(x.d, x.imag); v.imag = 0; if (node->ty == TY_FLOAT) v.d = (float)v.d; return v; }
+        if (type_is_complex(x.ty)) return pair_const(node,NM_EABS,x,(Value){0},node->ty);
         if (type_is_integer(x.ty)) {
             v.i = !integer_unsigned(x.ty) && x.i < 0 ? (long long)(0ULL - (unsigned long long)x.i) : x.i;
         } else {
@@ -1948,15 +1983,15 @@ static Value eval_const_inner(Node *node)
     case ND_NONE:return v;
     case ND_UNIT: return v;
     case ND_WIDE: v.wide=node->wide;return v;
-    case ND_COMPLEX: v.d = node->fval; v.imag = node->imag; return v;
+    case ND_COMPLEX: memcpy(v.pair,node->pair,sizeof v.pair); return v;
     case ND_CREAL: case ND_CIMAG:
-        l = eval_const(node->lhs); v.d = node->kind == ND_CREAL ? l.d : l.imag; return v;
+        l = eval_const(node->lhs); return pair_const(node,node->kind==ND_CREAL?PAIR_REAL:PAIR_IMAG,l,(Value){0},node->ty);
     case ND_INT_PARSE:
     case ND_INT_FORMAT:
         return eval_integer_conversion(node);
     case ND_BIT_NOT:
         if(type_is_wide(node->ty)) return wide_calculate(node,W_NOT,eval_const(node->lhs),(Value){0},node->ty,0);
-        v.i = integer_bits(~(uint64_t)eval_const(node->lhs).i); return v;
+        v.i = integer_normalize(integer_bits(~(uint64_t)eval_const(node->lhs).i),node->ty); return v;
     case ND_BIT_AND:
     case ND_BIT_OR:
     case ND_BIT_XOR:
@@ -1975,6 +2010,7 @@ static Value eval_const_inner(Node *node)
             else if (amount) { bits >>= amount; if (!integer_unsigned(l.ty) && l.i < 0) bits |= UINT64_MAX << (64 - amount); }
             v.i = integer_bits(bits);
         }
+        if(type_is_integer(v.ty)) v.i=integer_normalize(v.i,v.ty);
         return v;
     case ND_TAGGED_ACCESS: {
         l = eval_const(node->lhs);
@@ -2066,7 +2102,8 @@ static Value eval_const_inner(Node *node)
         if (type_is_integer(v.ty)) {
             v.i = (long long)(0ULL - (unsigned long long)v.i);
         } else {
-            v.d = -v.d; if (type_is_complex(v.ty)) v.imag = -v.imag;
+            if (type_is_complex(v.ty)) return pair_const(node,NM_ENEG,v,(Value){0},v.ty);
+            v.d = -v.d;
         }
         return v;
     case ND_ADD:
@@ -2092,7 +2129,7 @@ static Value eval_const_inner(Node *node)
     case ND_ABS:
         l = eval_const(node->lhs);
         if(type_is_wide(l.ty))return wide_calculate(node,W_ABS,l,(Value){0},l.ty,0);
-        if (type_is_complex(l.ty)) { v.d = complex_magnitude(l.d, l.imag); if (v.ty == TY_FLOAT) v.d = (float)v.d; return v; }
+        if (type_is_complex(l.ty)) return pair_const(node,NM_EABS,l,(Value){0},node->ty);
         if (type_is_integer(l.ty)) {
             l.i = !integer_unsigned(l.ty) && l.i < 0 ? (long long)(0ULL - (unsigned long long)l.i) : l.i;
         } else if (l.d < 0 || (l.d == 0 && 1.0 / l.d < 0)) {
@@ -2181,7 +2218,7 @@ static int is_const_expr(Node *node)
     case ND_INT_PARSE:
     case ND_INT_FORMAT:
     case ND_BUILTIN:
-        if(node->kind==ND_BUILTIN&&(builtin_network(node->val)||type_is_array(node->ty)||(node->val>=BI_MATH_ARANGE&&node->val<BI_INT)||node->val==BI_TASK_YIELD||node->val==BI_TIME_SLEEP_ASYNC||node->val==BI_TASK_GROUP||node->val==BI_TASK_ALL||node->val==BI_TASK_TIMEOUT||builtin_is_file_async((int)node->val)||node->val>=BI_FILE_OPEN||builtin_is_aggregate((int)node->val)||builtin_is_random((int)node->val)||builtin_is_directory((int)node->val)||(builtin_is_time((int)node->val)&&!time_pure_builtin((int)node->val))))return 0;
+        if(node->kind==ND_BUILTIN&&(builtin_network(node->val)||type_is_array(node->ty)||(node->val>=BI_MATH_ARANGE&&node->val<BI_INT)||node->val==BI_TASK_YIELD||node->val==BI_TIME_SLEEP_ASYNC||node->val==BI_TASK_GROUP||node->val==BI_TASK_ALL||node->val==BI_TASK_FIRST||node->val==BI_TASK_TIMEOUT||builtin_is_file_async((int)node->val)||node->val>=BI_FILE_OPEN||builtin_is_aggregate((int)node->val)||builtin_is_random((int)node->val)||builtin_is_directory((int)node->val)||(builtin_is_time((int)node->val)&&!time_pure_builtin((int)node->val))))return 0;
         for (cmp = node->lhs; cmp != NULL; cmp = cmp->next) {
             if (!is_const_expr(cmp)) {
                 return 0;
@@ -2242,7 +2279,7 @@ static Node *value_node(Value v, Token *tok)
         return node;
     }
     if(type_is_wide(v.ty)){node->kind=ND_WIDE;node->wide=v.wide;return node;}
-    if (type_is_complex(v.ty)) { node->kind = ND_COMPLEX; node->fval = v.d; node->imag = v.imag; return node; }
+    if (type_is_complex(v.ty)) { node->kind = ND_COMPLEX; memcpy(node->pair,v.pair,sizeof v.pair); return node; }
     if (type_is_enum(v.ty) || type_is_integer(v.ty)) { node->kind = ND_NUM; node->val = v.i; return node; }
     switch (v.ty) {
     case TY_INT:
@@ -2286,7 +2323,7 @@ static void check_for_finite_constant(Node *expr, Type ty, const char *part)
 static void check_range_step(Node *node, Type ty, int direction)
 {
     Value v;
-    int effective;
+    if (node->inc_sign != direction) error_tok(node->inc->tok, QMSG_0605);
 
     if (!is_const_expr(node->inc)) {
         error_tok(node->inc->tok,
@@ -2297,7 +2334,7 @@ static void check_range_step(Node *node, Type ty, int direction)
         int sign=wide_sign(v);
         if(!wide_finite(v))error_tok(node->inc->tok,QMSG_0197);
         if(!sign)error_tok(node->inc->tok,QMSG_0191);
-        if(sign*node->inc_sign!=direction)error_tok(node->inc->tok,QMSG_0605);
+        if(sign < 0) error_tok(node->inc->tok, Q37("STEP", "Range step must be positive", "範囲の刻み幅には正の値を指定してください"));
         node->for_amount=value_node(v,node->inc->tok);return;
     }
     if (!type_is_integer(ty) && !isfinite(v.d)) {
@@ -2306,11 +2343,8 @@ static void check_range_step(Node *node, Type ty, int direction)
     if (type_is_integer(ty) ? v.i == 0 : v.d == 0) {
         error_tok(node->inc->tok, QMSG_0192);
     }
-    effective = (type_is_integer(ty) ? (integer_unsigned(ty) || v.i > 0 ? 1 : -1) : (v.d > 0 ? 1 : -1)) * node->inc_sign;
-    if (effective != direction) {
-        error_tok(node->inc->tok, QMSG_0606,
-                 direction > 0 ? QMSG_0604 : QMSG_0714, direction > 0 ? QMSG_0603 : QMSG_0713);
-    }
+    if (type_is_integer(ty) ? (!integer_unsigned(ty) && v.i < 0) : v.d < 0)
+        error_tok(node->inc->tok, Q37("STEP", "Range step must be positive", "範囲の刻み幅には正の値を指定してください"));
     node->for_amount = value_node(v, node->inc->tok);
 }
 
@@ -2327,6 +2361,7 @@ static void check_slice(Node *node, Type expected)
     Node counter_value = {0};
 
     if (node->ty != TY_NONE) return;
+    check_range_binding(node->range_name, NULL, node->usings);
     check_expected(node->lhs, expected);
     if (!type_is_array(node->lhs->ty))
         error_tok(node->tok, QMSG_1007, type_name(node->lhs->ty));
@@ -2514,7 +2549,8 @@ static void check_stmt(Node *node)
     case ND_THROW:return;
     case ND_MATCH:check_match(node);return;
     case ND_DECL:
-        if (type_is_task(array_base(node->var->ty)) && !node->lhs) error_tok(node->tok,QMSG_0867);
+        if (type_is_task(array_base(node->var->ty)) && !node->lhs &&
+            (!node->var->dims || node->var->dims->bound)) error_tok(node->tok,QMSG_0867);
         if (node->var->is_const) {
             if (node->var->const_state == 2) return;
             if (node->var->const_state == 1)
@@ -2533,7 +2569,7 @@ static void check_stmt(Node *node)
             node->var->ty = node->lhs->ty;
         }
         if (type_is_task(array_base(node->var->ty))) {
-            if(node->var->is_const || node->var->is_global || node->var->is_ref || !cur_func || !cur_func->is_async)
+            if(node->var->is_const || node->var->is_global || node->var->is_ref || !cur_func || (!cur_func->is_async && !node->lhs))
                 error_tok(node->tok,QMSG_0868);
         }
         if (node->var->is_ref) {
@@ -2593,7 +2629,8 @@ static void check_stmt(Node *node)
             node->next = next;
             return;
         }
-        if (type_is_task(node->lhs->ty) && !checking_explicit_group)error_tok(node->tok,QMSG_0869);
+        if (type_is_task(node->lhs->ty) && !checking_explicit_group)
+            error_tok(node->tok, Q37("DISCARD", "Await the task, assign it, or start it inside with task.group()", "タスクは await、代入、または with task.group() 内で使用してください"));
         return;
     case ND_IF:
         check_expr(node->cond);
@@ -2615,7 +2652,7 @@ static void check_stmt(Node *node)
             check_expr(node->init->lhs); start = node->init->lhs->ty;
             if (type_is_integer(start)) {
                 node->init->var->ty = inferred_range_type(start);
-            } else if (node->for_unit_step) error_tok(node->init->lhs->tok, QMSG_0937);
+            } else if (type_is_real(start)) error_tok(node->init->lhs->tok, Q37("STEP", "A real counter requires an explicit type and update", "小数の走査では型と更新式を明示してください"));
         }
         if (node->for_unit_step && !type_is_integer(node->init->var->ty))
             error_tok(node->init->var->tok, QMSG_0937);
@@ -2641,6 +2678,8 @@ static void check_stmt(Node *node)
         check_expected(node->lhs, node->var->ty);
         check_value_transfer(node->lhs);
         node->lhs = coerce(node->lhs, node->var->ty, node->lhs->tok, QMSG_0507);
+        if (type_is_array(node->var->ty) && type_is_task(array_base(node->var->ty)))
+            check_array_capacity(node->lhs,node->var->ty,node->var->dims);
         if (type_is_array(node->var->ty) && is_const_expr(node->lhs)) {
             validate_const_array(node, eval_const(node->lhs), node->var->dims);
         }
@@ -2686,9 +2725,15 @@ static void check_stmts(Node *list)
 {
     Node *node;
 
+    Token *outer_unit_use=implicit_unit_use;
+    implicit_unit_use=NULL;
     for (node = list; node != NULL; node = node->next) {
         if(node->kind==ND_DECL && node->lhs && cur_func && !node->var->is_const && !node->var->is_global && !node->var->is_ref)
             node->lhs->net_bind=node->net_bind==2?2:1;
+        if (node->kind==ND_DECL && implicit_unit_use && node->var->name_len==1 && *node->var->name=='i')
+            error_tok(node->var->tok,Q37("I-CONFLICT","i already denotes math.i on line %d. Qualify it or use an alias",
+                                         "%d 行目で i を虚数単位として使用しています。math.i または別名を使用してください"),
+                      implicit_unit_use->line);
         check_stmt(node);
         if(node->kind==ND_DECL&&node->var->ty==TY_FIGURE)node->var->is_readonly=1;
         else if(node->kind==ND_DECL && net_owned(node->var->ty)){
@@ -2704,12 +2749,14 @@ static void check_stmts(Node *list)
         if(node->kind==ND_EXPR_STMT && node->lhs && node->lhs->net_method==SO_CLOSE && !node->lhs->net_cleanup)
             socket_after_close(node->next,node->lhs->lhs->var);
     }
+    implicit_unit_use=outer_unit_use;
 }
 
 #include "../features/functions/generic_functions.inc"
 #include "../features/functions/lambda_type.inc"
 #include "../modules/module_visibility_type.inc"
 #include "return_inference.inc"
+#include "../features/tasks/blocking.inc"
 #include "../features/tasks/async_type.inc"
 
 static void ensure_const(Var *v)
@@ -2825,6 +2872,9 @@ void typecheck(Ast *ast, Target out_target)
 
     /* ファイル先頭の const（ほかの const から参照されたものは、その時点で計算済み） */
     check_stmts(ast->globals);
+    for (Module *mod=ast->modules; mod; mod=mod->next)
+        if (mod->ast) for (TypeAlias *a=mod->ast->aliases; a; a=a->all_next)
+            check_dims(a->dims);
     check_module_exports(ast);
 
     for (fn = ast->funcs; fn != NULL; fn = fn->next) {
@@ -2847,5 +2897,6 @@ void typecheck(Ast *ast, Target out_target)
     check_io_effects(ast);
     check_recursion_exits(ast);
     check_file_closes(ast);
+    warn_blocking_calls(ast);
     cur_func = NULL;
 }
