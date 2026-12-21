@@ -12,8 +12,8 @@ on:
 permissions: {}
 
 jobs:
-  # A release event runs on a tag. The protected publishing environment only
-  # accepts main, so dispatch the trusted workflow without passing tag inputs.
+  # Release events run on tags. Keep the write token and verification code
+  # on main, even when an older tag requests a sync.
   notify:
     if: >-
       github.repository == 'hiraken0427/qyno-projects' &&
@@ -32,9 +32,11 @@ jobs:
   sync:
     if: >-
       github.repository == 'hiraken0427/qyno-projects' &&
-      github.event_name != 'release' && github.ref == 'refs/heads/main'
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
     runs-on: ubuntu-24.04
-    environment: qyc-publish
+    # Only mirror previously signed metadata. Signing and draft creation
+    # still require approval in release.yml.
     concurrency:
       group: qyc-dev-channel
       cancel-in-progress: false
