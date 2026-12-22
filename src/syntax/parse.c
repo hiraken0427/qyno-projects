@@ -80,11 +80,11 @@ static Node *string_literal(Token *t);
 static Node *stmt(void);
 
 /* 変数名などに使えない予約語 */
-static const char *keywords[] = {
-    "unsigned", "const", "auto", "true", "false", "return", "pass", "if", "elif", "else", "for", "while",
-    "break", "continue", "and", "or", "xor", "band", "bxor", "bor", "bnot", "not", "enum", "match", "case", "try", "finally", "throw", "import", "using",
-    "func", "async", "await", "with", "ref", "view", "val", "none", "as", "interface", "implements", "model", "public", "private", "readonly", "extern",
-    NULL
+enum WordKind { ORDINARY, KEYWORD, REMOVED, TYPE };
+static const struct { enum WordKind kind; const char *text; } words[] = {
+#define WORD(kind, name) {kind, #name},
+#include "words.def"
+#undef WORD
 };
 
 static Node *new_node(NodeKind kind, Token *t)
@@ -182,16 +182,25 @@ static void expect_kind(TokenKind kind, const char *msg)
 
 /* ---------- 変数 ---------- */
 
+static enum WordKind word_kind(Token *t)
+{
+    if (t && t->kind == TK_IDENT)
+        for (size_t i = 0; i < sizeof(words) / sizeof(*words); ++i)
+            if (equal(t, words[i].text)) return words[i].kind;
+    return ORDINARY;
+}
+
 static int is_keyword(Token *t)
 {
-    int i;
+    enum WordKind k = word_kind(t);
+    return k == KEYWORD || k == REMOVED;
+}
 
-    for (i = 0; keywords[i] != NULL; i++) {
-        if (equal(t, keywords[i])) {
-            return 1;
-        }
-    }
-    return 0;
+static void check_binding(Token *name)
+{
+    if (word_kind(name) == TYPE)
+        error_tok(name, Q39("NAME", "Cannot declare '%.*s' as a name because it is a type",
+                            "%.*s は基本型名のため宣言名に使えません"), name->len, name->loc);
 }
 
 static Type parse_function_type(Token *at,Token **end);
@@ -476,6 +485,7 @@ static ArrayDim *apply_dimensions(Type *ty, const ArrayDim *prefix)
 
 static void reject_discard_name(Token *name)
 {
+    check_binding(name);
     if (equal(name, "_"))
         error_tok(name, Q37("DISCARD", "_ cannot be declared as a name", "_ は名前として宣言できません"));
 }
@@ -1281,6 +1291,7 @@ static Node *subscript(Node *source, Token *start)
         node->cmp_ty = type_keyword(tok);
         if (!type_is_integer(node->cmp_ty)) error_tok(tok, QMSG_1008);
     }
+    check_binding(name);
     if (is_keyword(name)) error_tok(name, QMSG_0478);
     node->range_name = name;
     Var *outer = find_var(name);
@@ -2148,7 +2159,7 @@ static Node *try_stmt(Token *start)
         if(arm->try_success && equal(tok,"as"))error_tok(tok,QMSG_0988);
         if(consume("as")){
             Token *name=tok;
-            if(is_keyword(name))error_tok(name,QMSG_0396);
+            check_binding(name);if(is_keyword(name))error_tok(name,QMSG_0396);
             expect_kind(TK_IDENT,QMSG_0395);
             arm->var=hidden_var(TY_NONE,name);arm->var->name=name->loc;
             arm->var->name_len=name->len;arm->var->is_readonly=1;

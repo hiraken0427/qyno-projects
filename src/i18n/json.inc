@@ -54,7 +54,7 @@ static void json_report(SourceFile *src, int line, int col, int span, int warnin
     size_t start = 0, end = 0;
     const char *stop = strchr(message, ']');
     int id = diagnostic_message_id(fmt);
-    if ((!strncmp(fmt, "[D38-", 5) || !strncmp(fmt, "[D37-", 5) || !strncmp(fmt, "[W37-", 5)) &&
+    if ((!strncmp(fmt, "[D39-", 5) || !strncmp(fmt, "[D38-", 5) || !strncmp(fmt, "[D37-", 5) || !strncmp(fmt, "[W37-", 5)) &&
         stop && (size_t)(stop - message) < sizeof(code)) {
         snprintf(code, sizeof(code), "%.*s", (int)(stop - message - 1), message + 1);
         message = stop + 1;
