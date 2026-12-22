@@ -97,8 +97,10 @@ jobs:
           cp bin/qyc ../candidate/qyc-linux-x64
           bin/qyc --version | tee ../candidate/linux-test.txt
           printf 'int main();\n\tio.print(net.resolve("127.0.0.1")[0])\n\treturn 0\n' > sample.qy
+          if printf '%s\n' 0.39.2 "$BASE_VERSION" | sort -V -C; then sed -i '1iimport net' sample.qy; fi
           if printf '%s\n' 0.34.9 "$BASE_VERSION" | sort -V -C; then
             printf 'async int main();\n\tauto s = net.udp.bind()\n\tawait s.send_to_async("ok",s.local)\n\tauto p = await s.receive_async(timeout=3.0)\n\tio.print(io.decode(p.bytes))\n\treturn 0\n' > packet.qy
+            if printf '%s\n' 0.39.2 "$BASE_VERSION" | sort -V -C; then sed -i '1iimport net' packet.qy; fi
             bin/qyc packet.qy
             ./packet | grep -Fx ok
           fi
@@ -111,6 +113,7 @@ jobs:
           fi
           if [[ "$BASE_VERSION" == 0.36.* || "$BASE_VERSION" == 0.37.* || "$BASE_VERSION" == 0.38.* || "$BASE_VERSION" == 0.39.* ]]; then
             printf 'int main();\n\tplot.line([1,2,3])\n\tplot.save("chart.svg")\n\tplot.save("chart.png")\n\tplot.save("chart2.png")\n\treturn 0\n' > chart.qy
+            if printf '%s\n' 0.39.2 "$BASE_VERSION" | sort -V -C; then sed -i '1iimport plot' chart.qy; fi
             bin/qyc chart.qy
             ./chart
             grep -q '<line ' chart.svg
@@ -148,10 +151,16 @@ jobs:
             if ([version]$env:BASE_VERSION -ge [version]'0.38.11') {
               "async int main();`n`tauto w = gui.open(`"QYNO`", 320, 200, fps=30)`n`tw.theme = gui.Theme.system`n`tauto row = w.row()`n`tauto box = row.textbox(`"ready`")`n`tif(box.text != `"ready`" or gui.screen_width() < 1);`n`t`treturn 1`n`tfor frame in w.frames();`n`t`tbreak`n`treturn 0" | Set-Content window.qy -Encoding utf8NoBOM
             }
+            if ([version]$env:BASE_VERSION -ge [version]'0.39.2') {
+              ("import gui`n" + (Get-Content window.qy -Raw)) | Set-Content window.qy -Encoding utf8NoBOM
+            }
             .\qyc-windows-x64.exe window.qy
             if ($LASTEXITCODE -ne 0) { throw "GUI compilation failed" }
             $window = Start-Process .\window.exe -PassThru
             if (!$window.WaitForExit(15000) -or $window.ExitCode -ne 0) { throw "GUI smoke test failed" }
+          }
+          if ([version]$env:BASE_VERSION -ge [version]'0.39.2') {
+            ("import net`n" + (Get-Content sample.qy -Raw)) | Set-Content sample.qy -Encoding utf8NoBOM
           }
           .\qyc-windows-x64.exe sample.qy
           if ($LASTEXITCODE -ne 0 -or (.\sample.exe) -ne '127.0.0.1') { throw "Windows test failed" }

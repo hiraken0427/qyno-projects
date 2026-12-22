@@ -1,4 +1,4 @@
-# QYNO 0.39.1
+# QYNO 0.39.2
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -52,6 +52,8 @@ modulesはモジュールの登録と名前解決、i18nは英日表示、utils�
 
 ### 0.39シリーズ：言語仕様・標準ライブラリ整理アップデート
 
+0.39.2: io、math、lib以外の同梱モジュールは使用するファイルでimportする。
+
 0.39.1: ファイルのハンドル型をio.Fileに変更した。ファイル操作はio.fileを使用する。
 
 0.39.0: 基本型名を宣言名に使用できないようにした。型変換や修飾された関数名は従来通り使用できる。
@@ -73,8 +75,8 @@ Visual Studio Code がある場合は .qy の関連付けと拡張機能の導�
 Linux x64では、安定版の.runを一般ユーザーで実行する。Python 3とOpenSSL 3が必要である。
 
 ```sh
-chmod u+x QYNO-0.39.1-linux-x64-setup.run
-./QYNO-0.39.1-linux-x64-setup.run --jp
+chmod u+x QYNO-0.39.2-linux-x64-setup.run
+./QYNO-0.39.2-linux-x64-setup.run --jp
 ```
 
 既定では `~/.local/share/qyc` にインストールし、`~/.local/bin` にqycへのリンクを作る。XDG_DATA_HOMEが設定されている場合はその下のqycを使用する。導入後はターミナルを開き直す。
@@ -267,6 +269,8 @@ int main(void);
 標準モジュール `plot` は配列、関数、表の列を描画する。`plot.show` はWindows x64で使用する。`plot.save` はWindowsとLinuxで使用できる。LinuxでPNGを保存するにはPangoとCairoが必要である。
 
 ```qyno
+import plot
+
 int main(void);
 	double[] x = lib.linspace(0 <= t <= math.tau, 500)
 	plot.line(x, math.sin(x))
@@ -277,6 +281,8 @@ int main(void);
 `plot.figure` で図を作り、`select` でパネルを指定する。`canvas.plot` で既存のウィンドウに表示できる。
 
 ```qyno
+import plot
+
 int main(void);
 	auto g = plot.figure(rows=1, cols=2)
 	g.line(func(x) = x^2, -2 <= x <= 2)
@@ -330,6 +336,8 @@ TCPで接続するには `auto stream = net.tcp.connect("127.0.0.1", 9000)` と�
 `net.http` の呼び出しは同期処理である。タイムアウトは秒単位で指定する。HTTP のステータスは応答から取得し、接続失敗は `try` で処理する。リダイレクトの既定値は 0 回である。GET と HEAD で回数を指定した場合は同一オリジンへの転送に限り追従する。
 
 ```qyno
+import net
+
 model Summary;
 	double mean
 	int count
@@ -350,7 +358,7 @@ int main(str[] args);
 
 Linux x64 で名前解決や通信を含む実行ファイルは glibc を使用する。HTTP 通信には TLS と非同期 DNS に対応した libcurl.so.4 が必要である。Windows x64 では Winsock と WinHTTP を使用する。通信処理を変更した場合は Linux x64 で libcurl の開発用ヘッダーを用意し、`make net-blob` で通信と非同期処理の同梱ヘッダーを更新する。
 
-io、math、lib、time、task、netはimportなしで使用できる。名前を省略する場合はusingが必要である。using ioを記述した場合はprintとinputを使用でき、記述しない場合はio.printとio.inputを使用する。
+io、math、libはimportなしで使用できる。その他のモジュールはファイルごとにimportする。名前を省略する場合はusingが必要である。using ioを記述した場合はprintとinputを使用でき、記述しない場合はio.printとio.inputを使用する。
 
 UDP は `net.udp.bind()` で開く。`send_to` で送信し、`receive` で送信元とバイト列を取得する。WebSocket は `net.ws.connect(url)` で接続する。端末内で HTTP の要求を受けるには `net.http.listen()` を使用する。
 
@@ -359,6 +367,8 @@ UDP は `net.udp.bind()` で開く。`send_to` で送信し、`receive` で送�
 `task.all` は結果を指定順に並べる。`task.first` は最初に成功した結果を選び、残りのタスクにキャンセルを要求する。どちらも全件の終了処理が済んでから結果を返す。
 
 ```text
+import task
+
 async int work(int n);
 	await task.yield()
 	return n * 2
@@ -375,11 +385,13 @@ async int main(void);
 
 ### gui
 
-Windows x64ではguiをimportなしで使用できる。
+Windows x64ではimport guiでGUIを使用できる。
 
 Windows x64で使用する。部品はイベントの受付を始める前に作成する。ボタンを押したときに呼び出す関数はon_clickに指定する。
 
 ```qyno
+import gui
+
 int main(void);
 	auto window = gui.open("QYNO", 480, 240)
 	auto button = window.button("挨拶")
@@ -391,6 +403,8 @@ int main(void);
 入力欄の値を使う場合はイベントの発生元をidで判別する。ファイルの選択を取り消した場合、gui.open_fileの戻り値のhas_valueはfalseとなる。
 
 ```qyno
+import gui
+
 int main(void);
 	auto window = gui.open("CSV", 800, 480)
 	auto open_csv = window.button("開く")
@@ -408,6 +422,8 @@ int main(void);
 ウィンドウを表示して終了要求を待つ場合はwindow.run()を使用する。
 
 ```qyno
+import gui
+
 int main(void);
 	auto window = gui.open("QYNO")
 	window.run()
@@ -419,6 +435,8 @@ int main(void);
 終了前の確認やキー入力を個別に処理する場合はイベントを走査する。
 
 ```text
+import gui
+
 int main(void);
 	with gui.open("QYNO", 800, 600) as window;
 		for(event in window);
@@ -466,6 +484,8 @@ window.widthとwindow.heightは描画に使う幅と高さである。実際の�
 fullscreen=trueを指定すると全画面で開く。表示中はwindow.fullscreenに代入して切り替える。解除すると元の位置と大きさに戻る。以下の例ではF11で表示を切り替え、クリックした位置をタイトルに表示する。
 
 ```qyno
+import gui
+
 int main(void);
 	auto window = gui.open("QYNO", 800, 420, scale=fit)
 	for(event in window);
@@ -492,6 +512,8 @@ qyc main.qy --target windows --gui
 window.drawで描画を開始する。ブロックの末尾まで実行すると画面が切り替わる。
 
 ```qyno
+import gui
+
 int main(void);
 	with gui.open("QYNO", 480, 320) as window;
 		with window.draw(0xF8FAFC) as canvas;
@@ -517,6 +539,8 @@ fill=trueで図形を塗りつぶす。線の太さはthickness、文字の高�
 window.load_imageでPNG画像を読み込む。相対パスの起点は実行時の作業ディレクトリである。読み込んだ画像は繰り返し描画できる。
 
 ```qyno
+import gui
+
 int main(void);
 	gui.Window window = gui.open("QYNO", 480, 320)
 	gui.Image logo = window.load_image("QYNO.png")
@@ -534,6 +558,8 @@ embed=trueを指定すると、ビルド時にPNG画像を実行ファイルへ�
 以下では256×256のQYNO.pngをソースファイルと同じ場所に置く。左から順に元の画像、左右反転した画像、中央の128×128を時計回りに90度回転した画像を描く。
 
 ```qyno
+import gui
+
 int main(void);
 	auto window = gui.open("QYNO", 480, 200)
 	auto logo = window.load_image("QYNO.png", embed=true)
@@ -550,6 +576,8 @@ regionはcanvas.imageの第3引数に直接記述する。左上の座標、幅�
 frameで画像を等分し、左上から横方向に0から番号を振る。次の例では左側に元画像を表示し、右側には4列2行に分けた画像を毎秒4コマずつ表示する。
 
 ```qyno
+import gui
+
 int main(void);
 	auto window = gui.open("QYNO", 512, 256, fps=60)
 	auto sheet = window.load_image("QYNO.png", embed=true)
@@ -583,6 +611,8 @@ window.mouse_xとwindow.mouse_yは描画領域の左上を原点とする。wind
 フレームごとに処理する場合はwindow.frames()を使用する。正のfpsを指定しておく。終了要求を受け取るとループを抜ける。
 
 ```qyno
+import gui
+
 int main(void);
 	auto window = gui.open("QYNO", fps=60)
 	for(frame in window.frames());
@@ -722,6 +752,8 @@ timeは時刻の取得、経過時間の計測、待機に使用する。Stopwat
 io.path.infoは、パスから種別、通常ファイルのサイズ、更新日時を取得する。戻り値はio.path.PathInfoである。
 
 ```text
+import time
+
 using io.path as path
 
 int main(void);

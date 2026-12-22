@@ -6,6 +6,16 @@ const { initializationContext } = require('./initialization');
 
 const ioSubmodules = ['clipboard','file','path','dir','csv','tsv','dsv','base64','json','sqlite','binary','gzip'];
 
+const implicit = new Set(['io', 'math', 'lib']);
+const bundled = new Set(['time', 'net', 'task', 'gui', 'plot']);
+function visibleStandard(model, path) {
+    const root = path.split('.')[0];
+    return !bundled.has(root) || model.imports.some(i => {
+        const allowed = i.member ? i.path + '.' + i.member : i.path;
+        return path === allowed || path.startsWith(allowed + '.') || allowed.startsWith(path + '.');
+    });
+}
+
 function environment(project, line, character, headerEnvironments = new Map()) {
     const model = project.model;
     const imports = [...new Set(model.imports.map(i => i.path))];
@@ -27,6 +37,7 @@ function environment(project, line, character, headerEnvironments = new Map()) {
         return symbols.filter(s => (dll || s.kind === 'function') && declarations.some(i => i.member === s.name));
     };
     const exported = (path) => {
+        if (!visibleStandard(model, path)) return undefined;
         if (['io', 'math', 'lib', 'lib.random', 'time', 'task', 'net', 'plot', 'gui'].includes(path) ||
             (path.startsWith('io.') && ioSubmodules.includes(path.slice(3)))) return namespace(path);
         const builtin = STANDARD.find(s => s.path === path);
@@ -60,7 +71,7 @@ function environment(project, line, character, headerEnvironments = new Map()) {
         if(resolved?.kind==='enum')return resolved.members;
         if (resolved?.kind !== 'namespace') return [];
         const full = resolved.path, result = new Map();
-        for (const item of STANDARD) if (item.path.startsWith(full + '.') && !item.path.slice(full.length + 1).includes('.')) result.set(item.name, item);
+        for (const item of STANDARD) if (visibleStandard(model, item.path) && item.path.startsWith(full + '.') && !item.path.slice(full.length + 1).includes('.')) result.set(item.name, item);
         if (full === 'lib') result.set('random',namespace('lib.random'));
         if (full === 'io') for(const child of ioSubmodules) result.set(child, namespace('io.'+child));
         for (const imported of imports) if (imported.startsWith(full + '.')) {
@@ -71,7 +82,7 @@ function environment(project, line, character, headerEnvironments = new Map()) {
         return [...result.values()];
     };
     for (const symbol of STANDARD) if (!symbol.path.includes('.')) names.set(symbol.name, symbol);
-    for (const root of ['io', 'math', 'lib', 'time', 'task', 'net', 'plot', 'gui', ...imports.map(p => p.split('.')[0])]) names.set(root, exported(root) || namespace(root));
+    for (const root of [...implicit, ...imports.map(p => p.split('.')[0])]) names.set(root, exported(root) || namespace(root));
     // Resolve module aliases first; fixed-point iteration handles global forward references.
     for (let pass = 0; pass <= usings.length; pass++) for (const u of usings) if (u.alias) {
         const target = resolve(u.path);
@@ -659,7 +670,7 @@ function complete(project, line, character) {
         const selection = clause[1] === 'import' && /^([\w.]+)\s+of(?:\s|$)/.exec(part);
         if (selection) {
             const path = selection[1], source = project.modules.get(path);
-            const candidates = source ? source.symbols.filter(s => s.scopeId === 0 && s.kind === 'function' && s.visibility !== 'private')
+            const candidates = implicit.has(path) || bundled.has(path) ? STANDARD.filter(s => s.path.startsWith(path + '.') && !s.path.slice(path.length + 1).includes('.')) : source ? source.symbols.filter(s => s.scopeId === 0 && s.kind === 'function' && s.visibility !== 'private')
                 : [...(DLL_SIGNATURES[path.toLowerCase()] || []), ...(project.model.externs || []).filter(s =>
                     path.endsWith('.dll') && s.path.slice(0, s.path.lastIndexOf('.')) === path.slice(0, -4))];
             return candidates.filter(s => s.name.startsWith(word)).map(s => ({ ...completion(s), insertText: s.name, snippet: false, range }));
@@ -668,6 +679,7 @@ function complete(project, line, character) {
         const importing = clause[1] === 'import';
         const previous = new Set(clause[2].split(',').slice(0,-1).map(s=>s.trim()));
         const paths = new Set(['io',...ioSubmodules.map(name => 'io.'+name),'net','net.url','net.tcp','net.udp','net.ws','net.http','plot','math','lib','lib.random','time','task','gui']);
+        if (!importing) for (const path of paths) if (!visibleStandard(project.model, path)) paths.delete(path);
         if (importing) {
             for (const path of [...(project.moduleNames || []), ...Object.keys(DLL_SIGNATURES)]) paths.add(path);
         } else {
@@ -723,7 +735,7 @@ function complete(project, line, character) {
                 if (!env.names.has(member.name)) items.push(completion(member));
                 else if (enumeration.path?.startsWith('gui.')) items.push(completion(member, member.path));
             }
-        for(const symbol of STANDARD) if(symbol.path.includes('.') && env.names.get(symbol.name)?.path!==symbol.path) items.push(completion(symbol,symbol.path));
+        for(const symbol of STANDARD) if(visibleStandard(project.model, symbol.path) && symbol.path.includes('.') && env.names.get(symbol.name)?.path!==symbol.path) items.push(completion(symbol,symbol.path));
         if (typePosition) items = items.filter(item => !TYPES.has(item.label));
         const atHead = !context.start && !before.trim() && project.model.lineDepths[line] !== null;
         const allowed = atHead && statementKeyword(project.model,line,character);
@@ -731,7 +743,7 @@ function complete(project, line, character) {
             if (allowed && !allowed(keyword)) continue;
             const type = TYPES.has(keyword);
             if (env.names.has(keyword) && !(type && typePosition)) continue;
-            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.39.1',
+            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.39.2',
                 insertText:type && typePosition && !/^(?:\s|\[)/.test(after) ? keyword+' ' : keyword,
                 ...(type && typePosition ? {sortText:'00'+keyword,preselect:keyword===word} : {})});
         }

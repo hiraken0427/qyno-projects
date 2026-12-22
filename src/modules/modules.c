@@ -138,13 +138,60 @@ static void standard_source(const char *name,const char *declarations)
 static Symbol exported_symbol(Module *module, const char *name);
 #include "dll_imports.inc"
 
+static int path_prefix(const char *name, const char *prefix)
+{
+    size_t n = strlen(prefix);
+    return !strncmp(name, prefix, n) && (!name[n] || name[n] == '.');
+}
+
+static int implicit_module(const char *path)
+{
+    return path_prefix(path, "io") || path_prefix(path, "math") || path_prefix(path, "lib");
+}
+
+/* Registration is global, visibility belongs to the declaring source file. */
+static void require_import(Module *owner, const char *path, Token *site)
+{
+    if (owner->builtin || implicit_module(path)) return;
+    size_t n = strcspn(path, ".");
+    if (module_target != TARGET_WINDOWS && path_prefix(path, "gui"))
+        error_tok(site, Q39("TARGET", "gui requires Windows x64", "gui は Windows x64 が必要です"));
+    Module *root;
+    for (root = modules; root; root = root->next)
+        if (root->builtin && name_matches(path, (int)n, root->name)) break;
+    if (!root) return;
+    int selected = 0;
+    for (ModuleImport *i = owner->ast->imports; i; i = i->next) {
+        if (!path_prefix(path, i->name)) continue;
+        if (!i->member) return;
+        selected = 1;
+        const char *rest = path + strlen(i->name);
+        if (*rest == '.' && !strncmp(++rest, i->member->loc, i->member->len) &&
+            (!rest[i->member->len] || rest[i->member->len] == '.')) return;
+    }
+    if (selected)
+        error_tok(site, Q39("SELECT", "The import does not include '%s'", "選択した import に %s が含まれていません"), path);
+    error_tok(site, Q39("IMPORT", "Add import %s", "import %s が必要です"), root->name);
+}
+
 static Module *load_module(const char *name, const char *filename, char *canonical, Token *site)
 {
     Module *module;
     ModuleImport *item;
     int i;
     module = standard_module(name);
-    if (module != NULL) return module;
+    if (module != NULL) {
+        for (i = 0; i < search_root_count; ++i) {
+            char *candidate = join_path(search_roots[i], name);
+            struct stat st;
+            if (stat(candidate, &st) == 0 && S_ISREG(st.st_mode))
+                error_tok(site, Q39("MODULE-COLLISION", "Bundled module '%s' conflicts with %s", "同梱モジュール %s と %s が重複しています"), name, candidate);
+            free(candidate);
+        }
+        return module;
+    }
+    if (module_target != TARGET_WINDOWS && path_prefix(name,"gui"))
+        error_tok(site,Q39("TARGET","gui requires Windows x64","gui は Windows x64 が必要です"));
     for (module = modules; module != NULL; module = module->next) {
         size_t length = strlen(module->name);
         if (module->builtin && strncmp(name, module->name, length) == 0 && name[length] == '.') {
@@ -566,6 +613,10 @@ static Symbol using_symbol(Using *u, const char *name)
             if (name[length] == '\0') return namespace_symbol(u->target_module);
             return exported_symbol(u->target_module, name + length + 1);
         }
+        if (!name[length] && u->target_function) {
+            symbol.kind = SYM_FUNCTION;
+            symbol.function = u->target_function;
+        }
         if (!name[length] && u->target_file) symbol.kind = SYM_FILE;
         if (name[length] == '\0' && u->target_builtin >= 0) {
             symbol.kind = SYM_BUILTIN;
@@ -576,6 +627,10 @@ static Symbol using_symbol(Using *u, const char *name)
     resolve_using(u);
     if (u->target_module != NULL) {
         if(qualified_standard_name(u->target_module,name))return symbol;
+        if (!strcmp(u->target_module->name,"lib.random") && random_builtin_find(name, (int)strlen(name)) >= 0) {
+            int op = random_operation(random_builtin_find(name, (int)strlen(name)));
+            if (op >= 1 && op <= 5) return symbol;
+        }
         Symbol candidate=exported_symbol(u->target_module,name);
         return symbol_accessible(candidate,u->tok->source->module)?candidate:symbol;
     }
@@ -615,7 +670,7 @@ static Symbol using_symbol(Using *u, const char *name)
 static void merge_symbol(Symbol *result, Symbol candidate, Token *site, const char *name)
 {
     if (candidate.kind == SYM_NONE) return;
-    if (result->kind != SYM_NONE && !same_symbol(*result, candidate)) error_tok(site, QMSG_0362, name);
+    if (result->kind != SYM_NONE && !same_symbol(*result, candidate)) error_tok(site, Q39("AMBIGUOUS","Qualify the ambiguous name %s","修飾名で %s を指定してください"),name);
     *result = candidate;
 }
 
@@ -639,6 +694,7 @@ static void require_symbol_access(Symbol symbol,Module *owner,Token *site,const 
 
 static Symbol scoped_symbol(Module *owner, const char *name, Using *scope, Using *skip, Token *site)
 {
+    require_import(owner, name, site);
     Symbol result = direct_symbol(owner, name);
     Using *u;
     /* 修飾された直接参照は using を経由しない。衝突は宣言の検証で報告する。 */
@@ -693,7 +749,7 @@ static void resolve_using(Using *u)
     if (target.kind == SYM_NONE) error_tok(u->path_tok, QMSG_0364, u->path);
     if (u->alias != NULL && target.kind != SYM_MODULE &&
         target.kind != SYM_FILE && target.kind != SYM_MODEL && target.kind != SYM_INTERFACE && target.kind != SYM_ENUM &&
-        !(target.kind == SYM_BUILTIN && (target.builtin == BI_MATH_I_UNIT || target.builtin == BI_IO_PRINT || target.builtin == BI_IO_INPUT)))
+        target.kind != SYM_BUILTIN && target.kind != SYM_FUNCTION)
         error_tok(u->alias, QMSG_0095, u->path);
     u->target_file = target.kind == SYM_FILE;
     u->target_hwnd = target.kind == SYM_HWND;
@@ -715,6 +771,7 @@ static int import_root(Module *owner, const char *name)
         const char *dot;
         size_t length;
         if (!standard->builtin) continue;
+        if (!implicit_module(standard->name)) continue;
         dot = strchr(standard->name, '.');
         length = dot != NULL ? (size_t)(dot - standard->name) : strlen(standard->name);
         if (strlen(name) == length && memcmp(standard->name, name, length) == 0) return 1;
@@ -730,7 +787,11 @@ static int import_root(Module *owner, const char *name)
 static void introduced_name(Using *u, const char *name, Symbol symbol)
 {
     Module *owner = u->tok->source->module;
-    if(symbol.kind==SYM_BUILTIN&&builtin_is_random(symbol.builtin)&&random_operation(symbol.builtin)!=0)error_tok(u->path_tok,QMSG_0496);
+    if (!u->alias && symbol.kind == SYM_BUILTIN && builtin_is_random(symbol.builtin) &&
+        random_operation(symbol.builtin) >= 1 && random_operation(symbol.builtin) <= 5) {
+        if (u->target_module) return;
+        error_tok(u->path_tok, Q39("NAME","Use an alias for the type name '%s'","型名 %s には別名が必要です"),name);
+    }
     Symbol direct = direct_symbol(owner, name);
     Using *other;
     Var *local;
@@ -744,7 +805,7 @@ static void introduced_name(Using *u, const char *name, Symbol symbol)
     for (other = u->scope; other != NULL; other = other->vnext) {
         Symbol candidate = using_symbol(other, name);
         if (candidate.kind != SYM_NONE && !same_symbol(candidate, symbol)) {
-            error_tok(u->path_tok, QMSG_0360, u->path, name, other->path, other->tok->source->filename, other->tok->line);
+            error_tok(u->path_tok, Q39("AMBIGUOUS","%s introduces ambiguous %s (also in %s at %s:%d)","%s で %s が重複します（%s、%s:%d）"), u->path, name, other->path, other->tok->source->filename, other->tok->line);
         }
     }
     for (other = owner->ast->usings; other != NULL; other = other->next) {
@@ -752,7 +813,7 @@ static void introduced_name(Using *u, const char *name, Symbol symbol)
         if (other == u) continue;
         candidate = using_symbol(other, name);
         if (candidate.kind != SYM_NONE && !same_symbol(candidate, symbol)) {
-            error_tok(u->path_tok, QMSG_0360, u->path, name, other->path, other->tok->source->filename, other->tok->line);
+            error_tok(u->path_tok, Q39("AMBIGUOUS","%s introduces ambiguous %s (also in %s at %s:%d)","%s で %s が重複します（%s、%s:%d）"), u->path, name, other->path, other->tok->source->filename, other->tok->line);
         }
     }
 }
@@ -906,10 +967,14 @@ void validate_module_names(Ast *program)
         if (module->builtin) continue;
         for (ModuleImport *item = module->ast->imports; item; item = item->next) {
             if (item->member) {
-                if (item->module->builtin) error_tok(item->member, QMSG_1051);
+
                 char *name = copy_name(item->member->loc, (size_t)item->member->len);
                 Symbol selected = exported_symbol(item->module, name);
-                if (!(item->dll_name && (selected.kind == SYM_HWND || selected.kind == SYM_CONSTANT)) &&
+                if (item->module->builtin) {
+                    if (selected.kind == SYM_NONE || selected.kind == SYM_MODULE ||
+                        name[0] == '_' || !symbol_accessible(selected, module))
+                        error_tok(item->member, Q39("SELECT","No public member '%s'","公開メンバー %s がありません"), name);
+                } else if (!(item->dll_name && (selected.kind == SYM_HWND || selected.kind == SYM_CONSTANT)) &&
                     (selected.kind != SYM_FUNCTION || selected.function->is_private))
                     error_tok(item->member, item->dll_name ? QMSG_1048 : QMSG_1046, item->name, name);
                 free(name);
