@@ -1,7 +1,6 @@
 /* DLL declarations belong to the importing source. Identical bindings share
  * their process-wide handle and symbol slots across source files. */
 static int dll_slots;
-static Target module_target;
 
 static int same_dll(const char *left, const char *right)
 {

@@ -1,0 +1,67 @@
+[
+  {
+    "id": "lib.collections",
+    "module": "lib",
+    "source": "lib/collections.qy",
+    "order": 1,
+    "targets": [
+      "linux",
+      "windows"
+    ],
+    "requires": [],
+    "internal_names": []
+  },
+  {
+    "id": "time.calendar",
+    "module": "time",
+    "source": "time/calendar.qy",
+    "order": 1,
+    "targets": [
+      "linux",
+      "windows"
+    ],
+    "requires": [],
+    "internal_names": []
+  },
+  {
+    "id": "time.stopwatch",
+    "module": "time",
+    "source": "time/stopwatch.qy",
+    "order": 2,
+    "targets": [
+      "linux",
+      "windows"
+    ],
+    "requires": [],
+    "internal_names": [
+      "_frequency",
+      "_ticks"
+    ]
+  },
+  {
+    "id": "io.table",
+    "module": "io",
+    "source": "io/table.qy",
+    "order": 1,
+    "targets": [
+      "linux",
+      "windows"
+    ],
+    "requires": [],
+    "internal_names": []
+  },
+  {
+    "id": "random.engine",
+    "module": "random",
+    "source": "random/engine.qy",
+    "order": 1,
+    "targets": [
+      "linux",
+      "windows"
+    ],
+    "requires": [],
+    "internal_names": [
+      "_seed"
+    ]
+  }
+]

@@ -9,8 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
-#include "../features/time/standard_time_source.h"
-#include "../features/arrays/standard_collections_source.h"
+#include "../../build/standard_sources.inc"
 
 typedef enum { SYM_NONE, SYM_FILE, SYM_HWND, SYM_ENUM, SYM_MODEL, SYM_INTERFACE, SYM_MODULE, SYM_FUNCTION, SYM_CONSTANT, SYM_BUILTIN } SymbolKind;
 typedef struct {
@@ -25,6 +24,7 @@ typedef struct {
 } Symbol;
 
 static Module *modules;
+static Target module_target;
 static const char **search_roots;
 static int search_root_count;
 static int module_count;
@@ -124,15 +124,30 @@ static Module *standard_module(const char *name)
     return NULL;
 }
 
-static void standard_source(const char *name,const char *declarations)
+/* Keep fragment-local filenames and line numbers while sharing a single
+ * module namespace. Only the immutable build-time manifest supplies these. */
+static void standard_source(const char *name, const char *declarations)
 {
     Module *mod=standard_module(name);
-    mod->source=allocate(sizeof(*mod->source));mod->source->module=mod;
-    mod->source->canonical_path=copy_name(name,strlen(name));
-    mod->source->filename=mod->source->canonical_path;
-    mod->source->text=copy_name(declarations,strlen(declarations));
-    mod->source->input=mod->source->text;
-    select_source(mod->source);mod->ast=parse(tokenize(mod->source->input));
+    Token *head=NULL, **tail=&head;
+    for (size_t i=0; i<=sizeof(standard_parts)/sizeof(*standard_parts); ++i) {
+        const StandardPart *part=i ? &standard_parts[i-1] : NULL;
+        if (part && (strcmp(name,part->module) || !(part->targets & (1<<module_target)))) continue;
+        if (!part && !declarations) continue;
+        SourceFile *source=allocate(sizeof(*source));
+        source->module=mod;
+        source->filename=part ? part->filename : name;
+        source->canonical_path=copy_name(source->filename,strlen(source->filename));
+        source->input=source->text=part ? copy_name((const char *)part->data,part->length)
+                                        : copy_name(declarations,strlen(declarations));
+        if (!mod->source) mod->source=source;
+        select_source(source);
+        *tail=tokenize(source->input);
+        while ((*tail)->kind!=TK_EOF) tail=&(*tail)->next;
+    }
+    if (!head) fatal("Missing standard module %s",name);
+    select_source(mod->source);
+    mod->ast=parse(head);
 }
 
 static Symbol exported_symbol(Module *module, const char *name);
@@ -312,6 +327,7 @@ Ast *load_program(const char *path, const char **roots, int root_count, Target t
         if (root == NULL || stat(root, &st) != 0 || !S_ISDIR(st.st_mode)) fatal(QMSG_0642, roots[i]);
         search_roots[i + 1] = root;
     }
+    module_target = target;
     modules = NULL;
     module_count = 0;
     load_depth = 0;
@@ -333,30 +349,13 @@ Ast *load_program(const char *path, const char **roots, int root_count, Target t
         standard->builtin=1;standard->state=2;standard->id=module_count++;
         standard->next=modules;modules=standard;
     }
-    {
-        Module *io = standard_module("io");
-        static const char declarations[] =
+    standard_source("io",
             "enum ErrorCode;\n\tno_error\n\tnot_found\n\tpermission_denied\n\talready_exists\n"
             "\tinvalid_path\n\tnot_regular_file\n\ttoo_many_open_files\n\tno_space\n"
             "\tread_only\n\tbroken_pipe\n\tresource_busy\n\tio_error\n\tunsupported_operation\n\tout_of_range\n\tsystem_error\n\tnot_directory\n\tdirectory_not_empty\n\tinvalid_data\n"
             "model Error;\n\tErrorCode code\n\tstr message\n\tstr operation\n\tstr path\n"
             "\tint_64 os_code\n\tstr source\n\tint line\n\tint column\n"
-            "\tint_64 data_line\n\tint_64 data_column\n\tint record\n\tint field\n"
-            "model Table;\n\tstr[] header\n\tstr[][] rows\n"
-            "\tpublic const Table filter_rows(func bool(str[]) predicate);\n"
-            "\t\tTable result = {header=this.header}\n"
-            "\t\tfor 0 <= i < this.rows.length;\n"
-            "\t\t\tif predicate(this.rows[i]);\n"
-            "\t\t\t\tresult.rows.append(this.rows[i])\n"
-            "\t\treturn result\n"
-            "model TableGroup;\n\tstr key\n\tTable table\n";
-        io->source = allocate(sizeof(*io->source));
-        io->source->module = io; io->source->filename = "<standard:io>";
-        io->source->canonical_path = "<standard:io>";
-        io->source->input = io->source->text = copy_name(declarations, strlen(declarations));
-        select_source(io->source);
-        io->ast = parse(tokenize(io->source->input));
-    }
+            "\tint_64 data_line\n\tint_64 data_column\n\tint record\n\tint field\n");
     standard_source("lib",
         "enum ErrorCode;\n"
 #define PUBLIC_CODE(name,id) "\t" #name "=" #id "\n"
@@ -366,8 +365,7 @@ Ast *load_program(const char *path, const char **roots, int root_count, Target t
 #undef PUBLIC_CODE
         "model Error;\n\tErrorCode code\n\tstr message\n\tstr source\n\tint line\n\tint column\n\tstr domain\n\tError[] errors\n"
         "\tstr operation\n\tstr path\n\tstr host\n\tint_64 os_code\n\tint sqlite_code\n"
-        "\tint_64 data_line\n\tint_64 data_column\n\tint record\n\tint field\n\tlib.Option(Error) cause\n"
-        QYNO_COLLECTIONS_SOURCE);
+        "\tint_64 data_line\n\tint_64 data_column\n\tint record\n\tint field\n\tlib.Option(Error) cause\n");
     standard_source("plot","model Point;\n\tint row\n\tint col\n\tint series\n\tint_64 index\n\tdouble x\n\tdouble y\n");
     standard_source("task",
         "enum State;\n\tpending\n\trunning\n\twaiting\n\tcancelling\n\tcompleted\n\tfailed\n\tcancelled\n"
@@ -411,10 +409,9 @@ Ast *load_program(const char *path, const char **roots, int root_count, Target t
 #undef GUI_MEMBER
 #undef GUI_KEY_NAME
 #undef GUI_FIELD
-    standard_source("time",standard_time_source);
-    standard_source("random","model Random;\n\tprivate uint_64 a\n\tprivate uint_64 b\n\tprivate uint_64 c\n\tprivate uint_64 d\n\tvoid init(uint_64 seed=0);\n\t\trandom._seed(ref this,seed)\n");
+    standard_source("time",NULL);
+    standard_source("random",NULL);
     dll_slots = 0;
-    module_target = target;
     program->entry = load_module("", path, canonical, NULL);
     program->dll_slots = dll_slots;
     program->modules = modules;

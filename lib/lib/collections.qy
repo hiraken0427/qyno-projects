@@ -1,0 +1,32 @@
+filter(values, predicate);
+	auto result=values
+	result.clear()
+	for(0 <= i < values.length, i++);
+		if(predicate(values[i]));
+			result.append(values[i])
+	return result
+
+int_64 count(values, predicate);
+	int_64 result=0
+	for(0 <= i < values.length, i++);
+		if(predicate(values[i]));
+			result++
+	return result
+
+bool any(values, predicate);
+	for(0 <= i < values.length, i++);
+		if(predicate(values[i]));
+			return true
+	return false
+
+bool all(values, predicate);
+	for(0 <= i < values.length, i++);
+		if(not predicate(values[i]));
+			return false
+	return true
+
+find(values, predicate);
+	for value in values;
+		if predicate(value);
+			return lib.some(value)
+	return {}

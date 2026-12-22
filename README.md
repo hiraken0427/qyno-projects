@@ -1,4 +1,4 @@
-# QYNO 0.39.7
+# QYNO 0.39.8
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -52,6 +52,8 @@ modulesはモジュールの登録と名前解決、i18nは英日表示、utils�
 
 ### 0.39シリーズ：言語仕様・標準ライブラリ整理アップデート
 
+0.39.8: 同梱ライブラリの一部をQYNOのソースファイルに分離した。
+
 0.39.7: withで開いたファイルはブロックを抜ける際に閉じる。
 
 0.39.6: 要素数は.length、整数部の桁数はmath.digitsで取得する。変数の値は直接参照する。
@@ -85,8 +87,8 @@ Visual Studio Code がある場合は .qy の関連付けと拡張機能の導�
 Linux x64では、安定版の.runを一般ユーザーで実行する。Python 3とOpenSSL 3が必要である。
 
 ```sh
-chmod u+x QYNO-0.39.7-linux-x64-setup.run
-./QYNO-0.39.7-linux-x64-setup.run --jp
+chmod u+x QYNO-0.39.8-linux-x64-setup.run
+./QYNO-0.39.8-linux-x64-setup.run --jp
 ```
 
 既定では `~/.local/share/qyc` にインストールし、`~/.local/bin` にqycへのリンクを作る。XDG_DATA_HOMEが設定されている場合はその下のqycを使用する。導入後はターミナルを開き直す。

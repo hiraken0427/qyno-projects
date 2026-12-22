@@ -57,6 +57,12 @@ all: $(TARGET)
 
 qyc: $(TARGET)
 
+STANDARD_SOURCES := $(wildcard lib/*/*.qy)
+build/standard_sources.inc: src/modules/embed.py lib/standard/manifest.json $(STANDARD_SOURCES) $(wildcard lib/*/)
+	python3 src/modules/embed.py $@
+
+$(OBJDIR)/src/modules/modules.o: build/standard_sources.inc
+
 $(TARGET): $(OBJS) $(OBJDIR)/mode
 	@mkdir -p $(dir $@)
 	$(CC) $(LDFLAGS) -o $@ $(OBJS) $(LDLIBS)

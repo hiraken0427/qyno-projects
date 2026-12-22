@@ -1,0 +1,7 @@
+model Random;
+	private uint_64 a
+	private uint_64 b
+	private uint_64 c
+	private uint_64 d
+	void init(uint_64 seed=0);
+		random._seed(ref this,seed)

@@ -1,0 +1,18 @@
+enum Weekday;
+	monday
+	tuesday
+	wednesday
+	thursday
+	friday
+	saturday
+	sunday
+model Duration;
+	int_128 nanoseconds
+model DateTime;
+	int year=1970
+	int month=1
+	int day=1
+	int hour
+	int minute
+	quadruple second
+	int offset_minutes

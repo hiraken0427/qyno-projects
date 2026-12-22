@@ -1,0 +1,12 @@
+model Table;
+	str[] header
+	str[][] rows
+	public const Table filter_rows(func bool(str[]) predicate);
+		Table result = {header=this.header}
+		for 0 <= i < this.rows.length;
+			if predicate(this.rows[i]);
+				result.rows.append(this.rows[i])
+		return result
+model TableGroup;
+	str key
+	Table table

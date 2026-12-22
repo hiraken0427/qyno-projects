@@ -1,0 +1,57 @@
+model Stopwatch;
+	private int_128 accumulated
+	private int_128 started
+	private int_128 lap_mark
+	private int_64 frequency
+	private bool running
+	void start();
+		if(not this.running);
+			int_128 tick=time._ticks()
+			int_64 frequency=time._frequency()
+			this.started=tick
+			this.frequency=frequency
+			this.running=true
+	private const int_128 total_ticks();
+		if(this.running);
+			return this.accumulated+(time._ticks()-this.started)
+		return this.accumulated
+	const quadruple elapsed();
+		if(this.frequency==0);
+			return 0.0
+		return quadruple(this.total_ticks())/this.frequency
+	quadruple stop();
+		if(this.running);
+			int_128 total=this.total_ticks()
+			this.accumulated=total
+			this.running=false
+		return this.elapsed()
+	quadruple lap();
+		if(this.frequency==0);
+			return 0.0
+		int_128 total=this.total_ticks()
+		quadruple result=quadruple(total-this.lap_mark)/this.frequency
+		this.lap_mark=total
+		return result
+	void reset();
+		this.running=false
+		this.accumulated=0
+		this.started=0
+		this.lap_mark=0
+		this.frequency=0
+	void restart();
+		int_128 tick=time._ticks()
+		int_64 frequency=time._frequency()
+		this.accumulated=0
+		this.lap_mark=0
+		this.started=tick
+		this.frequency=frequency
+		this.running=true
+	const bool is_running()=this.running
+const quadruple NANOSECOND=0.000000001
+const quadruple MICROSECOND=0.000001
+const quadruple MILLISECOND=0.001
+const quadruple SECOND=1.0
+const quadruple MINUTE=60.0
+const quadruple HOUR=3600.0
+const quadruple DAY=86400.0
+const quadruple WEEK=604800.0
