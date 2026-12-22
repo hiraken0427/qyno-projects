@@ -79,7 +79,7 @@ const char *type_name(Type ty)
     case TY_WINDOW: return "gui.Window";
     case TY_HWND: return "HWND";
     case TY_FILE:
-        return "file";
+        return "io.File";
     case TY_VOID:
         return "void";
     case TY_ADDR:

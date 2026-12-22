@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.39.0"
+#define QYC_VERSION "0.39.1"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -347,6 +347,7 @@ struct Using {
     Var *target_constant;
     int target_builtin;
     int target_hwnd;
+    int target_file;
     int state;         /* 0:未解決、1:解決中、2:解決済み */
 };
 struct Var {

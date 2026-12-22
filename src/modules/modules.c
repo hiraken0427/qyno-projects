@@ -12,7 +12,7 @@
 #include "../features/time/standard_time_source.h"
 #include "../features/arrays/standard_collections_source.h"
 
-typedef enum { SYM_NONE, SYM_HWND, SYM_ENUM, SYM_MODEL, SYM_INTERFACE, SYM_MODULE, SYM_FUNCTION, SYM_CONSTANT, SYM_BUILTIN } SymbolKind;
+typedef enum { SYM_NONE, SYM_FILE, SYM_HWND, SYM_ENUM, SYM_MODEL, SYM_INTERFACE, SYM_MODULE, SYM_FUNCTION, SYM_CONSTANT, SYM_BUILTIN } SymbolKind;
 typedef struct {
     SymbolKind kind;
     EnumDef *enumeration;
@@ -417,6 +417,10 @@ static Symbol exported_symbol(Module *module, const char *name)
         return symbol;
     }
     if (module->builtin) {
+        if (!strcmp(module->name, "io") && !strcmp(name, "File")) {
+            symbol.kind = SYM_FILE;
+            return symbol;
+        }
         char *qualified = malloc(strlen(module->name) + strlen(name) + 2);
         const char *dot = strchr(name, '.');
         Module *child;
@@ -525,6 +529,7 @@ static int same_symbol(Symbol a, Symbol b)
 {
     if (a.kind != b.kind) return 0;
     switch (a.kind) {
+    case SYM_FILE:
     case SYM_HWND: return 1;
     case SYM_ENUM: return a.enumeration == b.enumeration;
     case SYM_MODEL: return a.model == b.model;
@@ -561,6 +566,7 @@ static Symbol using_symbol(Using *u, const char *name)
             if (name[length] == '\0') return namespace_symbol(u->target_module);
             return exported_symbol(u->target_module, name + length + 1);
         }
+        if (!name[length] && u->target_file) symbol.kind = SYM_FILE;
         if (name[length] == '\0' && u->target_builtin >= 0) {
             symbol.kind = SYM_BUILTIN;
             symbol.builtin = u->target_builtin;
@@ -586,7 +592,8 @@ static Symbol using_symbol(Using *u, const char *name)
     last = strrchr(u->path, '.');
     last = last != NULL ? last + 1 : u->path;
     if (strcmp(last, name) != 0) return symbol;
-    if (u->target_hwnd) symbol.kind = SYM_HWND;
+    if (u->target_file) symbol.kind = SYM_FILE;
+    else if (u->target_hwnd) symbol.kind = SYM_HWND;
     else if(u->target_enum){symbol.kind=SYM_ENUM;symbol.enumeration=u->target_enum;}
     else if (u->target_model != NULL) {
         symbol.kind = SYM_MODEL; symbol.model = u->target_model;
@@ -685,9 +692,10 @@ static void resolve_using(Using *u)
     if(target.kind==SYM_NONE)diagnose_renamed(u->tok->source->module,u->path,u->scope,u,u->path_tok);
     if (target.kind == SYM_NONE) error_tok(u->path_tok, QMSG_0364, u->path);
     if (u->alias != NULL && target.kind != SYM_MODULE &&
-        target.kind != SYM_MODEL && target.kind != SYM_INTERFACE && target.kind != SYM_ENUM &&
+        target.kind != SYM_FILE && target.kind != SYM_MODEL && target.kind != SYM_INTERFACE && target.kind != SYM_ENUM &&
         !(target.kind == SYM_BUILTIN && (target.builtin == BI_MATH_I_UNIT || target.builtin == BI_IO_PRINT || target.builtin == BI_IO_INPUT)))
         error_tok(u->alias, QMSG_0095, u->path);
+    u->target_file = target.kind == SYM_FILE;
     u->target_hwnd = target.kind == SYM_HWND;
     u->target_enum = target.enumeration;
     u->target_model = target.model;
@@ -1061,6 +1069,9 @@ void resolve_module_name(Node *node)
 Type resolve_module_type(Token *tok, const char *name, Using *scope)
 {
     Symbol symbol = scoped_symbol(tok->source->module, name, scope, NULL, tok);
+    if (!strcmp(name, "file"))
+        error_tok(tok, Q39("FILE-TYPE", "Use io.File for a file handle", "ファイル型には io.File を使用してください"));
+    if (symbol.kind == SYM_FILE) return TY_FILE;
     if (symbol.kind == SYM_HWND) return TY_HWND;
     if(symbol.kind==SYM_ENUM)return symbol.enumeration->ty;
     if (symbol.kind == SYM_INTERFACE) return symbol.contract->ty;

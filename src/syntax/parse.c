@@ -243,7 +243,6 @@ static Type standard_type_name(Token *t)
     if (equal(t, "half")) return TY_HALF;
     if (equal(t, "quadruple")) return TY_QUAD;
     if (equal(t,"void"))return TY_VOID;
-    if (equal(t, "file")) return TY_FILE;
     if (equal(t, "int")) {
         return TY_INT;
     }

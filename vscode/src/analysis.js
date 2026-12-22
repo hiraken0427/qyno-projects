@@ -1,7 +1,7 @@
 'use strict';
 
 const words = require('./words.json');
-const TYPES = new Set([...words.TYPE, 'file', 'auto']);
+const TYPES = new Set([...words.TYPE, 'auto']);
 const KEYWORDS = new Set([...words.KEYWORD, ...words.REMOVED]);
 const identifierStart = c => /[A-Za-z_]/.test(c || '');
 const identifierPart = c => /[A-Za-z0-9_]/.test(c || '');
