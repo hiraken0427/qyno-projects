@@ -174,11 +174,29 @@ static void require_import(Module *owner, const char *path, Token *site)
     error_tok(site, Q39("IMPORT", "Add import %s", "import %s が必要です"), root->name);
 }
 
+static void check_moved(Token *site, const char *path)
+{
+    static const struct { const char *old, *replacement, *module; } moves[] = {
+#define MOVED(old, replacement, module) {old, replacement, module},
+#include "moved.def"
+#undef MOVED
+    };
+    for (size_t i = 0; i < sizeof(moves) / sizeof(*moves); ++i) {
+        if (!path_prefix(path, moves[i].old)) continue;
+        const char *tail = path + strlen(moves[i].old);
+        if (*moves[i].module)
+            error_tok(site, Q39("MOVED", "Use import %s and %s%s", "import %s を追加し %s%s を使用してください"),
+                      moves[i].module, moves[i].replacement, tail);
+        error_tok(site, Q39("MOVED", "Use %s%s", "%s%s を使用してください"), moves[i].replacement, tail);
+    }
+}
+
 static Module *load_module(const char *name, const char *filename, char *canonical, Token *site)
 {
     Module *module;
     ModuleImport *item;
     int i;
+    if (site) check_moved(site, name);
     module = standard_module(name);
     if (module != NULL) {
         for (i = 0; i < search_root_count; ++i) {
@@ -359,8 +377,8 @@ Ast *load_program(const char *path, const char **roots, int root_count, Target t
         "model Download;\n\tpublic int status\n\tpublic str url\n\tpublic str path\n\tpublic bool saved\n\tpublic int_64 written\n"
         "model Response;\n\tpublic int status\n\tpublic bool ok\n\tpublic str url\n"
         "\tprivate str payload\n\tprivate str fields\n");
-    standard_source("io.sqlite","enum Mode;\n\tdeferred\n\timmediate\n\texclusive\nenum ErrorCode;\n\tno_error\n\tunavailable\n\topen_failed\n\tread_only\n\tbusy\n\tclosed\n\tinvalid_sql\n\tmultiple_statements\n\tunsupported_statement\n\tconstraint\n\tparameter_mismatch\n\tcolumn_not_found\n\tambiguous_column\n\tnull_value\n\ttype_mismatch\n\tout_of_range\n\tinvalid_data\n\tsize_limit\n\ttransaction_state\n\tio_error\n\tsystem_error\n\tinvalid_argument\nmodel Error;\n\tErrorCode code\n\tstr message\n\tstr operation\n\tstr path\n\tint sqlite_code\n\tstr source\n\tint line\n\tint column\nenum Kind;\n\tmissing\n\tinteger\n\treal\n\ttext\n\tblob\nmodel Row;\n\tprivate str[] names\n\tprivate str[] cells\nmodel Rows;\n\tstr[] columns\n\tRow[] rows\n");
-    standard_source("io.json",
+    standard_source("sqlite","enum Mode;\n\tdeferred\n\timmediate\n\texclusive\nenum ErrorCode;\n\tno_error\n\tunavailable\n\topen_failed\n\tread_only\n\tbusy\n\tclosed\n\tinvalid_sql\n\tmultiple_statements\n\tunsupported_statement\n\tconstraint\n\tparameter_mismatch\n\tcolumn_not_found\n\tambiguous_column\n\tnull_value\n\ttype_mismatch\n\tout_of_range\n\tinvalid_data\n\tsize_limit\n\ttransaction_state\n\tio_error\n\tsystem_error\n\tinvalid_argument\nmodel Error;\n\tErrorCode code\n\tstr message\n\tstr operation\n\tstr path\n\tint sqlite_code\n\tstr source\n\tint line\n\tint column\nenum Kind;\n\tmissing\n\tinteger\n\treal\n\ttext\n\tblob\nmodel Row;\n\tprivate str[] names\n\tprivate str[] cells\nmodel Rows;\n\tstr[] columns\n\tRow[] rows\n");
+    standard_source("json",
         "enum Kind;\n\tnull_value\n\tboolean\n\tnumber\n\tstring\n\tarray\n\tobject\n"
         "model Value;\n\tpublic Kind kind\n\tprivate int count\n\tprivate str raw\n");
     standard_source("net.url",
@@ -379,8 +397,8 @@ Ast *load_program(const char *path, const char **roots, int root_count, Target t
     {EnumDef *e;EnumMember *member;
      for(e=standard_module("lib")->ast->enums;e;e=e->next)if(!strcmp(e->name,"ErrorCode"))
         for(member=e->members;member;member=member->next){
-            const char *ns=!strncmp(member->name,"sqlite_",7)?"io.sqlite":!strncmp(member->name,"io_",3)?"io":!strncmp(member->name,"task_",5)?"task":!strncmp(member->name,"net_",4)?"net":NULL;
-            if(ns){const char *name=member->name+(!strcmp(ns,"io.sqlite")?7:strlen(ns)+1);size_t n=strlen(ns)+strlen(name)+12;
+            const char *ns=!strncmp(member->name,"sqlite_",7)?"sqlite":!strncmp(member->name,"io_",3)?"io":!strncmp(member->name,"task_",5)?"task":!strncmp(member->name,"net_",4)?"net":NULL;
+            if(ns){const char *name=member->name+(!strcmp(ns,"sqlite")?7:strlen(ns)+1);size_t n=strlen(ns)+strlen(name)+12;
                 char *full=allocate(n);snprintf(full,n,"%s.ErrorCode.%s",ns,name);member->name=full;member->symbol->name=full;member->symbol->name_len=(int)strlen(full);}
         }}
     standard_source("io.file","enum SeekOrigin;\n\tbegin\n\tcurrent\n\tend\n");
@@ -400,7 +418,7 @@ Ast *load_program(const char *path, const char **roots, int root_count, Target t
 #undef GUI_KEY_NAME
 #undef GUI_FIELD
     standard_source("time",standard_time_source);
-    standard_source("lib.random","model Random;\n\tprivate uint_64 a\n\tprivate uint_64 b\n\tprivate uint_64 c\n\tprivate uint_64 d\n\tvoid init(uint_64 seed=0);\n\t\tlib.random._seed(ref this,seed)\n");
+    standard_source("random","model Random;\n\tprivate uint_64 a\n\tprivate uint_64 b\n\tprivate uint_64 c\n\tprivate uint_64 d\n\tvoid init(uint_64 seed=0);\n\t\trandom._seed(ref this,seed)\n");
     dll_slots = 0;
     module_target = target;
     program->entry = load_module("", path, canonical, NULL);
@@ -627,7 +645,7 @@ static Symbol using_symbol(Using *u, const char *name)
     resolve_using(u);
     if (u->target_module != NULL) {
         if(qualified_standard_name(u->target_module,name))return symbol;
-        if (!strcmp(u->target_module->name,"lib.random") && random_builtin_find(name, (int)strlen(name)) >= 0) {
+        if (!strcmp(u->target_module->name,"random") && random_builtin_find(name, (int)strlen(name)) >= 0) {
             int op = random_operation(random_builtin_find(name, (int)strlen(name)));
             if (op >= 1 && op <= 5) return symbol;
         }
@@ -694,6 +712,7 @@ static void require_symbol_access(Symbol symbol,Module *owner,Token *site,const 
 
 static Symbol scoped_symbol(Module *owner, const char *name, Using *scope, Using *skip, Token *site)
 {
+    if (!owner->builtin) check_moved(site, name);
     require_import(owner, name, site);
     Symbol result = direct_symbol(owner, name);
     Using *u;

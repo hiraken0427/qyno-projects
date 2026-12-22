@@ -489,7 +489,7 @@ char qyno_message_0484[35] = "Unknown option: %s";
 char qyno_message_0485[23] = "Invalid UTF-8";
 char qyno_message_0486[32] = "Invalid UTF-8 string";
 char qyno_message_0487[33] = "Bad UTF-8 string\n";
-char qyno_message_0488[49] = "Invalid argument for random number lib.random.%s";
+char qyno_message_0488[49] = "Invalid argument for random number random.%s";
 char qyno_message_0489[72] = "Please set the random number seed and number of characters to integers.";
 char qyno_message_0490[41] = "Random number candidate is invalid UTF-8";
 char qyno_message_0491[52] = "Please use str/char as the random number candidate.";
@@ -497,7 +497,7 @@ char qyno_message_0492[44] = "Could not allocate random number candidates";
 char qyno_message_0493[45] = "Do not append ref to random value argument";
 char qyno_message_0494[50] = "Invalid internal initialization of random numbers";
 char qyno_message_0495[57] = "Random number internal functions cannot be used directly";
-char qyno_message_0496[99] = "Please use module alias for random number type name API (using lib.random as random)";
+char qyno_message_0496[99] = "Please use module alias for random number type name API (using random as random)";
 char qyno_message_0497[23] = "random number argument";
 char qyno_message_0498[87] = "Please use two inequality signs in the same direction for the range of random numbers.";
 char qyno_message_0499[68] = "Please write the range of random numbers as min < i <= max";
@@ -1110,7 +1110,7 @@ char qyno_message_1110[320] = "Division by zero";
 char qyno_message_1111[320] = "Expected finite numeric input";
 char qyno_message_1112[320] = "Array shapes do not match";
 char qyno_message_1113[320] = "Expected a numeric argument of the required rank";
-char qyno_message_1114[320] = "Use math.dot for two vectors";
+char qyno_message_1114[320] = "Use linalg.dot for two vectors";
 char qyno_message_1115[320] = "Matrix is singular at working precision";
 char qyno_message_1116[320] = "Matrix columns are linearly dependent at working precision";
 char qyno_message_1117[320] = "Invalid or duplicate argument for %s.%s";
@@ -1616,7 +1616,7 @@ static const Message messages[] = {
     {qyno_message_0485, "Invalid UTF-8", "不正な UTF-8 です"},
     {qyno_message_0486, "Invalid UTF-8 string", "不正な UTF-8 文字列です"},
     {qyno_message_0487, "Bad UTF-8 string\n", "不正な UTF-8 文字列です\n"},
-    {qyno_message_0488, "Invalid argument for random number lib.random.%s", "乱数 lib.random.%s の引数が不正です"},
+    {qyno_message_0488, "Invalid argument for random number random.%s", "乱数 random.%s の引数が不正です"},
     {qyno_message_0489, "Please set the random number seed and number of characters to integers.", "乱数のseed・文字数は整数にしてください"},
     {qyno_message_0490, "Random number candidate is invalid UTF-8", "乱数の候補が不正なUTF-8です"},
     {qyno_message_0491, "Please use str/char as the random number candidate.", "乱数の候補は str・char にしてください"},
@@ -1624,7 +1624,7 @@ static const Message messages[] = {
     {qyno_message_0493, "Do not append ref to random value argument", "乱数の値引数に ref は付けません"},
     {qyno_message_0494, "Invalid internal initialization of random numbers", "乱数の内部初期化が不正です"},
     {qyno_message_0495, "Random number internal functions cannot be used directly", "乱数の内部関数は直接使用できません"},
-    {qyno_message_0496, "Please use module alias for random number type name API (using lib.random as random)", "乱数の型名APIはモジュール別名を使ってください（using lib.random as random）"},
+    {qyno_message_0496, "Please use module alias for random number type name API (using random as random)", "乱数の型名APIはモジュール別名を使ってください（using random as random）"},
     {qyno_message_0497, "random number argument", "乱数の引数"},
     {qyno_message_0498, "Please use two inequality signs in the same direction for the range of random numbers.", "乱数の範囲には同じ向きの不等号を2個使ってください"},
     {qyno_message_0499, "Please write the range of random numbers as min < i <= max", "乱数の範囲は min < i <= max のように書いてください"},
@@ -2242,7 +2242,7 @@ static const Message messages[] = {
     {qyno_message_1111, "Expected finite numeric input", "有限の数値を指定してください"},
     {qyno_message_1112, "Array shapes do not match", "配列の形状が一致しません"},
     {qyno_message_1113, "Expected a numeric argument of the required rank", "数値の型または配列の次元が合いません"},
-    {qyno_message_1114, "Use math.dot for two vectors", "ベクトル同士の内積には math.dot を使用してください"},
+    {qyno_message_1114, "Use linalg.dot for two vectors", "ベクトル同士の内積には linalg.dot を使用してください"},
     {qyno_message_1115, "Matrix is singular at working precision", "計算精度の範囲で行列が特異です"},
     {qyno_message_1116, "Matrix columns are linearly dependent at working precision", "計算精度の範囲で行列の列が一次従属です"},
     {qyno_message_1117, "Invalid or duplicate argument for %s.%s", "%s.%s の引数が不正または重複しています"},

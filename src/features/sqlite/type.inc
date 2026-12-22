@@ -77,7 +77,7 @@ static void db_factory(Node *n) {
     db_call(n, memory ? DB_MEMORY : DB_OPEN, TY_DB);
 }
 static int db_row(Node *n) {
-    if (standard_type_named(n->lhs->ty, "io.sqlite", "Rows") && !strcmp(n->name, "to_table")) {
+    if (standard_type_named(n->lhs->ty, "sqlite", "Rows") && !strcmp(n->name, "to_table")) {
         n->lhs->next = n->rhs;
         n->rhs = NULL;
         n->nargs = 1;
@@ -93,7 +93,7 @@ static int db_row(Node *n) {
         db_call(n, DB_TABLE, standard_type(cur_ast, "io", "Table"));
         return 1;
     }
-    if (!standard_type_named(n->lhs->ty, "io.sqlite", "Row"))
+    if (!standard_type_named(n->lhs->ty, "sqlite", "Row"))
         return 0;
     int get = !strcmp(n->name, "get");
     if (!get && strcmp(n->name, "kind"))
@@ -106,7 +106,7 @@ static int db_row(Node *n) {
     check_expr(p);
     int text = type_is_text(p->ty);
     n->rhs = coerce(p, text ? TY_STR : TY_I64, p->tok, "column");
-    Type t = standard_type(cur_ast, "io.sqlite", "Kind");
+    Type t = standard_type(cur_ast, "sqlite", "Kind");
     if (get) {
         if (!type || !db_key(type, "type") || type->next)
             db_invalid(n);
@@ -163,7 +163,7 @@ static int db_member(Node *n) {
     for (Node **it = &self->next; *it; it = &(*it)->next) {
         Node *p = *it;
         if (op == DB_BEGIN && db_key(p, "mode")) {
-            db_arg(n, it, 0, standard_type(cur_ast, "io.sqlite", "Mode"));
+            db_arg(n, it, 0, standard_type(cur_ast, "sqlite", "Mode"));
             continue;
         }
         if (op != DB_EXEC && op != DB_QUERY)
@@ -195,14 +195,14 @@ static int db_member(Node *n) {
     if ((op == DB_EXEC || op == DB_QUERY) && !(n->net_mask & 1))
         db_invalid(n);
     if (op == DB_QUERY)
-        n->numeric_hint = standard_type(cur_ast, "io.sqlite", "Row");
+        n->numeric_hint = standard_type(cur_ast, "sqlite", "Row");
     if (tx)
         n->net_mask |= 512;
     db_call(n, op,
             op == DB_BEGIN                      ? TY_DB_TX
             : op >= DB_COMMIT || op == DB_CLOSE ? TY_VOID
             : op == DB_EXEC                     ? TY_I64
-                                                : standard_type(cur_ast, "io.sqlite", "Rows"));
+                                                : standard_type(cur_ast, "sqlite", "Rows"));
     return 1;
 }
 /* Track the possible states of an explicit handle before lowering the

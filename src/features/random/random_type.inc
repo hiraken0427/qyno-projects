@@ -11,9 +11,9 @@ static void check_random_builtin(Node *node)
     Type result=random_return_type(b);Node *a=node->lhs,*p;RandomRequest request={0};
     if(b==BI_RANDOM_INIT){
         Var param={0};
-        if(!node->tok->source->module->builtin||strcmp(node->tok->source->module->name,"lib.random"))error_tok(node->tok,QMSG_0495);
+        if(!node->tok->source->module->builtin||strcmp(node->tok->source->module->name,"random"))error_tok(node->tok,QMSG_0495);
         if(count!=2||!a||a->kind!=ND_REFARG)error_tok(node->tok,QMSG_0494);
-        param.ty=standard_type(cur_ast,"lib.random","Random");check_ref_arg(a,&param,1);
+        param.ty=standard_type(cur_ast,"random","Random");check_ref_arg(a,&param,1);
         node->lhs=a->next;a->next=NULL;node->rhs=a;node->nargs=--count;a=node->lhs;
     }
     if(op==1||op==2){
@@ -67,7 +67,7 @@ static void check_random_builtin(Node *node)
 static int check_random_method(Node *node)
 {
     Node *receiver=node->lhs,*self;int b;Var param={0};
-    if(!type_is_model(receiver->ty)||receiver->ty!=standard_type(cur_ast,"lib.random","Random"))return 0;
+    if(!type_is_model(receiver->ty)||receiver->ty!=standard_type(cur_ast,"random","Random"))return 0;
     check_random_name(node->tok);
     b=random_builtin_find(node->tok->loc,node->tok->len);if(b<0||b==BI_RANDOM_INIT)return 0;
     self=calloc(1,sizeof(*self));if(!self)fatal(QMSG_0505);

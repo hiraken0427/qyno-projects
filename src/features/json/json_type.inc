@@ -16,7 +16,7 @@ static void json_schema(Buffer *out, Type ty, ArrayDim *dims, int read, Token *t
               : ty == TY_STR                                ? JS_STR
               : type_is_array(ty)                           ? JS_ARRAY
               : type_is_enum(ty)                            ? JS_ENUM
-              : standard_type_named(ty, "io.json", "Value") ? JS_VALUE
+              : standard_type_named(ty, "json", "Value") ? JS_VALUE
               : m                                           ? (m->map_key        ? JS_MAP
                                                                : m->tagged_value ? JS_OPTION
                                                                                  : JS_MODEL)
@@ -136,7 +136,7 @@ static void json_member(Node *n, int method, Type ret)
 static int json_method(Node *n)
 {
     Type ty = n->lhs->ty;
-    if (!standard_type_named(ty, "io.json", "Value"))
+    if (!standard_type_named(ty, "json", "Value"))
         return 0;
     Node *arg = n->rhs;
     if (!strcmp(n->name, "keys") && !arg)

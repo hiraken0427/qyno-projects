@@ -268,7 +268,7 @@ static void gen_desktop(Node *node)
         x64_store(RSP,offsetof(GuiRequest,owner),RAX);
     } else x64_store_imm(RSP,offsetof(GuiRequest,owner),0);
     int clip=node->val>=BI_GUI_CLIP_READ && node->val<=BI_GUI_CLIP_CLEAR;
-    gen_os_context(node->tok,clip?"io.clipboard":"gui",node->val>=UI_FIRST?node->name:node->val>=1024?"accept_files":builtin_name(node->val));
+    gen_os_context(node->tok,clip?"gui.clipboard":"gui",node->val>=UI_FIRST?node->name:node->val>=1024?"accept_files":builtin_name(node->val));
     x64_mov(RDX,RSP);
     x64_mov_imm(RSI,GUI_REQUEST);
     x64_call(gui_bridge_label);
@@ -288,7 +288,7 @@ static void gen_desktop(Node *node)
         x64_load(RCX,R14,GUI_SLOT(clipboard_error));
         x64_store(R14,FILE_OS_ERROR,RCX);
         x64_mov(RDI,RAX);
-        x64_lea_data(RAX,prog_add_str(prog,"io.clipboard",12));
+        x64_lea_data(RAX,prog_add_str(prog,"gui.clipboard",12));
         x64_call(io_raise_label);
     } else x64_call(gui_failure_label);
     gen_pending_check();

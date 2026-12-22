@@ -4,10 +4,10 @@ const { TYPES, codeContext, visibleSymbols, visibleUsings, functionLabel, typeLa
 const { declaredName, blocks, usedCases, statementKeyword } = require('./suggestions');
 const { initializationContext } = require('./initialization');
 
-const ioSubmodules = ['clipboard','file','path','dir','csv','tsv','dsv','base64','json','sqlite','binary','gzip'];
+const ioSubmodules = ['file','path','dir','base64'];
 
 const implicit = new Set(['io', 'math', 'lib']);
-const bundled = new Set(['time', 'net', 'task', 'gui', 'plot']);
+const bundled = new Set(['time','net','task','gui','plot','csv','tsv','dsv','json','sqlite','gzip','binary','stats','fft','linalg','random']);
 function visibleStandard(model, path) {
     const root = path.split('.')[0];
     return !bundled.has(root) || model.imports.some(i => {
@@ -38,7 +38,7 @@ function environment(project, line, character, headerEnvironments = new Map()) {
     };
     const exported = (path) => {
         if (!visibleStandard(model, path)) return undefined;
-        if (['io', 'math', 'lib', 'lib.random', 'time', 'task', 'net', 'plot', 'gui'].includes(path) ||
+        if ([...implicit, ...bundled, 'gui.clipboard'].includes(path) ||
             (path.startsWith('io.') && ioSubmodules.includes(path.slice(3)))) return namespace(path);
         const builtin = STANDARD.find(s => s.path === path);
         if (builtin) return builtin;
@@ -72,7 +72,7 @@ function environment(project, line, character, headerEnvironments = new Map()) {
         if (resolved?.kind !== 'namespace') return [];
         const full = resolved.path, result = new Map();
         for (const item of STANDARD) if (visibleStandard(model, item.path) && item.path.startsWith(full + '.') && !item.path.slice(full.length + 1).includes('.')) result.set(item.name, item);
-        if (full === 'lib') result.set('random',namespace('lib.random'));
+        if (full === 'gui') result.set('clipboard',namespace('gui.clipboard'));
         if (full === 'io') for(const child of ioSubmodules) result.set(child, namespace('io.'+child));
         for (const imported of imports) if (imported.startsWith(full + '.')) {
             const child = imported.slice(full.length + 1).split('.')[0];
@@ -115,8 +115,8 @@ function environment(project, line, character, headerEnvironments = new Map()) {
         const io=domains.length&&domains.every(type=>type==='io.ErrorCode');
         const net=domains.length&&domains.every(type=>type==='net.ErrorCode');
         const task=domains.length&&domains.every(type=>type==='task.ErrorCode');
-        const sqlite=domains.length&&domains.every(type=>type==='io.sqlite.ErrorCode');
-        names.set(name,{...symbol,type:io?'io.Error':net?'net.Error':task?'task.Error':sqlite?'io.sqlite.Error':'lib.Error'});
+        const sqlite=domains.length&&domains.every(type=>type==='sqlite.ErrorCode');
+        names.set(name,{...symbol,type:io?'io.Error':net?'net.Error':task?'task.Error':sqlite?'sqlite.Error':'lib.Error'});
     }
     const env={ names, resolve, members, modelType, canAccess };
     const headerEnvironment = (line) => {
@@ -371,7 +371,7 @@ function receiverSymbol(env, text, includePrivate = false, requireStart = false)
             return {...properties[name],type:({complex_32:'half',complex_64:'float',complex_256:'quadruple'}[symbol.type]||'double')};
         const model = env.modelType(symbol);
         const member = model?.members.find(m => m.name === name);
-        if (model?.path === 'io.sqlite.Connection' || model?.path === 'io.sqlite.Transaction') return member;
+        if (model?.path === 'sqlite.Connection' || model?.path === 'sqlite.Transaction') return member;
         if(!member || !includePrivate && (!env.canAccess(member) || symbol.readonly && member.kind==='function' && !member.readonly))return undefined;
         return member.kind==='field' && symbol.readonly?{...member,readonly:true}:member;
     };
@@ -424,20 +424,20 @@ function receiverSymbol(env, text, includePrivate = false, requireStart = false)
             }else if(token.value==='('){
                 const end=closing(tokens,i);if(end<0 || !['function','model','enum'].includes(symbol.kind)&&!callableOf(symbol))break;
                 if(symbol.kind!=='function'&&callableOf(symbol))symbol={...callableOf(symbol),name:symbol.name};
-                if (['io.json.parse','io.json.read','io.json.Value.read','io.binary.decode','io.binary.read','io.sqlite.Row.get'].includes(symbol.path)) {
+                if (['json.parse','json.read','json.Value.read','binary.decode','binary.read','sqlite.Row.get'].includes(symbol.path)) {
                     const target = split(tokens.slice(i+1,end)).find(arg=>arg[0]?.value==='type'&&arg[1]?.value==='=');
                     const type = target?.slice(2).map(token=>token.value).join('');
                     symbol = type ? {...valueOf(symbol),type:type.replace(/(\[\])+$/,''),rank:(type.match(/\[\]/g)||[]).length} : valueOf(symbol);
-                } else if (symbol.path?.startsWith('lib.random.') && ['normal','choice'].includes(symbol.name)) {
+                } else if (symbol.path?.startsWith('random.') && ['normal','choice'].includes(symbol.name)) {
                     const args = split(tokens.slice(i + 1, end));
                     const part = args[0];
                     const input = symbol.name === 'choice' && part?.length && receiverSymbol(env, text.slice(part[0].start,part.at(-1).end),includePrivate);
                     symbol = {...valueOf(symbol),type:input?.type || symbol.type,rank:args.some(arg=>arg[0]?.value==='size' && arg[1]?.value==='=') ? 1 : 0};
-                } else if (symbol.path === 'math.matmul' || symbol.path === 'math.polyval') {
+                } else if (symbol.path === 'linalg.matmul' || symbol.path === 'math.polyval') {
                     const part = split(tokens.slice(i + 1, end))[1];
                     const right = part?.length && receiverSymbol(env, text.slice(part[0].start, part.at(-1).end), includePrivate);
                     symbol = {...valueOf(symbol), rank:right?.rank ?? (symbol.path === 'math.polyval' ? 0 : 1)};
-                } else if (symbol.path === 'lib.interp' || symbol.path?.startsWith('math.') && symbol.name !== 'norm' && (symbol.params?.length === 1 || ['clamp','remap'].includes(symbol.name))) {
+                } else if (symbol.path === 'math.interp' || symbol.path?.startsWith('math.') && symbol.name !== 'norm' && (symbol.params?.length === 1 || ['clamp','remap'].includes(symbol.name))) {
                     const part = split(tokens.slice(i + 1, end))[0];
                     const input = part?.length && receiverSymbol(env, text.slice(part[0].start, part.at(-1).end), includePrivate);
                     symbol = {...valueOf(symbol),rank:input?.rank || 0};
@@ -473,11 +473,11 @@ function receiverSymbol(env, text, includePrivate = false, requireStart = false)
                     if (symbol.collectionQuery === 'find')
                         symbol = first?.rank ? optionSymbol({...first,rank:first.rank-1}) : valueOf(symbol);
                     else symbol=first?{...first,kind:'variable',readonly:false}:valueOf(symbol);
-                } else if (symbol.builtin && ['math.fft','math.ifft','math.rfft','math.irfft'].includes(symbol.path)) {
+                } else if (symbol.builtin && ['fft.fft','fft.ifft','fft.rfft','fft.irfft'].includes(symbol.path)) {
                     const input = split(tokens.slice(i + 1, end))[0];
                     const source = input?.length && receiverSymbol(env, text.slice(input[0].start, input.at(-1).end), includePrivate);
                     const quad = ['quadruple','complex_256'].includes(source?.type);
-                    const type = symbol.path === 'math.irfft' ? (quad ? 'quadruple' : 'double') : (quad ? 'complex_256' : 'complex_128');
+                    const type = symbol.path === 'fft.irfft' ? (quad ? 'quadruple' : 'double') : (quad ? 'complex_256' : 'complex_128');
                     symbol = {...valueOf(symbol),type,rank:1,typeRank:1};
                 } else if(symbol.builtin && ['task.all','task.first','task.with_timeout'].includes(symbol.path)) {
                     const argumentsText=text.slice(tokens[i].end,tokens[end].start),argTokens=split(lexLine(argumentsText))[0];
@@ -518,7 +518,7 @@ function receiverMembers(project, env, text) {
     const collection = hashCollectionMembers(symbol);
     if (collection) return [...result, ...collection];
     const model = env.modelType(symbol);
-    if (model?.path === 'io.sqlite.Connection' || model?.path === 'io.sqlite.Transaction')
+    if (model?.path === 'sqlite.Connection' || model?.path === 'sqlite.Transaction')
         return model.members.filter(m => !symbol.headerInitializer || m.name !== 'close');
     if (model && model.kind!=='enum') result.push(...model.members.filter(m => !m.initializer && env.canAccess(m) && (!symbol.readonly || m.kind !== 'function' || m.readonly)).map(m => m.kind === 'field' && symbol.readonly ? { ...m, readonly: true } : m));
     if (!rank && /^complex(?:_(?:32|64|128|256))?$/.test(symbol.type)) {
@@ -678,7 +678,7 @@ function complete(project, line, character) {
         const base = part.includes('.') ? part.slice(0, part.lastIndexOf('.')) : '';
         const importing = clause[1] === 'import';
         const previous = new Set(clause[2].split(',').slice(0,-1).map(s=>s.trim()));
-        const paths = new Set(['io',...ioSubmodules.map(name => 'io.'+name),'net','net.url','net.tcp','net.udp','net.ws','net.http','plot','math','lib','lib.random','time','task','gui']);
+        const paths = new Set([...bundled,'gui.clipboard','io',...ioSubmodules.map(name => 'io.'+name),'net','net.url','net.tcp','net.udp','net.ws','net.http','plot','math','lib','random','time','task','gui']);
         if (!importing) for (const path of paths) if (!visibleStandard(project.model, path)) paths.delete(path);
         if (importing) {
             for (const path of [...(project.moduleNames || []), ...Object.keys(DLL_SIGNATURES)]) paths.add(path);
@@ -743,7 +743,7 @@ function complete(project, line, character) {
             if (allowed && !allowed(keyword)) continue;
             const type = TYPES.has(keyword);
             if (env.names.has(keyword) && !(type && typePosition)) continue;
-            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.39.2',
+            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.39.3',
                 insertText:type && typePosition && !/^(?:\s|\[)/.test(after) ? keyword+' ' : keyword,
                 ...(type && typePosition ? {sortText:'00'+keyword,preselect:keyword===word} : {})});
         }
@@ -894,7 +894,7 @@ function signature(project, line, character, call = callAt(project.model, line, 
     if(symbol?.kind!=='function'&&callableOf(symbol))symbol={...callableOf(symbol),expression:symbol.expression,name:symbol.name};
     if(symbol?.kind==='enum')return {symbol,label:call.path+(symbol.path==='lib.ErrorCode'?'(value: io.ErrorCode / task.ErrorCode / net.ErrorCode / lib.ErrorCode)':'(value: integer / str / '+symbol.name+')'),activeParameter:0};
     if(symbol?.path==='io.print')return {symbol,label:functionLabel(symbol,call.path),activeParameter:call.argName==='sep'?1:call.argName==='end'?2:0};
-    if (symbol?.path === 'math.remap' || symbol?.path === 'math.matmul') {
+    if (symbol?.path === 'math.remap' || symbol?.path === 'linalg.matmul') {
         const forms = symbol.name === 'remap'
             ? ['(a <= x <= b, c, d)', '(x, a, b, c, d)']
             : ['(T[][] A, T[] b)', '(T[][] A, T[][] B)'];

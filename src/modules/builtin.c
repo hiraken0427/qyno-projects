@@ -38,14 +38,14 @@ static const BuiltinInfo builtins[BI_COUNT] = {
 #define TIME_API(id,name,min,max,args,result) {"time",name},
 #include "../features/time/time_api.def"
 #undef TIME_API
-#define RANDOM_API(id,name,ty,op) {"lib.random",name},
+#define RANDOM_API(id,name,ty,op) {"random",name},
 #include "../features/random/random_api.def"
 #undef RANDOM_API
 #define NET_API(id,ns,name) { ns, name },
 #include "../features/network/network_api.def"
 #undef NET_API
     { "lib", "size" }, { "lib", "length" },
-    { "lib", "sum" }, { "lib", "min" }, { "lib", "max" }, { "lib", "mean" }, { "lib", "some" }, { "lib", "ok" }, { "lib", "err" },
+    { "lib", "sum" }, { "lib", "min" }, { "lib", "max" }, { "stats", "mean" }, { "lib", "some" }, { "lib", "ok" }, { "lib", "err" },
     { "io.path", "join" }, { "io.path", "basename" },
     { "io.path", "dirname" }, { "io.path", "extension" },
     { "io.path", "stem" }, { "io.path", "is_absolute" },
@@ -80,9 +80,9 @@ static const BuiltinInfo builtins[BI_COUNT] = {
     { "io.file", "read_text" }, { "io.file", "write_text" },
     { "io.file", "append_text" }, { "io.file", "read_lines" }, { "io.file", "write_lines" },
     { "io.file", "remove" }, { "io.file", "copy" }, { "io.file", "move" }, { "io.path", "info" },
-    { "io.csv", "read" }, { "io.csv", "parse" }, { "io.csv", "format" }, { "io.csv", "write" },
-    { "io.tsv", "read" }, { "io.tsv", "parse" }, { "io.tsv", "format" }, { "io.tsv", "write" },
-    { "io.dsv", "read" }, { "io.dsv", "parse" }, { "io.dsv", "format" }, { "io.dsv", "write" },
+    { "csv", "read" }, { "csv", "parse" }, { "csv", "format" }, { "csv", "write" },
+    { "tsv", "read" }, { "tsv", "parse" }, { "tsv", "format" }, { "tsv", "write" },
+    { "dsv", "read" }, { "dsv", "parse" }, { "dsv", "format" }, { "dsv", "write" },
     { "io.Table", "column" }, { "io.Table", "group_by" }, { "io.Table", "select" },
     { "io.Table", "sort_by" }, { "io.Table", "join" },
     { "task", "first" }
@@ -108,7 +108,7 @@ int builtin_find(Token *ns, Token *name)
 {
     int i;
 
-    if (name && token_is(ns, "lib.random")) {
+    if (name && token_is(ns, "random")) {
         check_random_name(name);
         return random_builtin_find(name->loc, name->len);
     }
@@ -136,7 +136,7 @@ const char *builtin_namespace_of(const char *name, int len)
             return builtins[i].ns;
         }
     }
-    if (random_builtin_find(name, len) >= 0) return "lib.random";
+    if (random_builtin_find(name, len) >= 0) return "random";
     return NULL;
 }
 
@@ -172,7 +172,7 @@ int builtin_is_random(int b){return b>=BI_RANDOM_INT8&&b<=BI_RANDOM_SHUFFLE;}
 void check_random_name(Token *name)
 {
     if (name->len >= 12 && !memcmp(name->loc, "unsigned_int", 12))
-        error_tok(name, Q37("RANDOM", "Use lib.random.uint or uint_N", "lib.random.uint または uint_N を使用してください"));
+        error_tok(name, Q37("RANDOM", "Use random.uint or uint_N", "random.uint または uint_N を使用してください"));
 }
 int random_builtin_find(const char *name, int length)
 {
@@ -242,7 +242,7 @@ int standard_type_named(Type ty,const char *ns,const char *name)
 int error_code_domain(Type ty)
 {
     if(standard_type_named(ty,"io","ErrorCode"))return ERROR_DOMAIN_IO;
-    if(standard_type_named(ty,"io.sqlite","ErrorCode"))return ERROR_DOMAIN_SQLITE;
+    if(standard_type_named(ty,"sqlite","ErrorCode"))return ERROR_DOMAIN_SQLITE;
     if(standard_type_named(ty,"net","ErrorCode"))return ERROR_DOMAIN_NET;
     if(standard_type_named(ty,"task","ErrorCode"))return ERROR_DOMAIN_TASK;
     return -1;

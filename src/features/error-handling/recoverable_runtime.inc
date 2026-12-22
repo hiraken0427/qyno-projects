@@ -128,7 +128,7 @@ static void gen_common_error_runtime(void)
     for(i=0;i<3;i++){x64_load(RCX,RDX,(i+5)*8);x64_store(RAX,(i+2)*8,RCX);}
     {int io=rt_label("error.wrap.io");rt_load(RCX,5);x64_test(RCX,RCX);x64_jcc(CC_Z,io);
      {int other=rt_label("error.wrap.sql");rt_cmp(RCX,ERROR_DOMAIN_SQLITE);x64_jcc(CC_NZ,other);
-      x64_lea_data(RCX,prog_add_str(prog,"io.sqlite",9));x64_store(RAX,40,RCX);x64_jmp(fields);x64_bind(other);}
+      x64_lea_data(RCX,prog_add_str(prog,"sqlite",6));x64_store(RAX,40,RCX);x64_jmp(fields);x64_bind(other);}
      {int runtime=rt_label("error.wrap.runtime");rt_cmp(RCX,ERROR_DOMAIN_NET);x64_jcc(CC_NZ,runtime);
       x64_lea_data(RCX,prog_add_str(prog,"net",3));x64_store(RAX,40,RCX);x64_jmp(fields);x64_bind(runtime);}
      x64_lea_data(RCX,prog_add_str(prog,"runtime",7));x64_store(RAX,40,RCX);x64_jmp(fields);

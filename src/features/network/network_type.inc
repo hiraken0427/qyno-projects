@@ -69,7 +69,7 @@ static void check_network(Node *n)
         args[1] = (NetParam){"type", TY_NONE};
         if (b == BI_NET_JSON_READ)
             args[2] = (NetParam){"max_bytes", TY_I64};
-        n->ty = standard_type(cur_ast, "io.json", "Value");
+        n->ty = standard_type(cur_ast, "json", "Value");
         break;
     case BI_NET_JSON_FORMAT:
     case BI_NET_JSON_WRITE: {

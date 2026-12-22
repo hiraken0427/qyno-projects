@@ -1,4 +1,4 @@
-# QYNO 0.39.2
+# QYNO 0.39.3
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -52,6 +52,8 @@ modulesはモジュールの登録と名前解決、i18nは英日表示、utils�
 
 ### 0.39シリーズ：言語仕様・標準ライブラリ整理アップデート
 
+0.39.3: 統計、線形代数、フーリエ変換、乱数、データ形式の各機能を独立したモジュールに移した。
+
 0.39.2: io、math、lib以外の同梱モジュールは使用するファイルでimportする。
 
 0.39.1: ファイルのハンドル型をio.Fileに変更した。ファイル操作はio.fileを使用する。
@@ -75,8 +77,8 @@ Visual Studio Code がある場合は .qy の関連付けと拡張機能の導�
 Linux x64では、安定版の.runを一般ユーザーで実行する。Python 3とOpenSSL 3が必要である。
 
 ```sh
-chmod u+x QYNO-0.39.2-linux-x64-setup.run
-./QYNO-0.39.2-linux-x64-setup.run --jp
+chmod u+x QYNO-0.39.3-linux-x64-setup.run
+./QYNO-0.39.3-linux-x64-setup.run --jp
 ```
 
 既定では `~/.local/share/qyc` にインストールし、`~/.local/bin` にqycへのリンクを作る。XDG_DATA_HOMEが設定されている場合はその下のqycを使用する。導入後はターミナルを開き直す。
@@ -297,8 +299,10 @@ int main(void);
 SQLiteを使用するプログラムには、実行先にSQLite 3.37.0以降が必要である。Linuxではlibsqlite3.so.0、Windowsではシステムのwinsqlite3.dllを使用する。
 
 ```qyno
+import sqlite
+
 int main(void);
-	with io.sqlite.memory() as db;
+	with sqlite.memory() as db;
 		db.execute("CREATE TABLE readings(value REAL)")
 		with db.transaction() as tx;
 			tx.execute("INSERT INTO readings VALUES (?)", 15.5)
@@ -308,20 +312,22 @@ int main(void);
 	return 0
 ```
 
-ファイルに保存する場合は `io.sqlite.open("sample.db")` を使う。SQLに渡す値は `?` の順に指定する。`commit()` を呼ばずにトランザクションを抜けると、その中の変更は破棄される。
+ファイルに保存する場合は `sqlite.open("sample.db")` を使う。SQLに渡す値は `?` の順に指定する。`commit()` を呼ばずにトランザクションを抜けると、その中の変更は破棄される。
 
 ### 日時とデータの保存
 
 `time.parse_datetime` で日時を読み取り、`time.add` で期間を加える。`time.between` は二つの日時の差を `time.Duration` で返す。
 
-配列やmodelは `io.binary` で型の情報を含めて保存できる。圧縮して保存する場合は `io.gzip` を併用する。
+配列やmodelは `binary` で型の情報を含めて保存できる。圧縮して保存する場合は `gzip` を併用する。
 
 ```qyno
+import gzip, binary
+
 int main(void);
 	int[] values = [10, 20, 30]
-	io.gzip.write("values.qyb.gz", io.binary.encode(values))
-	auto bytes = io.gzip.read("values.qyb.gz", max_bytes=1048576)
-	io.print(io.binary.decode(bytes, type=int[]))
+	gzip.write("values.qyb.gz", binary.encode(values))
+	auto bytes = gzip.read("values.qyb.gz", max_bytes=1048576)
+	io.print(binary.decode(bytes, type=int[]))
 	return 0
 ```
 
@@ -352,7 +358,7 @@ int main(str[] args);
 	return 0
 ```
 
-`response.bytes` は受信したバイト列である。`response.body` は UTF-8 として読み取る。文字コードを指定する場合は `io.decode(response.bytes, "utf-16le")` のように記述する。`io.json.parse(response.body, type=Summary)` は JSON から指定した型の値を作る。
+`response.bytes` は受信したバイト列である。`response.body` は UTF-8 として読み取る。文字コードを指定する場合は `io.decode(response.bytes, "utf-16le")` のように記述する。`json.parse(response.body, type=Summary)` は JSON から指定した型の値を作る。
 
 ファイルを受信するには `net.http.download(url, path)` を使用する。ステータスが 200 の場合に限り、受信を終えた一時ファイルを指定先に移動する。既存のファイルを置き換えるには `overwrite=true` を指定する。`net.http.upload(url, path)` はファイル本体を POST で送信する。送信中はファイルを変更しないこと。通信が途切れた場合でも相手にデータが届いていることがある。
 
@@ -403,6 +409,8 @@ int main(void);
 入力欄の値を使う場合はイベントの発生元をidで判別する。ファイルの選択を取り消した場合、gui.open_fileの戻り値のhas_valueはfalseとなる。
 
 ```qyno
+import csv
+
 import gui
 
 int main(void);
@@ -415,7 +423,7 @@ int main(void);
 		if(event.kind == gui.EventKind.clicked and event.source_id == open_csv.id);
 			auto path = gui.open_file(filter="*.csv")
 			if(path.has_value);
-				grid.data = io.csv.read(path.value)
+				grid.data = csv.read(path.value)
 	return 0
 ```
 
@@ -745,7 +753,7 @@ math.clampは値が下限より小さければ下限を、上限より大きけ�
 
 lib.sizeは値のビットサイズ、lib.lengthは文字列や配列の長さ、数値の整数部分の桁数を返す。
 
-lib.randomは型名と不等式で乱数を生成する。lib.random.intは整数、lib.random.doubleは小数、lib.random.boolは真偽値を返す。シードを指定した生成と、独立した生成器にも対応する。
+lib.randomは型名と不等式で乱数を生成する。random.intは整数、random.doubleは小数、random.boolは真偽値を返す。シードを指定した生成と、独立した生成器にも対応する。
 
 timeは時刻の取得、経過時間の計測、待機に使用する。Stopwatchによる計測と、日時の変換にも対応する。
 
@@ -785,12 +793,14 @@ lib.arangeは刻み幅を、lib.linspaceは標本の個数を指定する。配�
 次の例では1秒間に1024点を取り、振幅が最大となる周波数を求める。時刻1秒は次の周期の始点と重なるため含めていない。結果は64 Hzとなる。
 
 ```qyno
+import fft
+
 int main(void);
 	int n = 1024
 	double[] t = lib.linspace(0 <= i < 1, n)
 	double[] signal = math.sin(math.tau * 64 * t)
-	complex_128[] spectrum = math.rfft(signal)
-	double[] hz = math.rfftfreq(n, d=1.0 / n)
+	complex_128[] spectrum = fft.rfft(signal)
+	double[] hz = fft.rfftfreq(n, d=1.0 / n)
 	int peak = lib.argmax(|spectrum|)
 	io.print("{hz[peak]} Hz")
 	return 0
@@ -827,14 +837,16 @@ int main(void);
 
 ### CSVとTSV
 
-`io.csv` と `io.tsv` は、ファイルを読み書きする `read` と `write`、文字列を読み書きする `parse` と `format` を持つ。いずれも `io.Table` を用いる。`header` は列名の配列、`rows` はセルを文字列で持つ二次元配列である。
+`csv` と `tsv` は、ファイルを読み書きする `read` と `write`、文字列を読み書きする `parse` と `format` を持つ。いずれも `io.Table` を用いる。`header` は列名の配列、`rows` はセルを文字列で持つ二次元配列である。
 
 ```text
+import csv, tsv
+
 int main(void);
-	io.Table table = io.tsv.read("measurements.tsv")
+	io.Table table = tsv.read("measurements.tsv")
 	for(row in table.rows);
 		io.print(row)
-	io.csv.write("measurements.csv", table, newline="\r\n", bom=true)
+	csv.write("measurements.csv", table, newline="\r\n", bom=true)
 	return 0
 ```
 
@@ -844,25 +856,27 @@ int main(void);
 
 引用符の誤り、列数の不一致、不正なUTF-8は `io.ErrorCode.invalid_data` となる。`io.Error` の `data_line` と `data_column` は入力位置、`record` と `field` は表の位置を表す。値は1から数え、位置のない項目は0となる。
 
-`io.dsv` では区切り文字を指定する。`io.dsv.read("measurements.txt", ";")` はセミコロン区切りを読み、`io.dsv.write("output.txt", table, "|")` はパイプ区切りで書き出す。文字列を扱う `parse` と `format` にも区切り文字を指定する。使える区切りはタブか、二重引用符を除く印字可能なASCII 1文字である。読み書きのオプションはCSV・TSVと同じである。
+`dsv` では区切り文字を指定する。`dsv.read("measurements.txt", ";")` はセミコロン区切りを読み、`dsv.write("output.txt", table, "|")` はパイプ区切りで書き出す。文字列を扱う `parse` と `format` にも区切り文字を指定する。使える区切りはタブか、二重引用符を除く印字可能なASCII 1文字である。読み書きのオプションはCSV・TSVと同じである。
 
 ### 列の型変換と集計
 
 `table.column` には列名か0始まりの添字を指定する。同名の列がある場合は添字で指定する。`type` の既定値は `str` であり、整数、小数、真偽値、一書記素にも変換できる。整数は10進表記とし、数値と真偽値は前後の空白を除いて変換する。
 
 ```text
+import tsv, stats
+
 int main(void);
-	auto table = io.tsv.read("measurements.tsv")
+	auto table = tsv.read("measurements.tsv")
 	auto values = table.column("temperature", type=double, missing="skip")
 	io.print("有効 {values.length} 件、欠損 {table.rows.length - values.length} 件")
 	if(values.length > 0);
-		io.print("最小 {lib.min(values):.2}、最大 {lib.max(values):.2}、平均 {lib.mean(values):.2}")
+		io.print("最小 {lib.min(values):.2}、最大 {lib.max(values):.2}、平均 {stats.mean(values):.2}")
 	return 0
 ```
 
 空欄は既定でエラーである。`missing="skip"` を指定すると空欄を除外し、残った値を元の順序で返す。数値と真偽値では空白だけのセルも欠損として扱う。変換エラーは `try` と `case` で捕捉できる。エラーの `record` は見出しを含むレコード番号、`field` は列番号である。
 
-`lib.sum` は整数の符号を保ち、32bit以下は64bit、64bit以上は128bitで結果を返す。小数は `double` または `quadruple` で返す。`lib.min` と `lib.max` は要素型と同じ型を返す。`lib.mean` は通常 `double`、64bit以上の整数と `quadruple` の配列では `quadruple` を返す。
+`lib.sum` は整数の符号を保ち、32bit以下は64bit、64bit以上は128bitで結果を返す。小数は `double` または `quadruple` で返す。`lib.min` と `lib.max` は要素型と同じ型を返す。`stats.mean` は通常 `double`、64bit以上の整数と `quadruple` の配列では `quadruple` を返す。
 
 空配列の合計は0である。最小値、最大値、平均に空配列を渡すと `lib.ErrorCode.empty_collection` となる。非有限値を含む配列は `non_finite_value`、結果が戻り値の型に収まらない場合は `arithmetic_overflow` となる。いずれも `try` と `case` で捕捉できる。
 
@@ -916,10 +930,10 @@ int main(void);
 
 ~~~text
 int main(void);
-	auto table = io.csv.read("measurements.csv")
+	auto table = csv.read("measurements.csv")
 	auto valid = table.filter_rows(func(str[] row) = row[1] != "")
 	auto projected = valid.select(["station", "temperature"])
-	io.tsv.write("measurements.tsv", projected.sort_by("temperature", type=double))
+	tsv.write("measurements.tsv", projected.sort_by("temperature", type=double))
 	return 0
 ~~~
 
@@ -929,10 +943,10 @@ int main(void);
 
 ~~~text
 int main(void);
-	auto measurements = io.csv.read("measurements.csv")
-	auto stations = io.tsv.read("stations.tsv")
+	auto measurements = csv.read("measurements.csv")
+	auto stations = tsv.read("stations.tsv")
 	auto report = measurements.join(stations, on="station_id")
-	io.csv.write("report.csv", report.select(["station_name", "temperature"]))
+	csv.write("report.csv", report.select(["station_name", "temperature"]))
 	return 0
 ~~~
 
@@ -946,11 +960,11 @@ int main(void);
 
 ~~~text
 int main(void);
-	auto table = io.tsv.read("measurements.tsv")
+	auto table = tsv.read("measurements.tsv")
 	for(group in table.group_by("station"));
 		auto values = group.table.column("temperature", type=double, missing="skip")
 		if(values.length > 0);
-			io.print("{group.key}: {lib.mean(values):.2} °C（{values.length}件）")
+			io.print("{group.key}: {stats.mean(values):.2} °C（{values.length}件）")
 	return 0
 ~~~
 

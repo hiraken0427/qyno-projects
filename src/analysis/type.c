@@ -65,8 +65,8 @@ const char *type_name(Type ty)
     case TY_SERVER:return "net.http.Server";
     case TY_EXCHANGE:return "net.http.Exchange";
     case TY_FIGURE:return "plot.Figure";
-    case TY_DB_TX:return "io.sqlite.Transaction";
-    case TY_DB:return "io.sqlite.Connection";
+    case TY_DB_TX:return "sqlite.Transaction";
+    case TY_DB:return "sqlite.Connection";
     case TY_WS:return "net.ws.Connection";
     case TY_UDP: return "net.udp.Socket";
     case TY_STREAM: return "net.tcp.Stream";
@@ -1231,7 +1231,7 @@ static void check_expr(Node *node)
         if(node->kind==ND_LENGTH&&(standard_type_named(node->lhs->ty,"net.http","Response")||standard_type_named(node->lhs->ty,"net.http","Request"))){
             json_member(node,HR_LENGTH,TY_I64);return;
         }
-        if(node->kind==ND_LENGTH&&standard_type_named(node->lhs->ty,"io.json","Value")){
+        if(node->kind==ND_LENGTH&&standard_type_named(node->lhs->ty,"json","Value")){
             json_member(node,JV_KIND_LENGTH,TY_INT);return;
         }
         if (type_is_hash_collection(node->lhs->ty)) {

@@ -77,7 +77,7 @@ static void gen_network(Node *n)
     }
     x64_store_imm(RSP, NSLOT(method), n->net_method);
     if (b == BI_NET_JSON_READ) {
-        gen_os_context(n->tok, "io.json", "read");
+        gen_os_context(n->tok, "json", "read");
         x64_load(RAX, RSP, NSLOT(arg[0]));
         x64_push(RAX);
         if (n->net_mask & 4)
@@ -138,7 +138,7 @@ static void gen_network(Node *n)
     x64_bind(done);
     if (b == BI_NET_JSON_WRITE) {
         gen_pending_check();
-        gen_os_context(n->tok, "io.json", "write");
+        gen_os_context(n->tok, "json", "write");
         x64_load(RCX, RSP, NSLOT(arg[0]));
         x64_push(RCX);
         x64_push(RAX);

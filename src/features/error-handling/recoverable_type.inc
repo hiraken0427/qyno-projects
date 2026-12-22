@@ -37,7 +37,7 @@ static void check_try(Node *n)
         }
         arm->val=domain;
         if(arm->var)arm->var->ty=domain==ERROR_DOMAIN_IO?io_standard_type("Error"):
-            domain==ERROR_DOMAIN_SQLITE?standard_type(cur_ast,"io.sqlite","Error"):
+            domain==ERROR_DOMAIN_SQLITE?standard_type(cur_ast,"sqlite","Error"):
             domain==ERROR_DOMAIN_NET?standard_type(cur_ast,"net","Error"):
             domain==ERROR_DOMAIN_TASK?standard_type(cur_ast,"task","Error"):standard_type(cur_ast,"lib","Error");
     }
