@@ -15,11 +15,7 @@ static Value eval_library_builtin(Node *node)
     Value v={0},a=eval_const(node->lhs);WideRequest r={0};
     v.ty=node->ty;
     if(node->val==BI_LIB_SIZE){v.i=library_const_size(node,a);return v;}
-    if(node->val==BI_LIB_LENGTH){
-        int offset,length;
-        if(type_is_array(a.ty)){v.i=a.len;return v;}
-        if(type_is_hash_collection(a.ty))return v;
-        if(type_is_text(a.ty)){v.i=string_info(node,a,-1,&offset,&length);return v;}
+    if(node->val==BI_MATH_DIGITS){
         r.op=W_DIGITS;r.from=wide_tag(a.ty);r.a=value_bits(a);wide_execute(&r);
         if(r.status)const_error(node,QMSG_0284);
         v.i=(long long)r.out.lo;return v;

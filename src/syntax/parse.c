@@ -42,7 +42,7 @@
  * mul      = unary ("*" unary | "/" unary | "%" unary)*
  * unary    = ("+" | "-") unary | power
  * power    = postfix ("^" unary)?           （右結合。-2^2 は -(2^2)、2^3^2 は 2^(3^2)）
- * postfix  = primary ("[" (expr | range_header) "]" | "." ("length" | "value" | "addr"))*
+ * postfix  = primary ("[" (expr | range_header) "]" | "." ("length" | "addr"))*
  * primary  = num | fnum | "true" | "false" | str | "|" expr "|" | "[" (expr ("," expr)* ","?)? "]"
  *          | ident "." ident "(" args? ")"        （名前空間付きの組み込み関数）
  *          | ("int" | "float" | "double" | "char" | "str") "(" args ")"   （型変換）
@@ -845,11 +845,11 @@ static void call_args(Node *node)
     node->lhs = head.next;
 }
 
-/* x.value・x.addr のような変数の要素か（直後が "(" なら名前空間の関数） */
+/* x.addr のような変数の要素か（直後が "(" なら名前空間の関数） */
 static int is_member(Token *t)
 {
     return t->kind == TK_IDENT && !is_keyword(t) && equal(t->next, ".") &&
-           (equal(t->next->next, "value") || equal(t->next->next, "addr")) && !equal(t->next->next->next, "(");
+           equal(t->next->next, "addr") && !equal(t->next->next->next, "(");
 }
 
 /* primary = num | fnum | "true" | "false" | str | ident "(" args? ")" | ident | "(" expr ")" */

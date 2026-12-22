@@ -351,7 +351,6 @@ function receiverSymbol(env, text, includePrivate = false, requireStart = false)
         if (symbol.type === 'gui.Window') return WINDOW_MEMBERS.find(item => item.name === name);
         if(symbol.type==='task.Group')return name==='cancel'?properties.cancel:undefined;
         if(symbol.type?.startsWith('async ') && !symbol.taskArray)return name==='cancel'?properties.cancel:name==='done'?{name,type:'bool',kind:'field',rank:0,readonly:true}:name==='state'?{name,type:'task.State',kind:'field',rank:0,readonly:true}:undefined;
-        if(name==='value')return env.modelType(symbol)?.kind==='interface'?undefined:symbol;
         if(!symbol.rank && ['str','char'].includes(symbol.type)) {
             if(name==='length')return properties.length;
             const method=TEXT_METHODS.find(m=>m.name===name);if(method)return method;
@@ -734,7 +733,7 @@ function complete(project, line, character) {
             if (allowed && !allowed(keyword)) continue;
             const type = TYPES.has(keyword);
             if (env.names.has(keyword) && !(type && typePosition)) continue;
-            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.39.5',
+            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.39.6',
                 insertText:type && typePosition && !/^(?:\s|\[)/.test(after) ? keyword+' ' : keyword,
                 ...(type && typePosition ? {sortText:'00'+keyword,preselect:keyword===word} : {})});
         }

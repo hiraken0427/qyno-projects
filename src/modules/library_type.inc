@@ -40,9 +40,9 @@ static void check_library_builtin(Node *node)
         else if (type_is_integer(element))
             node->ty = integer_type(integer_width(element) <= 32 ? 64 : 128, integer_unsigned(element));
         else node->ty = element == TY_QUAD ? TY_QUAD : TY_DOUBLE;
-    }else if(b==BI_LIB_LENGTH){
+    }else if(b==BI_MATH_DIGITS){
         Type t=node->lhs->ty;
-        if(!type_is_text(t)&&!type_is_array(t)&&!type_is_hash_collection(t)&&!is_numeric(t))error_tok(node->tok,QMSG_0285,type_name(t));
+        if(!type_is_integer(t)&&!type_is_real(t))error_tok(node->tok,QMSG_0285,type_name(t));
         node->ty=TY_I64;
     }else{
         for(arg=node->lhs;arg;arg=arg->next)if(!type_is_text(arg->ty))error_tok(arg->tok,QMSG_0280,builtin_name(b));

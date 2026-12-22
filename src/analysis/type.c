@@ -190,6 +190,7 @@ static int is_float_literal(Node *node)
     case ND_INT_PARSE:
     case ND_INT_FORMAT:
     case ND_BUILTIN:
+        if (node->kind==ND_BUILTIN && node->val==BI_MATH_DIGITS && type_is_real(node->lhs->ty)) return 0;
         if(node->kind==ND_BUILTIN&&(builtin_network(node->val)||type_is_array(node->ty)||(node->val>=BI_MATH_ARANGE&&node->val<BI_INT)||node->val==BI_TASK_YIELD||node->val==BI_TIME_SLEEP_ASYNC||node->val==BI_TASK_GROUP||node->val==BI_TASK_ALL||node->val==BI_TASK_FIRST||node->val==BI_TASK_TIMEOUT||builtin_is_file_async((int)node->val)||node->val>=BI_FILE_OPEN||builtin_is_aggregate((int)node->val)||builtin_is_random((int)node->val)||builtin_is_directory((int)node->val)||(builtin_is_time((int)node->val)&&!time_pure_builtin((int)node->val))))return 0;
         for (arg = node->lhs; arg != NULL; arg = arg->next) {
             if (!is_float_literal(arg)) {
@@ -1008,6 +1009,12 @@ static void check_call(Node *node)
         }
         if (node->fallback_builtin) error_tok(node->tok, QMSG_0901);
     }
+    if (!node->func && node->name && !strcmp(node->name,"lib.length") && node->nargs==1) {
+        check_expr(node->lhs);
+        if (is_numeric(node->lhs->ty))
+            error_tok(node->tok,Q39("LENGTH","Use math.digits(number)","数値には math.digits を使用してください"));
+        error_tok(node->tok,Q39("LENGTH","Use the .length property","要素数は .length で取得してください"));
+    }
     if (!node->func) resolve_module_name(node);
     if (node->kind != ND_BUILTIN) reject_range_update(node);
     if(node->kind==ND_INVOKE&&!node->func){allow_void=allow;check_invoke(node);return;}
@@ -1115,9 +1122,8 @@ static void check_expr(Node *node)
         error_tok(node->tok, QMSG_1071);
     if (node->kind == ND_VAR && node->var && node->var->ty == TY_WINDOW)
         error_tok(node->tok, QMSG_1060);
-    if(node->kind==ND_VAR && node->var && node->explicit_value && (node->var->ty==TY_GROUP || type_is_task(node->var->ty)))error_tok(node->tok,QMSG_0870);
     if (node->kind == ND_VAR && node->var && type_is_interface(node->var->ty) &&
-        (allowed_interface_use != node || node->explicit_value))
+        (allowed_interface_use != node))
         error_tok(node->tok, QMSG_0269);
 
     /* 比較の連鎖では同じ式を2つの比較から参照するので、確認済みなら何もしない */
@@ -1190,16 +1196,8 @@ static void check_expr(Node *node)
         }
         if (!strcmp(node->name, "value") &&
             !(type_is_model(node->lhs->ty) && find_model_field(type_model(node->lhs->ty), "value"))) {
-            Node *source = node->lhs;
-            if (source->kind != ND_VAR || source->explicit_value) error_tok(node->tok, QMSG_0072);
-            if (source->ty == TY_GROUP || type_is_task(source->ty)) error_tok(source->tok, QMSG_0870);
-            node->kind = ND_VAR;
-            node->var = source->var;
-            node->ty = source->ty;
-            node->tok = source->tok;
-            node->lhs = NULL;
-            node->explicit_value = 1;
-            return;
+            error_tok(node->tok,Q39("VALUE","Use the variable directly without .value",
+                    ".value を外し、変数を直接使用してください"));
         }
         check_model_field(node); return;
     case ND_MODEL_METHOD:
@@ -2226,6 +2224,7 @@ static int is_const_expr(Node *node)
     case ND_INT_PARSE:
     case ND_INT_FORMAT:
     case ND_BUILTIN:
+        if (node->kind==ND_BUILTIN && node->val==BI_MATH_DIGITS && type_is_real(node->lhs->ty)) return 0;
         if(node->kind==ND_BUILTIN&&(builtin_network(node->val)||type_is_array(node->ty)||(node->val>=BI_MATH_ARANGE&&node->val<BI_INT)||node->val==BI_TASK_YIELD||node->val==BI_TIME_SLEEP_ASYNC||node->val==BI_TASK_GROUP||node->val==BI_TASK_ALL||node->val==BI_TASK_FIRST||node->val==BI_TASK_TIMEOUT||builtin_is_file_async((int)node->val)||node->val>=BI_FILE_OPEN||builtin_is_aggregate((int)node->val)||builtin_is_random((int)node->val)||builtin_is_directory((int)node->val)||(builtin_is_time((int)node->val)&&!time_pure_builtin((int)node->val))))return 0;
         for (cmp = node->lhs; cmp != NULL; cmp = cmp->next) {
             if (!is_const_expr(cmp)) {
@@ -2702,7 +2701,6 @@ static void check_stmt(Node *node)
     case ND_CONTINUE:
         return;
     case ND_ASSIGN:
-        if (node->explicit_value && tagged_value_type(node->var->ty)) error_tok(node->tok, QMSG_0130);
         if (type_is_interface(node->var->ty)) error_tok(node->tok, QMSG_0270);
         if (node->var->is_const || node->var->is_readonly)
             error_tok(node->tok, QMSG_0124);

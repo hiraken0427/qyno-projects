@@ -1084,8 +1084,7 @@ void resolve_module_name(Node *node)
             base->next = NULL;
             resolve_module_name(base);
             if (strcmp(dot + 1, "value") == 0) {
-                if (base->kind != ND_VAR) error_tok(node->tok, QMSG_0073);
-                node->var = base->var;
+                error_tok(node->tok,Q39("VALUE","Use the variable directly",".value を外してください"));
             } else {
                 node->kind = strcmp(dot + 1, "length") == 0 ? ND_LENGTH : ND_ADDR;
                 if (node->kind == ND_ADDR && base->kind != ND_VAR) error_tok(node->tok, QMSG_0071);

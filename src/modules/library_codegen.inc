@@ -20,12 +20,9 @@ static void gen_library_builtin(Node *node)
     if(node->val==BI_LIB_SIZE){
         gen_expr(node->lhs);collection_context(node->tok);x64_call(library_size_label(ty));return;
     }
-    if(node->val==BI_LIB_LENGTH){
-        if(type_is_array(ty)||type_is_text(ty)||type_is_hash_collection(ty)){
-            Node length=*node;length.kind=ND_LENGTH;length.lhs=node->lhs;gen_expr(&length);return;
-        }
+    if(node->val==BI_MATH_DIGITS){
         gen_expr(node->lhs);gen_wide(W_DIGITS,TY_I64,ty,0,NULL);
-        {int ok=new_label("lib.length.finite");x64_test(R8,R8);x64_jcc(CC_Z,ok);gen_fail(node->tok,QMSG_0284,EX_SOFTWARE);x64_bind(ok);}
+        {int ok=new_label("math.digits.finite");x64_test(R8,R8);x64_jcc(CC_Z,ok);gen_runtime_raise(node->tok,QMSG_0284,ERROR_RUNTIME_NON_FINITE_VALUE,EX_SOFTWARE);x64_bind(ok);}
         return;
     }
     gen_expr(node->lhs);push();

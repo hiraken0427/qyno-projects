@@ -41,7 +41,7 @@ static int ui_member(Node *node, Node *store)
     if (!recv || recv->kind!=ND_VAR || !recv->var) return 0;
     Var *v=recv->var;
     if (!is_widget(v->ty) && v->ty!=TY_WINDOW) return 0;
-    if (v->is_capture || recv->explicit_value) error_tok(recv->tok,Q38("OWNER","Cannot capture a control","部品を取り込めません"));
+    if (v->is_capture) error_tok(recv->tok,Q38("OWNER","Cannot capture a control","部品を取り込めません"));
     int op=0,mode=0;
     Type ty=TY_NONE;
     const char *args="";
@@ -71,7 +71,7 @@ static int ui_member(Node *node, Node *store)
             if (a->ty!=ty) error_tok(a->tok,Q38("PROPERTY","Expected gui.Theme","gui.Theme が必要です"));
         } else if (a->kind==ND_NONE) a=NULL;
         else {
-            if (a->kind!=ND_VAR || !a->var || a->var->ty!=TY_IMAGE || a->explicit_value || a->var->is_capture)
+            if (a->kind!=ND_VAR || !a->var || a->var->ty!=TY_IMAGE || a->var->is_capture)
                 error_tok(a->tok,Q38("PROPERTY","Expected a local image or none","画像かnoneが必要です"));
             a->ty=TY_IMAGE;
         }

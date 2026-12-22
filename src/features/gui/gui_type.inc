@@ -54,7 +54,7 @@ static Node **image_arg(Node *node, Node **tail, Node *arg, int slot)
 {
     arg->next = NULL;
     if (slot == IMG_SOURCE) {
-        if (arg->kind != ND_VAR || !arg->var || arg->var->ty != TY_IMAGE || arg->explicit_value)
+        if (arg->kind != ND_VAR || !arg->var || arg->var->ty != TY_IMAGE)
             error_tok(arg->tok, QMSG_1082);
         arg->ty = TY_IMAGE;
     } else {
@@ -320,7 +320,7 @@ static int check_fullscreen_store(Node *node)
     if (field->kind != ND_FIELD || strcmp(field->name, "fullscreen")) return 0;
     Node *owner = field->lhs;
     if (owner->kind != ND_VAR || !owner->var || owner->var->ty != TY_WINDOW) return 0;
-    if (owner->explicit_value || node->val != UPDATE_SET) error_tok(node->tok, QMSG_1105);
+    if (node->val != UPDATE_SET) error_tok(node->tok, QMSG_1105);
     check_expr(node->rhs);
     if (node->rhs->ty != TY_BOOL) error_tok(node->rhs->tok, QMSG_1104);
     field->kind = ND_GUI;

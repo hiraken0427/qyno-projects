@@ -285,8 +285,8 @@ char qyno_message_0280[57] = "The argument of io.path.%s should be str/char";
 char qyno_message_0281[35] = "length is read-only";
 char qyno_message_0282[86] = "length is read-only. Please specify a subscript that can be substituted.";
 char qyno_message_0283[56] = "Do not append a ref to calls to lib / io.path";
-char qyno_message_0284[55] = "NaN or infinity cannot be specified for lib.length";
-char qyno_message_0285[55] = "lib.length does not support length %s";
+char qyno_message_0284[55] = "math.digits requires a finite value";
+char qyno_message_0285[55] = "math.digits does not accept %s";
 char qyno_message_0286[46] = "Unable to allocate code for lib.size";
 char qyno_message_0287[60] = "lib.size result exceeds int_64 range";
 char qyno_message_0288[61] = "lib.size result exceeds int_64 range\n";
@@ -1412,8 +1412,8 @@ static const Message messages[] = {
     {qyno_message_0281, "length is read-only", "length は読み取り専用です"},
     {qyno_message_0282, "length is read-only. Please specify a subscript that can be substituted.", "length は読み取り専用です。代入できる添字を指定してください"},
     {qyno_message_0283, "Do not append a ref to calls to lib / io.path", "lib / io.path の呼び出しに ref は付けません"},
-    {qyno_message_0284, "NaN or infinity cannot be specified for lib.length", "lib.length に NaN・無限大は指定できません"},
-    {qyno_message_0285, "lib.length does not support length %s", "lib.length は %s の長さに対応していません"},
+    {qyno_message_0284, "math.digits requires a finite value", "math.digits には有限値が必要です"},
+    {qyno_message_0285, "math.digits does not accept %s", "math.digits に %s は使えません"},
     {qyno_message_0286, "Unable to allocate code for lib.size", "lib.size のコードを確保できません"},
     {qyno_message_0287, "lib.size result exceeds int_64 range", "lib.size の結果が int_64 の範囲を超えています"},
     {qyno_message_0288, "lib.size result exceeds int_64 range\n", "lib.size の結果が int_64 の範囲を超えています\n"},

@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.39.5"
+#define QYC_VERSION "0.39.6"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -234,7 +234,7 @@ typedef enum {
 #define NET_API(id,ns,name) BI_NET_##id,
 #include "../src/features/network/network_api.def"
 #undef NET_API
-    BI_LIB_SIZE, BI_LIB_LENGTH, BI_LIB_SUM, BI_LIB_MIN, BI_LIB_MAX, BI_LIB_MEAN, BI_LIB_SOME, BI_LIB_OK, BI_LIB_ERR,
+    BI_LIB_SIZE, BI_MATH_DIGITS, BI_LIB_SUM, BI_LIB_MIN, BI_LIB_MAX, BI_LIB_MEAN, BI_LIB_SOME, BI_LIB_OK, BI_LIB_ERR,
     BI_PATH_JOIN, BI_PATH_BASENAME, BI_PATH_DIRNAME, BI_PATH_EXTENSION,
     BI_PATH_STEM, BI_PATH_IS_ABSOLUTE, BI_PATH_IS_RELATIVE,
     BI_PATH_NORMALIZE, BI_PATH_WITH_EXTENSION,
@@ -559,7 +559,6 @@ struct Node {
     int end_literal;    /* ND_PRINT の end= が文字列リテラル直書きなら 1 */
     Token *tok;         /* エラー表示用 */
     char *name;         /* 未解決の名前（修飾名を含む） */
-    int explicit_value; /* user-written .value, not plain variable access */
     int init_store;    /* first whole-field assignment may target an empty slot */
     int constant_value; /* canonical evaluated aggregate, not a user initializer */
     int opt_dead_store; /* effect-free scalar store with no remaining reads */

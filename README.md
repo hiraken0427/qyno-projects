@@ -1,4 +1,4 @@
-# QYNO 0.39.5
+# QYNO 0.39.6
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -52,6 +52,8 @@ modulesはモジュールの登録と名前解決、i18nは英日表示、utils�
 
 ### 0.39シリーズ：言語仕様・標準ライブラリ整理アップデート
 
+0.39.6: 要素数は.length、整数部の桁数はmath.digitsで取得する。変数の値は直接参照する。
+
 0.39.5: 例外処理はtry、計算結果を確定する範囲はtransactionで指定する。
 
 0.39.4: エラーの型をError、分類をErrorCodeに統一した。発生元はdomainで識別する。
@@ -81,8 +83,8 @@ Visual Studio Code がある場合は .qy の関連付けと拡張機能の導�
 Linux x64では、安定版の.runを一般ユーザーで実行する。Python 3とOpenSSL 3が必要である。
 
 ```sh
-chmod u+x QYNO-0.39.5-linux-x64-setup.run
-./QYNO-0.39.5-linux-x64-setup.run --jp
+chmod u+x QYNO-0.39.6-linux-x64-setup.run
+./QYNO-0.39.6-linux-x64-setup.run --jp
 ```
 
 既定では `~/.local/share/qyc` にインストールし、`~/.local/bin` にqycへのリンクを作る。XDG_DATA_HOMEが設定されている場合はその下のqycを使用する。導入後はターミナルを開き直す。
@@ -649,7 +651,7 @@ int main(void);
 	return 0
 ```
 
-`counts[key] = value` で追加または更新する。`counts[key]` で未登録のキーを読むと `ErrorCode.key_not_found` が発生する。`get(key, fallback)` は未登録の場合に第2引数を返す。どちらの引数も一度ずつ評価する。`contains(key)` はキーの有無、`remove(key)` は削除できたかどうかを返す。`counts.length` と `lib.length(counts)` は登録件数を返す。
+`counts[key] = value` で追加または更新する。`counts[key]` で未登録のキーを読むと `ErrorCode.key_not_found` が発生する。`get(key, fallback)` は未登録の場合に第2引数を返す。どちらの引数も一度ずつ評価する。`contains(key)` はキーの有無、`remove(key)` は削除できたかどうかを返す。`counts.length` は登録件数を返す。
 
 `keys()` は登録順のキーを配列として返す。値を更新しても順序は変わらない。削除したキーを登録し直すと末尾に入る。Mapの代入や値渡しではコピーを作り、`ref` ではMap全体を渡す。配列やmodelの値を読み出して変更した場合は、キーへ代入し直して反映する。fileやタスクなど、所有権の追跡が必要な値は格納できない。
 
@@ -702,7 +704,7 @@ int main(void);
 
 `append(value)` は新規登録できたときに `true` を返す。登録済みの値はその位置に残る。`contains(value)` は登録の有無、`remove(value)` は削除できたかどうかを返す。削除した値を登録し直すと末尾に入る。
 
-`values()` は登録順のコピーを配列として返す。`seen.length` と `lib.length(seen)` は登録件数である。代入と通常の引数渡しでは集合をコピーし、`ref` では元の集合を渡す。トランザクションで変更を破棄すると、登録順と内容が元に戻る。
+`values()` は登録順のコピーを配列として返す。`seen.length` は登録件数である。代入と通常の引数渡しでは集合をコピーし、`ref` では元の集合を渡す。トランザクションで変更を破棄すると、登録順と内容が元に戻る。
 
 #### 集合演算
 
@@ -753,7 +755,7 @@ ErrorCodeは整数に変換できない。キャンセルはcase(ErrorCode.cance
 
 math.clampは値が下限より小さければ下限を、上限より大きければ上限を返す。範囲内の値はそのまま返す。math.clamp(x, 0, 100)で0から100の範囲に収める。整数と小数に使用でき、戻り値の型はxと同じである。
 
-lib.sizeは値のビットサイズ、lib.lengthは文字列や配列の長さ、数値の整数部分の桁数を返す。
+lib.sizeは値のビットサイズ、math.digitsは数値の整数部分の桁数を返す。
 
 lib.randomは型名と不等式で乱数を生成する。random.intは整数、random.doubleは小数、random.boolは真偽値を返す。シードを指定した生成と、独立した生成器にも対応する。
 
