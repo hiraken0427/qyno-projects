@@ -1,4 +1,4 @@
-# QYNO 0.39.3
+# QYNO 0.39.4
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -52,6 +52,8 @@ modulesはモジュールの登録と名前解決、i18nは英日表示、utils�
 
 ### 0.39シリーズ：言語仕様・標準ライブラリ整理アップデート
 
+0.39.4: エラーの型をError、分類をErrorCodeに統一した。発生元はdomainで識別する。
+
 0.39.3: 統計、線形代数、フーリエ変換、乱数、データ形式の各機能を独立したモジュールに移した。
 
 0.39.2: io、math、lib以外の同梱モジュールは使用するファイルでimportする。
@@ -77,8 +79,8 @@ Visual Studio Code がある場合は .qy の関連付けと拡張機能の導�
 Linux x64では、安定版の.runを一般ユーザーで実行する。Python 3とOpenSSL 3が必要である。
 
 ```sh
-chmod u+x QYNO-0.39.3-linux-x64-setup.run
-./QYNO-0.39.3-linux-x64-setup.run --jp
+chmod u+x QYNO-0.39.4-linux-x64-setup.run
+./QYNO-0.39.4-linux-x64-setup.run --jp
 ```
 
 既定では `~/.local/share/qyc` にインストールし、`~/.local/bin` にqycへのリンクを作る。XDG_DATA_HOMEが設定されている場合はその下のqycを使用する。導入後はターミナルを開き直す。
@@ -241,7 +243,7 @@ int main(void);
 	return 0
 ```
 
-文字列中にNULがあれば `lib.ErrorCode.dll_invalid_string`、変換に失敗すれば `lib.ErrorCode.dll_encoding_failed` が発生する。
+文字列中にNULがあれば `ErrorCode.dll_invalid_string`、変換に失敗すれば `ErrorCode.dll_encoding_failed` が発生する。
 
 boolの論理演算にはand、or、xor、notを使用する。整数のビット演算にはband、bor、bxor、bnotを使用する。ビット演算は比較より先に行う。シフトには<<と>>を使用する。整数は2進数、8進数、10進数、16進数で記述でき、接頭辞は0b、0o、0d、0xである。接頭辞を省略した場合は10進数となる。
 
@@ -262,7 +264,7 @@ int main(void);
 
 開始側を `<` または `>` にすると、開始値を刻み幅ぶん進めてから読む。刻みを省略すると1ずつ進む。`i += 2` と `i -= 2` は `for` と切り出しの両方で使える。範囲の中央には既存の変数と重ならない名前を付ける。添字を使わない場合は `values[0 <= _ < 8, _ += 2]` のように書く。境界と刻みは整数とし、`int_64` や `int_128` も使用できる。
 
-切り出しの両端は一度ずつ評価する。結果は可変長配列であり、多次元配列では外側の要素を選ぶ。選ばれる添字が範囲外なら `lib.ErrorCode.index_out_of_range` が発生する。
+切り出しの両端は一度ずつ評価する。結果は可変長配列であり、多次元配列では外側の要素を選ぶ。選ばれる添字が範囲外なら `ErrorCode.index_out_of_range` が発生する。
 
 ## 標準モジュール
 
@@ -368,7 +370,7 @@ io、math、libはimportなしで使用できる。その他のモジュール�
 
 UDP は `net.udp.bind()` で開く。`send_to` で送信し、`receive` で送信元とバイト列を取得する。WebSocket は `net.ws.connect(url)` で接続する。端末内で HTTP の要求を受けるには `net.http.listen()` を使用する。
 
-非同期関数は呼び出した時点で実行を開始する。`await` で完了を待ち、結果を受け取る。`with task.group();` の範囲を抜けるときは子タスクの終了を待つ。子の失敗を受け取らなかった場合は `task.ErrorCode.group_failed` となる。
+非同期関数は呼び出した時点で実行を開始する。`await` で完了を待ち、結果を受け取る。`with task.group();` の範囲を抜けるときは子タスクの終了を待つ。子の失敗を受け取らなかった場合は `ErrorCode.group_failed` となる。
 
 `task.all` は結果を指定順に並べる。`task.first` は最初に成功した結果を選び、残りのタスクにキャンセルを要求する。どちらも全件の終了処理が済んでから結果を返す。
 
@@ -645,7 +647,7 @@ int main(void);
 	return 0
 ```
 
-`counts[key] = value` で追加または更新する。`counts[key]` で未登録のキーを読むと `lib.ErrorCode.key_not_found` が発生する。`get(key, fallback)` は未登録の場合に第2引数を返す。どちらの引数も一度ずつ評価する。`contains(key)` はキーの有無、`remove(key)` は削除できたかどうかを返す。`counts.length` と `lib.length(counts)` は登録件数を返す。
+`counts[key] = value` で追加または更新する。`counts[key]` で未登録のキーを読むと `ErrorCode.key_not_found` が発生する。`get(key, fallback)` は未登録の場合に第2引数を返す。どちらの引数も一度ずつ評価する。`contains(key)` はキーの有無、`remove(key)` は削除できたかどうかを返す。`counts.length` と `lib.length(counts)` は登録件数を返す。
 
 `keys()` は登録順のキーを配列として返す。値を更新しても順序は変わらない。削除したキーを登録し直すと末尾に入る。Mapの代入や値渡しではコピーを作り、`ref` ではMap全体を渡す。配列やmodelの値を読み出して変更した場合は、キーへ代入し直して反映する。fileやタスクなど、所有権の追跡が必要な値は格納できない。
 
@@ -659,7 +661,7 @@ int main(void);
 
 `lib.Option(T)` は、型Tの値が入っているかどうかを表す。宣言時の初期値は空である。`lib.some(value)` は指定した値を保持する。`0`、`false`、空文字列、空配列も値として保持できる。
 
-`has_value` で有無を調べ、`value` で値を取り出す。空のOptionから `value` を読むと `lib.ErrorCode.empty_option` が発生する。`value_or(fallback)` は空の場合に既定値を返す。引数は値の有無にかかわらず1回評価する。
+`has_value` で有無を調べ、`value` で値を取り出す。空のOptionから `value` を読むと `ErrorCode.empty_option` が発生する。`value_or(fallback)` は空の場合に既定値を返す。引数は値の有無にかかわらず1回評価する。
 
 `map.get(key)` はキーを検索し、未登録なら空のOptionを返す。従来の `map[key]` と `map.get(key, fallback)` も使用できる。取得した配列やmodelを変更する場合は、変数に受け取ってから変更する。
 
@@ -680,7 +682,7 @@ int main(void);
 
 `lib.Result(T, E)` は成功時の値Tと失敗理由Eを扱う型である。`lib.ok(value)` で成功、`lib.err(reason)` で失敗を作る。両方の型は、戻り値型、初期化する変数の型、呼び出し先の引数型などから決まる。Resultを返す関数の呼び出しは `auto` で受け取れる。
 
-`result.ok` がtrueなら `result.value`、falseなら `result.error` を読む。反対側の値を読んだ場合は `lib.ErrorCode.invalid_result_access` が発生する。`result.value_or(fallback)` は失敗時に既定値を返す。引数は常に一度評価する。
+`result.ok` がtrueなら `result.value`、falseなら `result.error` を読む。反対側の値を読んだ場合は `ErrorCode.invalid_result_access` が発生する。`result.value_or(fallback)` は失敗時に既定値を返す。引数は常に一度評価する。
 
 ### Set
 
@@ -730,7 +732,7 @@ io.file.read_textとread_linesは、UTF-8のファイルを文字列または行
 
 io.dir.existsは存在確認、createは1階層の作成、listは直下の名前一覧、removeは空のディレクトリの削除を行う。listはUTF-8のバイト順で名前を返す。上限は既定で1048576件、名前全体で64MiBである。ディレクトリへのリンクはexistsとlistで参照できるが、removeでは削除できない。空でない場合はdirectory_not_emptyとなる。
 
-caseにasを付けると、そのcase内でエラーを参照できる。io.ErrorCodeのcaseではio.Error、task.ErrorCodeのcaseではtask.Error、複数の種類を扱うcaseやcase()ではlib.Errorとなる。従来のtryに付けるasも使用できる。
+caseにasを付けると、そのcase内で発生元や位置を含むErrorを参照できる。
 
 ```text
 using io
@@ -745,9 +747,7 @@ int main(void);
 	return 0
 ```
 
-lib.ErrorCodeは名前空間付きのエラーコードから作成し、整数への変換や入力先への指定は許可しない。task.ErrorCodeにはcancelled、timed_out、group_failed、invalid_stateを用意する。cancelledの捕捉にはcaseでの明示が必要であり、case()には含めない。
-
-libとtaskのError、ErrorCodeは、名前空間を付けるか、対象の型をusingで個別に指定して使用する。using libやusing taskではこれらの型を展開しない。
+ErrorCodeは整数に変換できない。キャンセルはcase(ErrorCode.cancelled)で明示的に捕捉する。
 
 math.clampは値が下限より小さければ下限を、上限より大きければ上限を返す。範囲内の値はそのまま返す。math.clamp(x, 0, 100)で0から100の範囲に収める。整数と小数に使用でき、戻り値の型はxと同じである。
 
@@ -771,7 +771,7 @@ int main(void);
 		if(entry.has_size);
 			io.print("{entry.size_bytes} bytes")
 		io.print(time.iso_format(entry.modified_at))
-	case(io.ErrorCode.not_found);
+	case(ErrorCode.not_found);
 		io.print("ファイルが見つかりません")
 	return 0
 ```
@@ -784,7 +784,7 @@ modified_atはquadrupleのUNIX時刻である。io.file.modified_atと同じ秒�
 
 相対パスは実行時の作業ディレクトリを基準とする。ルート、.、..も取得できる。末尾の区切りはルート以外で取り除くため、file/はfileと同じ対象を調べる。途中の階層にあるリンクは通常のパス解決に従う。
 
-結果は取得時点の値である。フィールドを書き換えてもファイルには反映されない。必要な情報を取得できない場合はio.Errorとなり、途中の結果は返さない。内部の開閉はライブラリが行う。
+結果は取得時点の値である。フィールドを書き換えてもファイルには反映されない。必要な情報を取得できない場合はErrorとなり、途中の結果は返さない。内部の開閉はライブラリが行う。
 
 ### 配列の数値計算
 
@@ -812,7 +812,7 @@ lib.varとlib.stdは既定で標本数を分母に取る。標本数から1を�
 
 math.solveは正方行列の連立一次方程式を解く。math.lstsqは最小二乗解を求める。math.polyfitとmath.polyvalは定数項から昇順に係数を扱う。
 
-定義域外はmath_domain、配列の形状が合わない場合はshape_mismatchとなる。math.solveの特異行列はsingular_matrix、最小二乗法で列が一次従属となる場合はrank_deficientとなる。実行時に発生した場合はlib.ErrorCodeで判定できる。
+定義域外はmath_domain、配列の形状が合わない場合はshape_mismatchとなる。math.solveの特異行列はsingular_matrix、最小二乗法で列が一次従属となる場合はrank_deficientとなる。実行時に発生した場合はErrorCodeで判定できる。
 
 ### 数式の表示
 
@@ -854,7 +854,7 @@ int main(void);
 
 `read` と `parse` の上限は既定で64 MiBであり、`max_bytes` で指定できる。表の上限は見出しを含めて1048576レコード、4194304セルである。`write` は出力先を上書きし、書き込んだバイト数を返す。`write` と `format` は既定でLF・BOMなしとし、`newline` と `bom` で指定できる。
 
-引用符の誤り、列数の不一致、不正なUTF-8は `io.ErrorCode.invalid_data` となる。`io.Error` の `data_line` と `data_column` は入力位置、`record` と `field` は表の位置を表す。値は1から数え、位置のない項目は0となる。
+引用符の誤り、列数の不一致、不正なUTF-8は `ErrorCode.invalid_data` となる。`Error` の `data_line` と `data_column` は入力位置、`record` と `field` は表の位置を表す。値は1から数え、位置のない項目は0となる。
 
 `dsv` では区切り文字を指定する。`dsv.read("measurements.txt", ";")` はセミコロン区切りを読み、`dsv.write("output.txt", table, "|")` はパイプ区切りで書き出す。文字列を扱う `parse` と `format` にも区切り文字を指定する。使える区切りはタブか、二重引用符を除く印字可能なASCII 1文字である。読み書きのオプションはCSV・TSVと同じである。
 
@@ -878,11 +878,11 @@ int main(void);
 
 `lib.sum` は整数の符号を保ち、32bit以下は64bit、64bit以上は128bitで結果を返す。小数は `double` または `quadruple` で返す。`lib.min` と `lib.max` は要素型と同じ型を返す。`stats.mean` は通常 `double`、64bit以上の整数と `quadruple` の配列では `quadruple` を返す。
 
-空配列の合計は0である。最小値、最大値、平均に空配列を渡すと `lib.ErrorCode.empty_collection` となる。非有限値を含む配列は `non_finite_value`、結果が戻り値の型に収まらない場合は `arithmetic_overflow` となる。いずれも `try` と `case` で捕捉できる。
+空配列の合計は0である。最小値、最大値、平均に空配列を渡すと `ErrorCode.empty_collection` となる。非有限値を含む配列は `non_finite_value`、結果が戻り値の型に収まらない場合は `arithmetic_overflow` となる。いずれも `try` と `case` で捕捉できる。
 
 ### tryの成功分岐と変更の取り消し
 
-try()では、本文が末尾まで実行されるとcase(success)に進む。case(lib.ErrorCode.index_out_of_range)は添字の範囲外、case()はその他の回復可能なエラーを扱う。エラーの節に `as error` を付けると発生位置やメッセージを参照できる。finallyはブロックを抜ける際に実行する。
+try()では、本文が末尾まで実行されるとcase(success)に進む。case(ErrorCode.index_out_of_range)は添字の範囲外、case()はその他の回復可能なエラーを扱う。エラーの節に `as error` を付けると発生位置やメッセージを参照できる。finallyはブロックを抜ける際に実行する。
 
 ~~~text
 int main(void);
@@ -902,7 +902,7 @@ int main(void);
 
 ### 数値と入力のエラー
 
-整数を0で割るか、0で割った余りを求めた場合は lib.ErrorCode.division_by_zero となる。実行時の型変換で形式や範囲に問題がある場合は conversion_failed となる。
+整数を0で割るか、0で割った余りを求めた場合は ErrorCode.division_by_zero となる。実行時の型変換で形式や範囲に問題がある場合は conversion_failed となる。
 
 io.inputで指定した形式に合わない入力を読んだ場合は invalid_input、入力が終わった場合は end_of_input となる。条件で使う入力パターンは、どちらの場合もfalseを返す。複数の入力先への代入は全項目の読み取りが成功した時点で行う。
 
@@ -911,11 +911,11 @@ int main(void);
 	try();
 		int divisor = io.input("整数 > ")
 		io.print(100 / divisor)
-	case(lib.ErrorCode.division_by_zero);
+	case(ErrorCode.division_by_zero);
 		io.print("0では割れません")
-	case(lib.ErrorCode.invalid_input) as error;
+	case(ErrorCode.invalid_input) as error;
 		io.print(error.message)
-	case(lib.ErrorCode.end_of_input);
+	case(ErrorCode.end_of_input);
 		io.print("入力終了")
 	return 0
 ~~~
@@ -952,7 +952,7 @@ int main(void);
 
 結果は左の表の行順を保つ。右の表に一致する行が複数あれば、右の表の順にすべて結合する。列は左の表の全列、右の表のキー以外の列の順となる。一致する行がない場合は、見出しを持つ空の表を返す。
 
-キー列が見つからない場合は `io.ErrorCode.not_found`、見出しがない場合や列名が重複する場合、行の列数が合わない場合は `invalid_data` となる。表の上限を超える場合は `out_of_range` となる。
+キー列が見つからない場合は `ErrorCode.not_found`、見出しがない場合や列名が重複する場合、行の列数が合わない場合は `invalid_data` となる。表の上限を超える場合は `out_of_range` となる。
 
 ### 行のグループ化
 
@@ -970,7 +970,7 @@ int main(void);
 
 グループはキーが最初に現れた順に並び、グループ内も元の行順を保つ。キーはセルの文字列をそのまま比較し、空欄は空文字列のグループにまとめる。返した表には元の見出しと全列が含まれる。行や見出しを変更しても元の表には反映されない。
 
-見出しのない表は列番号で指定する。見出しだけの表で有効な列を指定すると空配列が返る。指定された列名がない場合は `io.ErrorCode.not_found`、列番号が範囲外の場合は `out_of_range`、同名の列が複数ある場合や行の列数が異なる場合は `invalid_data` となる。エラーのレコード番号は元の表を基準とする。
+見出しのない表は列番号で指定する。見出しだけの表で有効な列を指定すると空配列が返る。指定された列名がない場合は `ErrorCode.not_found`、列番号が範囲外の場合は `out_of_range`、同名の列が複数ある場合や行の列数が異なる場合は `invalid_data` となる。エラーのレコード番号は元の表を基準とする。
 
 ## 開発状況
 

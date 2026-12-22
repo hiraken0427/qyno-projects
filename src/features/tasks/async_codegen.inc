@@ -51,6 +51,7 @@ static void gen_async_init(void)
      const char *messages[]={QMSG_0890,QMSG_0891,QMSG_0892,"io","task","runtime"};
      for(i=0;i<6;i++){x64_lea_data(RCX,prog_add_str(prog,messages[i],strlen(messages[i])));x64_store(RAX,offsets[i],RCX);}}
     collection_shape(array_type(standard_type(emitting_ast,"lib","Error")),NULL,RCX);x64_store(RAX,(int)offsetof(AsyncRuntime,error_shape),RCX);
+    x64_lea_data(RCX,prog_add_str(prog,"sqlite",6));x64_store(RAX,(int)offsetof(AsyncRuntime,sqlite_domain),RCX);
     x64_lea_data(RCX,prog_add_str(prog,"net",3));x64_store(RAX,(int)offsetof(AsyncRuntime,net_domain),RCX);
     x64_mov_imm(RCX,target==TARGET_WINDOWS);x64_store(RAX,(int)offsetof(AsyncRuntime,io_windows),RCX);
     x64_lea_label(RCX,async_file_error_label);x64_store(RAX,(int)offsetof(AsyncRuntime,file_error),RCX);

@@ -109,7 +109,7 @@ static int const_check_depth;
 static int function_check_depth;
 static int time_pure_builtin(int b);
 static int io_has_recovery;
-static Type io_standard_type(const char *name);
+
 static void check_try_open(Node *node);
 
 /* const の計算に使う値 */

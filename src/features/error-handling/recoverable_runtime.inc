@@ -1,3 +1,22 @@
+#include "codes.h"
+
+/* Translate (RCX=domain, value=local number) for case comparisons and
+ * public views. The original stays in IO_PENDING for cleanup/rethrow. */
+static void gen_public_code(Reg value)
+{
+    int invalid = rt_label("error.code.invalid"), done = rt_label("error.code.done");
+    rt_cmp(RCX,5); x64_jcc(CC_AE,invalid);
+    rt_cmp(value,32); x64_jcc(CC_AE,invalid);
+    x64_shl_imm(RCX,5);
+    x64_add(RCX,value);
+    x64_lea_data(R9,prog_add_data(prog,(const char *)error_classes,sizeof error_classes));
+    x64_add(RCX,R9);
+    x64_load8(value,RCX,0);
+    x64_jmp(done);
+    x64_bind(invalid); x64_mov_imm(value,PUBLIC_runtime_failure);
+    x64_bind(done);
+}
+
 /* Public io.Error fields retain the ordinary model layout. Error records add
  * hidden previous/source pointers at 40/48, the nominal domain at 56,
  * and an immutable await trace chain at 64.
@@ -105,9 +124,9 @@ static void gen_recoverable_runtime(void)
      x64_bind(valid);x64_load(RAX,RBP,40);x64_push(RAX);x64_load(RAX,RBP,16);x64_push(RAX);
      x64_call(file_labels[0]);x64_add_imm(RSP,16);rt_save(1,RAX);
      x64_load(RCX,R14,IO_PENDING);x64_test(RCX,RCX);x64_jcc(CC_NZ,failed);
-     x64_load(RDX,RBP,32);x64_store(RDX,0,RAX);x64_call(io_empty_label);
+     x64_load(RDX,RBP,32);x64_store(RDX,0,RAX);x64_call(io_empty_label);x64_call(error_wrap_label);
      x64_load(RDX,RBP,24);x64_store(RDX,0,RAX);x64_mov_imm(RAX,1);rt_leave();
-     x64_bind(failed);x64_load(RDX,RBP,24);x64_store(RDX,0,RCX);
+     x64_bind(failed);x64_mov(RAX,RCX);x64_call(error_wrap_label);x64_load(RDX,RBP,24);x64_store(RDX,0,RAX);
      x64_store_imm(R14,IO_PENDING,0);x64_xor(RAX,RAX);rt_leave();}
 }
 
@@ -118,11 +137,11 @@ static void gen_common_error_runtime(void)
     int task=rt_label("error.wrap.task"),fields=rt_label("error.wrap.fields"),i;
     rt_enter(error_wrap_label,6);rt_save(1,RAX);
     x64_mov_imm(RDI,40);x64_call(alloc_label);rt_save(2,RAX);
-    x64_store_imm(RAX,0,7);x64_store_imm(RAX,8,7);
-    x64_mov_imm(RDI,56);x64_call(alloc_label);rt_save(3,RAX);
+    x64_store_imm(RAX,0,17);x64_store_imm(RAX,8,17);
+    x64_mov_imm(RDI,17*8);x64_call(alloc_label);rt_save(3,RAX);
     rt_load(RCX,2);x64_store(RCX,24,RAX);
     rt_load(RCX,1);x64_load(RDX,RCX,24);rt_save(4,RDX);x64_load(RCX,RCX,ERROR_DOMAIN_SLOT);rt_save(5,RCX);
-    x64_load(R8,RDX,0);x64_shl_imm(RCX,ERROR_CODE_SHIFT);x64_or(R8,RCX);x64_store(RAX,0,R8);
+    x64_load(R8,RDX,0);gen_public_code(R8);x64_store(RAX,0,R8);
     x64_load(RCX,RDX,8);x64_store(RAX,8,RCX);
     rt_load(RCX,5);rt_cmp(RCX,ERROR_DOMAIN_TASK);x64_jcc(CC_Z,task);
     for(i=0;i<3;i++){x64_load(RCX,RDX,(i+5)*8);x64_store(RAX,(i+2)*8,RCX);}
@@ -137,6 +156,37 @@ static void gen_common_error_runtime(void)
     for(i=0;i<3;i++){x64_load(RCX,RDX,(i+2)*8);x64_store(RAX,(i+2)*8,RCX);}
     x64_lea_data(RCX,prog_add_str(prog,"task",4));x64_store(RAX,40,RCX);
     x64_bind(fields);
+    /* Fields 7..15: operation, path, host, OS and SQLite codes, data location. */
+    rt_load(RAX,3);
+    x64_lea_data(RCX,empty_str_offset);
+    for (i=7;i<=9;i++) x64_store(RAX,i*8,RCX);
+    for (i=10;i<=15;i++) x64_store_imm(RAX,i*8,0);
+    {
+        int net=rt_label("error.host"), sql=rt_label("error.sqlite"), end=rt_label("error.fields.end");
+        rt_load(RCX,5); rt_load(RDX,4);
+        rt_cmp(RCX,ERROR_DOMAIN_TASK); x64_jcc(CC_Z,end);
+        rt_cmp(RCX,ERROR_DOMAIN_RUNTIME); x64_jcc(CC_Z,end);
+        x64_load(R8,RDX,16); x64_store(RAX,56,R8);
+        x64_load(R8,RDX,24);
+        rt_cmp(RCX,ERROR_DOMAIN_NET); x64_jcc(CC_Z,net);
+        x64_store(RAX,64,R8);
+        rt_cmp(RCX,ERROR_DOMAIN_SQLITE); x64_jcc(CC_Z,sql);
+        for(i=0;i<4;i++){x64_load(R8,RDX,64+8*i);x64_store(RAX,96+8*i,R8);}
+        x64_bind(net);
+        {int os=rt_label("error.os");
+         rt_cmp(RCX,ERROR_DOMAIN_NET);x64_jcc(CC_NZ,os);
+         x64_store(RAX,72,R8);x64_bind(os);}
+        x64_load(R8,RDX,32);x64_store(RAX,80,R8);x64_jmp(end);
+        x64_bind(sql);x64_load(R8,RDX,32);x64_store(RAX,88,R8);
+        x64_bind(end);
+    }
+    /* An empty Option(Error) until an explicit causal link is supplied. */
+    x64_mov_imm(RDI,40);x64_call(alloc_label);
+    rt_load(RCX,3);x64_store(RCX,128,RAX);
+    x64_store_imm(RAX,0,2);x64_store_imm(RAX,8,2);
+    x64_mov_imm(RDI,16);x64_call(alloc_label);
+    rt_load(RCX,3);x64_load(RCX,RCX,128);x64_store(RCX,24,RAX);
+    x64_store_imm(RAX,0,0);x64_store_imm(RAX,8,0);
     x64_mov_imm(RDI,40);x64_call(alloc_label);rt_save(6,RAX);
     rt_load(RCX,3);x64_store(RCX,48,RAX);
     rt_load(RCX,5);rt_cmp(RCX,ERROR_DOMAIN_TASK);

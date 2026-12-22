@@ -597,7 +597,7 @@ function analyze(text, uri = '') {
             const success=header && patternTokens.length===1 && patternTokens[0].value==='success';
             const patterns=success?[]:split(patternTokens).map(p=>ungroup(p).map(t=>t.value).join('')).filter(Boolean);
             const as=ts.findIndex(t=>t.value==='as');
-            if(header && !success && as>=0)declare(ts[as+1],{kind:'variable',type:'lib.Error',errorPatterns:patterns,readonly:true,scopeId:body.id,visibleAfter:0});
+            if(header && !success && as>=0)declare(ts[as+1],{kind:'variable',type:'Error',errorPatterns:patterns,readonly:true,scopeId:body.id,visibleAfter:0});
             stack.push(body);
         } else if(ts[0].value==='finally'&&ts.some(t=>t.value===';')){
             tryHeaders.delete(`${scope.id}:${indent}`);stack.push(newScope(line,indent+1,'finally',scope));

@@ -1,6 +1,7 @@
 /* Single-threaded cooperative tasks. All retained state, including suspended
  * stacks, is allocated by the language GC. No libc or writable globals. */
 #include "async_runtime.h"
+#include "../error-handling/codes.h"
 #include "../network/net_runtime.h"
 #include "../network/socket_ops.h"
 
@@ -65,11 +66,18 @@ static uint64_t *related(AsyncRuntime *r,uint64_t error)
 static uint64_t common_error(AsyncRuntime *r,uint64_t error)
 {
     uint64_t *e=(uint64_t *)error,*source=(uint64_t *)e[3],*v=r->allocate(r,48),*f;int i;
-    v[0]=v[1]=7;v[5]=e[9]?((uint64_t *)e[9])[3]:error;f=r->allocate(r,56);v[3]=(uint64_t)f;
-    f[0]=source[0]|(e[7]<<16);f[1]=source[1];
+    v[0]=v[1]=17;v[5]=e[9]?((uint64_t *)e[9])[3]:error;f=r->allocate(r,17*8);v[3]=(uint64_t)f;
+    f[0]=(e[7]<5 && source[0]<32) ? error_classes[e[7]][source[0]] : PUBLIC_runtime_failure;f[1]=source[1];
     for(i=0;i<3;i++)f[2+i]=source[(e[7]==1?2:5)+i];
-    f[5]=(uint64_t)(e[7]==1?r->task_domain:e[7]==2?r->runtime_domain:e[7]==3?r->net_domain:r->io_domain);
-    f[6]=(uint64_t)related(r,error);return (uint64_t)v;
+    f[5]=(uint64_t)(e[7]==1?r->task_domain:e[7]==2?r->runtime_domain:e[7]==3?r->net_domain:e[7]==4?r->sqlite_domain:r->io_domain);
+    f[6]=(uint64_t)related(r,error);
+    f[7]=f[8]=f[9]=(uint64_t)r->empty_string;
+    if(e[7]!=1 && e[7]!=2){
+        f[7]=source[2];f[e[7]==3?9:8]=source[3];f[e[7]==4?11:10]=source[4];
+        if(!e[7])for(i=0;i<4;i++)f[12+i]=source[8+i];
+    }
+    f[16]=(uint64_t)array_new(r,2,0);
+    return (uint64_t)v;
 }
 static int has_failure(uint64_t error)
 {

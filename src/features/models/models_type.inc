@@ -52,6 +52,7 @@ static void check_model_init(Node *node, Type expected)
         if (node->ty != expected) error_tok(node->tok, QMSG_0456);
         return;
     }
+    if (error_common_model(expected)) error_tok(node->tok,QMSG_0130);
     m = type_model(expected);
     if (m->state == 0) check_model_definition(m);
     if (m->initializer) { check_construction(node, m); return; }

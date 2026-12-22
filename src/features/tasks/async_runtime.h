@@ -50,7 +50,7 @@ struct AsyncRuntime {
     uint64_t epoch,request_sequence;
     uint64_t *invalid_message,*empty_string,*cancel_message,*group_message,*timeout_message;
     uint64_t net_count,net_active,*net_domain;
-    uint64_t *io_domain,*task_domain,*runtime_domain,*error_shape;
+    uint64_t *io_domain,*task_domain,*runtime_domain,*error_shape,*sqlite_domain;
     uint64_t visit_sequence;
     FileAsyncPool *io_pool;uint64_t io_windows,io_imports[FA_IMPORT_COUNT];
     AsyncTask *io_ready,*io_ready_last,*io_backlog,*io_backlog_last;uint64_t io_ready_count,io_copy_cursor;

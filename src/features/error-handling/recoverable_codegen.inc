@@ -61,13 +61,13 @@ static void gen_try(Node *n)
     if(n->cond)gen_transaction_finish(n,0);
     x64_load(RAX,R14,IO_PENDING);x64_store(RBP,-n->ref_temp->offset,RAX);
     x64_load(RAX,RBP,-n->ref_temp->offset);x64_load(RDX,RAX,24);x64_load(RDX,RDX,0);
-    x64_load(RCX,RAX,ERROR_DOMAIN_SLOT);x64_shl_imm(RCX,ERROR_CODE_SHIFT);x64_or(RDX,RCX);
+    x64_load(RCX,RAX,ERROR_DOMAIN_SLOT);gen_public_code(RDX);
     for(arm=n->els;arm;arm=arm->next){
         if(arm->try_success)continue;
         Node *p;int hit=rt_label("io.case.hit"),next=rt_label("io.case.next");
         if(!arm->lhs){
             /* Cancellation requires an explicit handler. */
-            rt_cmp(RDX,ERROR_TASK_CANCELLED);x64_jcc(CC_NZ,hit);
+            rt_cmp(RDX,PUBLIC_cancelled);x64_jcc(CC_NZ,hit);
         }
         for(p=arm->lhs;p;p=p->next){rt_cmp(RDX,p->val);x64_jcc(CC_Z,hit);}
         x64_jmp(next);x64_bind(hit);

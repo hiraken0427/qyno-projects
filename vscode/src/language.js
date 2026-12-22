@@ -110,14 +110,6 @@ function environment(project, line, character, headerEnvironments = new Map()) {
     };
     const owner = model.scopes.filter(s => s.kind === 'model' && scopeContains(model, s.id, line, character)).at(-1)?.owner;
     const canAccess = member => member.visibility !== 'private' || member.declaringModelId === owner?.modelId;
-    for(const [name,symbol] of names)if(symbol.errorPatterns){
-        const domains=symbol.errorPatterns.map(pattern=>resolve(pattern)?.type);
-        const io=domains.length&&domains.every(type=>type==='io.ErrorCode');
-        const net=domains.length&&domains.every(type=>type==='net.ErrorCode');
-        const task=domains.length&&domains.every(type=>type==='task.ErrorCode');
-        const sqlite=domains.length&&domains.every(type=>type==='sqlite.ErrorCode');
-        names.set(name,{...symbol,type:io?'io.Error':net?'net.Error':task?'task.Error':sqlite?'sqlite.Error':'lib.Error'});
-    }
     const env={ names, resolve, members, modelType, canAccess };
     const headerEnvironment = (line) => {
         if (!headerEnvironments.has(line))
@@ -544,7 +536,7 @@ function enumContext(project,env,line,character,text){
         /^\s*\w*$/.test(project.model.lines[line].slice(call.argStart,character)))
         return env.resolve(query[2] === 'key' ? 'gui.Key' : 'gui.MouseButton');
     if(/^\s*case\b/.test(text)){
-        if(!project.model.scopes.some(s=>s.kind==='match'&&scopeContains(project.model,s.id,line,character)))return env.resolve('io.ErrorCode');
+        if(!project.model.scopes.some(s=>s.kind==='match'&&scopeContains(project.model,s.id,line,character)))return env.resolve('ErrorCode');
         const scope=project.model.scopes.filter(s=>s.kind==='match'&&scopeContains(project.model,s.id,line,character)).at(-1);
         const target=scope&&(env.resolve(scope.targetText)||receiverSymbol(env,scope.targetText));
         const type=env.modelType(target);return type?.kind==='enum'?type:undefined;
@@ -593,10 +585,9 @@ function caseCompletions(model, env, line, before, word) {
     if (!head && !statement && !code) return [];
     const context = tryCaseContext(model,line);
     if (!context || context.fallback) return [];
-    if (code) return ['lib','io','task','net'].flatMap(ns =>
-        (env.resolve(`${ns}.ErrorCode`)?.members || []).filter(m => m.name !== 'no_error').map(m => ({
-            ...completion(m), insertText:m.path, sortText:`0${ns === 'lib' ? 0 : 1}${m.name}`
-        })));
+    if (code) return (env.resolve('ErrorCode')?.members || []).filter(m => m.name !== 'no_error').map(m => ({
+            ...completion(m), insertText:m.path, sortText:`00${m.name}`
+        }));
     const paths = context.hasCase ? ['error'] : ['success','error'];
     return paths.filter(name => !head || name.startsWith(word)).map((name,index) => ({
         label:head ? name : `case(${name})`, kind:'keyword',
@@ -743,7 +734,7 @@ function complete(project, line, character) {
             if (allowed && !allowed(keyword)) continue;
             const type = TYPES.has(keyword);
             if (env.names.has(keyword) && !(type && typePosition)) continue;
-            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.39.3',
+            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.39.4',
                 insertText:type && typePosition && !/^(?:\s|\[)/.test(after) ? keyword+' ' : keyword,
                 ...(type && typePosition ? {sortText:'00'+keyword,preselect:keyword===word} : {})});
         }
@@ -892,7 +883,7 @@ function signature(project, line, character, call = callAt(project.model, line, 
             symbol = receiverMembers(project, env, call.path.slice(0, -last.length)).find(s => s.name === last);
     }
     if(symbol?.kind!=='function'&&callableOf(symbol))symbol={...callableOf(symbol),expression:symbol.expression,name:symbol.name};
-    if(symbol?.kind==='enum')return {symbol,label:call.path+(symbol.path==='lib.ErrorCode'?'(value: io.ErrorCode / task.ErrorCode / net.ErrorCode / lib.ErrorCode)':'(value: integer / str / '+symbol.name+')'),activeParameter:0};
+    if(symbol?.kind==='enum')return {symbol,label:call.path+(symbol.path==='ErrorCode'?'':'(value: integer / str / '+symbol.name+')'),activeParameter:0};
     if(symbol?.path==='io.print')return {symbol,label:functionLabel(symbol,call.path),activeParameter:call.argName==='sep'?1:call.argName==='end'?2:0};
     if (symbol?.path === 'math.remap' || symbol?.path === 'linalg.matmul') {
         const forms = symbol.name === 'remap'

@@ -198,6 +198,8 @@ static int is_keyword(Token *t)
 
 static void check_binding(Token *name)
 {
+    if ((equal(name,"Error") || equal(name,"ErrorCode")) && !name->source->module->builtin)
+        error_tok(name, Q39("ERROR-NAME","%.*s is a standard type","%.*s は標準型名です"),name->len,name->loc);
     if (word_kind(name) == TYPE)
         error_tok(name, Q39("NAME", "Cannot declare '%.*s' as a name because it is a type",
                             "%.*s は基本型名のため宣言名に使えません"), name->len, name->loc);
@@ -1774,7 +1776,7 @@ static Node *gui_scope(Token *start, Node *call, Var *owner)
     open->val = owner->ty == TY_IMAGE ? GUI_LOAD_IMAGE : owner->ty == TY_CANVAS ? GUI_DRAW : GUI_OPEN;
     close->val = owner->ty == TY_IMAGE ? GUI_RELEASE_IMAGE : owner->ty == TY_CANVAS ? GUI_DISCARD : GUI_CLOSE;
     scope->try_depth = block_depth;
-    scope->var = hidden_var(named_type(start, "io.Error", local_usings), start);
+    scope->var = hidden_var(named_type(start, "Error", local_usings), start);
     scope->ref_temp = hidden_var(TY_ADDR, start);
     scope->lhs = new_unary(ND_EXPR_STMT, open, start);
     scope->rhs = new_unary(ND_EXPR_STMT, close, start);
@@ -2136,7 +2138,7 @@ static Node *try_stmt(Token *start)
     }
     if (wrapped) expect(")");
     if (equal(tok,"as")) error_tok(tok, Q37("CASE", "Bind an error on each case", "エラー名は各 case に指定してください"));
-    n->var=hidden_var(named_type(start,"io.Error",local_usings),start);
+    n->var=hidden_var(named_type(start,"Error",local_usings),start);
     n->ref_temp=hidden_var(TY_ADDR,start);
     expect(";");n->then=block(QMSG_0350);
     visible=entry;
@@ -2199,7 +2201,7 @@ static Node *window_scope(Token *start)
         expect_kind(TK_IDENT,QMSG_0395);
         expect(";");
         Node *scope = new_node(ND_TRY,start);
-        scope->var=hidden_var(named_type(start,"io.Error",local_usings),start);
+        scope->var=hidden_var(named_type(start,"Error",local_usings),start);
         scope->ref_temp=hidden_var(TY_ADDR,start);
         scope->try_depth=block_depth;
         Node *decl=new_unary(ND_DECL,call,name);

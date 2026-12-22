@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.39.3. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.39.4. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -52,21 +52,14 @@ const callable = (path, type, params, documentation) => ({
     documentation, builtin: true
 });
 const INTEGER_TYPES = ['uint', 'uint_8', 'uint_16', 'uint_32', 'uint_64', 'uint_128', 'int_8', 'int_16', 'int_32', 'int_64', 'int_128'];
-const IO_CODES = ['no_error','not_found','permission_denied','already_exists','invalid_path','not_regular_file','too_many_open_files','no_space','read_only','broken_pipe','resource_busy','io_error','unsupported_operation','out_of_range','system_error','not_directory','directory_not_empty','invalid_data'];
-const IO_ERROR_CODE = {name:'ErrorCode',path:'io.ErrorCode',type:'io.ErrorCode',kind:'enum',builtin:true,members:IO_CODES.map((name,enumValue)=>({name,path:'io.ErrorCode.'+name,type:'io.ErrorCode',kind:'enumMember',readonly:true,builtin:true,enumValue,documentation:'回復可能なファイルI/Oエラー分類'}))};
-const IO_ERROR = {name:'Error',path:'io.Error',type:'io.Error',kind:'model',builtin:true,members:[['code','io.ErrorCode'],['message','str'],['operation','str'],['path','str'],['os_code','int_64'],['source','str'],['line','int'],['column','int'],['data_line','int_64'],['data_column','int_64'],['record','int'],['field','int']].map(([name,type])=>({name,type,kind:'field',rank:0,visibility:'public',builtin:true,documentation:'発生時点のI/Oエラー情報'}))};
 const enumType=(path,names)=>({name:path.split('.').at(-1),path,type:path,kind:'enum',builtin:true,members:names.map((name,enumValue)=>({name,path:path+'.'+name,type:path,kind:'enumMember',readonly:true,builtin:true,enumValue}))});
 const TASK_STATE=enumType('task.State',['pending','running','waiting','cancelling','completed','failed','cancelled']);
-const TASK_ERROR_CODE=enumType('task.ErrorCode',['no_error','cancelled','timed_out','group_failed','invalid_state']);
-const COMMON_ERROR_CODE=enumType('lib.ErrorCode',['no_error','index_out_of_range','runtime_failure',
-    'division_by_zero','conversion_failed','invalid_input','end_of_input',
-    'empty_collection','non_finite_value','arithmetic_overflow','key_not_found','empty_option','invalid_result_access','dll_load_failed','dll_symbol_not_found','dll_invalid_string','dll_encoding_failed',
-    'invalid_window_size','window_already_open','window_creation_failed','window_operation_failed','math_domain','shape_mismatch','singular_matrix','rank_deficient','invalid_plot_argument','plot_limit','plot_render_failed']);
-for (const member of COMMON_ERROR_CODE.members.slice(1)) member.enumValue += 131072;
-const COMMON_ERROR={name:'Error',path:'lib.Error',type:'lib.Error',kind:'model',builtin:true,
-    members:[['code','lib.ErrorCode',0],['message','str',0],['source','str',0],['line','int',0],['column','int',0],['domain','str',0],['errors','lib.Error',1]].map(([name,type,rank])=>({name,type,rank,kind:'field',visibility:'public',readonly:true,builtin:true}))};
-const TASK_ERROR={name:'Error',path:'task.Error',type:'task.Error',kind:'model',builtin:true,
-    members:[['code','task.ErrorCode',0],['message','str',0],['source','str',0],['line','int',0],['column','int',0],['errors','lib.Error',1]].map(([name,type,rank])=>({name,type,rank,kind:'field',visibility:'public',builtin:true}))};
+const COMMON_ERROR_CODE=enumType('ErrorCode','no_error address_in_use address_unavailable already_exists ambiguous_column arithmetic_overflow broken_pipe busy cancelled certificate_invalid closed column_not_found connection_lost connection_refused constraint conversion_failed directory_not_empty division_by_zero dll_encoding_failed dll_invalid_string dll_load_failed dll_symbol_not_found empty_collection empty_option end_of_input group_failed index_out_of_range invalid_argument invalid_data invalid_header invalid_input invalid_path invalid_plot_argument invalid_response invalid_result_access invalid_sql invalid_state invalid_url invalid_window_size io_error key_not_found math_domain message_too_large multiple_statements name_not_found no_space non_finite_value not_directory not_found not_regular_file null_value open_failed out_of_range parameter_mismatch permission_denied plot_limit plot_render_failed protocol_error rank_deficient read_only redirect_denied redirect_limit resolve_failed resource_busy resource_limit runtime_failure shape_mismatch singular_matrix size_limit system_error timeout tls_failed too_many_open_files transaction_state type_mismatch unavailable unexpected_eof unreachable unsupported_operation unsupported_statement window_already_open window_creation_failed window_operation_failed'.split(' '));
+const COMMON_ERROR={name:'Error',path:'Error',type:'Error',kind:'model',builtin:true,
+    members:Object.entries({code:'ErrorCode',message:'str',source:'str',line:'int',column:'int',domain:'str',
+        errors:'Error',operation:'str',path:'str',host:'str',os_code:'int_64',sqlite_code:'int',data_line:'int_64',
+        data_column:'int_64',record:'int',field:'int',cause:'lib.Option(Error)'})
+        .map(([name,type])=>({name,type,rank:name==='errors'?1:0,kind:'field',visibility:'public',readonly:true,builtin:true}))};
 const PATH_KIND=enumType('io.path.PathKind',['other','regular_file','directory','link']);
 const PATH_INFO={name:'PathInfo',path:'io.path.PathInfo',type:'io.path.PathInfo',kind:'model',builtin:true,
     members:[['kind','io.path.PathKind'],['has_size','bool'],['size_bytes','int_64'],['modified_at','quadruple']].map(([name,type])=>({name,type,kind:'field',rank:0,visibility:'public',builtin:true}))};
@@ -449,8 +442,6 @@ const STANDARD = [
     callable('net.tcp.connect_async','async net.tcp.Stream',['host','port',netOption('family','net.Family'),netTimeout],'await で直接待機し、TCPで接続する。'),
     callable('net.tcp.listen','net.tcp.Listener',['port',netOption('host','str'),netOption('backlog','int')],'TCP接続を待ち受ける。'),
     enumType('net.Family',['any','ipv4','ipv6']),
-    enumType('net.ErrorCode',['no_error', 'invalid_argument', 'name_not_found', 'resolve_failed', 'timeout', 'connection_refused', 'unreachable', 'connection_lost', 'tls_failed', 'certificate_invalid', 'invalid_url', 'invalid_header', 'invalid_response', 'redirect_limit', 'redirect_denied', 'size_limit', 'unavailable', 'system_error','address_in_use','address_unavailable','closed','unexpected_eof','resource_limit','message_too_large','protocol_error']),
-    {...TASK_ERROR,path:'net.Error',type:'net.Error',members:[['code','net.ErrorCode'],['message','str'],['operation','str'],['host','str'],['os_code','int_64'],['source','str'],['line','int'],['column','int']].map(([name,type])=>({name,type,rank:0,kind:'field',visibility:'public',builtin:true}))},
     {name:'Url',path:'net.url.Url',type:'net.url.Url',kind:'model',builtin:true,
         members:[...Object.entries({scheme:'str',host:'str',port:'int',explicit_port:'bool',path:'str',query:'lib.Option(str)',fragment:'lib.Option(str)'}).map(([name,type])=>({name,type,kind:'field',visibility:'public',readonly:true,builtin:true})),callable('net.url.Url.text','str',[],'URLを再構成する。')]},
     callable('binary.encode','uint_8[]',['value',netOption('max_bytes','int_64')],'型付きバイナリを扱う。'),
@@ -469,7 +460,6 @@ const STANDARD = [
     netModel('sqlite.Rows',{columns:'str[]',rows:'sqlite.Row[]'},[['to_table','io.Table',[netOption('null_text','str'),netOption('blob','str')]]]),
     netModel('sqlite.Row',{},[['kind','sqlite.Kind',['column']],['get','T',['column',{name:'type',type:'type',named:true}]]]),
     enumType('sqlite.Kind',['missing','integer','real','text','blob']),
-    enumType('sqlite.ErrorCode','no_error unavailable open_failed read_only busy closed invalid_sql multiple_statements unsupported_statement constraint parameter_mismatch column_not_found ambiguous_column null_value type_mismatch out_of_range invalid_data size_limit transaction_state io_error system_error invalid_argument'.split(' ')),
     enumType('json.Kind',['null_value','boolean','number','string','array','object']),
     {name:'Value',path:'json.Value',type:'json.Value',kind:'model',builtin:true,
         members:[{name:'kind',type:'json.Kind',kind:'field',builtin:true},{name:'length',type:'int',kind:'field',builtin:true},
@@ -490,7 +480,7 @@ const STANDARD = [
     callable('task.with_timeout','async T',[{name:'job',type:'async T'},{name:'seconds',type:'quadruple'}],'期限切れでは対象をキャンセルし、後始末を待って通知する。'),
     callable('task.yield','async void',[],'次の実行機会へ制御を譲るタスクを返す。'),
     callable('time.sleep_async','async void',[{name:'seconds',type:'quadruple'}],'指定した秒数を待つタスクを返す。'),
-    COMMON_ERROR_CODE, COMMON_ERROR, TASK_ERROR_CODE, TASK_ERROR, PATH_KIND, PATH_INFO, SEEK_ORIGIN, WEEKDAY, DATE_TIME, STOPWATCH, RANDOM_GENERATOR, ...RANDOM_FUNCTIONS,
+    COMMON_ERROR_CODE, COMMON_ERROR, PATH_KIND, PATH_INFO, SEEK_ORIGIN, WEEKDAY, DATE_TIME, STOPWATCH, RANDOM_GENERATOR, ...RANDOM_FUNCTIONS,
     callable('time.now', "quadruple", [], "UNIX時刻の秒数。日時用。OSによる時刻変更の影響を受けます。"),
     callable('time.monotonic', "quadruple", [], "後戻りしない時計の秒数。起点は非公開で、処理時間や期限の計測に使います。"),
     callable('time.cpu', "quadruple", [], "プロセスが使用したuser+kernelのCPU秒数。"),
@@ -532,7 +522,7 @@ const STANDARD = [
     callable('time.try_parse', "bool", [{"name": "text", "type": "str"}, {"name": "destination", "type": "quadruple", "ref": true}], "ISO日時を解析。失敗時falseで出力先を保持します。出力先はref quadruple。"),
     callable('time.format_duration', "str", [{"name": "seconds", "type": "quadruple"}, {"name": "digits", "type": "int", "optional": true, "default": "3"}], "[-][Dd ]HH:MM:SSの形式で期間を表示。digitsは0〜9。"),
     ...['NANOSECOND','MICROSECOND','MILLISECOND','SECOND','MINUTE','HOUR','DAY','WEEK'].map(name=>({name,path:'time.'+name,type:'quadruple',kind:'constant',readonly:true,builtin:true,documentation:'秒単位の時間定数'})),
-    IO_ERROR_CODE, IO_ERROR, TABLE, TABLE_GROUP, ...TABLE_FUNCTIONS,
+    TABLE, TABLE_GROUP, ...TABLE_FUNCTIONS,
     ...['sum', 'min', 'max', 'mean'].map(name => ({
         ...callable('lib.' + name, 'auto', [{name:'values', type:'number', rank:1}],
             {sum:'配列の合計を求める。',min:'配列の最小値を返す。',max:'配列の最大値を返す。',mean:'配列の算術平均を求める。'}[name]),
@@ -710,7 +700,7 @@ const STANDARD = [
     callable('io.path.absolute','str',[{name:'path',type:'str'}],'現在の作業ディレクトリを基準に絶対パスを生成します。存在を要求せず、.. は保持します。constでは使用不可。'),
     ...['tell','size','modified_at'].map(name=>callable('io.file.'+name,name==='modified_at'?'quadruple':'int_64',[{name:'source',type:'io.File'}],name==='modified_at'?'最終更新日時をUNIX秒数で取得。':'論理位置または内容のバイト数を取得。位置を変更しません。')),
     callable('io.file.seek','int_64',[{name:'source',type:'io.File'},{name:'offset',type:'int_64'},{name:'origin',type:'io.file.SeekOrigin',optional:true,default:'io.file.SeekOrigin.begin',defaultText:'io.file.SeekOrigin.begin'}],'バイナリの先頭〜EOFへ移動し、位置を返します。currentは先読みを除いた論理位置。'),
-    callable('io.file.try_open','bool',[{name:'path',type:'str'},{name:'destination',type:'io.File',ref:true},{name:'error',type:'io.Error',ref:true},{name:'mode',type:'str',optional:true,default:'"r"'}],'成功時trueとfile、失敗時falseとErrorを返します。出力先は未オープンが必要。falseではcaseへ移りません。'),
+    callable('io.file.try_open','bool',[{name:'path',type:'str'},{name:'destination',type:'io.File',ref:true},{name:'error',type:'Error',ref:true},{name:'mode',type:'str',optional:true,default:'"r"'}],'成功時trueとfile、失敗時falseとErrorを返します。出力先は未オープンが必要。falseではcaseへ移りません。'),
     callable('io.file.open', 'io.File', [{ name: 'path', type: 'str', placeholder: '"path.txt"' }, { name: 'mode', type: 'str', optional: true, default: '"r"' }], '通常ファイルを開きます。r/w/a はUTF-8、rb/wb/ab はバイナリ。w/wb は切り詰め、a/ab は追記。正常終了の全経路で明示的な close が必要です。'),
     callable('io.file.close', 'void', [{ name: 'source', type: 'io.File' }], '共有ハンドルを閉じます。二重 close と未オープンの close は許可されます。'),
     callable('io.file.is_open', 'bool', [{ name: 'source', type: 'io.File' }], 'ハンドルが開いているかを返します。'),

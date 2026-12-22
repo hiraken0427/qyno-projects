@@ -95,13 +95,15 @@ static FcErrors fc_operator_errors(Node *n, FcState *state)
     return 0;
 }
 
+#include "../error-handling/codes.h"
 static FcErrors fc_arm_codes(Node *arm, FcErrors remaining)
 {
     if (!arm->lhs) return remaining & ~FC_TASK_CODE(1); /* Cancellation needs an explicit case. */
     FcErrors codes = 0;
     for (Node *p = arm->lhs; p; p = p->next) {
-        unsigned domain = p->val >> ERROR_CODE_SHIFT, code = p->val & ERROR_CODE_MASK;
-        if (!code) continue;
+        for (unsigned domain=0;domain<5;++domain)
+        for (unsigned code=1;code<32;++code) {
+        if (error_classes[domain][code]!=p->val) continue;
         if (domain == ERROR_DOMAIN_IO && code <= ERROR_IO_INVALID_DATA)
             codes |= FC_BIT(code);
         if(domain==ERROR_DOMAIN_SQLITE && code<=FC_LAST_SQLITE) codes|=FC_SQLITE_CODE(code);
@@ -109,6 +111,7 @@ static FcErrors fc_arm_codes(Node *arm, FcErrors remaining)
         if (domain == ERROR_DOMAIN_RUNTIME && code <= ERROR_RUNTIME_LAST)
             codes |= FC_RUNTIME_CODE(code);
         if (domain == ERROR_DOMAIN_TASK && code <= FC_LAST_TASK) codes |= FC_TASK_CODE(code);
+        }
     }
     return codes & remaining;
 }

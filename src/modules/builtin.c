@@ -250,4 +250,4 @@ int error_code_domain(Type ty)
 int error_common_code(Type ty){return standard_type_named(ty,"lib","ErrorCode");}
 int error_common_model(Type ty){return standard_type_named(ty,"lib","Error");}
 int error_recursive_field(ModelField *field)
-{return error_common_model(field->model->ty)&&type_is_array(field->ty)&&array_element(field->ty)==field->model->ty;}
+{return error_common_model(field->model->ty) && (type_is_array(field->ty) || tagged_value_type(field->ty));}

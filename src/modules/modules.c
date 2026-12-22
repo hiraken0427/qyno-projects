@@ -356,15 +356,16 @@ Ast *load_program(const char *path, const char **roots, int root_count, Target t
         io->ast = parse(tokenize(io->source->input));
     }
     standard_source("lib",
-        "enum ErrorCode;\n\tno_error\n\tio_not_found=1\n\tio_permission_denied\n\tio_already_exists\n"
-        "\tio_invalid_path\n\tio_not_regular_file\n\tio_too_many_open_files\n\tio_no_space\n"
-        "\tio_read_only\n\tio_broken_pipe\n\tio_resource_busy\n\tio_io_error\n\tio_unsupported_operation\n"
-        "\tio_out_of_range\n\tio_system_error\n\tio_not_directory\n\tio_directory_not_empty\n\tio_invalid_data\n"
-        "\ttask_cancelled=65537\n\ttask_timed_out\n\ttask_group_failed\n\ttask_invalid_state\n"
-        "\tindex_out_of_range=131073\n\truntime_failure\n\tdivision_by_zero\n\tconversion_failed\n"
-        "\tinvalid_input\n\tend_of_input\n\tempty_collection\n\tnon_finite_value\n\tarithmetic_overflow\n\tkey_not_found\n\tempty_option\n\tinvalid_result_access\n\tdll_load_failed\n\tdll_symbol_not_found\n\tdll_invalid_string\n\tdll_encoding_failed\n"
-        "\tinvalid_window_size\n\twindow_already_open\n\twindow_creation_failed\n\twindow_operation_failed\n\tmath_domain\n\tshape_mismatch\n\tsingular_matrix\n\trank_deficient\n\tinvalid_plot_argument\n\tplot_limit\n\tplot_render_failed\n\tnet_invalid_argument=196609\n\tnet_name_not_found\n\tnet_resolve_failed\n\tnet_timeout\n\tnet_connection_refused\n\tnet_unreachable\n\tnet_connection_lost\n\tnet_tls_failed\n\tnet_certificate_invalid\n\tnet_invalid_url\n\tnet_invalid_header\n\tnet_invalid_response\n\tnet_redirect_limit\n\tnet_redirect_denied\n\tnet_size_limit\n\tnet_unavailable\n\tnet_system_error\n\tnet_address_in_use\n\tnet_address_unavailable\n\tnet_closed\n\tnet_unexpected_eof\n\tnet_resource_limit\n\tnet_message_too_large\n\tnet_protocol_error\n\tsqlite_unavailable=262145\n\tsqlite_open_failed\n\tsqlite_read_only\n\tsqlite_busy\n\tsqlite_closed\n\tsqlite_invalid_sql\n\tsqlite_multiple_statements\n\tsqlite_unsupported_statement\n\tsqlite_constraint\n\tsqlite_parameter_mismatch\n\tsqlite_column_not_found\n\tsqlite_ambiguous_column\n\tsqlite_null_value\n\tsqlite_type_mismatch\n\tsqlite_out_of_range\n\tsqlite_invalid_data\n\tsqlite_size_limit\n\tsqlite_transaction_state\n\tsqlite_io_error\n\tsqlite_system_error\n\tsqlite_invalid_argument\n"
-        "model Error;\n\tErrorCode code\n\tstr message\n\tstr source\n\tint line\n\tint column\n\tstr domain\n\tError[] errors\n" QYNO_COLLECTIONS_SOURCE);
+        "enum ErrorCode;\n"
+#define PUBLIC_CODE(name,id) "\t" #name "=" #id "\n"
+#define NATIVE_CODE(domain, raw, id)
+#include "../features/error-handling/codes.def"
+#undef NATIVE_CODE
+#undef PUBLIC_CODE
+        "model Error;\n\tErrorCode code\n\tstr message\n\tstr source\n\tint line\n\tint column\n\tstr domain\n\tError[] errors\n"
+        "\tstr operation\n\tstr path\n\tstr host\n\tint_64 os_code\n\tint sqlite_code\n"
+        "\tint_64 data_line\n\tint_64 data_column\n\tint record\n\tint field\n\tlib.Option(Error) cause\n"
+        QYNO_COLLECTIONS_SOURCE);
     standard_source("plot","model Point;\n\tint row\n\tint col\n\tint series\n\tint_64 index\n\tdouble x\n\tdouble y\n");
     standard_source("task",
         "enum State;\n\tpending\n\trunning\n\twaiting\n\tcancelling\n\tcompleted\n\tfailed\n\tcancelled\n"
@@ -392,15 +393,6 @@ Ast *load_program(const char *path, const char **roots, int root_count, Target t
         "enum Family;\n\tany\n\tipv4\n\tipv6\n"
         "enum ErrorCode;\n\tno_error\n\tinvalid_argument\n\tname_not_found\n\tresolve_failed\n\ttimeout\n\tconnection_refused\n\tunreachable\n\tconnection_lost\n\ttls_failed\n\tcertificate_invalid\n\tinvalid_url\n\tinvalid_header\n\tinvalid_response\n\tredirect_limit\n\tredirect_denied\n\tsize_limit\n\tunavailable\n\tsystem_error\n\taddress_in_use\n\taddress_unavailable\n\tclosed\n\tunexpected_eof\n\tresource_limit\n\tmessage_too_large\n\tprotocol_error\n"
         "model Error;\n\tErrorCode code\n\tstr message\n\tstr operation\n\tstr host\n\tint_64 os_code\n\tstr source\n\tint line\n\tint column\n");
-    /* Qualified spellings are printable but cannot be selected as enum members.
-     * Common codes are obtained from their nominal io/task constants. */
-    {EnumDef *e;EnumMember *member;
-     for(e=standard_module("lib")->ast->enums;e;e=e->next)if(!strcmp(e->name,"ErrorCode"))
-        for(member=e->members;member;member=member->next){
-            const char *ns=!strncmp(member->name,"sqlite_",7)?"sqlite":!strncmp(member->name,"io_",3)?"io":!strncmp(member->name,"task_",5)?"task":!strncmp(member->name,"net_",4)?"net":NULL;
-            if(ns){const char *name=member->name+(!strcmp(ns,"sqlite")?7:strlen(ns)+1);size_t n=strlen(ns)+strlen(name)+12;
-                char *full=allocate(n);snprintf(full,n,"%s.ErrorCode.%s",ns,name);member->name=full;member->symbol->name=full;member->symbol->name_len=(int)strlen(full);}
-        }}
     standard_source("io.file","enum SeekOrigin;\n\tbegin\n\tcurrent\n\tend\n");
     standard_source("io.path","enum PathKind;\n\tother\n\tregular_file\n\tdirectory\n\tlink\n"
         "model PathInfo;\n\tPathKind kind\n\tbool has_size\n\tint_64 size_bytes\n\tquadruple modified_at\n");
@@ -564,6 +556,8 @@ static Symbol direct_symbol(Module *owner, const char *name)
     ModuleImport *item;
     Module *standard;
     size_t length;
+    if (path_prefix(name,"ErrorCode") || !strcmp(name,"Error"))
+        return exported_symbol(standard_module("lib"),name);
     standard = standard_module(name);
     if (standard != NULL) return namespace_symbol(standard);
     for (standard = modules; standard != NULL; standard = standard->next) {
@@ -614,6 +608,7 @@ static int symbol_accessible(Symbol symbol,Module *owner);
 static int qualified_standard_name(Module *module,const char *name)
 {
     if (!module->builtin) return 0;
+    if (path_prefix(name,"Error") || path_prefix(name,"ErrorCode")) return 1;
     if (!strcmp(module->name, "io") && (!strcmp(name, "Table") || !strcmp(name, "TableGroup"))) return 1;
     return (!strcmp(module->name,"lib")||!strcmp(module->name,"task")||!strcmp(module->name,"net"))&&
         (!strcmp(name,"Error")||!strcmp(name,"ErrorCode"));
@@ -712,7 +707,14 @@ static void require_symbol_access(Symbol symbol,Module *owner,Token *site,const 
 
 static Symbol scoped_symbol(Module *owner, const char *name, Using *scope, Using *skip, Token *site)
 {
-    if (!owner->builtin) check_moved(site, name);
+    if (!owner->builtin) {
+        const char *dot = strchr(name,'.');
+        if (dot && (path_prefix(dot+1,"Error") || path_prefix(dot+1,"ErrorCode")) &&
+            (path_prefix(name,"io") || path_prefix(name,"lib") || path_prefix(name,"task") || path_prefix(name,"net") || path_prefix(name,"sqlite")))
+            error_tok(site,Q39("ERROR-CODE","Use Error or ErrorCode without the module prefix",
+                               "Error または ErrorCode はモジュール名を省いてください"));
+        check_moved(site, name);
+    }
     require_import(owner, name, site);
     Symbol result = direct_symbol(owner, name);
     Using *u;
@@ -990,6 +992,8 @@ void validate_module_names(Ast *program)
                 char *name = copy_name(item->member->loc, (size_t)item->member->len);
                 Symbol selected = exported_symbol(item->module, name);
                 if (item->module->builtin) {
+                    if (!strcmp(name,"Error") || !strcmp(name,"ErrorCode"))
+                        error_tok(item->member,Q39("ERROR-CODE","Use the common error types","共通のエラー型を使用してください"));
                     if (selected.kind == SYM_NONE || selected.kind == SYM_MODULE ||
                         name[0] == '_' || !symbol_accessible(selected, module))
                         error_tok(item->member, Q39("SELECT","No public member '%s'","公開メンバー %s がありません"), name);
