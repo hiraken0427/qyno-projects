@@ -1,4 +1,4 @@
-# QYNO 0.39.6
+# QYNO 0.39.7
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -52,6 +52,8 @@ modulesはモジュールの登録と名前解決、i18nは英日表示、utils�
 
 ### 0.39シリーズ：言語仕様・標準ライブラリ整理アップデート
 
+0.39.7: withで開いたファイルはブロックを抜ける際に閉じる。
+
 0.39.6: 要素数は.length、整数部の桁数はmath.digitsで取得する。変数の値は直接参照する。
 
 0.39.5: 例外処理はtry、計算結果を確定する範囲はtransactionで指定する。
@@ -83,8 +85,8 @@ Visual Studio Code がある場合は .qy の関連付けと拡張機能の導�
 Linux x64では、安定版の.runを一般ユーザーで実行する。Python 3とOpenSSL 3が必要である。
 
 ```sh
-chmod u+x QYNO-0.39.6-linux-x64-setup.run
-./QYNO-0.39.6-linux-x64-setup.run --jp
+chmod u+x QYNO-0.39.7-linux-x64-setup.run
+./QYNO-0.39.7-linux-x64-setup.run --jp
 ```
 
 既定では `~/.local/share/qyc` にインストールし、`~/.local/bin` にqycへのリンクを作る。XDG_DATA_HOMEが設定されている場合はその下のqycを使用する。導入後はターミナルを開き直す。
@@ -904,6 +906,17 @@ int main(void);
 transactionでは本文を一度実行する。commitの既定値はtrueである。正常終了時はtrueで変更を反映し、falseで試行前の値に戻す。エラーやreturnなどで途中終了した場合は、どちらも変更を戻す。変更の反映または取り消しはcaseやfinallyの前に行う。
 
 ローカル変数とその配列、Map、Setの変更を取り消せる。refで受け取ったMapは要素の登録、更新、削除、Setは追加と削除が対象である。ref引数全体への代入やrefで受け取った配列の変更、入出力、非同期処理には通常のtryを使う。
+
+### ファイルの自動解放
+
+withで開いたファイルはブロックを抜ける際に閉じる。手動で閉じる場合はwithを使わず、全ての経路でcloseを呼ぶ。
+
+~~~text
+int main();
+	with io.file.open("sample.txt") as source;
+		io.print(io.file.read(source))
+	return 0
+~~~
 
 ### 数値と入力のエラー
 

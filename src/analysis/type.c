@@ -2773,7 +2773,12 @@ static void check_stmts(Node *list)
                 if(!scoped&&(state&1))error_tok(node->tok,"%s",diagnostic_japanese?
                     "SQLite 接続を close() するか with を使ってください":"Close the SQLite connection or use with");
             }
-            node->next=socket_guard(node);
+            node->next=resource_guard(node);
+        }else if(node->kind==ND_DECL && node->net_bind==2 && node->var->ty==TY_FILE){
+            if (node->lhs->kind!=ND_BUILTIN || node->lhs->val!=BI_FILE_OPEN)
+                error_tok(node->tok,Q39("ESCAPE","Acquire the file with io.file.open",
+                        "with では io.file.open でファイルを取得してください"));
+            node->next=resource_guard(node);
         }else if(node->kind==ND_DECL && node->net_bind==2)error_tok(node->tok,QMSG_1122);
         if(node->kind==ND_EXPR_STMT && node->lhs && node->lhs->net_method==SO_CLOSE && !node->lhs->net_cleanup)
             socket_after_close(node->next,node->lhs->lhs->var);
@@ -2851,6 +2856,7 @@ static void check_names(Ast *ast)
 #include "initialization_flow.inc"
 #include "../features/error-handling/recoverable_effects.inc"
 #include "../features/file-io/file_close_analysis.inc"
+#include "../features/file-io/scoped_file.inc"
 #include "../features/interfaces/interfaces_specialize.inc"
 #include "recursion_exit.inc"
 
@@ -2921,6 +2927,7 @@ void typecheck(Ast *ast, Target out_target)
     for (fn = ast->funcs; fn; fn = fn->next) if (fn->is_initializer) check_initializer_completion(fn);
     specialize_interfaces(ast);
     check_gui_calls(ast);
+    check_scoped_files(ast);
     check_async_program(ast);
     check_transactions(ast);
     check_io_effects(ast);

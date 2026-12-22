@@ -293,15 +293,19 @@ static Node *socket_node(int kind, Token *tok) {
 }
 /* Enter the guard only after a successful declaration. Ordinary try cleanup
    handles return, loop exits and errors without fabricating an open handle. */
-static Node *socket_guard(Node *decl) {
+static Node *resource_guard(Node *decl) {
     Token *tok = decl->tok;
     Node *scope = socket_node(ND_TRY, tok), *self = socket_node(ND_VAR, tok),
          *close = socket_node(ND_MODEL_METHOD, tok);
     self->var = decl->var;
     close->lhs = self;
-    close->name = "close";
+    if (decl->var->ty==TY_FILE) {
+        close->kind=ND_BUILTIN;
+        close->val=BI_FILE_CLOSE;
+        close->nargs=1;
+    } else close->name = "close";
     close->net_cleanup = 1;
-    scope->var = hidden_local(standard_type(cur_ast, "io", "Error"), NULL, 0, tok);
+    scope->var = hidden_local(standard_type(cur_ast, "lib", "Error"), NULL, 0, tok);
     scope->ref_temp = hidden_local(TY_ADDR, NULL, 0, tok);
     scope->then = decl->next;
     scope->rhs = socket_node(ND_EXPR_STMT, tok);
