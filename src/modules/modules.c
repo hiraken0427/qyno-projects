@@ -609,8 +609,7 @@ static int qualified_standard_name(Module *module,const char *name)
     if (!module->builtin) return 0;
     if (path_prefix(name,"Error") || path_prefix(name,"ErrorCode")) return 1;
     if (!strcmp(module->name, "io") && (!strcmp(name, "Table") || !strcmp(name, "TableGroup"))) return 1;
-    return (!strcmp(module->name,"lib")||!strcmp(module->name,"task")||!strcmp(module->name,"net"))&&
-        (!strcmp(name,"Error")||!strcmp(name,"ErrorCode"));
+    return 0;
 }
 static Symbol using_symbol(Using *u, const char *name)
 {
@@ -623,7 +622,11 @@ static Symbol using_symbol(Using *u, const char *name)
         resolve_using(u);
         if (u->target_module) {
             if (name[length] == '\0') return namespace_symbol(u->target_module);
-            return exported_symbol(u->target_module, name + length + 1);
+            const char *member = name + length + 1;
+            if (u->target_module->builtin &&
+                (path_prefix(member,"Error") || path_prefix(member,"ErrorCode")))
+                return symbol;
+            return exported_symbol(u->target_module, member);
         }
         if (!name[length] && u->target_function) {
             symbol.kind = SYM_FUNCTION;
@@ -708,6 +711,17 @@ static Symbol scoped_symbol(Module *owner, const char *name, Using *scope, Using
 {
     if (!owner->builtin) {
         const char *dot = strchr(name,'.');
+        if (dot && (path_prefix(dot+1,"Error") || path_prefix(dot+1,"ErrorCode"))) {
+            for (int local=1; local>=0; --local)
+                for (Using *a=local ? scope : owner->ast->usings; a; a=local ? a->vnext : a->next)
+                    if (a!=skip && a->alias && a->alias->len==dot-name &&
+                        !memcmp(a->alias->loc,name,(size_t)(dot-name))) {
+                        resolve_using(a);
+                        if (a->target_module && a->target_module->builtin)
+                            error_tok(site,Q39("ERROR-CODE","Use Error or ErrorCode without a module alias",
+                                "Error または ErrorCode はモジュールの別名を省いてください"));
+                    }
+        }
         if (dot && (path_prefix(dot+1,"Error") || path_prefix(dot+1,"ErrorCode")) &&
             (path_prefix(name,"io") || path_prefix(name,"lib") || path_prefix(name,"task") || path_prefix(name,"net") || path_prefix(name,"sqlite")))
             error_tok(site,Q39("ERROR-CODE","Use Error or ErrorCode without the module prefix",
@@ -875,7 +889,7 @@ static void validate_using(Using *u)
             if (ns == NULL || strcmp(ns, target->name) != 0) continue;
             symbol.kind = SYM_BUILTIN;
             symbol.builtin = b;
-            if (b==BI_MATH_I_UNIT) continue;
+            if (b==BI_MATH_I_UNIT || b==BI_TIME_TRY_PARSE || b==BI_FILE_TRY_OPEN) continue;
             introduced_name(u, builtin_name((Builtin)b), symbol);
         }
     } else {

@@ -1,4 +1,4 @@
-# QYNO 0.39.8
+# QYNO 0.39.9
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -28,7 +28,7 @@ QYNOは、静的型付けのコンパイル言語である。UTF-8で記述し�
 
 ## ビルド手順
 
-ビルドにはGCCとMakeが必要である。GCCの128bit数値拡張を使用している。既定ではコンパイラ本体に-O2を適用してビルドする。
+ビルドにはGCC、Make、Python 3が必要である。GCCの128bit数値拡張を使用している。既定ではコンパイラ本体に-O2を適用してビルドする。
 
 Linux x64では、ソースコードを取得したディレクトリで次のコマンドを実行する。
 
@@ -42,15 +42,19 @@ make
 make clean
 ```
 
+Node.jsがある環境ではmake check-languageでコンパイラと拡張機能の登録内容を照合できる。
+
 ## ソース構成
 
 コンパイラの実装はsrcに置いている。coreは起動処理、syntaxは字句解析と構文解析、analysisは型検査、optimizerは最適化、backendはコード生成を担当する。個別機能の型検査と実行時処理はfeatures内にまとめている。
 
-modulesはモジュールの登録と名前解決、i18nは英日表示、utilsは共通処理である。共有ヘッダーはinclude、生成済みのコードとデータはgenerated、Visual Studio Code拡張機能はvscodeに置く。binとbuildはビルド時に作成する。
+同梱するQYNOのソースはlibに置き、ビルド時にコンパイラに組み込む。modulesはモジュールの登録と名前解決、i18nは英日表示、utilsは共通処理である。共有ヘッダーはinclude、生成済みのコードとデータはgenerated、Visual Studio Code拡張機能はvscodeに置く。binとbuildはビルド時に作成する。
 
 ## 新機能
 
 ### 0.39シリーズ：言語仕様・標準ライブラリ整理アップデート
+
+0.39.9: コンパイラとVS Code拡張機能の語彙、補完、診断を整理した。
 
 0.39.8: 同梱ライブラリの一部をQYNOのソースファイルに分離した。
 
@@ -87,8 +91,8 @@ Visual Studio Code がある場合は .qy の関連付けと拡張機能の導�
 Linux x64では、安定版の.runを一般ユーザーで実行する。Python 3とOpenSSL 3が必要である。
 
 ```sh
-chmod u+x QYNO-0.39.8-linux-x64-setup.run
-./QYNO-0.39.8-linux-x64-setup.run --jp
+chmod u+x QYNO-0.39.9-linux-x64-setup.run
+./QYNO-0.39.9-linux-x64-setup.run --jp
 ```
 
 既定では `~/.local/share/qyc` にインストールし、`~/.local/bin` にqycへのリンクを作る。XDG_DATA_HOMEが設定されている場合はその下のqycを使用する。導入後はターミナルを開き直す。
@@ -191,7 +195,7 @@ using geometry.circle as circle
 
 `import geometry.circle of area` と書くと、呼び出し元では公開関数 `geometry.circle.area` を参照できる。`using geometry.circle.area` を加えると `area` と呼べる。モジュール全体をusingする場合は、全体をimportする。
 
-モジュールに加え、`io.print` と `io.input` にも別名を指定できる。`using lib as l` と書くと、`l.length` などの関数と `l.Map`、`l.Set`、`l.Option`、`l.Result` を使用できる。
+モジュールや関数、型に別名を指定できる。`using lib as l` と書くと、`l.size` などの関数と `l.Map`、`l.Set`、`l.Option`、`l.Result` を使用できる。
 
 Windows x64では、DLLも同じ構文でインポートできる。`GetDoubleClickTime` と `GetSystemMetrics` の型情報はコンパイラに同梱している。
 
@@ -375,6 +379,10 @@ int main(str[] args);
 Linux x64 で名前解決や通信を含む実行ファイルは glibc を使用する。HTTP 通信には TLS と非同期 DNS に対応した libcurl.so.4 が必要である。Windows x64 では Winsock と WinHTTP を使用する。通信処理を変更した場合は Linux x64 で libcurl の開発用ヘッダーを用意し、`make net-blob` で通信と非同期処理の同梱ヘッダーを更新する。
 
 io、math、libはimportなしで使用できる。その他のモジュールはファイルごとにimportする。名前を省略する場合はusingが必要である。using ioを記述した場合はprintとinputを使用でき、記述しない場合はio.printとio.inputを使用する。
+
+統計は `stats`、線形代数は `linalg`、フーリエ変換は `fft`、乱数は `random` にまとめている。例えば `import stats of mean` と `using stats.mean as average` を記述すると `average(values)` で平均を求められる。
+
+表の読み書きには `csv`、`tsv`、`dsv` を使用する。JSON、バイナリ、圧縮、SQLiteはそれぞれ `json`、`binary`、`gzip`、`sqlite` である。表の型は `io.Table` である。
 
 UDP は `net.udp.bind()` で開く。`send_to` で送信し、`receive` で送信元とバイト列を取得する。WebSocket は `net.ws.connect(url)` で接続する。端末内で HTTP の要求を受けるには `net.http.listen()` を使用する。
 
@@ -949,6 +957,8 @@ int main(void);
 `table.filter_rows(predicate)` は、条件に合う行を元の順序で選ぶ。条件には文字列配列を受け取って真偽値を返す関数を指定する。結果の表には見出しが残る。
 
 ~~~text
+import csv, tsv
+
 int main(void);
 	auto table = csv.read("measurements.csv")
 	auto valid = table.filter_rows(func(str[] row) = row[1] != "")
@@ -962,6 +972,8 @@ int main(void);
 `table.join(other, on="station_id")` は両方の表でキーが一致した行を新しい表にまとめる。`on=` には両方の表にある列名を指定する。キーは文字列として比較し、空欄は照合から外す。
 
 ~~~text
+import csv, tsv
+
 int main(void);
 	auto measurements = csv.read("measurements.csv")
 	auto stations = tsv.read("stations.tsv")
@@ -979,6 +991,8 @@ int main(void);
 `table.group_by` に列名か0始まりの列番号を指定すると、`io.TableGroup[]` が返る。各要素の `key` は列の値、`table` は同じ値を持つ行を集めた表である。
 
 ~~~text
+import tsv, stats
+
 int main(void);
 	auto table = tsv.read("measurements.tsv")
 	for(group in table.group_by("station"));

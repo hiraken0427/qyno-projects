@@ -17,7 +17,9 @@ static void check_try(Node *n)
             if (!id) error_tok(p->tok,QMSG_0304);
             for (earlier=n->els; earlier; earlier=earlier->next) {
                 for (previous=earlier->lhs; previous && previous!=p; previous=previous->next)
-                    if (previous->kind==ND_NUM && previous->val==id) error_tok(p->tok,QMSG_0107);
+                    if (previous->kind==ND_NUM && previous->val==id)
+                        error_tok_with_note(p->tok,previous->tok,
+                            diagnostic_japanese ? "先に指定した位置" : "First case here",QMSG_0107);
                 if (earlier==arm) break;
             }
             p->kind=ND_NUM; p->ty=code; p->val=id;

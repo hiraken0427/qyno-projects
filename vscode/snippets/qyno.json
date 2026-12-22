@@ -100,11 +100,10 @@
   "Read file": {
     "prefix": "fileread",
     "body": [
-      "file ${1:source} = io.file.open(${2:\"input.txt\"}, \"r\")",
-      "str ${3:line}",
-      "while(io.file.read_line(${1:source}, ref ${3:line}));",
-      "\tio.print(${3:line})",
-      "io.file.close(${1:source})",
+      "with io.file.open(${1:\"input.txt\"}) as ${2:source};",
+      "\tstr ${3:line}",
+      "\twhile(io.file.read_line(${2:source}, ref ${3:line}));",
+      "\t\tio.print(${3:line})",
       "$0"
     ],
     "description": "UTF-8を行ごとに読み、明示的に閉じる"
@@ -112,9 +111,8 @@
   "Write file": {
     "prefix": "filewrite",
     "body": [
-      "file ${1:destination} = io.file.open(${2:\"output.txt\"}, \"w\")",
-      "io.file.write(${1:destination}, ${3:\"text\"})",
-      "io.file.close(${1:destination})",
+      "with io.file.open(${1:\"output.txt\"}, mode=\"w\") as ${2:destination};",
+      "\tio.file.write(${2:destination}, ${3:\"text\"})",
       "$0"
     ],
     "description": "UTF-8を書き込み、明示的に閉じる"
@@ -214,7 +212,7 @@
       "\t${1:operation}",
       "case(success);",
       "\t${2:success}",
-      "case(io.ErrorCode.not_found) as ${3:error};",
+      "case(ErrorCode.not_found) as ${3:error};",
       "\t${4:recovery}",
       "case();",
       "\tthrow;",
@@ -222,16 +220,6 @@
       "\t${5:cleanup}"
     ],
     "description": "回復可能I/O、エラー処理と明示的な後処理"
-  },
-  "Try declaration": {
-    "prefix": "tryvalue",
-    "body": [
-      "try(${1:auto} ${2:value} = ${3:expression});",
-      "\t$0",
-      "case();",
-      "\tthrow;"
-    ],
-    "description": "tryの本文で使う変数を宣言"
   },
   "Model main": {
     "prefix": "modelmain",
@@ -257,5 +245,13 @@
       "view ${1:int} ${2:values}"
     ],
     "description": "読み取り専用の参照引数"
+  },
+  "Transaction": {
+    "prefix": "transaction",
+    "body": [
+      "transaction;",
+      "\t$0"
+    ],
+    "description": "正常終了した場合に変更を確定する"
   }
 }

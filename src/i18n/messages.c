@@ -110,7 +110,7 @@ char qyno_message_0105[33] = "case %s is duplicated";
 char qyno_message_0106[46] = "case is not a valid value for enum";
 char qyno_message_0107[51] = "Duplicate error code for case";
 char qyno_message_0108[55] = "Please indent the body of the case one step.";
-char qyno_message_0109[53] = "case should be a constant of io.ErrorCode";
+char qyno_message_0109[53] = "case should be a constant of ErrorCode";
 char qyno_message_0110[52] = "case should be a constant of the same enum type";
 char qyno_message_0111[47] = "case() should be the last case";
 char qyno_message_0112[83] = "char requires a string containing exactly one grapheme cluster";
@@ -697,7 +697,7 @@ char qyno_message_0692[40] = "Could not allocate default mode";
 char qyno_message_0693[49] = "Default arguments can only be specified for init";
 char qyno_message_0694[43] = "Unable to get clock frequency";
 char qyno_message_0695[31] = "can't get watch";
-char qyno_message_0696[65] = "Clock acquisition, wait, and try_parse cannot be used with const";
+char qyno_message_0696[65] = "Use runtime time operations outside const";
 char qyno_message_0697[37] = "Too many dimensions to update";
 char qyno_message_0698[87] = "The update destination should be a variable or a subscript starting from the variable.";
 char qyno_message_0699[56] = "Please specify the format as #b / #o / #d / #x";
@@ -855,8 +855,8 @@ char qyno_message_0850[66] = "File paths require str or char";
 char qyno_message_0851[76] = "Moving across filesystems is unsupported";
 char qyno_message_0852[16] = "seek offset";
 char qyno_message_0853[58] = "A common error code cannot be converted to an integer";
-char qyno_message_0854[97] = "Create a common error code from a namespaced error code";
-char qyno_message_0855[78] = "case requires an io.ErrorCode or task.ErrorCode constant";
+char qyno_message_0854[97] = "Use ErrorCode.name";
+char qyno_message_0855[78] = "case requires an ErrorCode constant";
 char qyno_message_0856[52] = "Common error metadata is readonly";
 char qyno_message_0857[55] = "A common error code cannot be an input destination";
 char qyno_message_0858[80] = "Use async with a concrete value type for a task declaration";
@@ -1237,7 +1237,7 @@ static const Message messages[] = {
     {qyno_message_0106, "case is not a valid value for enum", "case がenumの有効値ではありません"},
     {qyno_message_0107, "Duplicate error code for case", "case のエラーコードが重複しています"},
     {qyno_message_0108, "Please indent the body of the case one step.", "case の本体は1段インデントしてください"},
-    {qyno_message_0109, "case should be a constant of io.ErrorCode", "case は io.ErrorCode の定数にしてください"},
+    {qyno_message_0109, "case should be a constant of ErrorCode", "case は ErrorCode の定数にしてください"},
     {qyno_message_0110, "case should be a constant of the same enum type", "case は同じenum型の定数にしてください"},
     {qyno_message_0111, "case() should be the last case", "case() は最後の case にしてください"},
     {qyno_message_0112, "char requires a string containing exactly one grapheme cluster", "char には 書記素クラスタをちょうど1つ含む文字列が必要です"},
@@ -1824,7 +1824,7 @@ static const Message messages[] = {
     {qyno_message_0693, "Default arguments can only be specified for init", "既定引数は init にだけ指定できます"},
     {qyno_message_0694, "Unable to get clock frequency", "時計の周波数を取得できません"},
     {qyno_message_0695, "can't get watch", "時計を取得できません"},
-    {qyno_message_0696, "Clock acquisition, wait, and try_parse cannot be used with const", "時計取得・待機・try_parseはconstに使えません"},
+    {qyno_message_0696, "Use runtime time operations outside const", "時刻取得、待機、parseはconstに使えません"},
     {qyno_message_0697, "Too many dimensions to update", "更新先の次元が多すぎます"},
     {qyno_message_0698, "The update destination should be a variable or a subscript starting from the variable.", "更新先は変数、または変数から始まる添字にしてください"},
     {qyno_message_0699, "Please specify the format as #b / #o / #d / #x", "書式指定は #b / #o / #d / #x にしてください"},
@@ -1982,8 +1982,8 @@ static const Message messages[] = {
     {qyno_message_0851, "Moving across filesystems is unsupported", "異なるファイルシステムへの移動には対応していません"},
     {qyno_message_0852, "seek offset", "seek の offset"},
     {qyno_message_0853, "A common error code cannot be converted to an integer", "共通エラーコードは整数に変換できません"},
-    {qyno_message_0854, "Create a common error code from a namespaced error code", "共通エラーコードは名前空間付きのエラーコードから作成してください"},
-    {qyno_message_0855, "case requires an io.ErrorCode or task.ErrorCode constant", "case は io.ErrorCode または task.ErrorCode の定数にしてください"},
+    {qyno_message_0854, "Use ErrorCode.name", "ErrorCode.要素 を使用してください"},
+    {qyno_message_0855, "case requires an ErrorCode constant", "case は ErrorCode の定数にしてください"},
     {qyno_message_0856, "Common error metadata is readonly", "共通エラーの情報は読み取り専用です"},
     {qyno_message_0857, "A common error code cannot be an input destination", "共通エラーコードは入力先にできません"},
     {qyno_message_0858, "Use async with a concrete value type for a task declaration", "タスク変数は async に具体的な型を続けて宣言してください"},

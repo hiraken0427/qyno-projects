@@ -57,6 +57,11 @@ all: $(TARGET)
 
 qyc: $(TARGET)
 
+.PHONY: check-language
+check-language:
+	python3 src/syntax/generate.py --check
+	python3 src/modules/catalog.py
+
 STANDARD_SOURCES := $(wildcard lib/*/*.qy)
 build/standard_sources.inc: src/modules/embed.py lib/standard/manifest.json $(STANDARD_SOURCES) $(wildcard lib/*/)
 	python3 src/modules/embed.py $@

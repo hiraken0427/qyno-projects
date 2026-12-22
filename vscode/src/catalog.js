@@ -1,5 +1,5 @@
 'use strict';
-// Reference: QYNO 0.39.8. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.39.9. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
@@ -46,6 +46,9 @@ function netModel(path, fields, methods = []) {
             ({...callable(path+'.'+name,result,params,doc),namedOptions:true}))]};
 }
 const callable = (path, type, params, documentation) => ({
+    awaitMode: /^net\.(?:tcp|udp|ws|http)\..*_async$/.test(path) &&
+        (path.includes('.connect_async') || /\.[A-Z]\w*\./.test(path)) ? 'direct' :
+        type.startsWith('async ') ? 'task' : 'sync',
     kind: 'function', name: path.split('.').at(-1), path, type: type.replace(/(\[\])+$/, ''), rank: (type.match(/\[\]/g) || []).length,
     params: params.map(p => typeof p === 'string' ? { name: p, type: 'value', rank: 0 } : { rank: 0, ...p }),
     namedOptions: NAMED_OPTION_CALLS.has(path) || path.startsWith('gui.') || path.startsWith('plot.') || (path.startsWith('net.') && path.endsWith('_async')),
@@ -54,7 +57,7 @@ const callable = (path, type, params, documentation) => ({
 const INTEGER_TYPES = ['uint', 'uint_8', 'uint_16', 'uint_32', 'uint_64', 'uint_128', 'int_8', 'int_16', 'int_32', 'int_64', 'int_128'];
 const enumType=(path,names)=>({name:path.split('.').at(-1),path,type:path,kind:'enum',builtin:true,members:names.map((name,enumValue)=>({name,path:path+'.'+name,type:path,kind:'enumMember',readonly:true,builtin:true,enumValue}))});
 const TASK_STATE=enumType('task.State',['pending','running','waiting','cancelling','completed','failed','cancelled']);
-const COMMON_ERROR_CODE=enumType('ErrorCode','no_error address_in_use address_unavailable already_exists ambiguous_column arithmetic_overflow broken_pipe busy cancelled certificate_invalid closed column_not_found connection_lost connection_refused constraint conversion_failed directory_not_empty division_by_zero dll_encoding_failed dll_invalid_string dll_load_failed dll_symbol_not_found empty_collection empty_option end_of_input group_failed index_out_of_range invalid_argument invalid_data invalid_header invalid_input invalid_path invalid_plot_argument invalid_response invalid_result_access invalid_sql invalid_state invalid_url invalid_window_size io_error key_not_found math_domain message_too_large multiple_statements name_not_found no_space non_finite_value not_directory not_found not_regular_file null_value open_failed out_of_range parameter_mismatch permission_denied plot_limit plot_render_failed protocol_error rank_deficient read_only redirect_denied redirect_limit resolve_failed resource_busy resource_limit runtime_failure shape_mismatch singular_matrix size_limit system_error timeout tls_failed too_many_open_files transaction_state type_mismatch unavailable unexpected_eof unreachable unsupported_operation unsupported_statement window_already_open window_creation_failed window_operation_failed'.split(' '));
+const COMMON_ERROR_CODE=enumType('ErrorCode',require('./words.json').errorCodes);
 const COMMON_ERROR={name:'Error',path:'Error',type:'Error',kind:'model',builtin:true,
     members:Object.entries({code:'ErrorCode',message:'str',source:'str',line:'int',column:'int',domain:'str',
         errors:'Error',operation:'str',path:'str',host:'str',os_code:'int_64',sqlite_code:'int',data_line:'int_64',
@@ -363,6 +366,7 @@ const WINDOW_MEMBERS = [
     callable('set_title','void',[{name:'title',type:'str'}],'タイトルを変更する。')
 ];
 const STANDARD = [
+    {name:'File',path:'io.File',type:'io.File',kind:'model',builtin:true,members:[],documentation:'ファイルハンドル'},
     enumType('gui.EventKind', ['opened','resized','close_requested','key_down','key_up','text_input',
         'mouse_move','mouse_down','mouse_up','mouse_wheel','mouse_leave','mouse_cancelled','focus_gained','focus_lost','frame','files_dropped','clicked','changed','submitted','command','activated','sorted','plot_resized','handler_completed']),
     enumType('gui.Key', ['unknown', ...'abcdefghijklmnopqrstuvwxyz',
@@ -523,7 +527,7 @@ const STANDARD = [
     ...['NANOSECOND','MICROSECOND','MILLISECOND','SECOND','MINUTE','HOUR','DAY','WEEK'].map(name=>({name,path:'time.'+name,type:'quadruple',kind:'constant',readonly:true,builtin:true,documentation:'秒単位の時間定数'})),
     TABLE, TABLE_GROUP, ...TABLE_FUNCTIONS,
     ...['sum', 'min', 'max', 'mean'].map(name => ({
-        ...callable('lib.' + name, 'auto', [{name:'values', type:'number', rank:1}],
+        ...callable((name==='mean'?'stats.':'lib.') + name, 'auto', [{name:'values', type:'number', rank:1}],
             {sum:'配列の合計を求める。',min:'配列の最小値を返す。',max:'配列の最大値を返す。',mean:'配列の算術平均を求める。'}[name]),
         aggregate:name
     })),
@@ -709,7 +713,8 @@ const STANDARD = [
     callable('io.file.write_bytes', 'int_64', [{name:'destination',type:'io.File'},{name:'data',type:'uint_8',rank:1}], 'wb/abへ全要素を1バイトずつ書き、バイト数を返します。dataは読み取り専用で観測しref不要。UTF-8・改行変換は行いません。'),
     callable('io.file.exists', 'bool', [{ name: 'path', type: 'str', placeholder: '"path.txt"' }], '通常ファイルの存在を確認します。相対パスは実行時の作業ディレクトリが基準です。')
 ];
-const KEYWORD_COMPLETIONS = ['complex', 'complex_32', 'complex_64', 'complex_128', 'complex_256', 'int', 'int_8', 'int_16', 'int_32', 'int_64', 'int_128', 'uint', 'uint_8', 'uint_16', 'uint_32', 'uint_64', 'uint_128', 'half', 'quadruple', 'float', 'double', 'bool', 'str', 'char', 'io.File', 'void', 'auto', 'func', 'const', 'ref', 'view', 'return', 'pass', 'if', 'elif', 'else', 'for', 'while', 'break', 'continue', 'and', 'or', 'xor', 'band','bxor','bor','bnot', 'not', 'true', 'false', 'none', 'import', 'using', 'as', 'enum', 'match', 'case', 'async', 'await', 'with', 'try', 'finally', 'throw', 'model', 'interface', 'implements', 'public', 'private', 'extern'];
+const words = require('./words.json');
+const KEYWORD_COMPLETIONS = [...words.TYPE, ...words.KEYWORD];
 const TEXT_METHODS = [
     callable('contains','bool',[{name:'value',type:'str / char'}],'書記素境界で完全一致する部分を含むか。空検索はtrue。'),
     callable('starts_with','bool',[{name:'value',type:'str / char'}],'書記素境界で先頭から完全一致するか。'),
@@ -725,7 +730,6 @@ const properties = {
     imag: { name:'imag',kind:'property',type:'float',readonly:true,documentation:'複素数の虚部。読み取り専用です。' },
     length: { name: 'length', kind: 'property', type: 'int_64', documentation: '配列の要素数、または文字列のUnicode拡張書記素クラスタの数。読み取り専用です。' },
     addr: { name: 'addr', kind: 'property', type: 'address', documentation: '変数の場所。ref 変数の場合は現在参照している場所です。' },
-    value: { name: 'value', kind: 'property', documentation: '変数の値。ref 変数では参照先の値です。' },
     append: callable('append', 'void', [{ name: 'value', optional: true }], '要素を追加します。append() は型ごとの初期値を1個追加します。配列上限と参照中の変更を検査します。'),
     remove_at: callable('remove_at', 'void', [{ name: 'index', type: 'int_64' }], '指定した位置の要素を削除します。'),
     clear: callable('clear', 'void', [], '配列を空にします。')

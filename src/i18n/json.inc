@@ -47,6 +47,17 @@ static const char *json_location(SourceFile *src, int line, int col, int span,
     return p + offset;
 }
 
+static int registered_diagnostic(const char *fmt)
+{
+    static const char *const ids[] = {
+#include "diagnostics.def"
+    };
+    if (fmt[0]!='[') return 0;
+    for (size_t i=0; i<sizeof(ids)/sizeof(*ids); ++i)
+        if (!strncmp(fmt,ids[i],strlen(ids[i]))) return 1;
+    return 0;
+}
+
 static void json_report(SourceFile *src, int line, int col, int span, int warning,
                         const char *fmt, const char *message)
 {
@@ -54,7 +65,7 @@ static void json_report(SourceFile *src, int line, int col, int span, int warnin
     size_t start = 0, end = 0;
     const char *stop = strchr(message, ']');
     int id = diagnostic_message_id(fmt);
-    if ((!strncmp(fmt, "[D39-", 5) || !strncmp(fmt, "[D38-", 5) || !strncmp(fmt, "[D37-", 5) || !strncmp(fmt, "[W37-", 5)) &&
+    if (registered_diagnostic(fmt) &&
         stop && (size_t)(stop - message) < sizeof(code)) {
         snprintf(code, sizeof(code), "%.*s", (int)(stop - message - 1), message + 1);
         message = stop + 1;
@@ -69,6 +80,8 @@ static void json_report(SourceFile *src, int line, int col, int span, int warnin
     fputs(",\"fixes\":[", stderr);
     char base[] = ":#d";
     const char *text = NULL;
+    if (token && !strcmp(code,"D39-FILE-TYPE") && end-start==4 && !memcmp(token,"file",4))
+        text = "io.File";
     if (token && !strcmp(code, "D37-VOID") && end-start == 4 && !memcmp(token, "Void", 4))
         text = "void";
     if (token && !strcmp(code, "D37-BASE") && end-start == 3 &&

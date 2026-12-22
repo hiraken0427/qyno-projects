@@ -207,7 +207,8 @@ static void add_type_text(Buffer *out, const char *text)
 static void add_nominal_type(Buffer *out, Token *site, const char *name)
 {
     const char *module = site->source->module->name;
-    if (*module) {
+    if (*module && !(site->source->module->builtin && !strcmp(module,"lib") &&
+                     (!strcmp(name,"Error") || !strcmp(name,"ErrorCode")))) {
         add_type_text(out, module);
         buf_add_u8(out, '.');
     }

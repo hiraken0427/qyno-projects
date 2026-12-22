@@ -118,6 +118,11 @@ function activate(context) {
             if (token.isCancellationRequested || version !== document.version) return;
             const items = language.complete(project, position.line, position.character).map(item => {
                 const result = new vscode.CompletionItem(item.label, kinds[item.kind]);
+                if (item.addImport) {
+                    const newline = document.eol === vscode.EndOfLine.CRLF ? '\r\n' : '\n';
+                    result.additionalTextEdits = [vscode.TextEdit.insert(new vscode.Position(0,0),
+                        'import ' + item.addImport + newline)];
+                }
                 result.detail = item.detail; result.documentation = item.documentation;
                 result.sortText = item.sortText; result.preselect = item.preselect; result.filterText = item.filterText;
                 result.insertText = item.snippet ? new vscode.SnippetString(item.insertText) : item.insertText;

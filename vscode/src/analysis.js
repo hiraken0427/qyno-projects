@@ -579,18 +579,9 @@ function analyze(text, uri = '') {
             stack.push(body);
         } else if(ts[0].value==='match'){
             const body=newScope(line,indent+1,'match',scope);body.targetText=headerTokens(ts).map(t=>t.value).join('');stack.push(body);
-        } else if(ts[0].value==='try'){
-            tryHeaders.set(`${scope.id}:${indent}`,true);
-            if (ts.some(t => t.value === ';')) {
-                const body = newScope(line, indent + 1, 'try', scope);
-                const header = headerTokens(ts, true);
-                const type = readType(header, 0);
-                if (type && header[arrayDimensions(header, type.end + 1).end]?.value === '=') {
-                    declareList(header.slice(type.end), {kind:'variable', type:type.name,
-                        scopeId:body.id, headerInitializer:true}, body, type);
-                }
-                stack.push(body);
-            }
+        } else if (ts[0].value === 'try' || (ts[0].value === 'transaction' && ts.at(-1).value === ';')) {
+            if (ts[0].value === 'try') tryHeaders.set(`${scope.id}:${indent}`,true);
+            if (ts.some(t => t.value === ';')) stack.push(newScope(line, indent + 1, ts[0].value, scope));
         } else if(ts[0].value==='case'&&ts.some(t=>t.value===';')){
             const body=newScope(line,indent+1,'case',scope),header=tryHeaders.get(`${scope.id}:${indent}`);
             const patternTokens=headerTokens(ts,true);

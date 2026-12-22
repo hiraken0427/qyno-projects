@@ -36,6 +36,8 @@ static FcErrors fc_builtin_errors(Node *n)
     if (n->net_cleanup) return 0;
     if(n->val==BI_NET_DB_OPEN||n->val==BI_NET_DB_MEMORY)
         return FC_SQLITE_ERRORS|FC_RUNTIME_CODE(ERROR_RUNTIME_INDEX);
+    if(n->val==BI_TIME_PARSE) return FC_RUNTIME_CODE(ERROR_RUNTIME_INVALID_INPUT);
+    if(n->val==BI_MATH_DIGITS) return FC_RUNTIME_CODE(ERROR_RUNTIME_NON_FINITE_VALUE);
     if(n->val>=BI_TIME_DURATION&&n->val<=BI_TIME_FORMAT_SPAN)
         return FC_RUNTIME_CODE(ERROR_RUNTIME_INVALID_INPUT)|FC_RUNTIME_CODE(ERROR_RUNTIME_ARITHMETIC_OVERFLOW);
     if (n->net_method >= SO_CONNECT) return FC_NET_ERRORS | FC_IO_ERROR_CODES;

@@ -79,7 +79,11 @@ static void gen_plot(Node *n) {
         x64_add(RAX, RCX);
         x64_load(RAX, RAX, 0);
         push();
-        Node invoke = {.kind = ND_INVOKE, .nargs = 1, .val = PS(a[0]), .tok = n->tok};
+        /* Type checking constrains the sampling callback to double(double).
+         * Supply that synchronous signature to the shared invocation path. */
+        Function sample = {.param_count = 1, .ret = TY_DOUBLE};
+        Node invoke = {.kind = ND_INVOKE, .func = &sample, .nargs = 1,
+                       .val = PS(a[0]), .tok = n->tok};
         gen_invoke(&invoke);
         x64_add_imm(RSP, 8);
         depth--;

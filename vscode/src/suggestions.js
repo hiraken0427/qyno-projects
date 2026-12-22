@@ -115,7 +115,7 @@ function blocks(model,env,line,character,manual=false) {
     } else if (current.kind==='model') {
         for (const name of ['fn','readonlyref','constmethod','readonlymethod','init','checkedinit']) allowed.add(name);
     } else if (has('function') && !has('lambda') && current.kind!=='match') {
-        for (const name of ['if','for','forrev','forin','while','match','try','tryvalue','usingalias','fileread','filewrite']) allowed.add(name);
+        for (const name of ['if','for','forrev','forin','while','match','try','transaction','usingalias','fileread','filewrite']) allowed.add(name);
         if (followsIf(model,line)) allowed.add('elif');
         const fn=scopes.find(s=>s.kind==='function');
         if (model.tokens[fn.headerLine].some(t=>t.value==='async')) allowed.add('asyncgroup');
@@ -126,6 +126,9 @@ function blocks(model,env,line,character,manual=false) {
     const items=[];
     for (const template of templates) for (const prefix of [template.prefix].flat()) {
         if (!allowed.has(prefix) || !prefix.startsWith(word)) continue;
+        if (has('transaction') && ['transaction','try','fileread','filewrite','asyncgroup','guiwindow','guidraw'].includes(prefix)) continue;
+        if (prefix==='asyncgroup' && !env.resolve('task.group')) continue;
+        if (prefix==='guiwindow' && !env.resolve('gui.open')) continue;
         if (prefix === 'mainvoid' && !word.startsWith('mainv')) continue;
         let insertText=template.body.join('\n');
         if (prefix==='guidraw') {

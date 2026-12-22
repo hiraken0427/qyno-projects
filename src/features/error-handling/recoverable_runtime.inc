@@ -7,17 +7,19 @@ static void gen_public_code(Reg value)
     int invalid = rt_label("error.code.invalid"), done = rt_label("error.code.done");
     rt_cmp(RCX,5); x64_jcc(CC_AE,invalid);
     rt_cmp(value,32); x64_jcc(CC_AE,invalid);
+    x64_test(value,value); x64_jcc(CC_Z,done);
     x64_shl_imm(RCX,5);
     x64_add(RCX,value);
     x64_lea_data(R9,prog_add_data(prog,(const char *)error_classes,sizeof error_classes));
     x64_add(RCX,R9);
     x64_load8(value,RCX,0);
+    x64_test(value,value); x64_jcc(CC_Z,invalid);
     x64_jmp(done);
     x64_bind(invalid); x64_mov_imm(value,PUBLIC_runtime_failure);
     x64_bind(done);
 }
 
-/* Public io.Error fields retain the ordinary model layout. Error records add
+/* Native io.Error fields retain the ordinary model layout. Error records add
  * hidden previous/source pointers at 40/48, the nominal domain at 56,
  * and an immutable await trace chain at 64.
  * Public copies contain fields only; throw preserves the original record. */

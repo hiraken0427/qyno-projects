@@ -67,7 +67,9 @@ static uint64_t common_error(AsyncRuntime *r,uint64_t error)
 {
     uint64_t *e=(uint64_t *)error,*source=(uint64_t *)e[3],*v=r->allocate(r,48),*f;int i;
     v[0]=v[1]=17;v[5]=e[9]?((uint64_t *)e[9])[3]:error;f=r->allocate(r,17*8);v[3]=(uint64_t)f;
-    f[0]=(e[7]<5 && source[0]<32) ? error_classes[e[7]][source[0]] : PUBLIC_runtime_failure;f[1]=source[1];
+    f[0]=(e[7]<5 && source[0]<32) ? error_classes[e[7]][source[0]] : PUBLIC_runtime_failure;
+    if (source[0] && !f[0]) f[0]=PUBLIC_runtime_failure;
+    f[1]=source[1];
     for(i=0;i<3;i++)f[2+i]=source[(e[7]==1?2:5)+i];
     f[5]=(uint64_t)(e[7]==1?r->task_domain:e[7]==2?r->runtime_domain:e[7]==3?r->net_domain:e[7]==4?r->sqlite_domain:r->io_domain);
     f[6]=(uint64_t)related(r,error);

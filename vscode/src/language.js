@@ -5,6 +5,8 @@ const { declaredName, blocks, usedCases, statementKeyword } = require('./suggest
 const { initializationContext } = require('./initialization');
 
 const ioSubmodules = ['file','path','dir','base64'];
+const submodules = [...ioSubmodules.map(m=>'io.'+m), 'gui.clipboard',
+    'net.url','net.tcp','net.udp','net.ws','net.http'];
 
 const implicit = new Set(['io', 'math', 'lib']);
 const bundled = new Set(['time','net','task','gui','plot','csv','tsv','dsv','json','sqlite','gzip','binary','stats','fft','linalg','random']);
@@ -38,8 +40,9 @@ function environment(project, line, character, headerEnvironments = new Map()) {
     };
     const exported = (path) => {
         if (!visibleStandard(model, path)) return undefined;
-        if ([...implicit, ...bundled, 'gui.clipboard'].includes(path) ||
-            (path.startsWith('io.') && ioSubmodules.includes(path.slice(3)))) return namespace(path);
+        if ([...implicit, ...bundled, ...submodules].includes(path))
+            return {...namespace(path), partial:partial(path),
+                implicit:bundled.has(path) && !modulesAt(path).length};
         const builtin = STANDARD.find(s => s.path === path);
         if (builtin) return builtin;
         const enumeration=STANDARD.find(s=>s.kind==='enum'&&path.startsWith(s.path+'.'));
@@ -72,8 +75,8 @@ function environment(project, line, character, headerEnvironments = new Map()) {
         if (resolved?.kind !== 'namespace') return [];
         const full = resolved.path, result = new Map();
         for (const item of STANDARD) if (visibleStandard(model, item.path) && item.path.startsWith(full + '.') && !item.path.slice(full.length + 1).includes('.')) result.set(item.name, item);
-        if (full === 'gui') result.set('clipboard',namespace('gui.clipboard'));
-        if (full === 'io') for(const child of ioSubmodules) result.set(child, namespace('io.'+child));
+        for (const path of submodules) if (path.startsWith(full+'.') && visibleStandard(model,path))
+            result.set(path.split('.').at(-1),namespace(path));
         for (const imported of imports) if (imported.startsWith(full + '.')) {
             const child = imported.slice(full.length + 1).split('.')[0];
             result.set(child, namespace(full + '.' + child));
@@ -86,14 +89,14 @@ function environment(project, line, character, headerEnvironments = new Map()) {
     // Resolve module aliases first; fixed-point iteration handles global forward references.
     for (let pass = 0; pass <= usings.length; pass++) for (const u of usings) if (u.alias) {
         const target = resolve(u.path);
-        if ((target?.kind === 'namespace' && !target.partial) || ['io.print', 'io.input'].includes(target?.path)) aliases.set(u.alias, target.path);
+        if ((target?.kind === 'namespace' && !target.partial) || ['function','model','enum','interface'].includes(target?.kind)) aliases.set(u.alias, target.path);
     }
     for (const [name, path] of aliases) names.set(name, { ...resolve(path), name });
     for (const u of usings) if (!u.alias) {
         const target = resolve(u.path);
-        if (target?.partial) continue;
+        if (target?.partial || target?.implicit) continue;
         if (target?.kind === 'namespace' && !target.implicit) for (const item of members(target.path)) {
-            if (item.typeParameters || ['lib','task'].includes(target.path) && ['Error','ErrorCode'].includes(item.name)) continue;
+            if (item.typeParameters || target.path==='random' && TYPES.has(item.name)) continue;
             if (item.path === 'io.Table' || item.path === 'io.TableGroup') continue;
             names.set(item.name, item);
         }
@@ -504,7 +507,6 @@ function receiverMembers(project, env, text) {
     const contract = env.modelType(symbol)?.kind === 'interface';
     if (!contract && /^[A-Za-z_]\w*\.$/.test(text.trim())) {
         if (!symbol.readonly) result.push(properties.addr);
-        result.push({ ...properties.value, type: symbol.type });
     }
     const collection = hashCollectionMembers(symbol);
     if (collection) return [...result, ...collection];
@@ -580,17 +582,15 @@ function tryCaseContext(model, line) {
 function caseCompletions(model, env, line, before, word) {
     const head = /^\s*case\s*\(\s*$/.test(before);
     const statement = /^\s*$/.test(before) && /^ca(?:s(?:e)?)?$/.test(word);
-    const code = /^\s*case\s*\(\s*error\s*\.\s*code\s*==\s*$/.test(before);
-    if (!head && !statement && !code) return [];
+    if (!head && !statement) return [];
     const context = tryCaseContext(model,line);
     if (!context || context.fallback) return [];
-    if (code) return (env.resolve('ErrorCode')?.members || []).filter(m => m.name !== 'no_error').map(m => ({
-            ...completion(m), insertText:m.path, sortText:`00${m.name}`
-        }));
-    const paths = context.hasCase ? ['error'] : ['success','error'];
-    return paths.filter(name => !head || name.startsWith(word)).map((name,index) => ({
-        label:head ? name : `case(${name})`, kind:'keyword',
-        insertText:head ? name : `case(${name});`, sortText:`0${index}`,
+    const labels = context.hasCase ? [] : ['success'];
+    if (!head) labels.push('ErrorCode.','');
+    return labels.map((name,index) => ({
+        label:head ? name : 'case('+name+')', kind:'keyword',
+        insertText:head ? name : 'case('+name+(name.endsWith('.')?'$0':'')+');',
+        snippet:name.endsWith('.'), sortText:'0'+index,
         detail:name === 'success' ? '正常終了時の処理' : '回復可能なエラーを処理'
     }));
 }
@@ -697,7 +697,17 @@ function complete(project, line, character) {
     } else if (before.endsWith('.')) {
         const qualified = /([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\.$/.exec(before);
         items = (qualified ? env.members(qualified[1]) : []).map(s => completion(s));
+        const path = qualified?.[1], root = path?.split('.')[0];
+        if (!items.length && bundled.has(root) && !env.names.has(root) &&
+            !project.model.imports.some(i => i.path.split('.')[0] === root) &&
+            !new Set(project.moduleNames || []).has(root)) {
+            items = STANDARD.filter(s => s.path.startsWith(path+'.') && !s.path.slice(path.length+1).includes('.'))
+                .map(s => ({...completion(s), addImport:root, detail:completion(s).detail+'   import '+root}));
+            for (const child of submodules) if (child.startsWith(path+'.'))
+                items.push({...completion({name:child.split('.')[1],kind:'namespace',path:child}),addImport:root});
+        }
         if (!items.length) items = receiverMembers(project, env, before).map(s => completion(s));
+        if (/^\s*case\s*\(/.test(before)) items=items.filter(i=>i.label!=='no_error');
         if (qualified && env.names.get(qualified[1])?.type === 'gui.Window') {
             const drawing = project.model.scopes.some(s => s.kind === 'canvas' &&
                 scopeContains(project.model,s.id,line,character));
@@ -715,6 +725,8 @@ function complete(project, line, character) {
         const typePosition = declarationTypeContext(project.model,line,context,before,after);
         const enumeration=enumContext(project,env,line,character,text);
         const cases = !context.start ? caseCompletions(project.model,env,line,before,word) : [];
+        if (enumeration?.path==='ErrorCode' && /^\s*case\s*\(\s*$/.test(before))
+            return [...cases,completion(enumeration)].filter(i=>i.label.startsWith(word)).map(i=>({...i,range}));
         if (enumeration && /^\s*case\s+/.test(before) && !cases.some(item=>item.symbol)) {
             const used = usedCases(project.model,line,before);
             return enumeration.members.filter(m=>m.name.startsWith(word) && !used.has(m.name))
@@ -733,7 +745,7 @@ function complete(project, line, character) {
             if (allowed && !allowed(keyword)) continue;
             const type = TYPES.has(keyword);
             if (env.names.has(keyword) && !(type && typePosition)) continue;
-            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.39.8',
+            items.push({label:keyword, kind:type?'type':'keyword', detail:'QYNO 0.39.9',
                 insertText:type && typePosition && !/^(?:\s|\[)/.test(after) ? keyword+' ' : keyword,
                 ...(type && typePosition ? {sortText:'00'+keyword,preselect:keyword===word} : {})});
         }
