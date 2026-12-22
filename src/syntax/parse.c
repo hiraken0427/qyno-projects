@@ -2110,34 +2110,38 @@ static Node *match_stmt(Token *start)
     return node;
 }
 
+static Node *transaction_stmt(Token *start)
+{
+    Node *n=new_node(ND_TRANSACTION,start);
+    n->try_depth=block_depth;
+    n->try_journal=hidden_var(TY_ADDR,start);
+    n->try_flag=hidden_var(TY_BOOL,start);
+    n->var=hidden_var(named_type(start,"Error",local_usings),start);
+    n->ref_temp=hidden_var(TY_ADDR,start);
+    if (consume("(")) {
+        expect("commit"); expect("="); n->cond=expr(); expect(")");
+    } else {
+        n->cond=new_node(ND_BOOL,start);
+        n->cond->val=1;
+    }
+    expect(";");
+    n->then=block(QMSG_0350);
+    return n;
+}
+
 static Node *try_stmt(Token *start)
 {
     Node *n=new_node(ND_TRY,start), **tail=&n->els;
     Var *entry=visible, *saved;
-    int wrapped = header_wrapped(1);
+    int wrapped;
     n->try_depth=block_depth;
-    if (wrapped) expect("(");
-    if (!(wrapped && equal(tok,")")) && !equal(tok,";") && !equal(tok,"as")) {
-        Token *type_start = equal(tok, "async") ? after_dimensions(tok->next) : tok;
-        if (equal(tok, "auto") || declaration_type(type_start) != TY_NONE) {
-            /* The declaration belongs to the success body. Its initializer
-             * is parsed before the new name is published. */
-            block_depth++;
-            n->lhs=declaration_ref(tok,0,0,1);
-            block_depth--;
-        } else if(tok->kind==TK_IDENT && is_update_op(tok->next)) {
-            Token *name=tok; tok=tok->next; n->lhs=update(name);
-        } else {
-            Node *value=expr();
-            if(consume("=")) { n->lhs=new_node(ND_STORE,value->tok);n->lhs->lhs=value;n->lhs->rhs=expr();n->lhs->val=UPDATE_SET; }
-            else {
-                n->lhs=new_unary(ND_EXPR_STMT,value,start);
-                if(wrapped){n->try_journal=hidden_var(TY_ADDR,start);n->try_flag=hidden_var(TY_BOOL,start);}
-            }
-        }
+    if (!consume("(") || !consume(")") || !equal(tok,";")) {
+        if (equal(tok,"true") || equal(tok,"false"))
+            error_tok(start,Q39("TRY","Use transaction or transaction(commit=false) inside try()",
+                    "try() の中で transaction または transaction(commit=false) を使用してください"));
+        error_tok(start,Q39("TRY","Move the operation into the body of try()",
+                "処理は try() の本文に記述してください"));
     }
-    if (wrapped) expect(")");
-    if (equal(tok,"as")) error_tok(tok, Q37("CASE", "Bind an error on each case", "エラー名は各 case に指定してください"));
     n->var=hidden_var(named_type(start,"Error",local_usings),start);
     n->ref_temp=hidden_var(TY_ADDR,start);
     expect(";");n->then=block(QMSG_0350);
@@ -2146,6 +2150,7 @@ static Node *try_stmt(Token *start)
         Node *arm=new_node(ND_CASE,start), **values=&arm->lhs;
         arm->tok=tok;
         wrapped = header_wrapped(1);
+        if (!wrapped) error_tok(tok,Q39("TRY","Use case(...)","case(...) と記述してください"));
         if (wrapped) expect("(");
         if(!wrapped && equal(tok,"success") && equal(tok->next,";"))
             error_tok(tok,Q37("CASE","Use case(success) for the success branch","成功節は case(success) と記述してください"));
@@ -2286,6 +2291,11 @@ static Node *stmt(void)
     }
     if (consume("with")) return window_scope(start);
     if (consume("try")) return try_stmt(start);
+    if (equal(tok,"transaction") && (equal(tok->next,";") ||
+        (equal(tok->next,"(") && equal(tok->next->next,"commit") && equal(tok->next->next->next,"=")))) {
+        tok=tok->next;
+        return transaction_stmt(start);
+    }
     if (consume("throw")) {
         node=new_node(ND_THROW,start);expect(";");
         expect_kind(TK_NEWLINE,QMSG_0336);return node;

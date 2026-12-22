@@ -176,6 +176,8 @@ static void require_import(Module *owner, const char *path, Token *site)
 
 static void check_moved(Token *site, const char *path)
 {
+    if (!strcmp(path,"io.file.try_open") || !strcmp(path,"time.try_parse"))
+        error_tok(site,Q39("TRY","Use io.file.open or time.parse inside try()","try() 内で io.file.open または time.parse を使用してください"));
     static const struct { const char *old, *replacement, *module; } moves[] = {
 #define MOVED(old, replacement, module) {old, replacement, module},
 #include "moved.def"

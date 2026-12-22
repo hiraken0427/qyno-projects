@@ -2553,6 +2553,14 @@ static void check_stmt(Node *node)
          allow_group_factory=1;check_expr(node->lhs);allow_group_factory=0;
          if(node->lhs->kind!=ND_BUILTIN || node->lhs->val!=BI_TASK_GROUP)error_tok(node->tok,QMSG_0887);
          checking_explicit_group=old+1;check_stmts(node->then);checking_explicit_group=old;return;}
+    case ND_TRANSACTION:
+        check_expr(node->cond);
+        if (node->cond->ty!=TY_BOOL) error_tok(node->cond->tok,QMSG_0989);
+        cur_func->has_transaction=1;
+        /* Lower to the shared cleanup path before flow analysis. */
+        node->kind=ND_TRY;
+        check_stmts(node->then);
+        return;
     case ND_TRY:check_try(node);return;
     case ND_THROW:return;
     case ND_MATCH:check_match(node);return;

@@ -39,7 +39,7 @@ static Token *transaction_untracked(Node *list, const TransactionCall *calls, in
     for (Node *n = list; n; n = n->next) {
         if (--*remaining < 0) return n->tok;
         switch (n->kind) {
-        case ND_GUI: case ND_GROUP: case ND_AWAIT: case ND_TASK_CANCEL: case ND_GROUP_CANCEL:
+        case ND_TRY: case ND_GUI: case ND_GROUP: case ND_AWAIT: case ND_TASK_CANCEL: case ND_GROUP_CANCEL:
         case ND_PRINT: case ND_INPUT: case ND_ADDR: case ND_ADDR_ASSIGN: case ND_REFARG:
         case ND_INVOKE: case ND_CONSTRUCT: case ND_MODEL_NEW:
             return n->tok;
@@ -89,7 +89,7 @@ static void find_transactions(Node *list, Function *fn)
             TransactionCall call = {NULL, fn};
             Token *site = transaction_untracked(n->cond, &call, &remaining);
             if (!site) site = transaction_untracked(n->then, &call, &remaining);
-            if (site) error_tok(site, "[D37-ROLLBACK] %s", QMSG_0990);
+            if (site) error_tok(site, Q39("EFFECT","Cannot roll back this operation in a transaction","transaction で取り消せない操作です"));
         }
         find_transactions(n->then, fn);
         find_transactions(n->els, fn);

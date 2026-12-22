@@ -142,7 +142,7 @@ static void gen_time_pure_entry(int op)
     time_engine_call();
     {int valid=rt_label("time.argument.valid");x64_load(RAX,RBP,TQ+(int)offsetof(TimeRequest,status));x64_test(RAX,RAX);x64_jcc(CC_Z,valid);
      if(op==T_TRY_PARSE){x64_xor(RAX,RAX);rt_leave();}
-     else if(op>=T_DURATION&&op<=T_FORMAT_SPAN){
+     else if(op==T_PARSE||(op>=T_DURATION&&op<=T_FORMAT_SPAN)){
         int fail=rt_label("time.raise");x64_mov_imm(RDI,ERROR_RUNTIME_INVALID_INPUT);
         rt_cmp(RAX,65);x64_jcc(CC_Z,fail);x64_mov_imm(RDI,ERROR_RUNTIME_ARITHMETIC_OVERFLOW);
         x64_bind(fail);x64_mov_imm(RSI,EX_DATAERR);

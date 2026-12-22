@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include "../src/i18n/messages.h"
 
-#define QYC_VERSION "0.39.4"
+#define QYC_VERSION "0.39.5"
 
 typedef struct SourceFile SourceFile;
 typedef struct Module Module;
@@ -387,7 +387,7 @@ struct Var {
 };
 
 typedef enum {
-    ND_ENUM_CONVERT, ND_MATCH, ND_CASE, ND_TRY, ND_THROW,
+    ND_ENUM_CONVERT, ND_MATCH, ND_CASE, ND_TRANSACTION, ND_TRY, ND_THROW,
     ND_GUI, ND_GROUP, ND_TASK_CANCEL, ND_GROUP_CANCEL,
     ND_AWAIT, ND_TASK_DONE, ND_TASK_STATE,
     ND_UNIT,

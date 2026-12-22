@@ -1,4 +1,4 @@
-# QYNO 0.39.4
+# QYNO 0.39.5
 
 著作権およびライセンスに関する情報は、本ファイルの末尾に記載している。
 
@@ -52,6 +52,8 @@ modulesはモジュールの登録と名前解決、i18nは英日表示、utils�
 
 ### 0.39シリーズ：言語仕様・標準ライブラリ整理アップデート
 
+0.39.5: 例外処理はtry、計算結果を確定する範囲はtransactionで指定する。
+
 0.39.4: エラーの型をError、分類をErrorCodeに統一した。発生元はdomainで識別する。
 
 0.39.3: 統計、線形代数、フーリエ変換、乱数、データ形式の各機能を独立したモジュールに移した。
@@ -79,8 +81,8 @@ Visual Studio Code がある場合は .qy の関連付けと拡張機能の導�
 Linux x64では、安定版の.runを一般ユーザーで実行する。Python 3とOpenSSL 3が必要である。
 
 ```sh
-chmod u+x QYNO-0.39.4-linux-x64-setup.run
-./QYNO-0.39.4-linux-x64-setup.run --jp
+chmod u+x QYNO-0.39.5-linux-x64-setup.run
+./QYNO-0.39.5-linux-x64-setup.run --jp
 ```
 
 既定では `~/.local/share/qyc` にインストールし、`~/.local/bin` にqycへのリンクを作る。XDG_DATA_HOMEが設定されている場合はその下のqycを使用する。導入後はターミナルを開き直す。
@@ -651,7 +653,7 @@ int main(void);
 
 `keys()` は登録順のキーを配列として返す。値を更新しても順序は変わらない。削除したキーを登録し直すと末尾に入る。Mapの代入や値渡しではコピーを作り、`ref` ではMap全体を渡す。配列やmodelの値を読み出して変更した場合は、キーへ代入し直して反映する。fileやタスクなど、所有権の追跡が必要な値は格納できない。
 
-`try(false)` またはトランザクション内でエラーが発生したときは、キーの登録順と値が元に戻る。
+`transaction(commit=false)` またはトランザクション内でエラーが発生したときは、キーの登録順と値が元に戻る。
 
 ### Option
 
@@ -887,8 +889,9 @@ try()では、本文が末尾まで実行されるとcase(success)に進む。ca
 ~~~text
 int main(void);
 	int[] values = [10, 20, 30]
-	try(false);
-		values[0]++
+	try();
+		transaction(commit=false);
+			values[0]++
 	case(success);
 		io.print(values)  // [10, 20, 30]
 	case() as error;
@@ -896,7 +899,7 @@ int main(void);
 	return 0
 ~~~
 
-真偽値付きのtryでは、本文を一度実行する。正常終了時はtrueで変更を反映し、falseで試行前の値に戻す。エラーやreturnなどで途中終了した場合は、どちらも変更を戻す。変更の反映または取り消しはcaseやfinallyの前に行う。
+transactionでは本文を一度実行する。commitの既定値はtrueである。正常終了時はtrueで変更を反映し、falseで試行前の値に戻す。エラーやreturnなどで途中終了した場合は、どちらも変更を戻す。変更の反映または取り消しはcaseやfinallyの前に行う。
 
 ローカル変数とその配列、Map、Setの変更を取り消せる。refで受け取ったMapは要素の登録、更新、削除、Setは追加と削除が対象である。ref引数全体への代入やrefで受け取った配列の変更、入出力、非同期処理には通常のtryを使う。
 

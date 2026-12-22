@@ -1,5 +1,5 @@
 static int time_pure_builtin(int b)
-{return builtin_is_time(b)&&b>=BI_TIME_NANOSECONDS&&b<=BI_TIME_FORMAT_SPAN&&b!=BI_TIME_TRY_PARSE;}
+{return builtin_is_time(b)&&b>=BI_TIME_NANOSECONDS&&b<=BI_TIME_FORMAT_SPAN&&b!=BI_TIME_PARSE&&b!=BI_TIME_TRY_PARSE;}
 static Value eval_time_builtin(Node *node);
 static void check_time_builtin(Node *node)
 {

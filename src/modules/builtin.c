@@ -113,6 +113,7 @@ int builtin_find(Token *ns, Token *name)
         return random_builtin_find(name->loc, name->len);
     }
     for (i = 0; i < BI_COUNT; i++) {
+        if (i==BI_FILE_TRY_OPEN || i==BI_TIME_TRY_PARSE) continue;
         if (ns == NULL) {
             if (builtins[i].ns == NULL && token_is(name, builtins[i].name)) {
                 return i;
@@ -206,7 +207,7 @@ const TimeSpec *time_spec(int op)
 int builtin_may_raise(int b)
 {
     return (b>=BI_PLOT_LINE&&b<BI_GUI_OPEN) || builtin_network(b) || numeric_builtin(b) || b == BI_CLAMP || builtin_is_aggregate(b) || builtin_is_file_async(b) || b==BI_TASK_YIELD || b==BI_TIME_SLEEP_ASYNC || b==BI_TASK_ALL || b==BI_TASK_FIRST || b==BI_TASK_TIMEOUT || (builtin_is_random(b)&&random_operation(b)!=0)||builtin_is_directory(b)||(b>=BI_FILE_OPEN&&b!=BI_FILE_IS_OPEN&&b!=BI_FILE_TRY_OPEN)||
-        (builtin_is_time(b)&&(b<=BI_TIME_SLEEP_UNTIL||b>=BI_TIME_DURATION));
+        (builtin_is_time(b)&&(b==BI_TIME_PARSE||b<=BI_TIME_SLEEP_UNTIL||b>=BI_TIME_DURATION));
 }
 int builtin_node_may_raise(Node *n)
 {return builtin_may_raise((int)n->val)&&!(builtin_is_random((int)n->val)&&n->rhs&&random_operation((int)n->val)<6);}

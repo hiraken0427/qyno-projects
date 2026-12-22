@@ -26,16 +26,7 @@ static void check_try(Node *n)
         if (arm->var) arm->var->ty=standard_type(cur_ast,"lib","Error");
     }
 
-    if(n->lhs && n->try_journal){
-        Node *value=n->lhs->lhs;
-        int call=value->kind==ND_CALL || value->kind==ND_MODEL_METHOD || value->kind==ND_INVOKE;
-        check_stmt(n->lhs);
-        if(value->ty==TY_BOOL){
-            n->cond=value;
-            n->lhs=NULL;
-            cur_func->has_transaction=1;
-        }else if(!call)error_tok(value->tok,QMSG_0989);
-    }else if(n->lhs)check_stmt(n->lhs);
+    if(n->lhs)check_stmt(n->lhs);
     check_stmts(n->then);
     for(arm=n->els;arm;arm=arm->next)check_stmts(arm->then);
     check_stmts(n->rhs);

@@ -135,7 +135,28 @@ static void gen_recoverable_runtime(void)
 static void gen_common_error_runtime(void)
 {
     int task=rt_label("error.wrap.task"),fields=rt_label("error.wrap.fields"),i;
+    /* Synchronous finally links secondary failures through the raw record.
+     * Convert the list once, without recursively duplicating its suffixes. */
+    int single=rt_label("error.wrap.single"),scan=rt_label("error.chain.count");
+    int ready=rt_label("error.chain.allocate"),next=rt_label("error.chain.next");
+    int done=rt_label("error.chain.done");
     rt_enter(error_wrap_label,6);rt_save(1,RAX);
+    x64_call(single);rt_save(2,RAX);
+    rt_load(RCX,1);x64_load(RCX,RCX,40);x64_test(RCX,RCX);x64_jcc(CC_Z,done);
+    rt_save(3,RCX);x64_xor(RDX,RDX);
+    x64_bind(scan);x64_test(RCX,RCX);x64_jcc(CC_Z,ready);
+    x64_add_imm(RDX,1);x64_load(RCX,RCX,40);x64_jmp(scan);
+    x64_bind(ready);rt_save(4,RDX);
+    x64_mov(RDI,RDX);x64_shl_imm(RDI,3);x64_call(alloc_label);rt_save(5,RAX);
+    rt_load(RCX,2);x64_load(RCX,RCX,24);x64_load(RCX,RCX,48);
+    rt_load(RDX,4);x64_store(RCX,0,RDX);x64_store(RCX,8,RDX);x64_store(RCX,24,RAX);
+    x64_bind(next);rt_load(RAX,3);x64_call(single);
+    rt_load(RCX,5);x64_store(RCX,0,RAX);x64_add_imm(RCX,8);rt_save(5,RCX);
+    rt_load(RCX,3);x64_load(RCX,RCX,40);rt_save(3,RCX);
+    x64_test(RCX,RCX);x64_jcc(CC_NZ,next);
+    x64_bind(done);rt_load(RAX,2);rt_leave();
+
+    rt_enter(single,6);rt_save(1,RAX);
     x64_mov_imm(RDI,40);x64_call(alloc_label);rt_save(2,RAX);
     x64_store_imm(RAX,0,17);x64_store_imm(RAX,8,17);
     x64_mov_imm(RDI,17*8);x64_call(alloc_label);rt_save(3,RAX);

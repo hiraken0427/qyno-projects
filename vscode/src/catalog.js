@@ -1,9 +1,9 @@
 'use strict';
-// Reference: QYNO 0.39.4. No runtime dependency on a compiler installation.
+// Reference: QYNO 0.39.5. No runtime dependency on a compiler installation.
 const NAMED_OPTION_CALLS = new Set([
     'gui.open', 'io.file.read_text', 'io.file.read_text_async', 'io.file.read_bytes_async',
     'io.file.read_lines', 'io.file.read_lines_async', 'io.file.write_lines', 'io.file.write_lines_async',
-    'io.file.open', 'io.file.try_open', 'io.file.seek', 'io.dir.list', 'io.path.info',
+    'io.file.open', 'io.file.seek', 'io.dir.list', 'io.path.info',
     'math.isclose',
     'math.allclose',
     'stats.var',
@@ -519,7 +519,6 @@ const STANDARD = [
     callable('time.iso_format', "str", [{"name": "timestamp", "type": "quadruple"}, {"name": "offset_minutes", "type": "int", "optional": true, "default": "0"}], "日時を小数秒9桁と必須のZ/固定オフセットで表示します。"),
     callable('time.format', "str", [{"name": "timestamp", "type": "quadruple"}, {"name": "pattern", "type": "str", "placeholder": "\"%Y-%m-%d %H:%M:%S\""}, {"name": "offset_minutes", "type": "int", "optional": true, "default": "0"}], "UTC/固定オフセットで日時を表示。%fは6桁、%Nは9桁。"),
     callable('time.parse', "quadruple", [{"name": "text", "type": "str"}], "秒単位のquadrupleを使用するtime標準関数。UTC/固定オフセットに対応します。"),
-    callable('time.try_parse', "bool", [{"name": "text", "type": "str"}, {"name": "destination", "type": "quadruple", "ref": true}], "ISO日時を解析。失敗時falseで出力先を保持します。出力先はref quadruple。"),
     callable('time.format_duration', "str", [{"name": "seconds", "type": "quadruple"}, {"name": "digits", "type": "int", "optional": true, "default": "3"}], "[-][Dd ]HH:MM:SSの形式で期間を表示。digitsは0〜9。"),
     ...['NANOSECOND','MICROSECOND','MILLISECOND','SECOND','MINUTE','HOUR','DAY','WEEK'].map(name=>({name,path:'time.'+name,type:'quadruple',kind:'constant',readonly:true,builtin:true,documentation:'秒単位の時間定数'})),
     TABLE, TABLE_GROUP, ...TABLE_FUNCTIONS,
@@ -700,7 +699,6 @@ const STANDARD = [
     callable('io.path.absolute','str',[{name:'path',type:'str'}],'現在の作業ディレクトリを基準に絶対パスを生成します。存在を要求せず、.. は保持します。constでは使用不可。'),
     ...['tell','size','modified_at'].map(name=>callable('io.file.'+name,name==='modified_at'?'quadruple':'int_64',[{name:'source',type:'io.File'}],name==='modified_at'?'最終更新日時をUNIX秒数で取得。':'論理位置または内容のバイト数を取得。位置を変更しません。')),
     callable('io.file.seek','int_64',[{name:'source',type:'io.File'},{name:'offset',type:'int_64'},{name:'origin',type:'io.file.SeekOrigin',optional:true,default:'io.file.SeekOrigin.begin',defaultText:'io.file.SeekOrigin.begin'}],'バイナリの先頭〜EOFへ移動し、位置を返します。currentは先読みを除いた論理位置。'),
-    callable('io.file.try_open','bool',[{name:'path',type:'str'},{name:'destination',type:'io.File',ref:true},{name:'error',type:'Error',ref:true},{name:'mode',type:'str',optional:true,default:'"r"'}],'成功時trueとfile、失敗時falseとErrorを返します。出力先は未オープンが必要。falseではcaseへ移りません。'),
     callable('io.file.open', 'io.File', [{ name: 'path', type: 'str', placeholder: '"path.txt"' }, { name: 'mode', type: 'str', optional: true, default: '"r"' }], '通常ファイルを開きます。r/w/a はUTF-8、rb/wb/ab はバイナリ。w/wb は切り詰め、a/ab は追記。正常終了の全経路で明示的な close が必要です。'),
     callable('io.file.close', 'void', [{ name: 'source', type: 'io.File' }], '共有ハンドルを閉じます。二重 close と未オープンの close は許可されます。'),
     callable('io.file.is_open', 'bool', [{ name: 'source', type: 'io.File' }], 'ハンドルが開いているかを返します。'),
